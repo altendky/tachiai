@@ -42,17 +42,20 @@
         {
           "source": "甲海",
           "reading": "こううみ",
-          "english": "Kouumi"
+          "english": "Kouumi",
+          "standalone": false
         },
         {
           "source": "乙山",
           "reading": "おつやま",
-          "english": "Otsuyama"
+          "english": "Otsuyama",
+          "standalone": false
         },
         {
           "source": "丙",
           "reading": "ひのえ",
-          "english": "Hinoe"
+          "english": "Hinoe",
+          "standalone": false
         }
       ]
     },
@@ -117,22 +120,26 @@
         {
           "source": "甲山",
           "reading": "こうやま",
-          "english": "Koyama"
+          "english": "Koyama",
+          "standalone": false
         },
         {
           "source": "丙",
           "reading": "へい",
-          "english": "Hei"
+          "english": "Hei",
+          "standalone": false
         },
         {
           "source": "甲海",
           "reading": "こううみ",
-          "english": "Kouumi"
+          "english": "Kouumi",
+          "standalone": false
         },
         {
           "source": "乙山",
           "reading": "おつやま",
-          "english": "Otsuyama"
+          "english": "Otsuyama",
+          "standalone": false
         }
       ]
     }

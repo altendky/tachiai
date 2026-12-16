@@ -23,11 +23,11 @@ use crate::export;
 use crate::provider::kotlin_space;
 
 use super::glossary::{
-    Glossary, GlossaryList, GlossaryListEntry, glossary_lists_entries, glossary_lists_recent,
-    glossary_merge, glossary_new,
+    Glossary, GlossaryBatch, GlossaryEntry, GlossaryList, GlossaryListEntry, glossary_from_batches,
+    glossary_lists_entries, glossary_lists_recent,
 };
 use super::japanese_kana_only;
-use super::sumo_terms::{sumo_glossary_words, sumo_terms_glossary};
+use super::sumo_terms::{sumo_glossary_data, sumo_terms_glossary};
 
 /// The shipped names-only lists.
 const SHIPPED: &str = include_str!("../../../../providers/jsa/rikishi-names.json");
@@ -352,17 +352,41 @@ pub fn sumo_names_recent(lists: Vec<GlossaryList>) -> Vec<GlossaryList> {
     glossary_lists_recent(lists.into_iter().chain(shipped_lists()).collect())
 }
 
-/// The sumo glossary: the rikishi names of the two most recent basho among
-/// the shipped lists and `lists` (none are fetched yet), the newer basho
-/// winning for a kanji both have, and the fixed sumo terms, which win over a
-/// name with the same source. It applies with the sumo activation words.
+/// The rikishi names of the two most recent basho among the shipped lists
+/// and `lists`, as glossary entries, the newer basho winning for a kanji
+/// both have. A one-kanji shikona is standalone: it matches only where it
+/// stands alone, so 天 is not replaced inside 天皇賜杯 (user decision
+/// 2026-12-16, "Only when standalone").
+fn sumo_name_entries(lists: Vec<GlossaryList>) -> Vec<GlossaryEntry> {
+    glossary_lists_entries(sumo_names_recent(lists))
+        .into_iter()
+        .map(|entry| GlossaryEntry {
+            standalone: entry.source.trim_matches(kotlin_space).chars().count() == 1,
+            ..entry
+        })
+        .collect()
+}
+
+/// The sumo glossary, in two batches from `providers/jsa/sumo-glossary.json`
+/// with their title-match words and boundary terms: the fixed sumo terms,
+/// which win over a name with the same source, then the rikishi names of
+/// the two most recent basho among the shipped lists and `lists` (none are
+/// fetched yet), one-kanji names standalone.
 #[export]
 pub fn sumo_glossary(lists: Vec<GlossaryList>) -> Arc<Glossary> {
-    let names = glossary_lists_entries(sumo_names_recent(lists));
-    glossary_new(
-        glossary_merge(sumo_terms_glossary(), names),
-        sumo_glossary_words(),
-    )
+    let data = sumo_glossary_data();
+    glossary_from_batches(vec![
+        GlossaryBatch {
+            words: data.terms.words,
+            boundaries: data.terms.boundaries,
+            entries: sumo_terms_glossary(),
+        },
+        GlossaryBatch {
+            words: data.names.words,
+            boundaries: data.names.boundaries,
+            entries: sumo_name_entries(lists),
+        },
+    ])
 }
 
 #[cfg(test)]

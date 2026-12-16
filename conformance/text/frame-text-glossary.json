@@ -1,6 +1,6 @@
 {
   "function": "frame_text_glossary",
-  "description": "The glossary applied to one sample's held blocks, after the stability filter (#1752). Each source is replaced by its English form, longest match first, left to right, with a space between a replacement and a letter or digit beside it. A block left with no kana or kanji shows its glossary forms instead of a translation (its literal, which wins over a printed reading's, #664); otherwise a block with a source is translated with the English forms in place, and other blocks pass unchanged. With romanize false (the translation target is Japanese) nothing changes. Rikishi names are the Japan Sumo Association's (November 2026 banzuke); other text is synthetic.",
+  "description": "The glossary applied to one sample's held blocks, after the stability filter (#1752). Each source is replaced by its English form, longest match first, left to right, with a space between a replacement and a letter or digit beside it. A block left with no kana or kanji shows its glossary forms instead of a translation (its literal, which wins over a printed reading's, #664); otherwise a block with a source is translated with the English forms in place, and other blocks pass unchanged. With romanize false (the translation target is Japanese) nothing changes. Rikishi names are the Japan Sumo Association's (November 2026 banzuke); other text is synthetic. A standalone entry (a one-kanji name such as 天; the JSA adapter makes every one-kanji shikona standalone) matches only as the whole text, set off by white space or punctuation, or right after one of its batch's boundary terms (ranks), and followed by white space, punctuation or the end, so 天皇賜杯 and 天気 are unchanged (user decision 2026-12-16, \"Only when standalone\"); an entry without the option matches anywhere. A standalone entry (a one-kanji name such as 天; the JSA adapter makes every one-kanji shikona standalone) matches only as the whole text, set off by white space or punctuation, or right after one of its batch's boundary terms (ranks), and followed by white space, punctuation or the end, so 天皇賜杯 and 天気 are unchanged (user decision 2026-12-16, \"Only when standalone\"); an entry without the option matches anywhere.",
   "cases": [
     {
       "name": "a name alone shows its official form",
@@ -16,37 +16,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -98,7 +105,8 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": null
+                "english": null,
+                "standalone": false
               }
             ]
           }
@@ -150,37 +158,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -232,37 +247,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -314,37 +336,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -396,37 +425,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -504,37 +540,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -586,37 +629,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -720,37 +770,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -802,37 +859,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -884,37 +948,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -966,37 +1037,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -1074,37 +1152,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -1228,37 +1313,44 @@
               {
                 "source": "大の里",
                 "reading": "おおのさと",
-                "english": "Onosato"
+                "english": "Onosato",
+                "standalone": false
               },
               {
                 "source": "豊昇龍",
                 "reading": "ほうしょうりゅう",
-                "english": "Hoshoryu"
+                "english": "Hoshoryu",
+                "standalone": false
               },
               {
                 "source": "美ノ海",
                 "reading": "ちゅらのうみ",
-                "english": "Churanoumi"
+                "english": "Churanoumi",
+                "standalone": false
               },
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "Honbasho"
+                "english": "Honbasho",
+                "standalone": false
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "Yokozuna"
+                "english": "Yokozuna",
+                "standalone": false
               }
             ]
           }
@@ -1267,6 +1359,1150 @@
         "romanize": true
       },
       "expected": []
+    },
+    {
+      "name": "standalone: 天皇賜杯",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "前頭",
+                  "横綱"
+                ],
+                "entries": [
+                  {
+                    "source": "天",
+                    "reading": null,
+                    "english": "Amane",
+                    "standalone": true
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "輝",
+                    "reading": null,
+                    "english": "Kagayaki",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "天皇賜杯",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "天皇賜杯",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "standalone: 天",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "前頭",
+                  "横綱"
+                ],
+                "entries": [
+                  {
+                    "source": "天",
+                    "reading": null,
+                    "english": "Amane",
+                    "standalone": true
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "輝",
+                    "reading": null,
+                    "english": "Kagayaki",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "天",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "天",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Amane",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "standalone: 「天」",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "前頭",
+                  "横綱"
+                ],
+                "entries": [
+                  {
+                    "source": "天",
+                    "reading": null,
+                    "english": "Amane",
+                    "standalone": true
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "輝",
+                    "reading": null,
+                    "english": "Kagayaki",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "「天」",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "「天」",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "「Amane」",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "standalone: 前頭 天",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "前頭",
+                  "横綱"
+                ],
+                "entries": [
+                  {
+                    "source": "天",
+                    "reading": null,
+                    "english": "Amane",
+                    "standalone": true
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "輝",
+                    "reading": null,
+                    "english": "Kagayaki",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "前頭 天",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "前頭 天",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Maegashira Amane",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "standalone: 前頭天",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "前頭",
+                  "横綱"
+                ],
+                "entries": [
+                  {
+                    "source": "天",
+                    "reading": null,
+                    "english": "Amane",
+                    "standalone": true
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "輝",
+                    "reading": null,
+                    "english": "Kagayaki",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "前頭天",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "前頭天",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Maegashira Amane",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "standalone: 天気",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "前頭",
+                  "横綱"
+                ],
+                "entries": [
+                  {
+                    "source": "天",
+                    "reading": null,
+                    "english": "Amane",
+                    "standalone": true
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "輝",
+                    "reading": null,
+                    "english": "Kagayaki",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "天気",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "天気",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "standalone: 東横綱天、",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "前頭",
+                  "横綱"
+                ],
+                "entries": [
+                  {
+                    "source": "天",
+                    "reading": null,
+                    "english": "Amane",
+                    "standalone": true
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "輝",
+                    "reading": null,
+                    "english": "Kagayaki",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "東横綱天、",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "東 Yokozuna Amane、",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "sumo glossary, a one-kanji JSA name: 天皇賜杯",
+      "input": {
+        "glossary": {
+          "$call": "sumo_glossary",
+          "input": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": []
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "天皇賜杯",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "天皇賜杯",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "sumo glossary, a one-kanji JSA name: 天",
+      "input": {
+        "glossary": {
+          "$call": "sumo_glossary",
+          "input": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": []
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "天",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "天",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Amane",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "sumo glossary, a one-kanji JSA name: 「天」",
+      "input": {
+        "glossary": {
+          "$call": "sumo_glossary",
+          "input": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": []
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "「天」",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "「天」",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "「Amane」",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "sumo glossary, a one-kanji JSA name: 前頭 天",
+      "input": {
+        "glossary": {
+          "$call": "sumo_glossary",
+          "input": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": []
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "前頭 天",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "前頭 天",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Maegashira Amane",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "sumo glossary, a one-kanji JSA name: 前頭天",
+      "input": {
+        "glossary": {
+          "$call": "sumo_glossary",
+          "input": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": []
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "前頭天",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "前頭天",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Maegashira Amane",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "sumo glossary, a one-kanji JSA name: 天気",
+      "input": {
+        "glossary": {
+          "$call": "sumo_glossary",
+          "input": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": []
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "天気",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "天気",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "sumo glossary, a one-kanji JSA name: 東横綱天、",
+      "input": {
+        "glossary": {
+          "$call": "sumo_glossary",
+          "input": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": []
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "東横綱天、",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "東 Yokozuna Amane、",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "an entry without the standalone option matches anywhere",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "前頭",
+                  "横綱"
+                ],
+                "entries": [
+                  {
+                    "source": "天",
+                    "reading": null,
+                    "english": "Amane",
+                    "standalone": true
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "輝",
+                    "reading": null,
+                    "english": "Kagayaki",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "輝く",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "Kagayaki く",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "sumo glossary, a longer JSA name matches anywhere",
+      "input": {
+        "glossary": {
+          "$call": "sumo_glossary",
+          "input": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": []
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "大の里関",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "Onosato 関",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
     }
   ]
 }

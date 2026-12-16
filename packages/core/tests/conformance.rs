@@ -126,6 +126,11 @@ fn opaque_call(
             live_cache_index_new(call.arg("max_bytes")?, call.arg("record_margin_ms")?)
         }
         "glossary_new" => glossary_new(call.arg("entries")?, call.arg("words")?),
+        "glossary_from_batches" => glossary_from_batches(call.arg("batches")?),
+        "glossary_select" => {
+            let glossary = call.opaque("glossary")?;
+            glossary_select(opaque_ref(&glossary)?, call.arg("names")?)
+        }
         "sumo_glossary" => sumo_glossary(call.arg("lists")?),
         other => return Err(format!("`{other}` returns no handle")),
     };
@@ -143,7 +148,13 @@ fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, Str
 }
 
 /// The functions returning a handle, which have vectors through a `view`.
-const OPAQUE_FUNCTIONS: &[&str] = &["live_cache_index_new", "glossary_new", "sumo_glossary"];
+const OPAQUE_FUNCTIONS: &[&str] = &[
+    "live_cache_index_new",
+    "glossary_new",
+    "glossary_from_batches",
+    "glossary_select",
+    "sumo_glossary",
+];
 
 fn output<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())

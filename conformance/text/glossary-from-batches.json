@@ -1,0 +1,75 @@
+{
+  "function": "glossary_from_batches",
+  "description": "A glossary from batches (#1752), each with its own title-match words, boundary terms and entries, so the rules are data (user request 2026-12-16). An earlier entry for a source wins, in an earlier batch or earlier in the same batch. Viewed through its mismatches. Entries are synthetic; the names are the JSA's (November 2026 banzuke).",
+  "view": "glossary_mismatches",
+  "cases": [
+    {
+      "name": "no batches",
+      "input": {
+        "batches": []
+      },
+      "expected": []
+    },
+    {
+      "name": "every batch's entries, the first batch winning a source",
+      "input": {
+        "batches": [
+          {
+            "words": [
+              "相撲"
+            ],
+            "boundaries": [],
+            "entries": [
+              {
+                "source": "湘南乃海",
+                "reading": "しょうなんのうみ",
+                "english": "Shonannoumi",
+                "standalone": false
+              },
+              {
+                "source": "甲",
+                "reading": null,
+                "english": "A",
+                "standalone": false
+              }
+            ]
+          },
+          {
+            "words": [
+              "news"
+            ],
+            "boundaries": [
+              "前頭"
+            ],
+            "entries": [
+              {
+                "source": "甲",
+                "reading": null,
+                "english": "B",
+                "standalone": false
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi",
+                "standalone": false
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "湘南乃海",
+          "romaji": "Shōnannōmi",
+          "english": "Shonannoumi"
+        },
+        {
+          "source": "美ノ海",
+          "romaji": "Churanōmi",
+          "english": "Churanoumi"
+        }
+      ]
+    }
+  ]
+}

@@ -2748,14 +2748,29 @@ tablet and TV have the same setting, control and display.
     below is still translated, and may be garbled.
 - **Glossary** ([#1752](https://github.com/altendky/tachiai/issues/1752)).
   Held text passes through the shared core's glossary before it is
-  translated. Each entry is source text with an optional kana reading and an
-  optional official English form; the glossary knows nothing about sumo.
+  translated. Each entry is source text with an optional kana reading, an
+  optional official English form and a `standalone` option. Entries come in
+  batches, each with its own title-match words and boundary terms, so the
+  special cases are data rather than code (user request 2026-12-16,
+  [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7774647669));
+  the glossary knows nothing about sumo.
   - Where an entry's source appears, longest first, its English form replaces
     it, separated by a space from a letter or digit beside it. Text left with
     no kana or kanji shows the forms instead of a translation; other text is
     translated with the forms in place, so the translator keeps them. With
     another offline translator, the #1751 spike got 21 of 22 rikishi names
     right this way, against 3 unaided.
+  - A **standalone** entry matches only where it stands alone: as the whole
+    text, set off by white space or punctuation (including Japanese
+    punctuation such as 「」、・), or right after one of its batch's boundary
+    terms, and followed by white space, punctuation or the end. The
+    rikishi names' adapter makes every one-kanji shikona standalone (user
+    decision 2026-12-16, "Only when standalone",
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7774614915)),
+    and the sumo boundary terms are the ranks: 天 alone, 「天」, 前頭 天 and
+    前頭天 show Amane, while 天皇賜杯 and 天気 are unchanged. Longer names
+    match anywhere. A rank followed by a numbered position (東前頭三枚目天)
+    is not a boundary; such cards normally set the name apart.
   - The English form is the official form as given: for rikishi the Japan
     Sumo Association's romaji, without macrons (Onosato, Hoshoryu, Oho; user
     decision 2026-12-16,
@@ -2773,7 +2788,7 @@ tablet and TV have the same setting, control and display.
   - When the device language is Japanese, the glossary is not applied.
   - **Sumo programmes only** (user decision 2026-12-16,
     [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770203589)).
-    A glossary carries its own activation words and applies to a feed only
+    Each batch carries its own title-match words and applies to a feed only
     when one of the stream's names contains one, ignoring case (full-width
     Latin letters match as Latin). Android passes the saved stream title, a
     chosen episode's title and the stream's and collection's identities (for
@@ -2781,6 +2796,13 @@ tablet and TV have the same setting, control and display.
     "sumo": 大相撲LIVE and the midnightsumo channel use it, while a news
     channel is translated exactly as before, so 居場所 there is not touched. A
     live channel's currently airing programme title is not among the names.
+  - The sumo terms, both batches' title-match words and the boundary terms
+    are data in `providers/jsa/sumo-glossary.json`, edited by hand and read
+    by the shared core, which checks it in its tests (each term's spelling
+    against its kana; Makuuchi and Stable are exempt, as explained there).
+    It has a `terms` batch (`words`, `boundaries`, `entries` of `source`,
+    `english` and an optional `standalone`) and a `names` batch (`words`
+    and `boundaries`) for the rikishi names.
   - The glossary holds 37 fixed sumo terms, romanized rather than
     translated (user decision 2026-12-15): 前頭 → Maegashira, 場所 → Basho,
     千秋楽 → Senshuraku, 優勝 → Yusho and the divisions, ranks and words

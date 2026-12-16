@@ -19,27 +19,32 @@
           {
             "source": "大の里",
             "reading": "おおのさと",
-            "english": "Onosato"
+            "english": "Onosato",
+            "standalone": false
           },
           {
             "source": "豊昇龍",
             "reading": "ほうしょうりゅう",
-            "english": "Hoshoryu"
+            "english": "Hoshoryu",
+            "standalone": false
           },
           {
             "source": "王鵬",
             "reading": "おうほう",
-            "english": "Oho"
+            "english": "Oho",
+            "standalone": false
           },
           {
             "source": "琴櫻",
             "reading": "ことざくら",
-            "english": "Kotozakura"
+            "english": "Kotozakura",
+            "standalone": false
           },
           {
             "source": "欧勝馬",
             "reading": "おうしょうま",
-            "english": "Oshoma"
+            "english": "Oshoma",
+            "standalone": false
           }
         ]
       },
@@ -53,22 +58,26 @@
           {
             "source": "大の里",
             "reading": "おおのさと",
-            "english": "Onosato"
+            "english": "Onosato",
+            "standalone": false
           },
           {
             "source": "美ノ海",
             "reading": "ちゅらのうみ",
-            "english": "Churanoumi"
+            "english": "Churanoumi",
+            "standalone": false
           },
           {
             "source": "風賢央",
             "reading": "かぜけんおう",
-            "english": "Kazekeno"
+            "english": "Kazekeno",
+            "standalone": false
           },
           {
             "source": "湘南乃海",
             "reading": "しょうなんのうみ",
-            "english": "Shonannoumi"
+            "english": "Shonannoumi",
+            "standalone": false
           }
         ]
       },
@@ -98,12 +107,14 @@
           {
             "source": " 美ノ海 ",
             "reading": null,
-            "english": "Churanoumi"
+            "english": "Churanoumi",
+            "standalone": false
           },
           {
             "source": "美ノ海",
             "reading": "ちゅらのうみ",
-            "english": "Churanoumi"
+            "english": "Churanoumi",
+            "standalone": false
           }
         ]
       },
@@ -117,7 +128,8 @@
           {
             "source": "美ノ海",
             "reading": "ちゅらのうみ",
-            "english": " Churanoumi "
+            "english": " Churanoumi ",
+            "standalone": false
           }
         ]
       },
@@ -137,7 +149,8 @@
           {
             "source": "大の里",
             "reading": "おおのさと",
-            "english": "ONOSATO"
+            "english": "ONOSATO",
+            "standalone": false
           }
         ]
       },
@@ -151,7 +164,8 @@
           {
             "source": "美ノ海",
             "reading": "ちゅらのうみ",
-            "english": null
+            "english": null,
+            "standalone": false
           }
         ]
       },
@@ -165,7 +179,8 @@
           {
             "source": "大の里",
             "reading": "Onosato",
-            "english": "Onosato"
+            "english": "Onosato",
+            "standalone": false
           }
         ]
       },
@@ -179,12 +194,14 @@
           {
             "source": "",
             "reading": "ちゅらのうみ",
-            "english": "Churanoumi"
+            "english": "Churanoumi",
+            "standalone": false
           },
           {
             "source": "美ノ海",
             "reading": "ちゅらのうみ",
-            "english": null
+            "english": null,
+            "standalone": false
           }
         ]
       },

@@ -37,6 +37,7 @@ import net.fstab.tachiai.core.frameTextTuning
 import net.fstab.tachiai.core.frameTextUnchanged
 import net.fstab.tachiai.core.frameTextViewBox
 import net.fstab.tachiai.core.glossaryApplies
+import net.fstab.tachiai.core.glossarySelect
 import net.fstab.tachiai.core.sumoGlossary
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
@@ -95,19 +96,27 @@ internal data class HeldFrameText(val id: Long, val text: String, val box: Viewe
     val literal: String? = null)
 
 /**
- * The glossary applied to recognized text (#1752): the fixed sumo terms and
- * the rikishi names of the two most recent basho the app ships, combined by
- * the shared core. Built once and kept for the process.
+ * The glossary applied to recognized text (#1752): the shared core's sumo
+ * glossary, its terms and the rikishi names of the two most recent basho the
+ * app ships, each batch with its own rules. Built once and kept for the
+ * process.
  */
 internal val recognizedTextGlossary: Glossary by lazy { sumoGlossary(emptyList()) }
 
+/** The last names' glossary, so the same names keep the same glossary object. */
+@Volatile private var selectedGlossary: Pair<List<String>, Glossary>? = null
+
 /**
  * The glossary for a feed with these names (stream title, channel or source
- * name), or null when the core says it does not apply: only sumo programmes
- * (user decision 2026-12-16). The names are never logged.
+ * name): the core keeps only the batches whose title-match words the names
+ * contain (only sumo programmes, user decision 2026-12-16), or null when
+ * none does. The same names give the same object. The names are never logged.
  */
-internal fun frameTextGlossaryFor(streamNames: List<String>): Glossary? =
-    recognizedTextGlossary.takeIf { glossaryApplies(it, streamNames) }
+internal fun frameTextGlossaryFor(streamNames: List<String>): Glossary? {
+    if (!glossaryApplies(recognizedTextGlossary, streamNames)) return null
+    selectedGlossary?.let { (names, glossary) -> if (names == streamNames) return glossary }
+    return glossarySelect(recognizedTextGlossary, streamNames).also { selectedGlossary = streamNames to it }
+}
 
 /** A translation ready to show over its source block, in sampled-frame pixels. */
 internal data class FrameTextChip(val id: Long, val box: ViewerRect, val lineHeight: Int, val text: String)

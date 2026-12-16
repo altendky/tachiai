@@ -39,6 +39,29 @@ pub struct GlossaryEntry {
     pub reading: Option<String>,
     /// Its official English form, used as given when present.
     pub english: Option<String>,
+    /// Whether to match the source only where it stands alone: as the whole
+    /// text, set off by white space or punctuation on both sides, or right
+    /// after one of its batch's boundary terms and followed by white space,
+    /// punctuation or the end. For a short source that also occurs inside
+    /// ordinary words (a one-kanji name such as 天 in 天皇賜杯). Set by
+    /// the entry's source: its data or its adapter.
+    pub standalone: bool,
+}
+
+/// A batch of entries with its own rules: a glossary source such as a
+/// fixed term list or one list of names. The rules are data, so the
+/// glossary itself has no case-specific code.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlossaryBatch {
+    /// Title-match words: the batch applies to a stream when one of the
+    /// stream's names contains one, ignoring case (`glossary_applies`).
+    /// Without words it applies to every stream. Blank words are ignored.
+    pub words: Vec<String>,
+    /// Text after which the batch's standalone entries also stand alone,
+    /// for example ranks before a name. Blank terms are ignored.
+    pub boundaries: Vec<String>,
+    pub entries: Vec<GlossaryEntry>,
 }
 
 /// An entry whose romanized reading, without macrons and ignoring case,
@@ -54,16 +77,43 @@ pub struct GlossaryMismatch {
     pub english: String,
 }
 
+/// A source ready to match.
+#[derive(Debug, Clone)]
+struct Term {
+    source: String,
+    english: String,
+    standalone: bool,
+    /// Its batch, by index.
+    batch: usize,
+}
+
+/// A batch's rules, read.
+#[derive(Debug, Clone)]
+struct BatchRules {
+    /// Title-match words, folded; none applies to every stream.
+    words: Vec<String>,
+    boundaries: Vec<String>,
+}
+
+impl BatchRules {
+    fn applies(&self, names: &[String]) -> bool {
+        self.words.is_empty()
+            || names
+                .iter()
+                .any(|name| self.words.iter().any(|word| name.contains(word.as_str())))
+    }
+}
+
 /// A glossary ready to apply: each source's English form, chosen once.
-/// Build it with `glossary_new`.
+/// Build it with `glossary_new` or `glossary_from_batches`.
 #[export(opaque)]
 #[derive(Debug, Clone)]
 pub struct Glossary {
-    /// By first character: (source, English form), longest source first.
-    terms: BTreeMap<char, Vec<(String, String)>>,
-    mismatches: Vec<GlossaryMismatch>,
-    /// Activation words, folded; empty applies to every stream.
-    words: Vec<String>,
+    /// By first character, longest source first.
+    terms: BTreeMap<char, Vec<Term>>,
+    /// With their batch's index.
+    mismatches: Vec<(usize, GlossaryMismatch)>,
+    batches: Vec<BatchRules>,
 }
 
 /// An entry's source as it is matched: without surrounding white space.
@@ -101,89 +151,160 @@ fn folded(text: &str) -> String {
 }
 
 /// A glossary from `entries`, applying to streams named with one of `words`
-/// (`glossary_applies`). An earlier entry for the same source wins
-/// (`glossary_merge` puts the newer list first). An entry is skipped
-/// without a source, or without a usable English form: a kana-only reading
-/// or an official form. Blank words are ignored.
+/// (`glossary_applies`): one batch without boundary terms.
 #[export]
 pub fn glossary_new(entries: Vec<GlossaryEntry>, words: Vec<String>) -> Arc<Glossary> {
+    glossary_from_batches(vec![GlossaryBatch {
+        words,
+        boundaries: Vec::new(),
+        entries,
+    }])
+}
+
+/// A glossary from batches, each with its own title-match words and
+/// boundary terms. An earlier entry for the same source wins, in an
+/// earlier batch or earlier in the same batch (`glossary_merge` puts the
+/// newer list first). An entry is skipped without a source, or without a
+/// usable English form: a kana-only reading or an official form.
+#[export]
+pub fn glossary_from_batches(batches: Vec<GlossaryBatch>) -> Arc<Glossary> {
     let mut seen = BTreeSet::new();
-    let mut terms: BTreeMap<char, Vec<(String, String)>> = BTreeMap::new();
+    let mut terms: BTreeMap<char, Vec<Term>> = BTreeMap::new();
     let mut mismatches = Vec::new();
-    for entry in entries {
-        let source = source_key(&entry.source);
-        let Some(first) = source.chars().next() else {
-            continue;
-        };
-        if seen.contains(source) {
-            continue;
-        }
-        let romaji = entry
-            .reading
-            .filter(|reading| japanese_kana_only(reading.clone()))
-            .map(romanize_kana)
-            .filter(|romaji| !romaji.is_empty());
-        let english = entry
-            .english
-            .map(|english| english.trim_matches(kotlin_space).to_owned())
-            .filter(|english| !english.is_empty());
-        let form = match (romaji, english) {
-            (Some(romaji), Some(english)) => {
-                if folded(&romaji) != folded(&english) {
-                    mismatches.push(GlossaryMismatch {
-                        source: source.to_owned(),
-                        romaji,
-                        english: english.clone(),
-                    });
-                }
-                english
+    let mut rules = Vec::new();
+    for (
+        batch,
+        GlossaryBatch {
+            words,
+            boundaries,
+            entries,
+        },
+    ) in batches.into_iter().enumerate()
+    {
+        rules.push(BatchRules {
+            words: words
+                .iter()
+                .map(|word| folded_name(word.trim_matches(kotlin_space)))
+                .filter(|word| !word.is_empty())
+                .collect(),
+            boundaries: boundaries
+                .iter()
+                .map(|term| term.trim_matches(kotlin_space).to_owned())
+                .filter(|term| !term.is_empty())
+                .collect(),
+        });
+        for entry in entries {
+            let source = source_key(&entry.source);
+            let Some(first) = source.chars().next() else {
+                continue;
+            };
+            if seen.contains(source) {
+                continue;
             }
-            (Some(romaji), None) => romaji,
-            (None, Some(english)) => english,
-            (None, None) => continue,
-        };
-        seen.insert(source.to_owned());
-        terms
-            .entry(first)
-            .or_default()
-            .push((source.to_owned(), form));
+            let romaji = entry
+                .reading
+                .filter(|reading| japanese_kana_only(reading.clone()))
+                .map(romanize_kana)
+                .filter(|romaji| !romaji.is_empty());
+            let english = entry
+                .english
+                .map(|english| english.trim_matches(kotlin_space).to_owned())
+                .filter(|english| !english.is_empty());
+            let form = match (romaji, english) {
+                (Some(romaji), Some(english)) => {
+                    if folded(&romaji) != folded(&english) {
+                        mismatches.push((
+                            batch,
+                            GlossaryMismatch {
+                                source: source.to_owned(),
+                                romaji,
+                                english: english.clone(),
+                            },
+                        ));
+                    }
+                    english
+                }
+                (Some(romaji), None) => romaji,
+                (None, Some(english)) => english,
+                (None, None) => continue,
+            };
+            let standalone = entry.standalone;
+            seen.insert(source.to_owned());
+            terms.entry(first).or_default().push(Term {
+                source: source.to_owned(),
+                english: form,
+                standalone,
+                batch,
+            });
+        }
     }
     for candidates in terms.values_mut() {
         // Longest first; a stable sort keeps the entries' order otherwise.
-        candidates.sort_by_key(|(source, _)| std::cmp::Reverse(source.len()));
+        candidates.sort_by_key(|term| std::cmp::Reverse(term.source.len()));
     }
-    let words = words
-        .iter()
-        .map(|word| folded_name(word.trim_matches(kotlin_space)))
-        .filter(|word| !word.is_empty())
-        .collect();
     Arc::new(Glossary {
         terms,
         mismatches,
-        words,
+        batches: rules,
     })
 }
 
 /// Whether the glossary applies to a stream with these names (its title,
-/// channel or source name): one of them contains one of the glossary's
-/// activation words, ignoring case (full-width Latin letters match as
-/// Latin). A glossary without words applies to every stream.
+/// channel or source name): one of its batches does, because one of the
+/// names contains one of the batch's title-match words, ignoring case
+/// (full-width Latin letters match as Latin), or because the batch has no
+/// words.
 #[export]
 pub fn glossary_applies(glossary: &Glossary, names: Vec<String>) -> bool {
-    glossary.words.is_empty()
-        || names.iter().map(|name| folded_name(name)).any(|name| {
-            glossary
-                .words
+    let names: Vec<String> = names.iter().map(|name| folded_name(name)).collect();
+    glossary.batches.iter().any(|batch| batch.applies(&names))
+}
+
+/// The glossary for a stream with these names: only the batches that apply
+/// to it (`glossary_applies`), each keeping its rules. Without any, nothing
+/// is replaced.
+#[export]
+pub fn glossary_select(glossary: &Glossary, names: Vec<String>) -> Arc<Glossary> {
+    let names: Vec<String> = names.iter().map(|name| folded_name(name)).collect();
+    let applying: Vec<bool> = glossary
+        .batches
+        .iter()
+        .map(|batch| batch.applies(&names))
+        .collect();
+    let terms = glossary
+        .terms
+        .iter()
+        .map(|(first, candidates)| {
+            let kept: Vec<Term> = candidates
                 .iter()
-                .any(|word| name.contains(word.as_str()))
+                .filter(|term| applying[term.batch])
+                .cloned()
+                .collect();
+            (*first, kept)
         })
+        .filter(|(_, kept)| !kept.is_empty())
+        .collect();
+    Arc::new(Glossary {
+        terms,
+        mismatches: glossary
+            .mismatches
+            .iter()
+            .filter(|(batch, _)| applying[*batch])
+            .cloned()
+            .collect(),
+        batches: glossary.batches.clone(),
+    })
 }
 
 /// The entries whose romanized reading differs from their official English
 /// form, in the entries' order. For tests and tooling; nothing is logged.
 #[export]
 pub fn glossary_mismatches(glossary: &Glossary) -> Vec<GlossaryMismatch> {
-    glossary.mismatches.clone()
+    glossary
+        .mismatches
+        .iter()
+        .map(|(_, mismatch)| mismatch.clone())
+        .collect()
 }
 
 /// Two lists combined, as when the two most recent lists are used together:
@@ -242,6 +363,7 @@ pub fn glossary_lists_recent(lists: Vec<GlossaryList>) -> Vec<GlossaryList> {
 
 /// The entries of the two most recent editions among `lists`, combined with
 /// `glossary_merge`: the newer edition's entry wins for a source both have.
+/// The entries have no options; a list's adapter may set them.
 #[export]
 pub fn glossary_lists_entries(lists: Vec<GlossaryList>) -> Vec<GlossaryEntry> {
     glossary_lists_recent(lists)
@@ -253,6 +375,7 @@ pub fn glossary_lists_entries(lists: Vec<GlossaryList>) -> Vec<GlossaryEntry> {
                     source: entry.source,
                     reading: entry.reading,
                     english: entry.english,
+                    standalone: false,
                 })
                 .collect::<Vec<_>>()
         })
@@ -274,13 +397,26 @@ fn joins(character: Option<char>) -> bool {
 }
 
 impl Glossary {
-    /// The longest source at the start of `text`, with its English form.
-    fn longest(&self, text: &str) -> Option<&(String, String)> {
-        let first = text.chars().next()?;
-        self.terms
-            .get(&first)?
-            .iter()
-            .find(|(source, _)| text.starts_with(source.as_str()))
+    /// Whether a standalone term of `batch` stands alone between `before`
+    /// and `after`: nothing joins it after, and nothing joins it before or
+    /// `before` ends with one of the batch's boundary terms.
+    fn stands_alone(&self, batch: usize, before: &str, after: &str) -> bool {
+        !joins(after.chars().next())
+            && (!joins(before.chars().last())
+                || self.batches[batch]
+                    .boundaries
+                    .iter()
+                    .any(|term| before.ends_with(term.as_str())))
+    }
+
+    /// The longest source at the start of `rest`, after `before`.
+    fn longest(&self, before: &str, rest: &str) -> Option<&Term> {
+        let first = rest.chars().next()?;
+        self.terms.get(&first)?.iter().find(|term| {
+            rest.starts_with(term.source.as_str())
+                && (!term.standalone
+                    || self.stands_alone(term.batch, before, &rest[term.source.len()..]))
+        })
     }
 
     /// `text` with each source replaced by its English form, longest match
@@ -292,12 +428,13 @@ impl Glossary {
         let mut replaced = false;
         let mut rest = text;
         while let Some(character) = rest.chars().next() {
-            if let Some((source, english)) = self.longest(rest) {
+            let before = &text[..text.len() - rest.len()];
+            if let Some(term) = self.longest(before, rest) {
                 if joins(result.chars().last()) {
                     result.push(' ');
                 }
-                result.push_str(english);
-                rest = &rest[source.len()..];
+                result.push_str(&term.english);
+                rest = &rest[term.source.len()..];
                 hits += 1;
                 replaced = true;
                 continue;
@@ -361,6 +498,7 @@ mod tests {
             source: source.to_owned(),
             reading: reading.map(str::to_owned),
             english: english.map(str::to_owned),
+            standalone: false,
         }
     }
 
@@ -423,6 +561,35 @@ mod tests {
     }
 
     #[test]
+    fn a_standalone_entry_matches_only_where_it_stands_alone() {
+        let glossary = glossary_from_batches(vec![GlossaryBatch {
+            words: Vec::new(),
+            boundaries: vec!["前頭".to_owned()],
+            entries: vec![
+                GlossaryEntry {
+                    standalone: true,
+                    ..entry("天", None, Some("Amane"))
+                },
+                entry("前頭", None, Some("Maegashira")),
+                entry("輝", None, Some("Kagayaki")),
+            ],
+        }]);
+        for (text, expected) in [
+            ("天", "Amane"),
+            ("「天」", "「Amane」"),
+            ("前頭 天", "Maegashira Amane"),
+            ("前頭天", "Maegashira Amane"),
+            ("天皇賜杯", "天皇賜杯"),
+            ("天気", "天気"),
+            ("前頭天気", "Maegashira 天気"),
+            // Not standalone: it matches anywhere.
+            ("輝く", "Kagayaki く"),
+        ] {
+            assert_eq!(applied(&glossary, text), expected, "{text}");
+        }
+    }
+
+    #[test]
     fn entries_without_a_form_or_source_are_skipped() {
         let glossary = glossary_new(
             vec![
@@ -434,7 +601,7 @@ mod tests {
             vec![" ".to_owned()],
         );
         assert!(glossary.terms.is_empty());
-        assert!(glossary.words.is_empty());
+        assert!(glossary.batches[0].words.is_empty());
     }
 
     #[test]

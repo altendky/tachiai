@@ -1,0 +1,50 @@
+{
+  "description": "The sumo glossary (#1752): its batches, each with its title-match words (it applies only on sumo programmes), boundary terms (a standalone entry also stands alone right after one, as a one-kanji name after its rank) and, for the terms, entries. Terms follow the Japan Sumo Association's English style. The names come from rikishi-names.json, which stays names-only. Edited by hand.",
+  "terms": {
+    "words": ["相撲", "sumo"],
+    "boundaries": [],
+    "entries": [
+      {"source": "幕内", "english": "Makuuchi"},
+      {"source": "十両", "english": "Juryo"},
+      {"source": "幕下", "english": "Makushita"},
+      {"source": "三段目", "english": "Sandanme"},
+      {"source": "序二段", "english": "Jonidan"},
+      {"source": "序ノ口", "english": "Jonokuchi"},
+      {"source": "横綱", "english": "Yokozuna"},
+      {"source": "大関", "english": "Ozeki"},
+      {"source": "関脇", "english": "Sekiwake"},
+      {"source": "小結", "english": "Komusubi"},
+      {"source": "前頭", "english": "Maegashira"},
+      {"source": "三役", "english": "Sanyaku"},
+      {"source": "関取", "english": "Sekitori"},
+      {"source": "力士", "english": "Rikishi"},
+      {"source": "親方", "english": "Oyakata"},
+      {"source": "行司", "english": "Gyoji"},
+      {"source": "呼出", "english": "Yobidashi"},
+      {"source": "部屋", "english": "Stable"},
+      {"source": "場所", "english": "Basho"},
+      {"source": "本場所", "english": "Honbasho"},
+      {"source": "番付", "english": "Banzuke"},
+      {"source": "初日", "english": "Shonichi"},
+      {"source": "中日", "english": "Nakabi"},
+      {"source": "千秋楽", "english": "Senshuraku"},
+      {"source": "取組", "english": "Torikumi"},
+      {"source": "結びの一番", "english": "Musubi no ichiban"},
+      {"source": "土俵", "english": "Dohyo"},
+      {"source": "土俵入り", "english": "Dohyo-iri"},
+      {"source": "決まり手", "english": "Kimarite"},
+      {"source": "勝ち越し", "english": "Kachi-koshi"},
+      {"source": "負け越し", "english": "Make-koshi"},
+      {"source": "優勝", "english": "Yusho"},
+      {"source": "懸賞", "english": "Kensho"},
+      {"source": "金星", "english": "Kinboshi"},
+      {"source": "殊勲賞", "english": "Shukun-sho"},
+      {"source": "敢闘賞", "english": "Kanto-sho"},
+      {"source": "技能賞", "english": "Gino-sho"}
+    ]
+  },
+  "names": {
+    "words": ["相撲", "sumo"],
+    "boundaries": ["横綱", "大関", "関脇", "小結", "前頭", "十両", "幕下", "三段目", "序二段", "序ノ口"]
+  }
+}

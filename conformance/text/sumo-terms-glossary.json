@@ -1,6 +1,6 @@
 {
   "function": "sumo_terms_glossary",
-  "description": "The fixed sumo terms, romanized rather than translated (#1752, user decision 2026-12-15: 前頭 → maegashira, 場所 → basho): divisions, ranks and the words around a tournament and its bouts, in the Japan Sumo Association's English style (user decision 2026-12-16): its spelling and capitalization where it uses the term, the same style otherwise (capitalized, no macrons). Each has its English form and no reading. The sumo glossary applies only on sumo programmes (user decision 2026-12-16), so words with everyday meanings are included.",
+  "description": "The fixed sumo terms, romanized rather than translated (#1752, user decision 2026-12-15: 前頭 → maegashira, 場所 → basho): divisions, ranks and the words around a tournament and its bouts, in the Japan Sumo Association's English style (user decision 2026-12-16): its spelling and capitalization where it uses the term (部屋 is Stable, as the JSA writes it in English), the same style otherwise (capitalized, no macrons). Each has its English form and no reading. The sumo glossary applies only on sumo programmes (user decision 2026-12-16), so words with everyday meanings are included.",
   "cases": [
     {
       "name": "the terms",
@@ -94,7 +94,7 @@
         {
           "source": "部屋",
           "reading": null,
-          "english": "Heya"
+          "english": "Stable"
         },
         {
           "source": "場所",

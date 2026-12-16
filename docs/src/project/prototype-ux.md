@@ -2790,8 +2790,8 @@ tablet and TV have the same setting, control and display.
     [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770366254)):
     its spelling and capitalization where it uses the term (ranks and
     divisions in its banzuke, Kimarite in its results, Shukun-sho in its
-    prizes, Oyakata in its members list), and the same style otherwise:
-    capitalized and without macrons. Rikishi names
+    prizes, Oyakata in its members list; 部屋 → Stable, its English for the
+    word), and the same style otherwise: capitalized and without macrons. Rikishi names
     from the Japan Sumo Association's lists follow in later changes; the core
     already combines two lists, the newer one winning for a source both have.
 - **On-device and transient.** Frames, recognized text and translations stay

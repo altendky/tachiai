@@ -4,9 +4,10 @@
 //! follow the Japan Sumo Association's English site (user decision
 //! 2026-12-16): its spelling and capitalization where it uses the term
 //! (Maegashira and Juryo in its banzuke, Kimarite in its results,
-//! Shukun-sho in its prizes, Oyakata in its members list), and the same
-//! style otherwise: capitalized and without macrons, with Kachi-koshi
-//! hyphenated as its Kesho-mawashi is. It is one
+//! Shukun-sho in its prizes, Oyakata in its members list; 部屋 is Stable, as
+//! in its Sumo Stable Guide), and the same style otherwise: capitalized and
+//! without macrons, with Kachi-koshi hyphenated as its Kesho-mawashi is. It
+//! is one
 //! glossary source; the glossary itself knows nothing about sumo. The sumo
 //! glossary applies only on sumo programmes (user decision 2026-12-16), so
 //! words with everyday meanings (場所, 初日, 中日, 部屋) are included.
@@ -36,7 +37,7 @@ const TERMS: &[(&str, &str)] = &[
     ("親方", "Oyakata"),
     ("行司", "Gyoji"),
     ("呼出", "Yobidashi"),
-    ("部屋", "Heya"),
+    ("部屋", "Stable"),
     // The tournament.
     ("場所", "Basho"),
     ("本場所", "Honbasho"),
@@ -147,11 +148,12 @@ mod tests {
         for ((source, english), (reading_source, reading)) in TERMS.iter().zip(READINGS) {
             assert_eq!(source, reading_source);
             let romaji = plain(&romanize_kana((*reading).to_owned()));
-            // まくうち is two words, maku and uchi: no long vowel.
-            let expected = if *source == "幕内" {
-                "makuchi".to_owned()
-            } else {
-                plain(english)
+            let expected = match *source {
+                // まくうち is two words, maku and uchi: no long vowel.
+                "幕内" => "makuchi".to_owned(),
+                // The JSA translates 部屋 as Stable rather than romanizing it.
+                "部屋" => "heya".to_owned(),
+                _ => plain(english),
             };
             assert_eq!(romaji, expected, "{source}");
         }

@@ -73,7 +73,7 @@ fn reason_text(reason: FeedFailureReason) -> &'static str {
         R::ProviderRemoved => "This provider was removed.",
         R::StreamRemoved => "This stream was removed.",
         // ABEMA's own refusals of a broadcast or replay (#1753).
-        R::AbemaNotFree => "ABEMA doesn't offer this free to watch. It may need ABEMA Premium.",
+        R::AbemaNotFree => "ABEMA doesn't offer this free to watch.",
         R::AbemaWindowEnded => "ABEMA's free viewing period for this has ended.",
         R::AbemaRegionRefused => {
             "ABEMA's region check didn't confirm this connection is in Japan. \

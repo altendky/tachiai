@@ -453,10 +453,20 @@ class FrameTextTranslationTest {
     }
 
     @Test fun theGlossaryAppliesOnlyToSumoStreams() {
-        assertSame(recognizedTextGlossary, frameTextGlossaryFor(listOf("大相撲LIVE 十一月場所")))
-        assertSame(recognizedTextGlossary, frameTextGlossaryFor(listOf("Live", "midnightsumo")))
+        val sumo = frameTextGlossaryFor(listOf("大相撲LIVE 十一月場所"))
+        assertNotNull(sumo)
+        assertSame(sumo, frameTextGlossaryFor(listOf("大相撲LIVE 十一月場所")))
+        assertNotNull(frameTextGlossaryFor(listOf("Live", "midnightsumo")))
         assertNull(frameTextGlossaryFor(listOf("ABEMA NEWSチャンネル", "被害者の居場所を特定")))
         assertNull(frameTextGlossaryFor(emptyList()))
+    }
+
+    @Test fun shippedRikishiNamesShowTheirOfficialRomaji() {
+        val pipeline = FrameTextPipeline(FakeTranslator(emptyMap()), scope, {}, { 0L }, recognizedTextGlossary) {}
+        val sample = FakeSample(listOf(block("横綱 大の里"), block("前頭天", top = 100)))
+        pipeline.process(sample, 1, 0)
+        // The JSA's romaji from the shipped list, beside a sumo term; a one-kanji name after its rank.
+        assertEquals(listOf("Yokozuna Onosato", "Maegashira Amane"), pipeline.process(sample, 1, 2_000).map { it.text })
     }
 
     @Test fun glossaryFormsReplaceSourcesBeforeTranslation() = runBlocking {

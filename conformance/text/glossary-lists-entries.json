@@ -1,0 +1,147 @@
+{
+  "function": "glossary_lists_entries",
+  "description": "The entries of the two most recent editions combined as glossary_merge combines them (#1752): the newer edition's entries, then the older edition's for sources the newer one lacks, so a former name (甲海) stays for replays and the newer entry wins for a source both have (丙). An older edition is not used. Ids are not part of an entry. Lists are synthetic.",
+  "cases": [
+    {
+      "name": "no lists",
+      "input": {
+        "lists": []
+      },
+      "expected": []
+    },
+    {
+      "name": "one list",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲海",
+                "reading": "こううみ",
+                "english": "Kouumi"
+              },
+              {
+                "id": 900002,
+                "source": "乙山",
+                "reading": "おつやま",
+                "english": "Otsuyama"
+              },
+              {
+                "id": 900004,
+                "source": "丙",
+                "reading": "ひのえ",
+                "english": "Hinoe"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "甲海",
+          "reading": "こううみ",
+          "english": "Kouumi",
+          "standalone": false
+        },
+        {
+          "source": "乙山",
+          "reading": "おつやま",
+          "english": "Otsuyama",
+          "standalone": false
+        },
+        {
+          "source": "丙",
+          "reading": "ひのえ",
+          "english": "Hinoe",
+          "standalone": false
+        }
+      ]
+    },
+    {
+      "name": "two lists, given in any order, and an older third",
+      "input": {
+        "lists": [
+          {
+            "edition": 99999,
+            "entries": [
+              {
+                "id": 900005,
+                "source": "丁",
+                "reading": "てい",
+                "english": "Tei"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲海",
+                "reading": "こううみ",
+                "english": "Kouumi"
+              },
+              {
+                "id": 900002,
+                "source": "乙山",
+                "reading": "おつやま",
+                "english": "Otsuyama"
+              },
+              {
+                "id": 900004,
+                "source": "丙",
+                "reading": "ひのえ",
+                "english": "Hinoe"
+              }
+            ]
+          },
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900003,
+                "source": "丙",
+                "reading": "へい",
+                "english": "Hei"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "甲山",
+          "reading": "こうやま",
+          "english": "Koyama",
+          "standalone": false
+        },
+        {
+          "source": "丙",
+          "reading": "へい",
+          "english": "Hei",
+          "standalone": false
+        },
+        {
+          "source": "甲海",
+          "reading": "こううみ",
+          "english": "Kouumi",
+          "standalone": false
+        },
+        {
+          "source": "乙山",
+          "reading": "おつやま",
+          "english": "Otsuyama",
+          "standalone": false
+        }
+      ]
+    }
+  ]
+}

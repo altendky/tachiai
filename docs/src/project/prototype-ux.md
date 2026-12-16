@@ -2748,14 +2748,29 @@ tablet and TV have the same setting, control and display.
     below is still translated, and may be garbled.
 - **Glossary** ([#1752](https://github.com/altendky/tachiai/issues/1752)).
   Held text passes through the shared core's glossary before it is
-  translated. Each entry is source text with an optional kana reading and an
-  optional official English form; the glossary knows nothing about sumo.
+  translated. Each entry is source text with an optional kana reading, an
+  optional official English form and a `standalone` option. Entries come in
+  batches, each with its own title-match words and boundary terms, so the
+  special cases are data rather than code (user request 2026-12-16,
+  [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7774647669));
+  the glossary knows nothing about sumo.
   - Where an entry's source appears, longest first, its English form replaces
     it, separated by a space from a letter or digit beside it. Text left with
     no kana or kanji shows the forms instead of a translation; other text is
     translated with the forms in place, so the translator keeps them. With
     another offline translator, the #1751 spike got 21 of 22 rikishi names
     right this way, against 3 unaided.
+  - A **standalone** entry matches only where it stands alone: as the whole
+    text, set off by white space or punctuation (including Japanese
+    punctuation such as 「」、・), or right after one of its batch's boundary
+    terms, and followed by white space, punctuation or the end. The
+    rikishi names' adapter makes every one-kanji shikona standalone (user
+    decision 2026-12-16, "Only when standalone",
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7774614915)),
+    and the sumo boundary terms are the ranks: 天 alone, 「天」, 前頭 天 and
+    前頭天 show Amane, while 天皇賜杯 and 天気 are unchanged. Longer names
+    match anywhere. A rank followed by a numbered position (東前頭三枚目天)
+    is not a boundary; such cards normally set the name apart.
   - The English form is the official form as given: for rikishi the Japan
     Sumo Association's romaji, without macrons (Onosato, Hoshoryu, Oho; user
     decision 2026-12-16,
@@ -2773,7 +2788,7 @@ tablet and TV have the same setting, control and display.
   - When the device language is Japanese, the glossary is not applied.
   - **Sumo programmes only** (user decision 2026-12-16,
     [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770203589)).
-    A glossary carries its own activation words and applies to a feed only
+    Each batch carries its own title-match words and applies to a feed only
     when one of the stream's names contains one, ignoring case (full-width
     Latin letters match as Latin). Android passes the saved stream title, a
     chosen episode's title and the stream's and collection's identities (for
@@ -2796,7 +2811,14 @@ tablet and TV have the same setting, control and display.
     glossary turns on or off, held text keeps its recognized form and is
     re-evaluated at the next sample, so chips switch between glossary forms
     and translations without being dropped. Titles are not logged.
-  - Today the glossary holds 37 fixed sumo terms, romanized rather than
+  - The sumo terms, both batches' title-match words and the boundary terms
+    are data in `providers/jsa/sumo-glossary.json`, edited by hand and read
+    by the shared core, which checks it in its tests (each term's spelling
+    against its kana; Makuuchi and Stable are exempt, as explained there).
+    It has a `terms` batch (`words`, `boundaries`, `entries` of `source`,
+    `english` and an optional `standalone`) and a `names` batch (`words`
+    and `boundaries`) for the rikishi names.
+  - The glossary holds 37 fixed sumo terms, romanized rather than
     translated (user decision 2026-12-15): 前頭 → Maegashira, 場所 → Basho,
     千秋楽 → Senshuraku, 優勝 → Yusho and the divisions, ranks and words
     around a tournament, including words with everyday meanings (初日, 中日,
@@ -2806,9 +2828,32 @@ tablet and TV have the same setting, control and display.
     its spelling and capitalization where it uses the term (ranks and
     divisions in its banzuke, Kimarite in its results, Shukun-sho in its
     prizes, Oyakata in its members list; 部屋 → Stable, its English for the
-    word), and the same style otherwise: capitalized and without macrons. Rikishi names
-    from the Japan Sumo Association's lists follow in later changes; the core
-    already combines two lists, the newer one winning for a source both have.
+    word), and the same style otherwise: capitalized and without macrons.
+  - **Rikishi names.** The app ships a names-only copy of the Japan Sumo
+    Association's banzuke, all six divisions (user decisions 2026-12-15,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7754487868),
+    and 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7772852899)).
+    For each rikishi it keeps only the JSA's rikishi id, the shikona in kanji
+    (what is recognized), its kana reading (the check above) and the JSA's
+    official romaji (what is shown), per basho. Nothing else from the JSA's
+    pages is kept: no rank, stable, profile, record, photo or page markup,
+    and the entries are ordered by id rather than rank. The shared core
+    combines the two most recent basho, the newer one winning for a kanji
+    both have, so a replay of the previous basho still finds names that
+    changed or left; a sumo term wins over a name with the same kanji. The
+    JSA's site serves only the current banzuke, so the first copy holds one
+    basho (November 2026); the next refresh keeps it beside the new one.
+    The app does not fetch lists yet: checking for a new list while it runs
+    is a later change.
+  - The shipped copy is `providers/jsa/rikishi-names.json`, written by
+    `mise run jsa-names` (`tools/jsa-names`). The tool reads the current
+    English banzuke (six requests) and the Japanese profile page of each
+    rikishi whose kanji and reading are not already shipped under the same
+    id and romaji, one request at a time at least a second apart, with a
+    generic User-Agent. It caches only the parsed names, never the pages,
+    so a rerun fetches only what it lacks, and keeps the newest basho
+    already shipped as the previous one.
 - **On-device and transient.** Frames, recognized text and translations stay
   in memory; Tachiai never saves, logs or sends them off the device. ML Kit's
   on-device translator may write recognized text and its translation to the

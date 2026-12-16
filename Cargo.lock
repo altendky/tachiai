@@ -775,6 +775,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tachiai-jsa-names"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tachiai-core",
+]
+
+[[package]]
 name = "tachiai-model"
 version = "0.1.0"
 dependencies = [

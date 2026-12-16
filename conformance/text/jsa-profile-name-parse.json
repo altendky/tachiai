@@ -1,0 +1,57 @@
+{
+  "function": "jsa_profile_name_parse",
+  "description": "A rikishi's kanji shikona and its kana reading from the Japan Sumo Association's Japanese profile page (#1752): the first word of the large name heading (the shikona, before the given name and rank) and the first word of the parenthesized reading after it. Nothing else on the page is read (user decision 2026-12-16: names only). Null without the heading or when the reading is not kana. Pages are synthetic, in the real page's shape, with placeholder given names.",
+  "cases": [
+    {
+      "name": "a profile",
+      "input": {
+        "body": "<!DOCTYPE html>\n<html lang=\"ja\"><head><title>力士プロフィール</title></head><body>\n<div class=\"mdSection1\"><table class=\"mdTable2\">\n<tr>\n<td colspan=\"2\"><span class=\"fntXL\" style=\"font-weight:bold\">大の里 太郎&emsp;&emsp;&emsp;東横綱</span><br>\n            (おおのさと たろう)</td>\n</tr>\n<tr class=\"line1\"><th>所属部屋</th><td>部屋名</td></tr>\n</table></div>\n</body></html>\n"
+      },
+      "expected": {
+        "shikona": "大の里",
+        "reading": "おおのさと"
+      }
+    },
+    {
+      "name": "a shikona without a given name",
+      "input": {
+        "body": "<!DOCTYPE html>\n<html lang=\"ja\"><head><title>力士プロフィール</title></head><body>\n<div class=\"mdSection1\"><table class=\"mdTable2\">\n<tr>\n<td colspan=\"2\"><span class=\"fntXL\" style=\"font-weight:bold\">甲山&emsp;西前頭一枚目</span><br/> (こうやま)</td>\n</tr>\n<tr class=\"line1\"><th>所属部屋</th><td>部屋名</td></tr>\n</table></div>\n</body></html>\n"
+      },
+      "expected": {
+        "shikona": "甲山",
+        "reading": "こうやま"
+      }
+    },
+    {
+      "name": "references, full-width parentheses and a closed break",
+      "input": {
+        "body": "<!DOCTYPE html>\n<html lang=\"ja\"><head><title>力士プロフィール</title></head><body>\n<div class=\"mdSection1\"><table class=\"mdTable2\">\n<tr>\n<td colspan=\"2\"><span class=\"fntXL\" style=\"font-weight:bold\">&#x7532;&#28023;&nbsp;次郎</span><br />\n（こううみ　じろう）</td>\n</tr>\n<tr class=\"line1\"><th>所属部屋</th><td>部屋名</td></tr>\n</table></div>\n</body></html>\n"
+      },
+      "expected": {
+        "shikona": "甲海",
+        "reading": "こううみ"
+      }
+    },
+    {
+      "name": "a reading that is not kana",
+      "input": {
+        "body": "<!DOCTYPE html>\n<html lang=\"ja\"><head><title>力士プロフィール</title></head><body>\n<div class=\"mdSection1\"><table class=\"mdTable2\">\n<tr>\n<td colspan=\"2\"><span class=\"fntXL\" style=\"font-weight:bold\">甲山 太郎</span><br>(Koyama Taro)</td>\n</tr>\n<tr class=\"line1\"><th>所属部屋</th><td>部屋名</td></tr>\n</table></div>\n</body></html>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "text between the heading and the reading",
+      "input": {
+        "body": "<!DOCTYPE html>\n<html lang=\"ja\"><head><title>力士プロフィール</title></head><body>\n<div class=\"mdSection1\"><table class=\"mdTable2\">\n<tr>\n<td colspan=\"2\"><span class=\"fntXL\" style=\"font-weight:bold\">甲山 太郎</span><br><a>(こうやま)</a></td>\n</tr>\n<tr class=\"line1\"><th>所属部屋</th><td>部屋名</td></tr>\n</table></div>\n</body></html>\n"
+      },
+      "expected": null
+    },
+    {
+      "name": "no heading",
+      "input": {
+        "body": "<html><body><p>(こうやま)</p></body></html>"
+      },
+      "expected": null
+    }
+  ]
+}

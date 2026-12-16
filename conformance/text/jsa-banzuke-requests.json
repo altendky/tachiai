@@ -1,0 +1,42 @@
+{
+  "function": "jsa_banzuke_requests",
+  "description": "The requests for the Japan Sumo Association's current English banzuke (#1752): a form POST per division, makuuchi (1) to jonokuchi (6), each answering with the whole division. The JSA answers with the current basho whatever basho_id says, so it is left empty.",
+  "cases": [
+    {
+      "name": "all six divisions",
+      "input": {},
+      "expected": [
+        {
+          "division": 1,
+          "url": "https://www.sumo.or.jp/EnHonbashoBanzuke/indexAjax/1/1/",
+          "form": "kakuzuke_id=1&basho_id=&page=1"
+        },
+        {
+          "division": 2,
+          "url": "https://www.sumo.or.jp/EnHonbashoBanzuke/indexAjax/2/1/",
+          "form": "kakuzuke_id=2&basho_id=&page=1"
+        },
+        {
+          "division": 3,
+          "url": "https://www.sumo.or.jp/EnHonbashoBanzuke/indexAjax/3/1/",
+          "form": "kakuzuke_id=3&basho_id=&page=1"
+        },
+        {
+          "division": 4,
+          "url": "https://www.sumo.or.jp/EnHonbashoBanzuke/indexAjax/4/1/",
+          "form": "kakuzuke_id=4&basho_id=&page=1"
+        },
+        {
+          "division": 5,
+          "url": "https://www.sumo.or.jp/EnHonbashoBanzuke/indexAjax/5/1/",
+          "form": "kakuzuke_id=5&basho_id=&page=1"
+        },
+        {
+          "division": 6,
+          "url": "https://www.sumo.or.jp/EnHonbashoBanzuke/indexAjax/6/1/",
+          "form": "kakuzuke_id=6&basho_id=&page=1"
+        }
+      ]
+    }
+  ]
+}

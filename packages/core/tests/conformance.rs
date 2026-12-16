@@ -126,6 +126,12 @@ fn opaque_call(
             live_cache_index_new(call.arg("max_bytes")?, call.arg("record_margin_ms")?)
         }
         "glossary_new" => glossary_new(call.arg("entries")?, call.arg("words")?),
+        "glossary_from_batches" => glossary_from_batches(call.arg("batches")?),
+        "glossary_select" => {
+            let glossary = call.opaque("glossary")?;
+            glossary_select(opaque_ref(&glossary)?, call.arg("names")?)
+        }
+        "sumo_glossary" => sumo_glossary(call.arg("lists")?),
         other => return Err(format!("`{other}` returns no handle")),
     };
     call.finish()?;
@@ -142,7 +148,13 @@ fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, Str
 }
 
 /// The functions returning a handle, which have vectors through a `view`.
-const OPAQUE_FUNCTIONS: &[&str] = &["live_cache_index_new", "glossary_new"];
+const OPAQUE_FUNCTIONS: &[&str] = &[
+    "live_cache_index_new",
+    "glossary_new",
+    "glossary_from_batches",
+    "glossary_select",
+    "sumo_glossary",
+];
 
 fn output<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
@@ -443,6 +455,16 @@ functions! {
     sumo_terms_glossary();
     sumo_glossary_words();
     frame_text_glossary(#[opaque] glossary, held, romanize);
+    glossary_lists_recent(lists);
+    glossary_lists_entries(lists);
+    // The JSA's rikishi names for the sumo glossary (#1752).
+    jsa_banzuke_requests();
+    jsa_profile_url(rikishi_id);
+    jsa_banzuke_parse(body);
+    jsa_profile_name_parse(body);
+    jsa_names_needed(lists, divisions);
+    jsa_names_list(divisions, lists, profiles);
+    sumo_names_recent(lists);
     // Translating provider text (#1383).
     translation_source_languages();
     translation_source_language_valid(tag);

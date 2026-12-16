@@ -1,0 +1,279 @@
+{
+  "function": "jsa_names_list",
+  "description": "A basho's names-only list from its banzuke divisions (#1752, user decision 2026-12-16): per rikishi only the id, the kanji shikona and its reading (known from a list under the same id and romaji, otherwise read from the profile; the first profile for an id wins) and the official romaji, ordered by id rather than rank. A rikishi with neither is left out. Null without divisions or when they are from different basho (the banzuke changed between requests). Lists, banzuke and profiles are synthetic.",
+  "cases": [
+    {
+      "name": "known names and profiles",
+      "input": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              },
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900002,
+            "name": {
+              "shikona": "乙山",
+              "reading": "おつやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙山",
+              "reading": "へいやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙川",
+              "reading": "へいかわ"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "edition": 100001,
+        "entries": [
+          {
+            "id": 900001,
+            "source": "甲山",
+            "reading": "こうやま",
+            "english": "Koyama"
+          },
+          {
+            "id": 900002,
+            "source": "乙山",
+            "reading": "おつやま",
+            "english": "Otsuyama"
+          },
+          {
+            "id": 900003,
+            "source": "丙山",
+            "reading": "へいやま",
+            "english": "Heiyama"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a rikishi without a name is left out",
+      "input": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              },
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "lists": [],
+        "profiles": [
+          {
+            "rikishiId": 900002,
+            "name": {
+              "shikona": "乙山",
+              "reading": "おつやま"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "edition": 100001,
+        "entries": [
+          {
+            "id": 900002,
+            "source": "乙山",
+            "reading": "おつやま",
+            "english": "Otsuyama"
+          }
+        ]
+      }
+    },
+    {
+      "name": "divisions from different basho",
+      "input": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100002,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          }
+        ],
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900002,
+            "name": {
+              "shikona": "乙山",
+              "reading": "おつやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙山",
+              "reading": "へいやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙川",
+              "reading": "へいかわ"
+            }
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "no divisions",
+      "input": {
+        "divisions": [],
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900002,
+            "name": {
+              "shikona": "乙山",
+              "reading": "おつやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙山",
+              "reading": "へいやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙川",
+              "reading": "へいかわ"
+            }
+          }
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

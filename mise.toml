@@ -47,6 +47,10 @@ run = "bash scripts/check-core.sh"
 description = "Build the shared native library and generate Kotlin/Swift bindings"
 run = "bash scripts/build-core-bindings.sh"
 
+[tasks.jsa-names]
+description = "Refresh the shipped names-only rikishi lists from the Japan Sumo Association's site (network; manual only)"
+run = "cargo run --locked -p tachiai-jsa-names --"
+
 [tasks.core-apple]
 description = "Build the shared native library as an Apple XCFramework (macOS)"
 run = "bash scripts/build-core-apple.sh"

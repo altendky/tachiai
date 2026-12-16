@@ -1,0 +1,262 @@
+{
+  "function": "glossary_select",
+  "description": "The glossary for a stream with these names (#1752): only the batches whose title-match words one of the names contains, ignoring case (a batch without words always applies), each keeping its rules. Viewed through its mismatches, which show which batches remain. Entries are synthetic; the names are the JSA's (November 2026 banzuke).",
+  "view": "glossary_mismatches",
+  "cases": [
+    {
+      "name": "one batch applies",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "湘南乃海",
+                    "reading": "しょうなんのうみ",
+                    "english": "Shonannoumi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "A",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "B",
+                    "standalone": false
+                  },
+                  {
+                    "source": "美ノ海",
+                    "reading": "ちゅらのうみ",
+                    "english": "Churanoumi",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "names": [
+          "大相撲LIVE"
+        ]
+      },
+      "expected": [
+        {
+          "source": "湘南乃海",
+          "romaji": "Shōnannōmi",
+          "english": "Shonannoumi"
+        }
+      ]
+    },
+    {
+      "name": "the other applies",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "湘南乃海",
+                    "reading": "しょうなんのうみ",
+                    "english": "Shonannoumi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "A",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "B",
+                    "standalone": false
+                  },
+                  {
+                    "source": "美ノ海",
+                    "reading": "ちゅらのうみ",
+                    "english": "Churanoumi",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA NEWS"
+        ]
+      },
+      "expected": [
+        {
+          "source": "美ノ海",
+          "romaji": "Churanōmi",
+          "english": "Churanoumi"
+        }
+      ]
+    },
+    {
+      "name": "both apply",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "湘南乃海",
+                    "reading": "しょうなんのうみ",
+                    "english": "Shonannoumi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "A",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "B",
+                    "standalone": false
+                  },
+                  {
+                    "source": "美ノ海",
+                    "reading": "ちゅらのうみ",
+                    "english": "Churanoumi",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "names": [
+          "相撲 news"
+        ]
+      },
+      "expected": [
+        {
+          "source": "湘南乃海",
+          "romaji": "Shōnannōmi",
+          "english": "Shonannoumi"
+        },
+        {
+          "source": "美ノ海",
+          "romaji": "Churanōmi",
+          "english": "Churanoumi"
+        }
+      ]
+    },
+    {
+      "name": "none applies",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "湘南乃海",
+                    "reading": "しょうなんのうみ",
+                    "english": "Shonannoumi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "A",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "B",
+                    "standalone": false
+                  },
+                  {
+                    "source": "美ノ海",
+                    "reading": "ちゅらのうみ",
+                    "english": "Churanoumi",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "names": [
+          "Drama"
+        ]
+      },
+      "expected": []
+    }
+  ]
+}

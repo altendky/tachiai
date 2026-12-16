@@ -9,187 +9,224 @@
         {
           "source": "幕内",
           "reading": null,
-          "english": "Makuuchi"
+          "english": "Makuuchi",
+          "standalone": false
         },
         {
           "source": "十両",
           "reading": null,
-          "english": "Juryo"
+          "english": "Juryo",
+          "standalone": false
         },
         {
           "source": "幕下",
           "reading": null,
-          "english": "Makushita"
+          "english": "Makushita",
+          "standalone": false
         },
         {
           "source": "三段目",
           "reading": null,
-          "english": "Sandanme"
+          "english": "Sandanme",
+          "standalone": false
         },
         {
           "source": "序二段",
           "reading": null,
-          "english": "Jonidan"
+          "english": "Jonidan",
+          "standalone": false
         },
         {
           "source": "序ノ口",
           "reading": null,
-          "english": "Jonokuchi"
+          "english": "Jonokuchi",
+          "standalone": false
         },
         {
           "source": "横綱",
           "reading": null,
-          "english": "Yokozuna"
+          "english": "Yokozuna",
+          "standalone": false
         },
         {
           "source": "大関",
           "reading": null,
-          "english": "Ozeki"
+          "english": "Ozeki",
+          "standalone": false
         },
         {
           "source": "関脇",
           "reading": null,
-          "english": "Sekiwake"
+          "english": "Sekiwake",
+          "standalone": false
         },
         {
           "source": "小結",
           "reading": null,
-          "english": "Komusubi"
+          "english": "Komusubi",
+          "standalone": false
         },
         {
           "source": "前頭",
           "reading": null,
-          "english": "Maegashira"
+          "english": "Maegashira",
+          "standalone": false
         },
         {
           "source": "三役",
           "reading": null,
-          "english": "Sanyaku"
+          "english": "Sanyaku",
+          "standalone": false
         },
         {
           "source": "関取",
           "reading": null,
-          "english": "Sekitori"
+          "english": "Sekitori",
+          "standalone": false
         },
         {
           "source": "力士",
           "reading": null,
-          "english": "Rikishi"
+          "english": "Rikishi",
+          "standalone": false
         },
         {
           "source": "親方",
           "reading": null,
-          "english": "Oyakata"
+          "english": "Oyakata",
+          "standalone": false
         },
         {
           "source": "行司",
           "reading": null,
-          "english": "Gyoji"
+          "english": "Gyoji",
+          "standalone": false
         },
         {
           "source": "呼出",
           "reading": null,
-          "english": "Yobidashi"
+          "english": "Yobidashi",
+          "standalone": false
         },
         {
           "source": "部屋",
           "reading": null,
-          "english": "Stable"
+          "english": "Stable",
+          "standalone": false
         },
         {
           "source": "場所",
           "reading": null,
-          "english": "Basho"
+          "english": "Basho",
+          "standalone": false
         },
         {
           "source": "本場所",
           "reading": null,
-          "english": "Honbasho"
+          "english": "Honbasho",
+          "standalone": false
         },
         {
           "source": "番付",
           "reading": null,
-          "english": "Banzuke"
+          "english": "Banzuke",
+          "standalone": false
         },
         {
           "source": "初日",
           "reading": null,
-          "english": "Shonichi"
+          "english": "Shonichi",
+          "standalone": false
         },
         {
           "source": "中日",
           "reading": null,
-          "english": "Nakabi"
+          "english": "Nakabi",
+          "standalone": false
         },
         {
           "source": "千秋楽",
           "reading": null,
-          "english": "Senshuraku"
+          "english": "Senshuraku",
+          "standalone": false
         },
         {
           "source": "取組",
           "reading": null,
-          "english": "Torikumi"
+          "english": "Torikumi",
+          "standalone": false
         },
         {
           "source": "結びの一番",
           "reading": null,
-          "english": "Musubi no ichiban"
+          "english": "Musubi no ichiban",
+          "standalone": false
         },
         {
           "source": "土俵",
           "reading": null,
-          "english": "Dohyo"
+          "english": "Dohyo",
+          "standalone": false
         },
         {
           "source": "土俵入り",
           "reading": null,
-          "english": "Dohyo-iri"
+          "english": "Dohyo-iri",
+          "standalone": false
         },
         {
           "source": "決まり手",
           "reading": null,
-          "english": "Kimarite"
+          "english": "Kimarite",
+          "standalone": false
         },
         {
           "source": "勝ち越し",
           "reading": null,
-          "english": "Kachi-koshi"
+          "english": "Kachi-koshi",
+          "standalone": false
         },
         {
           "source": "負け越し",
           "reading": null,
-          "english": "Make-koshi"
+          "english": "Make-koshi",
+          "standalone": false
         },
         {
           "source": "優勝",
           "reading": null,
-          "english": "Yusho"
+          "english": "Yusho",
+          "standalone": false
         },
         {
           "source": "懸賞",
           "reading": null,
-          "english": "Kensho"
+          "english": "Kensho",
+          "standalone": false
         },
         {
           "source": "金星",
           "reading": null,
-          "english": "Kinboshi"
+          "english": "Kinboshi",
+          "standalone": false
         },
         {
           "source": "殊勲賞",
           "reading": null,
-          "english": "Shukun-sho"
+          "english": "Shukun-sho",
+          "standalone": false
         },
         {
           "source": "敢闘賞",
           "reading": null,
-          "english": "Kanto-sho"
+          "english": "Kanto-sho",
+          "standalone": false
         },
         {
           "source": "技能賞",
           "reading": null,
-          "english": "Gino-sho"
+          "english": "Gino-sho",
+          "standalone": false
         }
       ]
     }

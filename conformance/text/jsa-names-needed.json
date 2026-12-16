@@ -1,0 +1,127 @@
+{
+  "function": "jsa_names_needed",
+  "description": "The rikishi on a banzuke whose kanji and reading are not known (#1752): no list, shipped or given, has them under the same rikishi id and romaji, as for a new rikishi or a changed shikona. Their profile pages remain to be read, in the banzuke's order, each id once. Lists and banzuke are synthetic, with ids no shipped list has.",
+  "cases": [
+    {
+      "name": "nothing known",
+      "input": {
+        "lists": [],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              },
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        900001,
+        900002,
+        900003
+      ]
+    },
+    {
+      "name": "a known name is not read again; a changed one is",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              },
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        900002,
+        900003
+      ]
+    },
+    {
+      "name": "no divisions",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": []
+      },
+      "expected": []
+    }
+  ]
+}

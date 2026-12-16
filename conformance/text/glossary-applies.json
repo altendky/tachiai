@@ -1,6 +1,6 @@
 {
   "function": "glossary_applies",
-  "description": "Whether a glossary applies to a stream with these names (its title, channel or source name): one of them contains one of the glossary's activation words, ignoring case, with full-width Latin letters matching as Latin (#1752, user decision 2026-12-16: the sumo glossary applies only on sumo programmes, other programmes are translated as before). Blank words are ignored; a glossary without words applies to every stream. Stream names are synthetic or public channel names.",
+  "description": "Whether a glossary applies to a stream with these names (its title, channel or source name): one of them contains one of the glossary's activation words, ignoring case, with full-width Latin letters matching as Latin (#1752, user decision 2026-12-16: the sumo glossary applies only on sumo programmes, other programmes are translated as before). Blank words are ignored; a glossary without words applies to every stream. Stream names are synthetic or public channel names. A glossary of several batches applies when any batch does. A glossary of several batches applies when any batch does.",
   "cases": [
     {
       "name": "an ABEMA sumo programme",
@@ -16,12 +16,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -46,12 +48,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -76,12 +80,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -108,12 +114,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -138,12 +146,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -168,12 +178,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -198,12 +210,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -229,12 +243,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -254,12 +270,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -284,12 +302,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -311,12 +331,14 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "Maegashira"
+                "english": "Maegashira",
+                "standalone": false
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "Basho"
+                "english": "Basho",
+                "standalone": false
               }
             ]
           }
@@ -326,6 +348,180 @@
         ]
       },
       "expected": true
+    },
+    {
+      "name": "batches: 大相撲LIVE",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "湘南乃海",
+                    "reading": "しょうなんのうみ",
+                    "english": "Shonannoumi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "A",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "B",
+                    "standalone": false
+                  },
+                  {
+                    "source": "美ノ海",
+                    "reading": "ちゅらのうみ",
+                    "english": "Churanoumi",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "names": [
+          "大相撲LIVE"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "batches: ABEMA NEWS",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "湘南乃海",
+                    "reading": "しょうなんのうみ",
+                    "english": "Shonannoumi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "A",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "B",
+                    "standalone": false
+                  },
+                  {
+                    "source": "美ノ海",
+                    "reading": "ちゅらのうみ",
+                    "english": "Churanoumi",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA NEWS"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "batches: Drama",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "湘南乃海",
+                    "reading": "しょうなんのうみ",
+                    "english": "Shonannoumi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "A",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "甲",
+                    "reading": null,
+                    "english": "B",
+                    "standalone": false
+                  },
+                  {
+                    "source": "美ノ海",
+                    "reading": "ちゅらのうみ",
+                    "english": "Churanoumi",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "names": [
+          "Drama"
+        ]
+      },
+      "expected": false
     }
   ]
 }

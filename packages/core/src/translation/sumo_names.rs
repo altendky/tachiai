@@ -45,7 +45,7 @@ struct Shipped {
 }
 
 /// The shipped lists, as written by `tools/jsa-names`.
-fn shipped_lists() -> Vec<GlossaryList> {
+pub(super) fn shipped_lists() -> Vec<GlossaryList> {
     serde_json::from_str::<Shipped>(SHIPPED)
         .expect("providers/jsa/rikishi-names.json is checked by the core's tests")
         .lists
@@ -370,8 +370,9 @@ fn sumo_name_entries(lists: Vec<GlossaryList>) -> Vec<GlossaryEntry> {
 /// The sumo glossary, in two batches from `providers/jsa/sumo-glossary.json`
 /// with their title-match words and boundary terms: the fixed sumo terms,
 /// which win over a name with the same source, then the rikishi names of
-/// the two most recent basho among the shipped lists and `lists` (none are
-/// fetched yet), one-kanji names standalone.
+/// the two most recent basho among the shipped lists and `lists` (those a
+/// platform stored after checking for a new list,
+/// [`super::jsa_names_update`]), one-kanji names standalone.
 #[export]
 pub fn sumo_glossary(lists: Vec<GlossaryList>) -> Arc<Glossary> {
     let data = sumo_glossary_data();

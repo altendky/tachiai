@@ -15,6 +15,7 @@ import net.fstab.tachiai.core.FrameTextElement as CoreFrameTextElement
 import net.fstab.tachiai.core.FrameTextFeed as CoreFrameTextFeed
 import net.fstab.tachiai.core.FrameTextLine as CoreFrameTextLine
 import net.fstab.tachiai.core.Glossary
+import net.fstab.tachiai.core.GlossaryList
 import net.fstab.tachiai.core.ViewerInsets as CoreViewerInsets
 import net.fstab.tachiai.core.frameTextBoxesOverlap as coreFrameTextBoxesOverlap
 import net.fstab.tachiai.core.frameTextChipPlace
@@ -95,27 +96,45 @@ internal data class HeldFrameText(val id: Long, val text: String, val box: Viewe
     /** A romanized reading or glossary forms shown instead of a translation. */
     val literal: String? = null)
 
+/** The sumo glossary with the shipped rikishi names only, built once on first use. */
+private val shippedNamesGlossary: Glossary by lazy { sumoGlossary(emptyList()) }
+
+/** The sumo glossary with the names lists the app has stored (#1752), once any are. */
+@Volatile private var storedNamesGlossary: Glossary? = null
+
 /**
  * The glossary applied to recognized text (#1752): the shared core's sumo
- * glossary, its terms and the rikishi names of the two most recent basho the
- * app ships, each batch with its own rules. Built once and kept for the
- * process.
+ * glossary, its terms and the rikishi names of the two most recent basho among
+ * those the app ships and those it has stored after checking the JSA's list
+ * ([JsaNamesUpdates]), each batch with its own rules. Kept for the process and
+ * replaced when the stored lists change.
  */
-internal val recognizedTextGlossary: Glossary by lazy { sumoGlossary(emptyList()) }
+internal val recognizedTextGlossary: Glossary get() = storedNamesGlossary ?: shippedNamesGlossary
 
-/** The last names' glossary, so the same names keep the same glossary object. */
-@Volatile private var selectedGlossary: Pair<List<String>, Glossary>? = null
+/**
+ * Builds the glossary with these stored names lists and makes it the process's
+ * glossary. Running pipelines switch to it at their next attach, as for a live
+ * channel's programme change. Worker threads only: the core builds it.
+ */
+internal fun useStoredNamesLists(lists: List<GlossaryList>) {
+    storedNamesGlossary = if (lists.isEmpty()) null else sumoGlossary(lists)
+}
+
+/** The last names' glossary and the glossary it was chosen from, so the same names keep the same object. */
+@Volatile private var selectedGlossary: Triple<Glossary, List<String>, Glossary>? = null
 
 /**
  * The glossary for a feed with these names (stream title, channel or source
  * name): the core keeps only the batches whose title-match words the names
  * contain (only sumo programmes, user decision 2026-12-16), or null when
- * none does. The same names give the same object. The names are never logged.
+ * none does. The same names give the same object until the stored names lists
+ * change. The names are never logged.
  */
 internal fun frameTextGlossaryFor(streamNames: List<String>): Glossary? {
-    if (!glossaryApplies(recognizedTextGlossary, streamNames)) return null
-    selectedGlossary?.let { (names, glossary) -> if (names == streamNames) return glossary }
-    return glossarySelect(recognizedTextGlossary, streamNames).also { selectedGlossary = streamNames to it }
+    val glossary = recognizedTextGlossary
+    if (!glossaryApplies(glossary, streamNames)) return null
+    selectedGlossary?.let { (from, names, selected) -> if (from === glossary && names == streamNames) return selected }
+    return glossarySelect(glossary, streamNames).also { selectedGlossary = Triple(glossary, streamNames, it) }
 }
 
 /** A translation ready to show over its source block, in sampled-frame pixels. */

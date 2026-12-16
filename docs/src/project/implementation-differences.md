@@ -106,7 +106,11 @@ printed readings, applies the glossary
 names choose it (including a live channel's airing programme) and judges player
 discontinuities; Android captures frames,
 computes their signatures, recognizes text and translates it, and looks up a
-live ABEMA channel's schedule.
+live ABEMA channel's schedule. The core also decides when to check the JSA's
+names list for the glossary, which pages to read, the list built from them and
+what is stored; Android makes the requests, stores the core's text and swaps
+its glossary. Only Android checks for a new list, as only Android translates
+text in the video.
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).

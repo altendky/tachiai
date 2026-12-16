@@ -164,11 +164,27 @@ without a separate exception:
   Association's banzuke built into the app: per rikishi only the JSA's
   rikishi id, the kanji shikona, its kana reading and the official romaji,
   per basho (user decision 2026-12-16). No other JSA content (pages,
-  photos, profiles, records, ranks or stables) is stored or shipped. The app
-  makes no request for it; the copy is refreshed by a developer tool
-  (`tools/jsa-names`) that fetches the public English banzuke and profile
-  pages sequentially, at least a second apart, with a generic User-Agent and
-  no account or cookies, and caches only the parsed names.
+  photos, profiles, records, ranks or stables) is stored or shipped. The copy
+  is refreshed by a developer tool (`tools/jsa-names`) that fetches the
+  public English banzuke and profile pages sequentially, at least a second
+  apart, with a generic User-Agent and no account or cookies, and caches only
+  the parsed names.
+- **Checking for a new names list**
+  ([#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7776082932),
+  user decision 2026-12-16). While the app runs, Android checks the same
+  public JSA pages itself about once a day: the six English banzuke requests,
+  then profile pages only for new or renamed rikishi, at most 120 per check.
+  Requests go directly over the device's normal network to
+  `https://www.sumo.or.jp`, not through a provider route, one at a time at
+  least 1.5 s apart, with the core's generic User-Agent (no app, device,
+  account or personal details), no cookies (with a process-wide cookie
+  handler installed, no request is made), no redirects or caches, small timeouts and at most 1 MiB per answer. Answers are read only by
+  the core's parsers in memory; pages are never stored or logged. Only the
+  names-only lists (rikishi id, kanji, kana, official romaji, basho) are
+  stored, in the app's no-backup storage, for at most the two most recent
+  basho. The check's time and failure count are stored beside them. A failed
+  check is quiet and backs off from 1 h to a day. Debug builds log only the
+  check's result, request count and duration; never URLs, names or answers.
 - **Logs** under `TachiaiFrameText` hold only numbers and states: capture,
   recognition and translation milliseconds, block counts, the sampling interval,
   the running state, reset causes, name-pairing geometry (counts, overlap and

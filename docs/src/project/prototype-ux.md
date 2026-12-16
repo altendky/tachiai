@@ -2844,8 +2844,30 @@ tablet and TV have the same setting, control and display.
     changed or left; a sumo term wins over a name with the same kanji. The
     JSA's site serves only the current banzuke, so the first copy holds one
     basho (November 2026); the next refresh keeps it beside the new one.
-    The app does not fetch lists yet: checking for a new list while it runs
-    is a later change.
+  - **Checking for a new list** (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7776082932)).
+    While the app runs, Android checks the JSA's English banzuke about once a
+    day, directly over the device's normal network rather than a provider
+    route. A check is due at once on the first start, a day after the last
+    completed one, and after one that did not complete in 1 h, doubled for
+    each further one up to a day; it starts when the viewer activity resumes
+    and stops before its next request when it pauses. A check makes the six
+    banzuke requests and then reads profile pages only for rikishi whose
+    kanji and reading no shipped or stored list has under the same id and
+    romaji (new or renamed rikishi), at most 120 per check. Requests are
+    made one at a time, at least 1.5 s apart, with a generic User-Agent,
+    no cookies or redirects, 10 s to connect, 15 s to read and at most 1 MiB
+    per answer. The answers go only to the core's parsers. The app stores the
+    resulting names-only lists in its no-backup storage (`jsa-names.json`,
+    the core's text): of the two most recent basho among the shipped and
+    stored lists, those the shipped copy does not have, so an app update that
+    ships a basho replaces the stored copy. Names read before a check stops
+    are kept, so the next check reads only what is still missing. A stored
+    list replaces the process's glossary at once; text in the video picks it
+    up at the next viewer tick, as for a programme change. A failed check
+    changes nothing visible: the shipped and stored lists stay in use. Debug
+    builds log one `NAMES_UPDATE` line per check under `TachiaiFrameText`
+    with its result, request count and duration only.
   - The shipped copy is `providers/jsa/rikishi-names.json`, written by
     `mise run jsa-names` (`tools/jsa-names`). The tool reads the current
     English banzuke (six requests) and the Japanese profile page of each
@@ -2869,8 +2891,9 @@ tablet and TV have the same setting, control and display.
 Provider-free JVM tests cover stability and hold, box mapping and chip
 placement within the overlay insets, enablement (provider default, temporary
 override, unavailable frames, inset skipped), the unchanged-frame check,
-romanization, the reading-above-name pairing, the glossary, the stored setting,
-and that logs carry only numbers.
+romanization, the reading-above-name pairing, the glossary, the names list
+check's requests and stored lists, the stored setting, and that logs carry only
+numbers.
 
 On 2026-11-25 the coordinator measured a SHIELD Android TV (Android 11)
 playing an ABEMA sumo day-15 replay as a single feed:

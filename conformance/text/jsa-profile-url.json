@@ -1,0 +1,13 @@
+{
+  "function": "jsa_profile_url",
+  "description": "A rikishi's Japanese profile page on the Japan Sumo Association's site, the only place with the kanji shikona and its kana reading (#1752).",
+  "cases": [
+    {
+      "name": "by rikishi id",
+      "input": {
+        "rikishiId": 4227
+      },
+      "expected": "https://www.sumo.or.jp/ResultRikishiData/profile/4227/"
+    }
+  ]
+}

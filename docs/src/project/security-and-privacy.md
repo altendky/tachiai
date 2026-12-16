@@ -159,6 +159,16 @@ without a separate exception:
   memory to show chips. Text is translated with the on-device translator, and
   readings and glossary forms are applied locally. They are cleared with the frame;
   the translation cache for them is a separate 128-entry in-memory cache.
+- **Shipped rikishi names** ([#1752](https://github.com/altendky/tachiai/issues/1752)).
+  The glossary's names come from a names-only copy of the Japan Sumo
+  Association's banzuke built into the app: per rikishi only the JSA's
+  rikishi id, the kanji shikona, its kana reading and the official romaji,
+  per basho (user decision 2026-12-16). No other JSA content (pages,
+  photos, profiles, records, ranks or stables) is stored or shipped. The app
+  makes no request for it; the copy is refreshed by a developer tool
+  (`tools/jsa-names`) that fetches the public English banzuke and profile
+  pages sequentially, at least a second apart, with a generic User-Agent and
+  no account or cookies, and caches only the parsed names.
 - **Logs** under `TachiaiFrameText` hold only numbers and states: capture,
   recognition and translation milliseconds, block counts, the sampling interval,
   the running state, reset causes, name-pairing geometry (counts, overlap and

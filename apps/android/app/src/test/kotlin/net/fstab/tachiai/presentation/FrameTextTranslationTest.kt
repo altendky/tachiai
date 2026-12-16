@@ -459,6 +459,14 @@ class FrameTextTranslationTest {
         assertNull(frameTextGlossaryFor(emptyList()))
     }
 
+    @Test fun shippedRikishiNamesShowTheirOfficialRomaji() {
+        val pipeline = FrameTextPipeline(FakeTranslator(emptyMap()), scope, {}, { 0L }, recognizedTextGlossary) {}
+        val sample = FakeSample(listOf(block("横綱 大の里")))
+        pipeline.process(sample, 1, 0)
+        // The JSA's romaji from the shipped list, beside a sumo term; nothing is translated.
+        assertEquals(listOf("Yokozuna Onosato"), pipeline.process(sample, 1, 2_000).map { it.text })
+    }
+
     @Test fun glossaryFormsReplaceSourcesBeforeTranslation() = runBlocking {
         val lines = mutableListOf<String>()
         val glossed = "東 Maegashira 三枚目"; val translation = "East Maegashira No. 3"

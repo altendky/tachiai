@@ -1,0 +1,66 @@
+{
+  "function": "sumo_glossary",
+  "description": "The sumo glossary (#1752): the rikishi names of the two most recent basho among the shipped lists and the given ones, the newer basho winning for a kanji both have, and the fixed sumo terms, which win over a name with the same source; it applies with the sumo activation words (sumo programmes only, user decision 2026-12-16). Viewed through its mismatches: names whose romanized reading differs from the official romaji, which is used (user decision 2026-12-16). Lists are synthetic, with basho ids beyond any shipped list's; the names are the JSA's (November 2026 banzuke).",
+  "view": "glossary_mismatches",
+  "cases": [
+    {
+      "name": "newer names first; terms win; the older reading is not used",
+      "input": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900004,
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "id": 900002,
+                "source": "大の里",
+                "reading": "おおのざと",
+                "english": "Onozato"
+              }
+            ]
+          },
+          {
+            "edition": 100002,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "湘南乃海",
+                "reading": "しょうなんのうみ",
+                "english": "Shonannoumi"
+              },
+              {
+                "id": 900002,
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "id": 900003,
+                "source": "横綱",
+                "reading": "よこづな",
+                "english": "Yokozuna Taro"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "湘南乃海",
+          "romaji": "Shōnannōmi",
+          "english": "Shonannoumi"
+        },
+        {
+          "source": "美ノ海",
+          "romaji": "Churanōmi",
+          "english": "Churanoumi"
+        }
+      ]
+    }
+  ]
+}

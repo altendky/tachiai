@@ -1,0 +1,63 @@
+{
+  "function": "sumo_names_recent",
+  "description": "The rikishi name lists to keep (#1752, user decision 2026-12-15): the two most recent basho among the given lists and the lists the app ships, newest first; a basho given replaces the shipped copy of the same basho. Lists are synthetic, with basho ids beyond any shipped list's, so the shipped lists are older and are not kept.",
+  "cases": [
+    {
+      "name": "the two most recent",
+      "input": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲海",
+                "reading": "こううみ",
+                "english": "Kouumi"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": []
+          },
+          {
+            "edition": 100002,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "edition": 100002,
+          "entries": [
+            {
+              "id": 900001,
+              "source": "甲山",
+              "reading": "こうやま",
+              "english": "Koyama"
+            }
+          ]
+        },
+        {
+          "edition": 100001,
+          "entries": [
+            {
+              "id": 900001,
+              "source": "甲海",
+              "reading": "こううみ",
+              "english": "Kouumi"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

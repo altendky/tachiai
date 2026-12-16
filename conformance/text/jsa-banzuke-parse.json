@@ -1,0 +1,118 @@
+{
+  "function": "jsa_banzuke_parse",
+  "description": "One division of the Japan Sumo Association's English banzuke from its JSON answer (#1752): the basho id and each listed rikishi's id and official romaji shikona, in the answer's order, and nothing else (user decision 2026-12-16: names only; no rank, stable, birthplace or photo). Empty slots (banzuke_id 0) are skipped. The shikona is shown as the JSA's page shows it: before an ideographic space when there are two parts, otherwise before an opening parenthesis. Null when the answer is not a banzuke or lists no rikishi. Answers are synthetic, in the real answer's shape with placeholder values.",
+  "cases": [
+    {
+      "name": "a division",
+      "input": {
+        "body": "{\"BanzukeTable\": [{\"sort\": \"000000000000000\", \"banzuke_name\": \"Yokozuna\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 4227, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Onosato\"}, {\"sort\": \"000000000000000\", \"banzuke_name\": \"Yokozuna\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 3842, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Hoshoryu\"}], \"basho_name\": \"Grand Sumo Tournament\", \"year_jp\": \"2026\", \"lang\": \"EN\", \"kakuzuke_id\": \"1\", \"page\": \"1\", \"Kakuzuke\": \"Makuuchi&nbsp;Division\", \"list_max\": 2, \"basho_id\": 638, \"BashoInfo\": {\"basho_id\": 638}, \"Result\": \"1\"}"
+      },
+      "expected": {
+        "bashoId": 638,
+        "rikishi": [
+          {
+            "rikishiId": 4227,
+            "shikona": "Onosato"
+          },
+          {
+            "rikishiId": 3842,
+            "shikona": "Hoshoryu"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty slots are skipped",
+      "input": {
+        "body": "{\"BanzukeTable\": [{\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 900001, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Koyama\"}, {\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 0, \"kakuzuke_id\": \"1\", \"rikishi_id\": 0, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"\"}, {\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 900002, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Otsuyama\"}], \"basho_name\": \"Grand Sumo Tournament\", \"year_jp\": \"2026\", \"lang\": \"EN\", \"kakuzuke_id\": \"1\", \"page\": \"1\", \"Kakuzuke\": \"Makuuchi&nbsp;Division\", \"list_max\": 3, \"basho_id\": 100000, \"BashoInfo\": {\"basho_id\": 100000}, \"Result\": \"1\"}"
+      },
+      "expected": {
+        "bashoId": 100000,
+        "rikishi": [
+          {
+            "rikishiId": 900001,
+            "shikona": "Koyama"
+          },
+          {
+            "rikishiId": 900002,
+            "shikona": "Otsuyama"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the shikona alone",
+      "input": {
+        "body": "{\"BanzukeTable\": [{\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 900001, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Koyama　Taro\"}, {\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 900002, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Otsuyama (Otsu)\"}, {\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 900003, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \" Heiyama \"}], \"basho_name\": \"Grand Sumo Tournament\", \"year_jp\": \"2026\", \"lang\": \"EN\", \"kakuzuke_id\": \"1\", \"page\": \"1\", \"Kakuzuke\": \"Makuuchi&nbsp;Division\", \"list_max\": 3, \"basho_id\": 100000, \"BashoInfo\": {\"basho_id\": 100000}, \"Result\": \"1\"}"
+      },
+      "expected": {
+        "bashoId": 100000,
+        "rikishi": [
+          {
+            "rikishiId": 900001,
+            "shikona": "Koyama"
+          },
+          {
+            "rikishiId": 900002,
+            "shikona": "Otsuyama"
+          },
+          {
+            "rikishiId": 900003,
+            "shikona": "Heiyama"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ids written as strings",
+      "input": {
+        "body": "{\"BanzukeTable\": [{\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": \"1\", \"kakuzuke_id\": \"1\", \"rikishi_id\": \"900001\", \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Koyama\"}], \"basho_name\": \"Grand Sumo Tournament\", \"year_jp\": \"2026\", \"lang\": \"EN\", \"kakuzuke_id\": \"1\", \"page\": \"1\", \"Kakuzuke\": \"Makuuchi&nbsp;Division\", \"list_max\": 1, \"basho_id\": \"100000\", \"BashoInfo\": {\"basho_id\": \"100000\"}, \"Result\": \"1\"}"
+      },
+      "expected": {
+        "bashoId": 100000,
+        "rikishi": [
+          {
+            "rikishiId": 900001,
+            "shikona": "Koyama"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rows without an id or shikona are skipped",
+      "input": {
+        "body": "{\"BanzukeTable\": [{\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 0, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Koyama\"}, {\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 900002, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"\"}, {\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 1, \"kakuzuke_id\": \"1\", \"rikishi_id\": 900003, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"Heiyama\"}], \"basho_name\": \"Grand Sumo Tournament\", \"year_jp\": \"2026\", \"lang\": \"EN\", \"kakuzuke_id\": \"1\", \"page\": \"1\", \"Kakuzuke\": \"Makuuchi&nbsp;Division\", \"list_max\": 3, \"basho_id\": 100000, \"BashoInfo\": {\"basho_id\": 100000}, \"Result\": \"1\"}"
+      },
+      "expected": {
+        "bashoId": 100000,
+        "rikishi": [
+          {
+            "rikishiId": 900003,
+            "shikona": "Heiyama"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no rikishi",
+      "input": {
+        "body": "{\"BanzukeTable\": [{\"sort\": \"000000000000000\", \"banzuke_name\": \"Maegashira\", \"ew\": 1, \"banzuke_id\": 0, \"kakuzuke_id\": \"1\", \"rikishi_id\": 0, \"rikishi_banzuke_id\": 0, \"rank\": 0, \"rank_new\": \"\", \"seat_order\": 1, \"number\": 1, \"numberKanji\": \"#1\", \"photo\": \"photo.jpg\", \"pref_id\": 0, \"pref_name\": \"Prefecture\", \"heya_id\": 0, \"heya_name\": \"Stable\", \"shikona\": \"\"}], \"basho_name\": \"Grand Sumo Tournament\", \"year_jp\": \"2026\", \"lang\": \"EN\", \"kakuzuke_id\": \"1\", \"page\": \"1\", \"Kakuzuke\": \"Makuuchi&nbsp;Division\", \"list_max\": 1, \"basho_id\": 100000, \"BashoInfo\": {\"basho_id\": 100000}, \"Result\": \"1\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "no data",
+      "input": {
+        "body": "{\"Result\": \"0\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "body": "<html></html>"
+      },
+      "expected": null
+    }
+  ]
+}

@@ -37,9 +37,7 @@ import net.fstab.tachiai.core.frameTextTuning
 import net.fstab.tachiai.core.frameTextUnchanged
 import net.fstab.tachiai.core.frameTextViewBox
 import net.fstab.tachiai.core.glossaryApplies
-import net.fstab.tachiai.core.glossaryNew
-import net.fstab.tachiai.core.sumoGlossaryWords
-import net.fstab.tachiai.core.sumoTermsGlossary
+import net.fstab.tachiai.core.sumoGlossary
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
@@ -97,10 +95,11 @@ internal data class HeldFrameText(val id: Long, val text: String, val box: Viewe
     val literal: String? = null)
 
 /**
- * The glossary applied to recognized text (#1752): the fixed sumo terms for
- * now. Built once by the shared core and kept for the process.
+ * The glossary applied to recognized text (#1752): the fixed sumo terms and
+ * the rikishi names of the two most recent basho the app ships, combined by
+ * the shared core. Built once and kept for the process.
  */
-internal val recognizedTextGlossary: Glossary by lazy { glossaryNew(sumoTermsGlossary(), sumoGlossaryWords()) }
+internal val recognizedTextGlossary: Glossary by lazy { sumoGlossary(emptyList()) }
 
 /**
  * The glossary for a feed with these names (stream title, channel or source

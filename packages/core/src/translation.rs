@@ -8,6 +8,7 @@ mod letters;
 mod names;
 mod provider;
 mod reading;
+mod sumo_names;
 mod sumo_terms;
 
 pub use frame::*;
@@ -15,6 +16,7 @@ pub use glossary::*;
 pub use names::*;
 pub use provider::*;
 pub use reading::*;
+pub use sumo_names::*;
 pub use sumo_terms::*;
 
 use unicode_script::{Script, UnicodeScript};

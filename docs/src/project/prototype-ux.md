@@ -2781,7 +2781,7 @@ tablet and TV have the same setting, control and display.
     "sumo": 大相撲LIVE and the midnightsumo channel use it, while a news
     channel is translated exactly as before, so 居場所 there is not touched. A
     live channel's currently airing programme title is not among the names.
-  - Today the glossary holds 37 fixed sumo terms, romanized rather than
+  - The glossary holds 37 fixed sumo terms, romanized rather than
     translated (user decision 2026-12-15): 前頭 → Maegashira, 場所 → Basho,
     千秋楽 → Senshuraku, 優勝 → Yusho and the divisions, ranks and words
     around a tournament, including words with everyday meanings (初日, 中日,
@@ -2791,9 +2791,32 @@ tablet and TV have the same setting, control and display.
     its spelling and capitalization where it uses the term (ranks and
     divisions in its banzuke, Kimarite in its results, Shukun-sho in its
     prizes, Oyakata in its members list; 部屋 → Stable, its English for the
-    word), and the same style otherwise: capitalized and without macrons. Rikishi names
-    from the Japan Sumo Association's lists follow in later changes; the core
-    already combines two lists, the newer one winning for a source both have.
+    word), and the same style otherwise: capitalized and without macrons.
+  - **Rikishi names.** The app ships a names-only copy of the Japan Sumo
+    Association's banzuke, all six divisions (user decisions 2026-12-15,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7754487868),
+    and 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7772852899)).
+    For each rikishi it keeps only the JSA's rikishi id, the shikona in kanji
+    (what is recognized), its kana reading (the check above) and the JSA's
+    official romaji (what is shown), per basho. Nothing else from the JSA's
+    pages is kept: no rank, stable, profile, record, photo or page markup,
+    and the entries are ordered by id rather than rank. The shared core
+    combines the two most recent basho, the newer one winning for a kanji
+    both have, so a replay of the previous basho still finds names that
+    changed or left; a sumo term wins over a name with the same kanji. The
+    JSA's site serves only the current banzuke, so the first copy holds one
+    basho (November 2026); the next refresh keeps it beside the new one.
+    The app does not fetch lists yet: checking for a new list while it runs
+    is a later change.
+  - The shipped copy is `providers/jsa/rikishi-names.json`, written by
+    `mise run jsa-names` (`tools/jsa-names`). The tool reads the current
+    English banzuke (six requests) and the Japanese profile page of each
+    rikishi whose kanji and reading are not already shipped under the same
+    id and romaji, one request at a time at least a second apart, with a
+    generic User-Agent. It caches only the parsed names, never the pages,
+    so a rerun fetches only what it lacks, and keeps the newest basho
+    already shipped as the previous one.
 - **On-device and transient.** Frames, recognized text and translations stay
   in memory; Tachiai never saves, logs or sends them off the device. ML Kit's
   on-device translator may write recognized text and its translation to the

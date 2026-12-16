@@ -200,6 +200,66 @@ pub fn glossary_merge(newer: Vec<GlossaryEntry>, older: Vec<GlossaryEntry>) -> V
         .collect()
 }
 
+/// One entry of a glossary list: an entry with the list source's own
+/// identity for it, which stays the same when its text changes (for example
+/// a rikishi's id across name changes).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlossaryListEntry {
+    pub id: i64,
+    pub source: String,
+    pub reading: Option<String>,
+    pub english: Option<String>,
+}
+
+/// One edition of a glossary list, such as one tournament's list of names.
+/// A larger edition is newer.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlossaryList {
+    pub edition: i64,
+    pub entries: Vec<GlossaryListEntry>,
+}
+
+/// How many of a source's most recent editions are used together (user
+/// decision 2026-12-15: the two most recent, so replays of the previous
+/// edition still find names that changed or left).
+const RECENT_EDITIONS: usize = 2;
+
+/// The two most recent editions among `lists`, newest first. Where an
+/// edition is given more than once, the first given is kept.
+#[export]
+pub fn glossary_lists_recent(lists: Vec<GlossaryList>) -> Vec<GlossaryList> {
+    let mut seen = BTreeSet::new();
+    let mut lists: Vec<GlossaryList> = lists
+        .into_iter()
+        .filter(|list| seen.insert(list.edition))
+        .collect();
+    lists.sort_by_key(|list| std::cmp::Reverse(list.edition));
+    lists.truncate(RECENT_EDITIONS);
+    lists
+}
+
+/// The entries of the two most recent editions among `lists`, combined with
+/// `glossary_merge`: the newer edition's entry wins for a source both have.
+#[export]
+pub fn glossary_lists_entries(lists: Vec<GlossaryList>) -> Vec<GlossaryEntry> {
+    glossary_lists_recent(lists)
+        .into_iter()
+        .map(|list| {
+            list.entries
+                .into_iter()
+                .map(|entry| GlossaryEntry {
+                    source: entry.source,
+                    reading: entry.reading,
+                    english: entry.english,
+                })
+                .collect::<Vec<_>>()
+        })
+        .reduce(glossary_merge)
+        .unwrap_or_default()
+}
+
 /// Text with the glossary applied.
 pub(crate) struct Glossed {
     pub text: String,

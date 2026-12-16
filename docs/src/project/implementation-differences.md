@@ -101,7 +101,9 @@ a non-protected video element) and its own recognizer. The shared core
 ([#1383](https://github.com/altendky/tachiai/issues/1383)) decides when it
 runs and what the viewer says about it, sizes the sample and maps its boxes,
 compares frame signatures, holds stable text, pairs and romanizes names'
-printed readings and judges player discontinuities; Android captures frames,
+printed readings, applies the glossary
+([#1752](https://github.com/altendky/tachiai/issues/1752)) and judges player
+discontinuities; Android captures frames,
 computes their signatures, recognizes text and translates it.
 
 Android also has an internal, explicitly selected account-transport

@@ -2744,8 +2744,56 @@ tablet and TV have the same setting, control and display.
     below it, is translated like any other text. The rule follows the general
     reading-above-name convention and is not specific to sumo.
   - When the device language is Japanese, nothing is romanized.
-  - **Limitation:** a name with no printed reading is still translated, and may
-    be garbled. A name source such as provider metadata could come later.
+  - **Limitation:** a name with no printed reading and not in the glossary
+    below is still translated, and may be garbled.
+- **Glossary** ([#1752](https://github.com/altendky/tachiai/issues/1752)).
+  Held text passes through the shared core's glossary before it is
+  translated. Each entry is source text with an optional kana reading and an
+  optional official English form; the glossary knows nothing about sumo.
+  - Where an entry's source appears, longest first, its English form replaces
+    it, separated by a space from a letter or digit beside it. Text left with
+    no kana or kanji shows the forms instead of a translation; other text is
+    translated with the forms in place, so the translator keeps them. With
+    another offline translator, the #1751 spike got 21 of 22 rikishi names
+    right this way, against 3 unaided.
+  - The English form is the official form as given: for rikishi the Japan
+    Sumo Association's romaji, without macrons (Onosato, Hoshoryu, Oho; user
+    decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770349250),
+    replacing the earlier choice of macrons). The reading romanized as above
+    is a check: without macrons it should equal the official form, ignoring
+    case, and an entry where it does not is reported to tests and tooling.
+    For 美ノ海 (ちゅらのうみ) the rule gives Churanōmi, but の + うみ is a word
+    boundary, not a long vowel, and the official Churanoumi is right. Only an
+    entry without an official form shows its romanized reading, with
+    macrons.
+  - A glossary entry comes before a printed reading and needs none. A name
+    not in the glossary keeps its printed reading's romaji, with macrons
+    (おうほう → Ōhō).
+  - When the device language is Japanese, the glossary is not applied.
+  - **Sumo programmes only** (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770203589)).
+    A glossary carries its own activation words and applies to a feed only
+    when one of the stream's names contains one, ignoring case (full-width
+    Latin letters match as Latin). Android passes the saved stream title, a
+    chosen episode's title and the stream's and collection's identities (for
+    example a Twitch channel's login). The sumo glossary's words are 相撲 and
+    "sumo": 大相撲LIVE and the midnightsumo channel use it, while a news
+    channel is translated exactly as before, so 居場所 there is not touched. A
+    live channel's currently airing programme title is not among the names.
+  - Today the glossary holds 37 fixed sumo terms, romanized rather than
+    translated (user decision 2026-12-15): 前頭 → Maegashira, 場所 → Basho,
+    千秋楽 → Senshuraku, 優勝 → Yusho and the divisions, ranks and words
+    around a tournament, including words with everyday meanings (初日, 中日,
+    部屋), as they apply only on sumo programmes. They follow the Japan Sumo
+    Association's English site (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770366254)):
+    its spelling and capitalization where it uses the term (ranks and
+    divisions in its banzuke, Kimarite in its results, Shukun-sho in its
+    prizes, Oyakata in its members list; 部屋 → Stable, its English for the
+    word), and the same style otherwise: capitalized and without macrons. Rikishi names
+    from the Japan Sumo Association's lists follow in later changes; the core
+    already combines two lists, the newer one winning for a source both have.
 - **On-device and transient.** Frames, recognized text and translations stay
   in memory; Tachiai never saves, logs or sends them off the device. ML Kit's
   on-device translator may write recognized text and its translation to the
@@ -2761,8 +2809,8 @@ tablet and TV have the same setting, control and display.
 Provider-free JVM tests cover stability and hold, box mapping and chip
 placement within the overlay insets, enablement (provider default, temporary
 override, unavailable frames, inset skipped), the unchanged-frame check,
-romanization, the reading-above-name pairing, the stored setting, and that
-logs carry only numbers.
+romanization, the reading-above-name pairing, the glossary, the stored setting,
+and that logs carry only numbers.
 
 On 2026-11-25 the coordinator measured a SHIELD Android TV (Android 11)
 playing an ABEMA sumo day-15 replay as a single feed:

@@ -1,0 +1,197 @@
+{
+  "function": "sumo_terms_glossary",
+  "description": "The fixed sumo terms, romanized rather than translated (#1752, user decision 2026-12-15: 前頭 → maegashira, 場所 → basho): divisions, ranks and the words around a tournament and its bouts, in the Japan Sumo Association's English style (user decision 2026-12-16): its spelling and capitalization where it uses the term (部屋 is Stable, as the JSA writes it in English), the same style otherwise (capitalized, no macrons). Each has its English form and no reading. The sumo glossary applies only on sumo programmes (user decision 2026-12-16), so words with everyday meanings are included.",
+  "cases": [
+    {
+      "name": "the terms",
+      "input": {},
+      "expected": [
+        {
+          "source": "幕内",
+          "reading": null,
+          "english": "Makuuchi"
+        },
+        {
+          "source": "十両",
+          "reading": null,
+          "english": "Juryo"
+        },
+        {
+          "source": "幕下",
+          "reading": null,
+          "english": "Makushita"
+        },
+        {
+          "source": "三段目",
+          "reading": null,
+          "english": "Sandanme"
+        },
+        {
+          "source": "序二段",
+          "reading": null,
+          "english": "Jonidan"
+        },
+        {
+          "source": "序ノ口",
+          "reading": null,
+          "english": "Jonokuchi"
+        },
+        {
+          "source": "横綱",
+          "reading": null,
+          "english": "Yokozuna"
+        },
+        {
+          "source": "大関",
+          "reading": null,
+          "english": "Ozeki"
+        },
+        {
+          "source": "関脇",
+          "reading": null,
+          "english": "Sekiwake"
+        },
+        {
+          "source": "小結",
+          "reading": null,
+          "english": "Komusubi"
+        },
+        {
+          "source": "前頭",
+          "reading": null,
+          "english": "Maegashira"
+        },
+        {
+          "source": "三役",
+          "reading": null,
+          "english": "Sanyaku"
+        },
+        {
+          "source": "関取",
+          "reading": null,
+          "english": "Sekitori"
+        },
+        {
+          "source": "力士",
+          "reading": null,
+          "english": "Rikishi"
+        },
+        {
+          "source": "親方",
+          "reading": null,
+          "english": "Oyakata"
+        },
+        {
+          "source": "行司",
+          "reading": null,
+          "english": "Gyoji"
+        },
+        {
+          "source": "呼出",
+          "reading": null,
+          "english": "Yobidashi"
+        },
+        {
+          "source": "部屋",
+          "reading": null,
+          "english": "Stable"
+        },
+        {
+          "source": "場所",
+          "reading": null,
+          "english": "Basho"
+        },
+        {
+          "source": "本場所",
+          "reading": null,
+          "english": "Honbasho"
+        },
+        {
+          "source": "番付",
+          "reading": null,
+          "english": "Banzuke"
+        },
+        {
+          "source": "初日",
+          "reading": null,
+          "english": "Shonichi"
+        },
+        {
+          "source": "中日",
+          "reading": null,
+          "english": "Nakabi"
+        },
+        {
+          "source": "千秋楽",
+          "reading": null,
+          "english": "Senshuraku"
+        },
+        {
+          "source": "取組",
+          "reading": null,
+          "english": "Torikumi"
+        },
+        {
+          "source": "結びの一番",
+          "reading": null,
+          "english": "Musubi no ichiban"
+        },
+        {
+          "source": "土俵",
+          "reading": null,
+          "english": "Dohyo"
+        },
+        {
+          "source": "土俵入り",
+          "reading": null,
+          "english": "Dohyo-iri"
+        },
+        {
+          "source": "決まり手",
+          "reading": null,
+          "english": "Kimarite"
+        },
+        {
+          "source": "勝ち越し",
+          "reading": null,
+          "english": "Kachi-koshi"
+        },
+        {
+          "source": "負け越し",
+          "reading": null,
+          "english": "Make-koshi"
+        },
+        {
+          "source": "優勝",
+          "reading": null,
+          "english": "Yusho"
+        },
+        {
+          "source": "懸賞",
+          "reading": null,
+          "english": "Kensho"
+        },
+        {
+          "source": "金星",
+          "reading": null,
+          "english": "Kinboshi"
+        },
+        {
+          "source": "殊勲賞",
+          "reading": null,
+          "english": "Shukun-sho"
+        },
+        {
+          "source": "敢闘賞",
+          "reading": null,
+          "english": "Kanto-sho"
+        },
+        {
+          "source": "技能賞",
+          "reading": null,
+          "english": "Gino-sho"
+        }
+      ]
+    }
+  ]
+}

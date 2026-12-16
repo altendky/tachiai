@@ -1,0 +1,194 @@
+{
+  "function": "glossary_new",
+  "description": "A glossary from its entries and activation words (#1752), viewed through its mismatches (glossary_applies covers the words): each entry's kana reading is romanized (Hepburn with macrons, as romanize_kana) and, with an official English form, checked against it without macrons and ignoring case; the official form is always the one used (user decision 2026-12-16). Entries are kept as given and read here: a source is matched without surrounding white space, an earlier entry for the same source wins, and an entry without a source or a usable English form (a kana-only reading or an official form) is skipped. Rikishi names are the Japan Sumo Association's (November 2026 banzuke).",
+  "view": "glossary_mismatches",
+  "cases": [
+    {
+      "name": "no entries",
+      "input": {
+        "words": [],
+        "entries": []
+      },
+      "expected": []
+    },
+    {
+      "name": "readings that agree with their official forms",
+      "input": {
+        "words": [],
+        "entries": [
+          {
+            "source": "大の里",
+            "reading": "おおのさと",
+            "english": "Onosato"
+          },
+          {
+            "source": "豊昇龍",
+            "reading": "ほうしょうりゅう",
+            "english": "Hoshoryu"
+          },
+          {
+            "source": "王鵬",
+            "reading": "おうほう",
+            "english": "Oho"
+          },
+          {
+            "source": "琴櫻",
+            "reading": "ことざくら",
+            "english": "Kotozakura"
+          },
+          {
+            "source": "欧勝馬",
+            "reading": "おうしょうま",
+            "english": "Oshoma"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "official forms the romanized readings miss",
+      "input": {
+        "words": [],
+        "entries": [
+          {
+            "source": "大の里",
+            "reading": "おおのさと",
+            "english": "Onosato"
+          },
+          {
+            "source": "美ノ海",
+            "reading": "ちゅらのうみ",
+            "english": "Churanoumi"
+          },
+          {
+            "source": "風賢央",
+            "reading": "かぜけんおう",
+            "english": "Kazekeno"
+          },
+          {
+            "source": "湘南乃海",
+            "reading": "しょうなんのうみ",
+            "english": "Shonannoumi"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "美ノ海",
+          "romaji": "Churanōmi",
+          "english": "Churanoumi"
+        },
+        {
+          "source": "風賢央",
+          "romaji": "Kazeken'ō",
+          "english": "Kazekeno"
+        },
+        {
+          "source": "湘南乃海",
+          "romaji": "Shōnannōmi",
+          "english": "Shonannoumi"
+        }
+      ]
+    },
+    {
+      "name": "the first entry for a source wins, matched without surrounding white space",
+      "input": {
+        "words": [],
+        "entries": [
+          {
+            "source": " 美ノ海 ",
+            "reading": null,
+            "english": "Churanoumi"
+          },
+          {
+            "source": "美ノ海",
+            "reading": "ちゅらのうみ",
+            "english": "Churanoumi"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "white space around an official form is ignored",
+      "input": {
+        "words": [],
+        "entries": [
+          {
+            "source": "美ノ海",
+            "reading": "ちゅらのうみ",
+            "english": " Churanoumi "
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "美ノ海",
+          "romaji": "Churanōmi",
+          "english": "Churanoumi"
+        }
+      ]
+    },
+    {
+      "name": "case is ignored",
+      "input": {
+        "words": [],
+        "entries": [
+          {
+            "source": "大の里",
+            "reading": "おおのさと",
+            "english": "ONOSATO"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "a reading without an official form is not checked",
+      "input": {
+        "words": [],
+        "entries": [
+          {
+            "source": "美ノ海",
+            "reading": "ちゅらのうみ",
+            "english": null
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "a reading that is not kana-only is not romanized",
+      "input": {
+        "words": [],
+        "entries": [
+          {
+            "source": "大の里",
+            "reading": "Onosato",
+            "english": "Onosato"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "skipped entries are not checked",
+      "input": {
+        "words": [],
+        "entries": [
+          {
+            "source": "",
+            "reading": "ちゅらのうみ",
+            "english": "Churanoumi"
+          },
+          {
+            "source": "美ノ海",
+            "reading": "ちゅらのうみ",
+            "english": null
+          }
+        ]
+      },
+      "expected": []
+    }
+  ]
+}

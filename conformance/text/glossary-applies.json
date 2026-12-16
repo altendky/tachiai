@@ -1,0 +1,331 @@
+{
+  "function": "glossary_applies",
+  "description": "Whether a glossary applies to a stream with these names (its title, channel or source name): one of them contains one of the glossary's activation words, ignoring case, with full-width Latin letters matching as Latin (#1752, user decision 2026-12-16: the sumo glossary applies only on sumo programmes, other programmes are translated as before). Blank words are ignored; a glossary without words applies to every stream. Stream names are synthetic or public channel names.",
+  "cases": [
+    {
+      "name": "an ABEMA sumo programme",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "大相撲LIVE 十一月場所"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch sumo channel",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "midnightsumo"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "any of the names",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "Live",
+          "幕内の取組",
+          "midnightsumo"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "Latin letters in any case",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "Grand SUMO Highlights"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "full-width Latin letters",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "ＳＵＭＯ ダイジェスト"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "a news channel",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA NEWSチャンネル"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a news title with 居場所",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA NEWSチャンネル",
+          "被害者の居場所を特定"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "no names",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": []
+      },
+      "expected": false
+    },
+    {
+      "name": "a glossary without words applies everywhere",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA NEWSチャンネル"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "blank words are ignored",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              " ",
+              ""
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": []
+      },
+      "expected": true
+    },
+    {
+      "name": "words match without surrounding white space",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              " Sumo "
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho"
+              }
+            ]
+          }
+        },
+        "names": [
+          "midnightsumo"
+        ]
+      },
+      "expected": true
+    }
+  ]
+}

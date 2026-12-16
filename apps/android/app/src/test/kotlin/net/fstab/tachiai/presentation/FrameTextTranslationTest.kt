@@ -452,6 +452,30 @@ class FrameTextTranslationTest {
         assertEquals(listOf("Caption EN"), pipeline.process(sample, 1, 2_000).map { it.text })
     }
 
+    @Test fun theGlossaryAppliesOnlyToSumoStreams() {
+        assertSame(recognizedTextGlossary, frameTextGlossaryFor(listOf("大相撲LIVE 十一月場所")))
+        assertSame(recognizedTextGlossary, frameTextGlossaryFor(listOf("Live", "midnightsumo")))
+        assertNull(frameTextGlossaryFor(listOf("ABEMA NEWSチャンネル", "被害者の居場所を特定")))
+        assertNull(frameTextGlossaryFor(emptyList()))
+    }
+
+    @Test fun glossaryFormsReplaceSourcesBeforeTranslation() = runBlocking {
+        val lines = mutableListOf<String>()
+        val glossed = "東 Maegashira 三枚目"; val translation = "East Maegashira No. 3"
+        val translator = FakeTranslator(mapOf(glossed to translation))
+        val ready = CompletableDeferred<Unit>()
+        val pipeline = FrameTextPipeline(translator, scope, { synchronized(lines) { lines += it } }, { 0L },
+            recognizedTextGlossary) { ready.complete(Unit) }
+        val sample = FakeSample(listOf(block("横綱"), block("東前頭三枚目", top = 100)))
+        pipeline.process(sample, 1, 0)
+        // Text left without Japanese shows its glossary forms at once; the rest is translated with them in place.
+        assertEquals(listOf("Yokozuna"), pipeline.process(sample, 1, 2_000).map { it.text })
+        withTimeout(5_000) { ready.await() }
+        assertEquals(listOf("Yokozuna", translation), pipeline.chips().map { it.text })
+        assertEquals(listOf(glossed), synchronized(translator.requests) { translator.requests.toList() })
+        synchronized(lines) { lines.forEach { line -> listOf("横綱", "Yokozuna", "Maegashira").forEach { assertFalse(line.contains(it)) } } }
+    }
+
     /**
      * A live window over consecutive periods (start, duration in ms), shaped
      * like Media3's DASH timeline: the window starts [offsetInFirstPeriodMs]

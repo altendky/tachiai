@@ -14,8 +14,13 @@ let package = Package(
         .library(name: "TachiaiTextVectors", targets: ["TachiaiTextVectors"]),
     ],
     targets: [
-        // The library's shared translator is C++ (#1751): link its runtime.
-        .target(name: "TachiaiCore", dependencies: ["TachiaiCoreFFI"], linkerSettings: [.linkedLibrary("c++")]),
+        // The library's shared translator is C++ and its path library
+        // converts encodings with iconv (#1751).
+        .target(
+            name: "TachiaiCore",
+            dependencies: ["TachiaiCoreFFI"],
+            linkerSettings: [.linkedLibrary("c++"), .linkedLibrary("iconv")]
+        ),
         // For tests: the conformance vectors' texts (tools/core-exports).
         .target(name: "TachiaiTextVectors", dependencies: ["TachiaiCore"]),
         .binaryTarget(name: "TachiaiCoreFFI", path: "TachiaiCoreFFI.xcframework"),

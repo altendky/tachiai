@@ -32,7 +32,7 @@ test('the web\'s reasons name exactly the core\'s reasons', () => {
     expect(core.feedFailureIsValid(feedFailure(coreFeedReason(reason)))).toBe(true);
   }
   expect(coreFeedReason('abema-account-unavailable')).toBe('abemaAccountUnavailable');
-  expect(new Set(FEED_FAILURE_REASONS.map(coreFeedReason)).size).toBe(35);
+  expect(new Set(FEED_FAILURE_REASONS.map(coreFeedReason)).size).toBe(39);
 });
 
 // Play, Pause or a timing action ends every feed's automatic retry burst

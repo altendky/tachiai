@@ -23,13 +23,14 @@ const modes = new Map<unknown, string>([[0, 'NONE'], [1, 'ABEMA_DEFAULT'], [4, '
 // does (#1300). A configured episode needs its advertising terms; the fixed
 // diagnostic sample (not configured) needs its own end instead. The parsed
 // program goes on to the provider's runtime unchanged. A program the rules
-// refuse is Android's REPLAY_* refusal, which its viewer shows as
-// unsupported media.
+// refuse is Android's REPLAY_* refusal, which its viewer shows with the
+// core's reason for it (#1753).
 export function eligibleAbemaAppReplay(core: AbemaProviderCore, body: string, metadata: Record<string, unknown>, now = Date.now(),
   episodeId = ABEMA_APP_REPLAY, configured = true): AbemaAppEligibility {
   let eligibility: ReturnType<AbemaProviderCore['abemaReplayEligibility']>;
   try { eligibility = core.abemaReplayEligibility(body, episodeId, configured, now); } catch (error) {
-    if ((error as { detail?: { kind?: unknown } } | null)?.detail?.kind === 'ineligible') abemaAppRefusedBy(core, error);
+    const kind = (error as { detail?: { kind?: unknown } } | null)?.detail?.kind;
+    if (kind === 'ineligible' || kind === 'notFree' || kind === 'windowClosed') abemaAppRefusedBy(core, error);
     return refused();
   }
   if (!abemaAppEpisode(episodeId) || metadata.id !== episodeId || !object(metadata.playback) || metadata.playback.arin !== eligibility.arin) return refused();

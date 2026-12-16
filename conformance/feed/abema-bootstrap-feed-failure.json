@@ -1,6 +1,6 @@
 {
   "function": "abema_bootstrap_feed_failure",
-  "description": "An ABEMA feed's failure from its preparation's evidence (#1498): Android's CachedPrototypeAbemaSession.pollMetadata and the browser guest's failure. Its time running out, then a cancellation, then its last setup request (#1185), then the provider's refusal; null leaves the host's own fallback.",
+  "description": "An ABEMA feed's failure from its preparation's evidence (#1498): Android's CachedPrototypeAbemaSession.pollMetadata and the browser guest's failure. Its time running out, then a cancellation, then its last setup request (#1185), then the provider's refusal; null leaves the host's own fallback; ABEMA's refusals of a broadcast or replay name why (#1753).",
   "cases": [
     {
       "name": "the time ran out first",
@@ -338,7 +338,7 @@
       }
     },
     {
-      "name": "a replay refusal",
+      "name": "a replay past its window",
       "input": {
         "input": {
           "timedOut": false,
@@ -352,7 +352,7 @@
         }
       },
       "expected": {
-        "reason": "unsupportedMedia",
+        "reason": "abemaWindowEnded",
         "httpStatus": null,
         "player": null,
         "transientPreparation": false,
@@ -362,7 +362,7 @@
       }
     },
     {
-      "name": "a slot refusal",
+      "name": "a slot ABEMA restricts",
       "input": {
         "input": {
           "timedOut": false,
@@ -376,7 +376,7 @@
         }
       },
       "expected": {
-        "reason": "unsupportedMedia",
+        "reason": "abemaRestricted",
         "httpStatus": null,
         "player": null,
         "transientPreparation": false,
@@ -403,6 +403,30 @@
         }
       },
       "expected": {
+        "reason": "abemaNotFree",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a slot region CDN phase without an HTTP refusal",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_REGION_CDN"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
         "reason": "unsupportedMedia",
         "httpStatus": null,
         "player": null,
@@ -413,15 +437,180 @@
       }
     },
     {
-      "name": "a slot region phase",
+      "name": "a replay not free to this viewer",
       "input": {
         "input": {
           "timedOut": false,
           "cancelled": false,
-          "request": null,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
           "refusal": {
             "kind": "phase",
-            "phase": "SLOT_REGION_CDN"
+            "phase": "REPLAY_FREE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaNotFree",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a slot past its window",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_WINDOW"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaWindowEnded",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a refused slot region page",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_REGION_PAGE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaRegionRefused",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a refused channel region page",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "CHANNEL_REGION_PAGE"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaRegionRefused",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a rented replay ABEMA restricts",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "REPLAY_RENTAL"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaRestricted",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a replay whose terms ABEMA restricts",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "REPLAY_TERMS"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaRestricted",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "another slot phase stays unsupported media",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": {
+            "kind": "answered",
+            "httpStatus": 200
+          },
+          "refusal": {
+            "kind": "phase",
+            "phase": "SLOT_UNKNOWN"
           },
           "scheduledStartEpochMs": null
         }
@@ -532,7 +721,7 @@
       }
     },
     {
-      "name": "ineligible content",
+      "name": "content ABEMA otherwise restricts",
       "input": {
         "input": {
           "timedOut": false,
@@ -545,7 +734,76 @@
         }
       },
       "expected": {
-        "reason": "unsupportedMedia",
+        "reason": "abemaRestricted",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "content not free to this viewer",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "notFree"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaNotFree",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "content past its window",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "windowClosed"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaWindowEnded",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": null
+      }
+    },
+    {
+      "name": "a refused region page",
+      "input": {
+        "input": {
+          "timedOut": false,
+          "cancelled": false,
+          "request": null,
+          "refusal": {
+            "kind": "regionRefused"
+          },
+          "scheduledStartEpochMs": null
+        }
+      },
+      "expected": {
+        "reason": "abemaRegionRefused",
         "httpStatus": null,
         "player": null,
         "transientPreparation": false,

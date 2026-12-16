@@ -3,7 +3,7 @@
   "description": "The glossary applied to one sample's held blocks, after the stability filter (#1752). Each source is replaced by its English form, longest match first, left to right, with a space between a replacement and a letter or digit beside it. A block left with no kana or kanji shows its glossary forms instead of a translation (its literal, which wins over a printed reading's, #664); otherwise a block with a source is translated with the English forms in place, and other blocks pass unchanged. With romanize false (the translation target is Japanese) nothing changes. Rikishi names are the Japan Sumo Association's (November 2026 banzuke); other text is synthetic.",
   "cases": [
     {
-      "name": "a name alone shows its romanized reading",
+      "name": "a name alone shows its official form",
       "input": {
         "glossary": {
           "$call": "glossary_new",
@@ -31,22 +31,74 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "大の里",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "大の里",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Onosato",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "without an official form, the romanized reading",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": null
               }
             ]
           }
@@ -85,7 +137,7 @@
       ]
     },
     {
-      "name": "a name with a mismatch shows its official form",
+      "name": "a name whose reading differs shows its official form",
       "input": {
         "glossary": {
           "$call": "glossary_new",
@@ -113,22 +165,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -195,22 +247,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -277,22 +329,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -359,22 +411,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -420,7 +472,7 @@
             "height": 30
           },
           "lineHeight": 30,
-          "literal": "yokozuna Ōnosato",
+          "literal": "Yokozuna Onosato",
           "misses": 0
         },
         {
@@ -433,7 +485,7 @@
             "height": 30
           },
           "lineHeight": 30,
-          "literal": "yokozuna\nHōshōryū",
+          "literal": "Yokozuna\nHoshoryu",
           "misses": 0
         }
       ]
@@ -467,22 +519,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -515,7 +567,7 @@
             "height": 30
           },
           "lineHeight": 30,
-          "literal": "maegashira Ōnosato",
+          "literal": "Maegashira Onosato",
           "misses": 0
         }
       ]
@@ -549,22 +601,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -615,7 +667,7 @@
       "expected": [
         {
           "id": 1,
-          "text": "東 maegashira 三枚目 Ōnosato",
+          "text": "東 Maegashira 三枚目 Onosato",
           "bounds": {
             "left": 10,
             "top": 20,
@@ -628,7 +680,7 @@
         },
         {
           "id": 2,
-          "text": "Ōnosato が勝った",
+          "text": "Onosato が勝った",
           "bounds": {
             "left": 10,
             "top": 40,
@@ -641,7 +693,7 @@
         },
         {
           "id": 3,
-          "text": "十一月 basho",
+          "text": "十一月 Basho",
           "bounds": {
             "left": 10,
             "top": 60,
@@ -683,22 +735,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -731,7 +783,7 @@
             "height": 30
           },
           "lineHeight": 30,
-          "literal": "honbasho",
+          "literal": "Honbasho",
           "misses": 0
         }
       ]
@@ -765,22 +817,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -805,7 +857,7 @@
       "expected": [
         {
           "id": 1,
-          "text": "「Ōnosato」優勝",
+          "text": "「Onosato」優勝",
           "bounds": {
             "left": 10,
             "top": 20,
@@ -847,22 +899,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -895,7 +947,7 @@
             "height": 30
           },
           "lineHeight": 30,
-          "literal": "ABEMA basho 2026",
+          "literal": "ABEMA Basho 2026",
           "misses": 0
         }
       ]
@@ -929,22 +981,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -1037,22 +1089,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }
@@ -1191,22 +1243,22 @@
               {
                 "source": "前頭",
                 "reading": null,
-                "english": "maegashira"
+                "english": "Maegashira"
               },
               {
                 "source": "場所",
                 "reading": null,
-                "english": "basho"
+                "english": "Basho"
               },
               {
                 "source": "本場所",
                 "reading": null,
-                "english": "honbasho"
+                "english": "Honbasho"
               },
               {
                 "source": "横綱",
                 "reading": null,
-                "english": "yokozuna"
+                "english": "Yokozuna"
               }
             ]
           }

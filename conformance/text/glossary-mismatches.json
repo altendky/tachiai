@@ -1,6 +1,6 @@
 {
   "function": "glossary_mismatches",
-  "description": "The entries whose romanized reading, without macrons and ignoring case, differs from their official English form, in the entries' order; the official form is used for them (#1752). For tests and tooling. Rikishi names are the Japan Sumo Association's (November 2026 banzuke).",
+  "description": "The entries whose romanized reading, without macrons and ignoring case, differs from their official English form, in the entries' order (#1752). The official form is used for every entry that has one (user decision 2026-12-16). For tests and tooling. Rikishi names are the Japan Sumo Association's (November 2026 banzuke).",
   "cases": [
     {
       "name": "readings and official forms agree",

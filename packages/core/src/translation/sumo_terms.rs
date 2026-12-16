@@ -1,7 +1,12 @@
 //! Sumo terms, romanized rather than translated (#1752, user decision
 //! 2026-12-15: 前頭 → maegashira, 場所 → basho). A short fixed list of
-//! divisions, ranks and the words around a tournament and its bouts, in
-//! lower case, Hepburn with macrons as the core romanizes names. It is one
+//! divisions, ranks and the words around a tournament and its bouts. They
+//! follow the Japan Sumo Association's English site (user decision
+//! 2026-12-16): its spelling and capitalization where it uses the term
+//! (Maegashira and Juryo in its banzuke, Kimarite in its results,
+//! Shukun-sho in its prizes, Oyakata in its members list), and the same
+//! style otherwise: capitalized and without macrons, with Kachi-koshi
+//! hyphenated as its Kesho-mawashi is. It is one
 //! glossary source; the glossary itself knows nothing about sumo. The sumo
 //! glossary applies only on sumo programmes (user decision 2026-12-16), so
 //! words with everyday meanings (場所, 初日, 中日, 部屋) are included.
@@ -13,45 +18,45 @@ use super::glossary::GlossaryEntry;
 /// Source and English form.
 const TERMS: &[(&str, &str)] = &[
     // Divisions.
-    ("幕内", "makuuchi"),
-    ("十両", "jūryō"),
-    ("幕下", "makushita"),
-    ("三段目", "sandanme"),
-    ("序二段", "jonidan"),
-    ("序ノ口", "jonokuchi"),
+    ("幕内", "Makuuchi"),
+    ("十両", "Juryo"),
+    ("幕下", "Makushita"),
+    ("三段目", "Sandanme"),
+    ("序二段", "Jonidan"),
+    ("序ノ口", "Jonokuchi"),
     // Ranks and wrestlers.
-    ("横綱", "yokozuna"),
-    ("大関", "ōzeki"),
-    ("関脇", "sekiwake"),
-    ("小結", "komusubi"),
-    ("前頭", "maegashira"),
-    ("三役", "san'yaku"),
-    ("関取", "sekitori"),
-    ("力士", "rikishi"),
-    ("親方", "oyakata"),
-    ("行司", "gyōji"),
-    ("呼出", "yobidashi"),
-    ("部屋", "heya"),
+    ("横綱", "Yokozuna"),
+    ("大関", "Ozeki"),
+    ("関脇", "Sekiwake"),
+    ("小結", "Komusubi"),
+    ("前頭", "Maegashira"),
+    ("三役", "Sanyaku"),
+    ("関取", "Sekitori"),
+    ("力士", "Rikishi"),
+    ("親方", "Oyakata"),
+    ("行司", "Gyoji"),
+    ("呼出", "Yobidashi"),
+    ("部屋", "Heya"),
     // The tournament.
-    ("場所", "basho"),
-    ("本場所", "honbasho"),
-    ("番付", "banzuke"),
-    ("初日", "shonichi"),
-    ("中日", "nakabi"),
-    ("千秋楽", "senshūraku"),
-    ("取組", "torikumi"),
-    ("結びの一番", "musubi no ichiban"),
-    ("土俵", "dohyō"),
-    ("土俵入り", "dohyō-iri"),
-    ("決まり手", "kimarite"),
-    ("勝ち越し", "kachikoshi"),
-    ("負け越し", "makekoshi"),
-    ("優勝", "yūshō"),
-    ("懸賞", "kenshō"),
-    ("金星", "kinboshi"),
-    ("殊勲賞", "shukunshō"),
-    ("敢闘賞", "kantōshō"),
-    ("技能賞", "ginōshō"),
+    ("場所", "Basho"),
+    ("本場所", "Honbasho"),
+    ("番付", "Banzuke"),
+    ("初日", "Shonichi"),
+    ("中日", "Nakabi"),
+    ("千秋楽", "Senshuraku"),
+    ("取組", "Torikumi"),
+    ("結びの一番", "Musubi no ichiban"),
+    ("土俵", "Dohyo"),
+    ("土俵入り", "Dohyo-iri"),
+    ("決まり手", "Kimarite"),
+    ("勝ち越し", "Kachi-koshi"),
+    ("負け越し", "Make-koshi"),
+    ("優勝", "Yusho"),
+    ("懸賞", "Kensho"),
+    ("金星", "Kinboshi"),
+    ("殊勲賞", "Shukun-sho"),
+    ("敢闘賞", "Kanto-sho"),
+    ("技能賞", "Gino-sho"),
 ];
 
 /// The sumo glossary's activation words (user decision 2026-12-16): it
@@ -123,15 +128,30 @@ mod tests {
 
     #[test]
     fn spellings_follow_the_core_romanization() {
+        // Lower case, without macrons, hyphens, spaces or apostrophes.
+        fn plain(text: &str) -> String {
+            text.chars()
+                .flat_map(char::to_lowercase)
+                .filter(|character| !matches!(character, '-' | ' ' | '\''))
+                .map(|character| match character {
+                    'ā' => 'a',
+                    'ē' => 'e',
+                    'ī' => 'i',
+                    'ō' => 'o',
+                    'ū' => 'u',
+                    other => other,
+                })
+                .collect()
+        }
         assert_eq!(TERMS.len(), READINGS.len());
         for ((source, english), (reading_source, reading)) in TERMS.iter().zip(READINGS) {
             assert_eq!(source, reading_source);
-            let romaji = romanize_kana((*reading).to_owned()).to_lowercase();
+            let romaji = plain(&romanize_kana((*reading).to_owned()));
             // まくうち is two words, maku and uchi: no long vowel.
             let expected = if *source == "幕内" {
-                "makūchi".to_owned()
+                "makuchi".to_owned()
             } else {
-                english.replace('-', "")
+                plain(english)
             };
             assert_eq!(romaji, expected, "{source}");
         }

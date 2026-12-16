@@ -2,12 +2,13 @@
 //!
 //! An entry is source text (for example a name in kanji), its optional kana
 //! reading and its optional official English form. Where the source appears
-//! in text, its English form is used instead of a translation. The reading
-//! is romanized with the core's rules (Hepburn with macrons, as a printed
-//! reading is, #664); the official form checks it: the romaji with its
-//! macrons removed should equal the official form, ignoring case. Where it
-//! does not, the official form is used and the entry is reported as a
-//! mismatch. The glossary knows nothing about where its entries come from.
+//! in text, its English form is used instead of a translation: the official
+//! form as given (user decision 2026-12-16, the JSA's romaji in all cases),
+//! or without one the reading romanized with the core's rules (Hepburn with
+//! macrons, as a printed reading is, #664). With both, the romanized reading
+//! is a check: without its macrons it should equal the official form,
+//! ignoring case, and an entry where it does not is reported as a mismatch.
+//! The glossary knows nothing about where its entries come from.
 //!
 //! A glossary carries its own activation words and applies to a stream only
 //! when one of the stream's names (its title or channel) contains one of them
@@ -33,15 +34,16 @@ use super::{japanese_kana_only, romanize_kana, text_may_be_in_language};
 pub struct GlossaryEntry {
     /// The text as it is written, for example a name in kanji.
     pub source: String,
-    /// Its kana reading, romanized by the core's rules.
+    /// Its kana reading: romanized by the core's rules, the form used
+    /// without an official form and otherwise its check.
     pub reading: Option<String>,
-    /// Its official English form: the check on the romanized reading, and
-    /// the form used without a reading or when the two differ.
+    /// Its official English form, used as given when present.
     pub english: Option<String>,
 }
 
 /// An entry whose romanized reading, without macrons and ignoring case,
-/// differs from its official English form; the official form is used.
+/// differs from its official English form. The official form is used, as
+/// it always is.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GlossaryMismatch {
@@ -126,15 +128,17 @@ pub fn glossary_new(entries: Vec<GlossaryEntry>, words: Vec<String>) -> Arc<Glos
             .map(|english| english.trim_matches(kotlin_space).to_owned())
             .filter(|english| !english.is_empty());
         let form = match (romaji, english) {
-            (Some(romaji), Some(english)) if folded(&romaji) != folded(&english) => {
-                mismatches.push(GlossaryMismatch {
-                    source: source.to_owned(),
-                    romaji,
-                    english: english.clone(),
-                });
+            (Some(romaji), Some(english)) => {
+                if folded(&romaji) != folded(&english) {
+                    mismatches.push(GlossaryMismatch {
+                        source: source.to_owned(),
+                        romaji,
+                        english: english.clone(),
+                    });
+                }
                 english
             }
-            (Some(romaji), _) => romaji,
+            (Some(romaji), None) => romaji,
             (None, Some(english)) => english,
             (None, None) => continue,
         };
@@ -308,23 +312,25 @@ mod tests {
         glossary_new(
             vec![
                 entry("大の里", Some("おおのさと"), Some("Onosato")),
-                entry("前頭", None, Some("maegashira")),
-                entry("場所", None, Some("basho")),
-                entry("本場所", None, Some("honbasho")),
+                entry("前頭", None, Some("Maegashira")),
+                entry("場所", None, Some("Basho")),
+                entry("本場所", None, Some("Honbasho")),
             ],
             vec!["相撲".to_owned(), "sumo".to_owned()],
         )
     }
 
     #[test]
-    fn the_romanized_reading_wins_when_it_agrees() {
+    fn the_official_form_is_used_as_given() {
         let glossary = names();
-        assert_eq!(applied(&glossary, "大の里"), "Ōnosato");
+        assert_eq!(applied(&glossary, "大の里"), "Onosato");
         assert!(glossary_mismatches(&glossary).is_empty());
+        let unofficial = glossary_new(vec![entry("大の里", Some("おおのさと"), None)], Vec::new());
+        assert_eq!(applied(&unofficial, "大の里"), "Ōnosato");
     }
 
     #[test]
-    fn the_official_form_wins_when_they_differ() {
+    fn a_differing_reading_is_reported() {
         let glossary = glossary_new(
             vec![entry(
                 "湘南乃海",
@@ -349,11 +355,11 @@ mod tests {
         let glossary = names();
         assert_eq!(
             applied(&glossary, "東前頭三枚目大の里"),
-            "東 maegashira 三枚目 Ōnosato"
+            "東 Maegashira 三枚目 Onosato"
         );
-        assert_eq!(applied(&glossary, "本場所"), "honbasho");
-        assert_eq!(applied(&glossary, "前頭大の里"), "maegashira Ōnosato");
-        assert_eq!(applied(&glossary, "「大の里」"), "「Ōnosato」");
+        assert_eq!(applied(&glossary, "本場所"), "Honbasho");
+        assert_eq!(applied(&glossary, "前頭大の里"), "Maegashira Onosato");
+        assert_eq!(applied(&glossary, "「大の里」"), "「Onosato」");
     }
 
     #[test]
@@ -441,12 +447,12 @@ mod tests {
         assert_eq!(
             result,
             vec![
-                held("大の里", Some("Ōnosato")),
+                held("大の里", Some("Onosato")),
                 FrameTextHeld {
-                    literal: Some("maegashira Ōnosato".to_owned()),
+                    literal: Some("Maegashira Onosato".to_owned()),
                     ..held("前頭 大の里", None)
                 },
-                held("今日の basho", None),
+                held("今日の Basho", None),
                 held("ニュース", None),
             ]
         );

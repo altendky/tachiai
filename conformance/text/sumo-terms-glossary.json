@@ -1,6 +1,6 @@
 {
   "function": "sumo_terms_glossary",
-  "description": "The fixed sumo terms, romanized rather than translated (#1752, user decision 2026-12-15: 前頭 → maegashira, 場所 → basho): divisions, ranks and the words around a tournament and its bouts, in lower case, Hepburn with macrons. Each has its English form and no reading. The sumo glossary applies only on sumo programmes (user decision 2026-12-16), so words with everyday meanings are included.",
+  "description": "The fixed sumo terms, romanized rather than translated (#1752, user decision 2026-12-15: 前頭 → maegashira, 場所 → basho): divisions, ranks and the words around a tournament and its bouts, in the Japan Sumo Association's English style (user decision 2026-12-16): its spelling and capitalization where it uses the term, the same style otherwise (capitalized, no macrons). Each has its English form and no reading. The sumo glossary applies only on sumo programmes (user decision 2026-12-16), so words with everyday meanings are included.",
   "cases": [
     {
       "name": "the terms",
@@ -9,187 +9,187 @@
         {
           "source": "幕内",
           "reading": null,
-          "english": "makuuchi"
+          "english": "Makuuchi"
         },
         {
           "source": "十両",
           "reading": null,
-          "english": "jūryō"
+          "english": "Juryo"
         },
         {
           "source": "幕下",
           "reading": null,
-          "english": "makushita"
+          "english": "Makushita"
         },
         {
           "source": "三段目",
           "reading": null,
-          "english": "sandanme"
+          "english": "Sandanme"
         },
         {
           "source": "序二段",
           "reading": null,
-          "english": "jonidan"
+          "english": "Jonidan"
         },
         {
           "source": "序ノ口",
           "reading": null,
-          "english": "jonokuchi"
+          "english": "Jonokuchi"
         },
         {
           "source": "横綱",
           "reading": null,
-          "english": "yokozuna"
+          "english": "Yokozuna"
         },
         {
           "source": "大関",
           "reading": null,
-          "english": "ōzeki"
+          "english": "Ozeki"
         },
         {
           "source": "関脇",
           "reading": null,
-          "english": "sekiwake"
+          "english": "Sekiwake"
         },
         {
           "source": "小結",
           "reading": null,
-          "english": "komusubi"
+          "english": "Komusubi"
         },
         {
           "source": "前頭",
           "reading": null,
-          "english": "maegashira"
+          "english": "Maegashira"
         },
         {
           "source": "三役",
           "reading": null,
-          "english": "san'yaku"
+          "english": "Sanyaku"
         },
         {
           "source": "関取",
           "reading": null,
-          "english": "sekitori"
+          "english": "Sekitori"
         },
         {
           "source": "力士",
           "reading": null,
-          "english": "rikishi"
+          "english": "Rikishi"
         },
         {
           "source": "親方",
           "reading": null,
-          "english": "oyakata"
+          "english": "Oyakata"
         },
         {
           "source": "行司",
           "reading": null,
-          "english": "gyōji"
+          "english": "Gyoji"
         },
         {
           "source": "呼出",
           "reading": null,
-          "english": "yobidashi"
+          "english": "Yobidashi"
         },
         {
           "source": "部屋",
           "reading": null,
-          "english": "heya"
+          "english": "Heya"
         },
         {
           "source": "場所",
           "reading": null,
-          "english": "basho"
+          "english": "Basho"
         },
         {
           "source": "本場所",
           "reading": null,
-          "english": "honbasho"
+          "english": "Honbasho"
         },
         {
           "source": "番付",
           "reading": null,
-          "english": "banzuke"
+          "english": "Banzuke"
         },
         {
           "source": "初日",
           "reading": null,
-          "english": "shonichi"
+          "english": "Shonichi"
         },
         {
           "source": "中日",
           "reading": null,
-          "english": "nakabi"
+          "english": "Nakabi"
         },
         {
           "source": "千秋楽",
           "reading": null,
-          "english": "senshūraku"
+          "english": "Senshuraku"
         },
         {
           "source": "取組",
           "reading": null,
-          "english": "torikumi"
+          "english": "Torikumi"
         },
         {
           "source": "結びの一番",
           "reading": null,
-          "english": "musubi no ichiban"
+          "english": "Musubi no ichiban"
         },
         {
           "source": "土俵",
           "reading": null,
-          "english": "dohyō"
+          "english": "Dohyo"
         },
         {
           "source": "土俵入り",
           "reading": null,
-          "english": "dohyō-iri"
+          "english": "Dohyo-iri"
         },
         {
           "source": "決まり手",
           "reading": null,
-          "english": "kimarite"
+          "english": "Kimarite"
         },
         {
           "source": "勝ち越し",
           "reading": null,
-          "english": "kachikoshi"
+          "english": "Kachi-koshi"
         },
         {
           "source": "負け越し",
           "reading": null,
-          "english": "makekoshi"
+          "english": "Make-koshi"
         },
         {
           "source": "優勝",
           "reading": null,
-          "english": "yūshō"
+          "english": "Yusho"
         },
         {
           "source": "懸賞",
           "reading": null,
-          "english": "kenshō"
+          "english": "Kensho"
         },
         {
           "source": "金星",
           "reading": null,
-          "english": "kinboshi"
+          "english": "Kinboshi"
         },
         {
           "source": "殊勲賞",
           "reading": null,
-          "english": "shukunshō"
+          "english": "Shukun-sho"
         },
         {
           "source": "敢闘賞",
           "reading": null,
-          "english": "kantōshō"
+          "english": "Kanto-sho"
         },
         {
           "source": "技能賞",
           "reading": null,
-          "english": "ginōshō"
+          "english": "Gino-sho"
         }
       ]
     }

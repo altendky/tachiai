@@ -2500,6 +2500,12 @@ nonbreaking-prefix data.
 into memory, translates a batch of plain-text strings in order and unloads.
 Errors name only their kind; the engine logs nothing and its failures throw
 instead of aborting. Text and translations stay in memory.
+`packages/translator/tests/model.rs` translates with a downloaded model
+(`TACHIAI_TRANSLATOR_MODELS`; ignored by default). On 2026-12-16 it passed
+with Firefox's Japanese-to-English 3.1 `base-memory` model on x86-64 Linux
+and on an arm64 Mac in CI (the Ruy and NEON path iOS uses), four texts in
+about 0.16 s; the iOS and tvOS apps link the library, but no Apple device
+or Simulator has translated yet.
 
 The models are Firefox's, from the Remote Settings collection
 `translations-models-v2`, downloaded zstd-compressed from its attachment
@@ -2721,6 +2727,10 @@ release build keeps them small without changing behavior or losing names:
   codegen unit (`Cargo.toml`). None of it is hot.
 - The model is its own WebAssembly module, so the viewer, which loads only
   `tachiai_core_web`, does not download it.
+- The shared translator, which only the Apple library links, adds about
+  5.5 MB of code and constants to the iPhone app (arm64 `__TEXT` of the
+  unsigned CI build, 2026-12-16) and about 5.6 MB to an x86-64 host library,
+  which also has intgemm. Its models are downloaded, never bundled.
 - Every build keeps its function names, so stack traces show Rust names: the
   WebAssembly modules keep their name section and the Android libraries their
   symbol tables (user decision, 2026-12-03, that readable traces matter more

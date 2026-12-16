@@ -476,6 +476,24 @@ class FrameTextTranslationTest {
         synchronized(lines) { lines.forEach { line -> listOf("横綱", "Yokozuna", "Maegashira").forEach { assertFalse(line.contains(it)) } } }
     }
 
+    @Test fun aSwitchedGlossaryReevaluatesHeldTextAtTheNextSample() = runBlocking {
+        val translator = FakeTranslator(mapOf("横綱" to "Grand champion"))
+        val ready = CompletableDeferred<Unit>()
+        val pipeline = FrameTextPipeline(translator, scope, {}, { 0L }) { ready.complete(Unit) }
+        val sample = FakeSample(listOf(block("横綱")))
+        pipeline.process(sample, 1, 0)
+        pipeline.process(sample, 1, 2_000)
+        withTimeout(5_000) { ready.await() }
+        assertEquals(listOf("Grand champion"), pipeline.chips().map { it.text })
+        // A sumo programme begins: the held block shows its glossary form at the next sample.
+        pipeline.glossary = recognizedTextGlossary
+        assertEquals(listOf("Yokozuna"), pipeline.process(sample, 1, 4_000).map { it.text })
+        // It ends: the block is translated again and nothing of the glossary stays.
+        pipeline.glossary = null
+        assertEquals(listOf("Grand champion"), pipeline.process(sample, 1, 6_000).map { it.text })
+        assertEquals(listOf("横綱"), synchronized(translator.requests) { translator.requests.toList() })
+    }
+
     /**
      * A live window over consecutive periods (start, duration in ms), shaped
      * like Media3's DASH timeline: the window starts [offsetInFirstPeriodMs]

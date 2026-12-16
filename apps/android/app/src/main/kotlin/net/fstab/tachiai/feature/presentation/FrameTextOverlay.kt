@@ -38,7 +38,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.core.DiagnosticTag
-import net.fstab.tachiai.core.Glossary
 import net.fstab.tachiai.core.frameTextChipTextPx
 import net.fstab.tachiai.core.frameTextDetailBox
 import net.fstab.tachiai.core.frameTextDetailCrop
@@ -203,7 +202,7 @@ internal class FrameTextRunner(context: Context) {
     private var pixels = IntArray(0)
 
     private class Attached(val key: Any, val player: PlayerView, val layer: FrameTextLayer,
-        val source: ProviderTextSource, val glossary: Glossary?, val pipeline: FrameTextPipeline) {
+        val source: ProviderTextSource, val pipeline: FrameTextPipeline) {
         // Main thread only; the worker reads it only inside a sample.
         var frame: Bitmap? = null
         // A higher-resolution frame, only while a name's small reading is sought.
@@ -230,8 +229,13 @@ internal class FrameTextRunner(context: Context) {
         streamNames: List<String> = emptyList()) {
         val current = attached
         val glossary = frameTextGlossaryFor(streamNames)
-        if (closed || current != null && current.key == key && current.player === player && current.layer === layer &&
-            current.source == source && current.glossary === glossary) return
+        if (closed) return
+        if (current != null && current.key == key && current.player === player && current.layer === layer &&
+            current.source == source) {
+            // A live channel's programme change switches the glossary in place (#1752).
+            current.pipeline.glossary = glossary
+            return
+        }
         detach()
         lateinit var state: Attached
         val pipeline = FrameTextPipeline(translator(source), translations, ::log, SystemClock::elapsedRealtime,
@@ -243,7 +247,7 @@ internal class FrameTextRunner(context: Context) {
                     layer.show(state.pipeline.chips(), frame.width, frame.height)
             }
         }
-        state = Attached(key, player, layer, source, glossary, pipeline)
+        state = Attached(key, player, layer, source, pipeline)
         state.listener = object : Player.Listener {
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 val sameItem = oldPosition.windowUid == newPosition.windowUid

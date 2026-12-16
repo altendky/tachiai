@@ -225,6 +225,8 @@ internal class NativePairViewer(
     private val scrubPreviews: ViewerScrubPreviews? = null,
     // A feed's Translate text in video inputs (#664); null leaves the feature out.
     private val frameText: ((NativeMixedSide) -> FrameTextFeed?)? = null,
+    // The feed Translate text in video runs on, or null, each time its state is updated.
+    private val frameTextRunning: (NativeMixedSide?) -> Unit = {},
     selectedSlots: Set<NativeMixedSide> = NativeMixedSide.entries.toSet(),
     // Each feed's current route name for Status; null omits its line.
     private val routeStatus: (NativeMixedSide) -> String? = { null },
@@ -1429,6 +1431,7 @@ internal class NativePairViewer(
             (frameTextRunner ?: FrameTextRunner(context).also { frameTextRunner = it })
                 .attach(side, frameTextPlayer(side), stage.textLayer(side), feed.source, feed.streamNames)
         } else frameTextRunner?.detach()
+        frameTextRunning(side.takeIf { run == FrameTextRun.RUNNING })
         if (run == FrameTextRun.UNAVAILABLE && side != null && frameTextUnavailableShown.add(side))
             showNotice(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())
     }

@@ -102,9 +102,11 @@ a non-protected video element) and its own recognizer. The shared core
 runs and what the viewer says about it, sizes the sample and maps its boxes,
 compares frame signatures, holds stable text, pairs and romanizes names'
 printed readings, applies the glossary
-([#1752](https://github.com/altendky/tachiai/issues/1752)) and judges player
+([#1752](https://github.com/altendky/tachiai/issues/1752)), decides which
+names choose it (including a live channel's airing programme) and judges player
 discontinuities; Android captures frames,
-computes their signatures, recognizes text and translates it.
+computes their signatures, recognizes text and translates it, and looks up a
+live ABEMA channel's schedule.
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).

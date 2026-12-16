@@ -448,8 +448,12 @@ internal class FrameTextPipeline(
     private val scope: CoroutineScope,
     private val log: (String) -> Unit,
     private val clock: () -> Long,
-    /** Applied to held text before it is translated (#1752). */
-    private val glossary: Glossary? = null,
+    /**
+     * Applied to held text before it is translated (#1752). A live channel's
+     * programme change switches it in place: held blocks keep their recognized
+     * text and are re-evaluated at the next sample.
+     */
+    @Volatile var glossary: Glossary? = null,
     private val changed: () -> Unit,
 ) {
     private val lock = Any()

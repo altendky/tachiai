@@ -438,6 +438,7 @@ functions! {
     // The glossary of fixed English forms (#1752).
     glossary_mismatches(#[opaque] glossary);
     glossary_applies(#[opaque] glossary, names);
+    glossary_airing(#[opaque] glossary, names, schedule, now_epoch_ms);
     glossary_merge(newer, older);
     sumo_terms_glossary();
     sumo_glossary_words();

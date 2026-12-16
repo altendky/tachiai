@@ -2779,8 +2779,23 @@ tablet and TV have the same setting, control and display.
     chosen episode's title and the stream's and collection's identities (for
     example a Twitch channel's login). The sumo glossary's words are 相撲 and
     "sumo": 大相撲LIVE and the midnightsumo channel use it, while a news
-    channel is translated exactly as before, so 居場所 there is not touched. A
-    live channel's currently airing programme title is not among the names.
+    channel is translated exactly as before, so 居場所 there is not touched.
+  - **A live ABEMA channel's airing programme** (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770976056)).
+    While Translate text in video runs on a live ABEMA channel whose names
+    alone don't choose the glossary, Android looks up the channel's schedule
+    (the same lookup and route as the waiting pane's scheduled program) and
+    the title of the programme airing now counts among the names, so a
+    sports channel airing 大相撲LIVE uses the glossary. The shared core
+    decides: the programme covering now (from its start until before its
+    end) counts, and the schedule is looked up again at its end, or with
+    none airing at the next listed start. The names stay as decided until
+    that answer. A failed lookup keeps the schedule already known (its next
+    programme may count once it begins), and with none known the names
+    alone decide until the stream is opened again; nothing is shown. When the
+    glossary turns on or off, held text keeps its recognized form and is
+    re-evaluated at the next sample, so chips switch between glossary forms
+    and translations without being dropped. Titles are not logged.
   - Today the glossary holds 37 fixed sumo terms, romanized rather than
     translated (user decision 2026-12-15): 前頭 → Maegashira, 場所 → Basho,
     千秋楽 → Senshuraku, 優勝 → Yusho and the divisions, ranks and words

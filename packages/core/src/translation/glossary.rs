@@ -179,6 +179,89 @@ pub fn glossary_applies(glossary: &Glossary, names: Vec<String>) -> bool {
         })
 }
 
+/// A live channel's listed programme, from its schedule.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GlossaryProgram {
+    pub title: String,
+    pub start_epoch_ms: i64,
+    pub end_epoch_ms: i64,
+}
+
+/// The names that choose a live channel's glossary, and when to look up its
+/// schedule.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GlossaryAiring {
+    /// The stream's names, then the title of the programme airing now, if
+    /// any.
+    pub names: Vec<String>,
+    /// When to look up the channel's schedule; `None`: not again.
+    pub look_up_at_epoch_ms: Option<i64>,
+}
+
+/// The names that choose a live channel's glossary at `now_epoch_ms`: its
+/// stream's names and the title of the programme airing then (user decision
+/// 2026-12-16: a channel whose name lacks the activation words still uses
+/// the glossary while it airs a programme that has them).
+///
+/// - When the stream's names alone apply the glossary, the schedule is not
+///   needed and never looked up.
+/// - With no `schedule` (not looked up yet), it is looked up now.
+/// - Otherwise the airing programme is the listed one covering now, from its
+///   start until before its end (the latest-starting if several overlap, the
+///   first listed of equals). The schedule is looked up again at its end,
+///   or with none airing at the next listed start; with neither, not again.
+///   A failed lookup passes the schedule known before it, or an empty one.
+#[export]
+pub fn glossary_airing(
+    glossary: &Glossary,
+    names: Vec<String>,
+    schedule: Option<Vec<GlossaryProgram>>,
+    now_epoch_ms: i64,
+) -> GlossaryAiring {
+    if glossary_applies(glossary, names.clone()) {
+        return GlossaryAiring {
+            names,
+            look_up_at_epoch_ms: None,
+        };
+    }
+    let Some(schedule) = schedule else {
+        return GlossaryAiring {
+            names,
+            look_up_at_epoch_ms: Some(now_epoch_ms),
+        };
+    };
+    let mut airing: Option<&GlossaryProgram> = None;
+    for program in &schedule {
+        if now_epoch_ms >= program.start_epoch_ms
+            && now_epoch_ms < program.end_epoch_ms
+            && airing.is_none_or(|best| program.start_epoch_ms > best.start_epoch_ms)
+        {
+            airing = Some(program);
+        }
+    }
+    match airing {
+        Some(program) => {
+            let look_up_at_epoch_ms = Some(program.end_epoch_ms);
+            let mut names = names;
+            names.push(program.title.clone());
+            GlossaryAiring {
+                names,
+                look_up_at_epoch_ms,
+            }
+        }
+        None => GlossaryAiring {
+            names,
+            look_up_at_epoch_ms: schedule
+                .iter()
+                .map(|program| program.start_epoch_ms)
+                .filter(|start| *start > now_epoch_ms)
+                .min(),
+        },
+    }
+}
+
 /// The entries whose romanized reading differs from their official English
 /// form, in the entries' order. For tests and tooling; nothing is logged.
 #[export]
@@ -461,5 +544,35 @@ mod tests {
             frame_text_glossary(&glossary, unchanged.clone(), false),
             unchanged
         );
+    }
+
+    #[test]
+    fn a_live_channel_counts_its_airing_programme() {
+        let glossary = names();
+        let channel = vec!["ABEMA SPORTS".to_owned()];
+        let program = |title: &str, start: i64, end: i64| GlossaryProgram {
+            title: title.to_owned(),
+            start_epoch_ms: start,
+            end_epoch_ms: end,
+        };
+        let schedule = vec![
+            program("大相撲LIVE 十一月場所", 1_000, 2_000),
+            program("サッカー", 2_000, 3_000),
+        ];
+        let at = |now: i64, schedule: Option<Vec<GlossaryProgram>>| {
+            let airing = glossary_airing(&glossary, channel.clone(), schedule, now);
+            (
+                glossary_applies(&glossary, airing.names),
+                airing.look_up_at_epoch_ms,
+            )
+        };
+        assert_eq!(at(500, None), (false, Some(500)));
+        assert_eq!(at(500, Some(schedule.clone())), (false, Some(1_000)));
+        assert_eq!(at(1_500, Some(schedule.clone())), (true, Some(2_000)));
+        assert_eq!(at(2_000, Some(schedule.clone())), (false, Some(3_000)));
+        assert_eq!(at(3_000, Some(schedule)), (false, None));
+        assert_eq!(at(1_500, Some(Vec::new())), (false, None));
+        let sumo = glossary_airing(&glossary, vec!["大相撲LIVE".to_owned()], None, 500);
+        assert_eq!(sumo.look_up_at_epoch_ms, None);
     }
 }

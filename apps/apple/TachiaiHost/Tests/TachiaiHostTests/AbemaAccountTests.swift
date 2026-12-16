@@ -196,6 +196,19 @@ final class AbemaAccountTests: XCTestCase {
         XCTAssertNil(read)
     }
 
+    /// WebKit refuses the default ABEMA instance's own ID as a store's
+    /// identifier; the store's is a version 4 UUID made from it.
+    func testEachInstanceHasAStoreIdentifierWebKitTakes() {
+        let defaultAbema = "00000000-0000-0000-0000-000000000001"
+        let store = AbemaSignIn.store(for: defaultAbema)
+        XCTAssertEqual(store, AbemaSignIn.store(for: defaultAbema))
+        XCTAssertNotEqual(store, AbemaSignIn.store(for: instance))
+        XCTAssertNotEqual(store.uuidString.lowercased(), defaultAbema)
+        let bytes = withUnsafeBytes(of: store.uuid) { Array($0) }
+        XCTAssertEqual(bytes[6] >> 4, 4)
+        XCTAssertEqual(bytes[8] >> 6, 2)
+    }
+
     func testSignInIsNotOfferedWhereItCannotRun() async {
         let model = AbemaAccountModel(
             instance: instance, store: store, exchange: FakeAbemaAccount(), route: { _ in .system }, clock: clock.clock,

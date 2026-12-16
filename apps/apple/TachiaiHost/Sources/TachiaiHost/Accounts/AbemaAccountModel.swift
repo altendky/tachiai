@@ -73,6 +73,8 @@ public final class AbemaAccountModel {
     @ObservationIgnored private let exchange: any AbemaAccountExchange
     @ObservationIgnored private let route: @Sendable (String) async -> AbemaSignInRoute?
     @ObservationIgnored private let clock: AccountClock
+    /// The sign-in page's first page, in place of ABEMA's (UI tests).
+    @ObservationIgnored private let signInStart: URL?
     @ObservationIgnored private let limits = abemaAccountLimits()
     /// Every action and Cancel takes a new run; work of an older one is
     /// dropped.
@@ -90,8 +92,10 @@ public final class AbemaAccountModel {
 
     init(
         instance: String, store: AbemaGrantStore, exchange: any AbemaAccountExchange,
-        route: @escaping @Sendable (String) async -> AbemaSignInRoute?, clock: AccountClock, available: Bool
+        route: @escaping @Sendable (String) async -> AbemaSignInRoute?, clock: AccountClock, available: Bool,
+        signInStart: URL? = nil
     ) {
+        self.signInStart = signInStart
         self.instance = instance
         self.store = store
         self.exchange = exchange
@@ -392,14 +396,14 @@ public final class AbemaAccountModel {
         setFlow(true)
         let deadline = clock.monotonicMs() + limits.signInMs
         let opened = await route(instance)
-        guard let opened, self.run == run, let identifier = UUID(uuidString: instance) else {
+        guard let opened, self.run == run else {
             try? await opened?.path.route?.close()
-            if self.run == run { failed(opened == nil ? .temporary : .refused) }
+            if self.run == run { failed(opened == nil ? .temporary : .cancelled) }
             return finishRun(run)
         }
         let pending = AbemaPendingSignIn(deadlineMs: deadline, route: opened)
         let page = AbemaSignIn(
-            store: identifier, fresh: fresh, path: opened.path, wallMs: clock.wallMs,
+            store: AbemaSignIn.store(for: instance), fresh: fresh, path: opened.path, start: signInStart, wallMs: clock.wallMs,
             current: { [weak self, weak pending] in
                 guard let self, let pending else { return false }
                 return self.current(pending)

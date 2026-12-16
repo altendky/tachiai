@@ -60,7 +60,8 @@ private struct AbemaSignInPage: UIViewRepresentable {
 @MainActor
 final class AbemaSignInBrowser: NSObject {
     private let signIn: AbemaSignIn
-    private let store: WKWebsiteDataStore
+    /// The instance's own store, made once WebKit has started.
+    private var store: WKWebsiteDataStore?
     private var web: WKWebView?
     private var observer: AnyObject?
     private var revision = 0
@@ -68,7 +69,6 @@ final class AbemaSignInBrowser: NSObject {
 
     init(signIn: AbemaSignIn) {
         self.signIn = signIn
-        store = WKWebsiteDataStore(forIdentifier: signIn.store)
     }
 
     func open(in host: UIView) {
@@ -83,6 +83,9 @@ final class AbemaSignInBrowser: NSObject {
     }
 
     private func prepare(_ host: UIView) async throws {
+        Self.startWebKit()
+        let store = WKWebsiteDataStore(forIdentifier: signIn.store)
+        self.store = store
         // Before anything loads. A closed route throws.
         store.proxyConfigurations = try signIn.proxies()
         revision = signIn.routeRevision
@@ -123,17 +126,21 @@ final class AbemaSignInBrowser: NSObject {
             web?.stopLoading()
             return
         }
-        store.proxyConfigurations = proxies
+        store?.proxyConfigurations = proxies
+    }
+
+    /// Touching a store by its identifier before WebKit has made a web view
+    /// crashed in the Simulator (#1563), so one is made and dropped first.
+    private static func startWebKit() {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        _ = WKWebView(frame: .zero, configuration: configuration)
     }
 
     /// A deleted instance's sign-in page data goes with it.
     static func clear(_ instance: String) async {
-        guard let identifier = UUID(uuidString: instance) else { return }
-        // WebKit must have started before its stores are touched (#1563).
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        _ = WKWebView(frame: .zero, configuration: configuration)
-        try? await WKWebsiteDataStore.remove(forIdentifier: identifier)
+        startWebKit()
+        try? await WKWebsiteDataStore.remove(forIdentifier: AbemaSignIn.store(for: instance))
     }
 
     func close() {

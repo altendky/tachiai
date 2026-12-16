@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import TachiaiCore
@@ -70,8 +71,9 @@ public final class AbemaSignIn: Identifiable {
     @ObservationIgnored private let refusedPage: () -> Void
 
     init(
-        store: UUID, fresh: Bool, path: RoutePath, wallMs: @escaping @Sendable () -> Int64, current: @escaping () -> Bool,
-        captured: @escaping (AbemaCandidate) -> Void, closed: @escaping () -> Void, refused: @escaping () -> Void
+        store: UUID, fresh: Bool, path: RoutePath, start: URL? = nil, wallMs: @escaping @Sendable () -> Int64,
+        current: @escaping () -> Bool, captured: @escaping (AbemaCandidate) -> Void, closed: @escaping () -> Void,
+        refused: @escaping () -> Void
     ) {
         self.store = store
         self.fresh = fresh
@@ -82,7 +84,23 @@ public final class AbemaSignIn: Identifiable {
         self.closed = closed
         refusedPage = refused
         // The core's start page is a fixed https URL.
-        start = URL(string: abemaApprovalPolicy().startUrl)!
+        self.start = start ?? URL(string: abemaApprovalPolicy().startUrl)!
+    }
+
+    /// The website data store of `instance`'s sign-in page. WebKit refuses
+    /// some identifiers, among them the default ABEMA instance's
+    /// `00000000-0000-0000-0000-000000000001`, so the store's is made from the
+    /// instance's: the same for the same instance, a random-form (version 4)
+    /// UUID and nothing else that names it.
+    public static func store(for instance: String) -> UUID {
+        var bytes = Array(SHA256.hash(data: Data("tachiai-abema-sign-in:\(instance)".utf8)).prefix(16))
+        bytes[6] = bytes[6] & 0x0f | 0x40
+        bytes[8] = bytes[8] & 0x3f | 0x80
+        return UUID(
+            uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10],
+                bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+            ))
     }
 
     /// The match pattern of the one request the extension may observe.

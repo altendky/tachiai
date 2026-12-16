@@ -159,7 +159,9 @@ without automatic renewal or the account's playback yet (#1777).
 
 The sign-in page is a `WKWebView` with the instance's own
 `WKWebsiteDataStore(forIdentifier:)`, so ABEMA's login is remembered per
-instance; Sign in again clears it first, and deleting the instance removes it.
+instance. WebKit refuses some identifiers, among them the default ABEMA
+instance's, so the store's is a version 4 UUID made from the instance's
+(`AbemaSignIn.store(for:)`); Sign in again clears it first, and deleting the instance removes it.
 Its proxies are the instance's route; when the app returns from another app,
 for example Mail for ABEMA's emailed code, the route is started again and the
 page takes it. A content rule list blocks every load except the core's

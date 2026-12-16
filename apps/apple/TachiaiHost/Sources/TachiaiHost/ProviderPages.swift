@@ -19,6 +19,8 @@ public final class ProviderPages {
     private let clock: AccountClock
     /// ABEMA's sign-in can run on this device (iOS 18.4 or later, #1777).
     public var abemaSignIn = false
+    /// The ABEMA sign-in page's first page in place of ABEMA's (UI tests).
+    var abemaSignInStart: URL?
     /// Clears an instance's ABEMA sign-in page data when it is deleted.
     public var clearAbemaSignIn: @MainActor (String) async -> Void = { _ in }
 
@@ -96,7 +98,7 @@ public final class ProviderPages {
             abemaAccount = AbemaAccountModel(
                 instance: instance, store: AbemaGrantStore(instance: instance, records: records),
                 exchange: RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) }, clock: clock,
-                available: abemaSignIn)
+                available: abemaSignIn, signInStart: abemaSignInStart)
             attempt = { _ in await channels.attempt() }
             catalog = { [abema, clock] in abema.listings(instance, paths, channels, refused: $0 == .refused, clock) }
         } else {

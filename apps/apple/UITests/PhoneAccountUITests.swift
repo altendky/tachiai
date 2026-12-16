@@ -164,6 +164,36 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertLessThan(first.frame.minY, second.frame.minY)
     }
 
+    /// ABEMA's sign-in page opens over the app with the instance's own website
+    /// data and, from iOS 18.4, the app's extension, and Return to Tachiai
+    /// closes it (#1777). In UI tests it opens on a blank page, which its
+    /// rules refuse: nothing reaches ABEMA.
+    @MainActor
+    func testOpeningAndReturningFromAbemaSignIn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", "/dev/null"]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.waitForExistence(timeout: 30))
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        providers.tap()
+        let abema = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ABEMA'")).firstMatch
+        XCTAssertTrue(abema.waitForExistence(timeout: 10))
+        abema.tap()
+        let connect = app.buttons["Connect by email"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 30))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reveal(connect, app)
+        connect.tap()
+        let back = app.buttons["Return to Tachiai"]
+        XCTAssertTrue(back.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["ABEMA sign-in"].exists)
+        _ = capture(app, "ABEMA, sign-in")
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+    }
+
     /// ABEMA's lists, and the preparation of an episode, come through real web
     /// views, whose code and answers the app makes itself.
     @MainActor

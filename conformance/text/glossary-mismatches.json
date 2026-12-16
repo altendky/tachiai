@@ -1,0 +1,115 @@
+{
+  "function": "glossary_mismatches",
+  "description": "The entries whose romanized reading, without macrons and ignoring case, differs from their official English form, in the entries' order; the official form is used for them (#1752). For tests and tooling. Rikishi names are the Japan Sumo Association's (November 2026 banzuke).",
+  "cases": [
+    {
+      "name": "readings and official forms agree",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "王鵬",
+                "reading": "おうほう",
+                "english": "Oho"
+              }
+            ]
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "the core reads の and うみ as a long vowel",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "湘南乃海",
+                "reading": "しょうなんのうみ",
+                "english": "Shonannoumi"
+              },
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              }
+            ]
+          }
+        }
+      },
+      "expected": [
+        {
+          "source": "美ノ海",
+          "romaji": "Churanōmi",
+          "english": "Churanoumi"
+        },
+        {
+          "source": "湘南乃海",
+          "romaji": "Shōnannōmi",
+          "english": "Shonannoumi"
+        }
+      ]
+    },
+    {
+      "name": "an apostrophe after ん before a vowel",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "風賢央",
+                "reading": "かぜけんおう",
+                "english": "Kazekeno"
+              }
+            ]
+          }
+        }
+      },
+      "expected": [
+        {
+          "source": "風賢央",
+          "romaji": "Kazeken'ō",
+          "english": "Kazekeno"
+        }
+      ]
+    },
+    {
+      "name": "no official form, no check",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": null
+              }
+            ]
+          }
+        }
+      },
+      "expected": []
+    }
+  ]
+}

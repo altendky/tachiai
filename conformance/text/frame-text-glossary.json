@@ -1,0 +1,1164 @@
+{
+  "function": "frame_text_glossary",
+  "description": "The glossary applied to one sample's held blocks, after the stability filter (#1752). Each source is replaced by its English form, longest match first, left to right, with a space between a replacement and a letter or digit beside it. A block left with no kana or kanji shows its glossary forms instead of a translation (its literal, which wins over a printed reading's, #664); otherwise a block with a source is translated with the English forms in place, and other blocks pass unchanged. With romanize false (the translation target is Japanese) nothing changes. Rikishi names are the Japan Sumo Association's (November 2026 banzuke); other text is synthetic.",
+  "cases": [
+    {
+      "name": "a name alone shows its romanized reading",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "大の里",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "大の里",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Ōnosato",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "a name with a mismatch shows its official form",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "美ノ海",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "美ノ海",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Churanoumi",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "the glossary wins over a printed reading",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "美ノ海",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": "Churanōmi",
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "美ノ海",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Churanoumi",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "a printed reading stays for a name not in the glossary",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "甲山",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": "Kōyama",
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "甲山",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Kōyama",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "rank and name, nothing left to translate",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "横綱 大の里",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 2,
+            "text": "横綱\n豊昇龍",
+            "bounds": {
+              "left": 10,
+              "top": 40,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "横綱 大の里",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "yokozuna Ōnosato",
+          "misses": 0
+        },
+        {
+          "id": 2,
+          "text": "横綱\n豊昇龍",
+          "bounds": {
+            "left": 10,
+            "top": 40,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "yokozuna\nHōshōryū",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "joined sources are spaced",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "前頭大の里",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "前頭大の里",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "maegashira Ōnosato",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "text around sources is translated with the forms in place",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "東前頭三枚目大の里",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 2,
+            "text": "大の里が勝った",
+            "bounds": {
+              "left": 10,
+              "top": 40,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 3,
+            "text": "十一月場所",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "東 maegashira 三枚目 Ōnosato",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        },
+        {
+          "id": 2,
+          "text": "Ōnosato が勝った",
+          "bounds": {
+            "left": 10,
+            "top": 40,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        },
+        {
+          "id": 3,
+          "text": "十一月 basho",
+          "bounds": {
+            "left": 10,
+            "top": 60,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "the longest source wins",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "本場所",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "本場所",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "honbasho",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "punctuation beside a source is not spaced",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "「大の里」優勝",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "「Ōnosato」優勝",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "Latin letters and digits beside a source are spaced",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "ABEMA場所2026",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "ABEMA場所2026",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "ABEMA basho 2026",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "text without a source passes unchanged",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "ニュース",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 2,
+            "text": "大里",
+            "bounds": {
+              "left": 10,
+              "top": 40,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "ニュース",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        },
+        {
+          "id": 2,
+          "text": "大里",
+          "bounds": {
+            "left": 10,
+            "top": 40,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "a Japanese target changes nothing",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "大の里",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 2,
+            "text": "東前頭",
+            "bounds": {
+              "left": 10,
+              "top": 40,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "romanize": false
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "大の里",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        },
+        {
+          "id": 2,
+          "text": "東前頭",
+          "bounds": {
+            "left": 10,
+            "top": 40,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": null,
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "an empty glossary changes nothing",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": []
+          }
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "大の里",
+            "bounds": {
+              "left": 10,
+              "top": 20,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": "Ōnosato",
+            "misses": 0
+          }
+        ],
+        "romanize": true
+      },
+      "expected": [
+        {
+          "id": 1,
+          "text": "大の里",
+          "bounds": {
+            "left": 10,
+            "top": 20,
+            "width": 200,
+            "height": 30
+          },
+          "lineHeight": 30,
+          "literal": "Ōnosato",
+          "misses": 0
+        }
+      ]
+    },
+    {
+      "name": "no blocks",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "entries": [
+              {
+                "source": "大の里",
+                "reading": "おおのさと",
+                "english": "Onosato"
+              },
+              {
+                "source": "豊昇龍",
+                "reading": "ほうしょうりゅう",
+                "english": "Hoshoryu"
+              },
+              {
+                "source": "美ノ海",
+                "reading": "ちゅらのうみ",
+                "english": "Churanoumi"
+              },
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "maegashira"
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "basho"
+              },
+              {
+                "source": "本場所",
+                "reading": null,
+                "english": "honbasho"
+              },
+              {
+                "source": "横綱",
+                "reading": null,
+                "english": "yokozuna"
+              }
+            ]
+          }
+        },
+        "held": [],
+        "romanize": true
+      },
+      "expected": []
+    }
+  ]
+}

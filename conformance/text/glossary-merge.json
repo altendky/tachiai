@@ -1,0 +1,173 @@
+{
+  "function": "glossary_merge",
+  "description": "Two lists combined, as the two most recent lists are used together (#1752): every entry of the newer list, then the older list's entries for sources the newer one does not have. Where both have a source (matched without surrounding white space), the newer entry wins whole; within a list, its first entry for a source does. Entries are kept as given.",
+  "cases": [
+    {
+      "name": "both empty",
+      "input": {
+        "newer": [],
+        "older": []
+      },
+      "expected": []
+    },
+    {
+      "name": "names that left stay from the older list",
+      "input": {
+        "newer": [
+          {
+            "source": "大の里",
+            "reading": "おおのさと",
+            "english": "Onosato"
+          }
+        ],
+        "older": [
+          {
+            "source": "豊昇龍",
+            "reading": "ほうしょうりゅう",
+            "english": "Hoshoryu"
+          },
+          {
+            "source": "大の里",
+            "reading": "おおのさと",
+            "english": "Onosato"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "大の里",
+          "reading": "おおのさと",
+          "english": "Onosato"
+        },
+        {
+          "source": "豊昇龍",
+          "reading": "ほうしょうりゅう",
+          "english": "Hoshoryu"
+        }
+      ]
+    },
+    {
+      "name": "the newer reading wins",
+      "input": {
+        "newer": [
+          {
+            "source": "甲山",
+            "reading": "こうやま",
+            "english": null
+          }
+        ],
+        "older": [
+          {
+            "source": "甲山",
+            "reading": "かぶとやま",
+            "english": null
+          },
+          {
+            "source": "王鵬",
+            "reading": "おうほう",
+            "english": "Oho"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "甲山",
+          "reading": "こうやま",
+          "english": null
+        },
+        {
+          "source": "王鵬",
+          "reading": "おうほう",
+          "english": "Oho"
+        }
+      ]
+    },
+    {
+      "name": "sources match without surrounding white space and keep their own spelling",
+      "input": {
+        "newer": [
+          {
+            "source": "甲山 ",
+            "reading": null,
+            "english": "Koyama"
+          }
+        ],
+        "older": [
+          {
+            "source": " 甲山",
+            "reading": null,
+            "english": "Kabutoyama"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "甲山 ",
+          "reading": null,
+          "english": "Koyama"
+        }
+      ]
+    },
+    {
+      "name": "the first entry within a list wins",
+      "input": {
+        "newer": [
+          {
+            "source": "甲山",
+            "reading": null,
+            "english": "A"
+          },
+          {
+            "source": "甲山",
+            "reading": null,
+            "english": "B"
+          }
+        ],
+        "older": [
+          {
+            "source": "甲山",
+            "reading": null,
+            "english": "C"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "甲山",
+          "reading": null,
+          "english": "A"
+        }
+      ]
+    },
+    {
+      "name": "only an older list",
+      "input": {
+        "newer": [],
+        "older": [
+          {
+            "source": "王鵬",
+            "reading": "おうほう",
+            "english": "Oho"
+          },
+          {
+            "source": "欧勝馬",
+            "reading": "おうしょうま",
+            "english": "Oshoma"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "王鵬",
+          "reading": "おうほう",
+          "english": "Oho"
+        },
+        {
+          "source": "欧勝馬",
+          "reading": "おうしょうま",
+          "english": "Oshoma"
+        }
+      ]
+    }
+  ]
+}

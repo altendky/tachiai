@@ -125,6 +125,7 @@ fn opaque_call(
         "live_cache_index_new" => {
             live_cache_index_new(call.arg("max_bytes")?, call.arg("record_margin_ms")?)
         }
+        "glossary_new" => glossary_new(call.arg("entries")?),
         other => return Err(format!("`{other}` returns no handle")),
     };
     call.finish()?;
@@ -135,12 +136,13 @@ fn opaque_call(
 fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, String> {
     match view {
         "live_cache_index_summary" => output(live_cache_index_summary(opaque_ref(handle)?)),
+        "glossary_mismatches" => output(glossary_mismatches(opaque_ref(handle)?)),
         other => Err(format!("`{other}` is not a view")),
     }
 }
 
 /// The functions returning a handle, which have vectors through a `view`.
-const OPAQUE_FUNCTIONS: &[&str] = &["live_cache_index_new"];
+const OPAQUE_FUNCTIONS: &[&str] = &["live_cache_index_new", "glossary_new"];
 
 fn output<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
@@ -433,6 +435,11 @@ functions! {
     frame_text_name_tuning();
     frame_text_names_start();
     frame_text_names_pair(state, blocks, romanize, frame_width, frame_height, detail_possible, detail_reads);
+    // The glossary of fixed English forms (#1752).
+    glossary_mismatches(#[opaque] glossary);
+    glossary_merge(newer, older);
+    sumo_terms_glossary();
+    frame_text_glossary(#[opaque] glossary, held, romanize);
     // Translating provider text (#1383).
     translation_source_languages();
     translation_source_language_valid(tag);

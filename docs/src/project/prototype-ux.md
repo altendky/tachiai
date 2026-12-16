@@ -2744,8 +2744,33 @@ tablet and TV have the same setting, control and display.
     below it, is translated like any other text. The rule follows the general
     reading-above-name convention and is not specific to sumo.
   - When the device language is Japanese, nothing is romanized.
-  - **Limitation:** a name with no printed reading is still translated, and may
-    be garbled. A name source such as provider metadata could come later.
+  - **Limitation:** a name with no printed reading and not in the glossary
+    below is still translated, and may be garbled.
+- **Glossary** ([#1752](https://github.com/altendky/tachiai/issues/1752)).
+  Held text passes through the shared core's glossary before it is
+  translated. Each entry is source text with an optional kana reading and an
+  optional official English form; the glossary knows nothing about sumo.
+  - Where an entry's source appears, longest first, its English form replaces
+    it, separated by a space from a letter or digit beside it. Text left with
+    no kana or kanji shows the forms instead of a translation; other text is
+    translated with the forms in place, so the translator keeps them. With
+    another offline translator, the #1751 spike got 21 of 22 rikishi names
+    right this way, against 3 unaided.
+  - The English form is the reading romanized as above, with macrons
+    (おおのさと → Ōnosato, user decision 2026-12-15). The official form is a
+    check: the romaji without macrons should equal it, ignoring case. Where it
+    does not, the official spelling is used (美ノ海, ちゅらのうみ → Churanoumi,
+    where the rule would give Churanōmi). Without a reading, the official form
+    is used as written.
+  - A glossary entry comes before a printed reading and needs none.
+  - When the device language is Japanese, the glossary is not applied.
+  - Today the glossary holds about 30 fixed sumo terms, romanized rather than
+    translated, in lower case (user decision 2026-12-15): 前頭 → maegashira,
+    場所 → basho, 千秋楽 → senshūraku and the divisions, ranks and words
+    around a tournament. They apply to all recognized text, whatever the
+    programme. Rikishi names from the Japan Sumo Association's lists follow
+    in later changes; the core already combines two lists, the newer one
+    winning for a source both have.
 - **On-device and transient.** Frames, recognized text and translations stay
   in memory; Tachiai never saves, logs or sends them off the device. ML Kit's
   on-device translator may write recognized text and its translation to the
@@ -2761,8 +2786,8 @@ tablet and TV have the same setting, control and display.
 Provider-free JVM tests cover stability and hold, box mapping and chip
 placement within the overlay insets, enablement (provider default, temporary
 override, unavailable frames, inset skipped), the unchanged-frame check,
-romanization, the reading-above-name pairing, the stored setting, and that
-logs carry only numbers.
+romanization, the reading-above-name pairing, the glossary, the stored setting,
+and that logs carry only numbers.
 
 On 2026-11-25 the coordinator measured a SHIELD Android TV (Android 11)
 playing an ABEMA sumo day-15 replay as a single feed:

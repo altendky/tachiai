@@ -157,7 +157,7 @@ without a separate exception:
   stream closes.
 - **Recognized text, translations and romanized name readings** are held in
   memory to show chips. Text is translated with the on-device translator, and
-  readings are romanized locally. They are cleared with the frame;
+  readings and glossary forms are applied locally. They are cleared with the frame;
   the translation cache for them is a separate 128-entry in-memory cache.
 - **Logs** under `TachiaiFrameText` hold only numbers and states: capture,
   recognition and translation milliseconds, block counts, the sampling interval,

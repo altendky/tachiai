@@ -452,6 +452,23 @@ class FrameTextTranslationTest {
         assertEquals(listOf("Caption EN"), pipeline.process(sample, 1, 2_000).map { it.text })
     }
 
+    @Test fun glossaryFormsReplaceSourcesBeforeTranslation() = runBlocking {
+        val lines = mutableListOf<String>()
+        val glossed = "東 maegashira 三枚目"; val translation = "East maegashira No. 3"
+        val translator = FakeTranslator(mapOf(glossed to translation))
+        val ready = CompletableDeferred<Unit>()
+        val pipeline = FrameTextPipeline(translator, scope, { synchronized(lines) { lines += it } }, { 0L },
+            recognizedTextGlossary) { ready.complete(Unit) }
+        val sample = FakeSample(listOf(block("横綱"), block("東前頭三枚目", top = 100)))
+        pipeline.process(sample, 1, 0)
+        // Text left without Japanese shows its glossary forms at once; the rest is translated with them in place.
+        assertEquals(listOf("yokozuna"), pipeline.process(sample, 1, 2_000).map { it.text })
+        withTimeout(5_000) { ready.await() }
+        assertEquals(listOf("yokozuna", translation), pipeline.chips().map { it.text })
+        assertEquals(listOf(glossed), synchronized(translator.requests) { translator.requests.toList() })
+        synchronized(lines) { lines.forEach { line -> listOf("横綱", "yokozuna", "maegashira").forEach { assertFalse(line.contains(it)) } } }
+    }
+
     /**
      * A live window over consecutive periods (start, duration in ms), shaped
      * like Media3's DASH timeline: the window starts [offsetInFirstPeriodMs]

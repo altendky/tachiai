@@ -14,6 +14,7 @@ import net.fstab.tachiai.core.FrameTextBlock as CoreFrameTextBlock
 import net.fstab.tachiai.core.FrameTextElement as CoreFrameTextElement
 import net.fstab.tachiai.core.FrameTextFeed as CoreFrameTextFeed
 import net.fstab.tachiai.core.FrameTextLine as CoreFrameTextLine
+import net.fstab.tachiai.core.Glossary
 import net.fstab.tachiai.core.ViewerInsets as CoreViewerInsets
 import net.fstab.tachiai.core.frameTextBoxesOverlap as coreFrameTextBoxesOverlap
 import net.fstab.tachiai.core.frameTextChipPlace
@@ -21,6 +22,7 @@ import net.fstab.tachiai.core.frameTextClearArea as coreFrameTextClearArea
 import net.fstab.tachiai.core.frameTextDiscontinuityAction as coreFrameTextDiscontinuityAction
 import net.fstab.tachiai.core.frameTextDiscontinuityResets as coreFrameTextDiscontinuityResets
 import net.fstab.tachiai.core.frameTextEnabled as coreFrameTextEnabled
+import net.fstab.tachiai.core.frameTextGlossary as coreFrameTextGlossary
 import net.fstab.tachiai.core.frameTextMainFeed as coreFrameTextMainFeed
 import net.fstab.tachiai.core.frameTextNormalized
 import net.fstab.tachiai.core.frameTextPositionCheck as coreFrameTextPositionCheck
@@ -34,6 +36,8 @@ import net.fstab.tachiai.core.frameTextStreamPositionMs as coreFrameTextStreamPo
 import net.fstab.tachiai.core.frameTextTuning
 import net.fstab.tachiai.core.frameTextUnchanged
 import net.fstab.tachiai.core.frameTextViewBox
+import net.fstab.tachiai.core.glossaryNew
+import net.fstab.tachiai.core.sumoTermsGlossary
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
@@ -87,8 +91,14 @@ internal data class FrameTextElement(val text: String, val box: ViewerRect)
 
 /** A stable block whose translation is shown until the block changes or disappears. */
 internal data class HeldFrameText(val id: Long, val text: String, val box: ViewerRect, val lineHeight: Int,
-    /** A romanized reading shown instead of a translation. */
+    /** A romanized reading or glossary forms shown instead of a translation. */
     val literal: String? = null)
+
+/**
+ * The glossary applied to recognized text (#1752): the fixed sumo terms for
+ * now. Built once by the shared core and kept for the process.
+ */
+internal val recognizedTextGlossary: Glossary by lazy { glossaryNew(sumoTermsGlossary()) }
 
 /** A translation ready to show over its source block, in sampled-frame pixels. */
 internal data class FrameTextChip(val id: Long, val box: ViewerRect, val lineHeight: Int, val text: String)
@@ -244,11 +254,17 @@ internal class FrameTextStability {
     var filteredSmall = 0
         private set
 
-    fun update(blocks: List<FrameTextBlock>, frameHeight: Int): List<HeldFrameText> {
+    /**
+     * The held blocks; with a [glossary], the core applies it to them unless
+     * [romanize] is false (the translation target is Japanese).
+     */
+    fun update(blocks: List<FrameTextBlock>, frameHeight: Int, glossary: Glossary? = null,
+        romanize: Boolean = true): List<HeldFrameText> {
         val update = frameTextStabilityUpdate(state, blocks.map { it.core() }, frameHeight)
         state = update.state
         filteredSmall = update.filteredSmall
-        return update.held.map { HeldFrameText(it.id, it.text, it.bounds.toViewer(), it.lineHeight, it.literal) }
+        val held = if (glossary == null) update.held else coreFrameTextGlossary(glossary, update.held, romanize)
+        return held.map { HeldFrameText(it.id, it.text, it.bounds.toViewer(), it.lineHeight, it.literal) }
     }
 
     fun clear() { state = frameTextStabilityClear(state) }
@@ -418,6 +434,8 @@ internal class FrameTextPipeline(
     private val scope: CoroutineScope,
     private val log: (String) -> Unit,
     private val clock: () -> Long,
+    /** Applied to held text before it is translated (#1752). */
+    private val glossary: Glossary? = null,
     private val changed: () -> Unit,
 ) {
     private val lock = Any()
@@ -445,7 +463,8 @@ internal class FrameTextPipeline(
         // Names with a printed reading are found before the stability and height filters.
         val pairing = names.pair(recognized, translator.romanizes(), sample.width, sample.height,
             detail = if (unchanged) null else sample::recognizeRegion, clock = clock)
-        val stable = stability.update(pairing.blocks, sample.height)
+        // Glossary sources are replaced by their English forms; text left without Japanese is not translated.
+        val stable = stability.update(pairing.blocks, sample.height, glossary, translator.romanizes())
         val texts = stable.filter { it.literal == null }.map { it.text }.toSet()
         synchronized(lock) { held = stable; originals.retainAll(texts) }
         texts.forEach(::request)

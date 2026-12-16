@@ -72,6 +72,7 @@ import net.fstab.tachiai.presentation.frameTextStreamPositionMs
 import net.fstab.tachiai.presentation.frameTextWindowStartKnown
 import net.fstab.tachiai.presentation.mapFrameTextBox
 import net.fstab.tachiai.presentation.placeFrameTextChip
+import net.fstab.tachiai.presentation.recognizedTextGlossary
 import net.fstab.tachiai.presentation.toCore
 import net.fstab.tachiai.presentation.toViewer
 import net.fstab.tachiai.presentation.translationTargetLanguage
@@ -230,7 +231,8 @@ internal class FrameTextRunner(context: Context) {
             current.source == source) return
         detach()
         lateinit var state: Attached
-        val pipeline = FrameTextPipeline(translator(source), translations, ::log, SystemClock::elapsedRealtime) {
+        val pipeline = FrameTextPipeline(translator(source), translations, ::log, SystemClock::elapsedRealtime,
+            recognizedTextGlossary) {
             main.launch {
                 val frame = state.frame
                 // After a reset, wait for the next sample's result rather than showing stale text.

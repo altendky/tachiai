@@ -92,7 +92,7 @@ final class AbemaEpisodesTests: XCTestCase {
     func testAnEpisodeThatIsNotFreeIsNotPrepared() async throws {
         let page = FakeEpisodePage(program: Self.program(free: false), selection: Self.selection())
         let failure = await refusal(page)
-        XCTAssertEqual(failure?.reason, .unsupportedMedia)
+        XCTAssertEqual(failure?.reason, .abemaNotFree)
         let asked = await page.asked
         XCTAssertFalse(asked.contains("programSource"))
         XCTAssertTrue(asked.contains("refuse"))

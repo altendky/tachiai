@@ -809,6 +809,98 @@
       "text": "This stream was removed."
     },
     {
+      "name": "abemaNotFree text",
+      "input": {
+        "failure": {
+          "reason": "abemaNotFree",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"abemaNotFree"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "ABEMA doesn't offer this free to watch. It may need ABEMA Premium."
+    },
+    {
+      "name": "abemaWindowEnded text",
+      "input": {
+        "failure": {
+          "reason": "abemaWindowEnded",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"abemaWindowEnded"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "ABEMA's free viewing period for this has ended."
+    },
+    {
+      "name": "abemaRegionRefused text",
+      "input": {
+        "failure": {
+          "reason": "abemaRegionRefused",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"abemaRegionRefused"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "ABEMA's region check didn't confirm this connection is in Japan. Check ABEMA's route in Providers."
+    },
+    {
+      "name": "abemaRestricted text",
+      "input": {
+        "failure": {
+          "reason": "abemaRestricted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"abemaRestricted"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "ABEMA restricts how this can be watched, and Tachiai can't play it."
+    },
+    {
       "name": "a provider removal in the viewer",
       "input": {
         "failure": {

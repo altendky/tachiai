@@ -289,8 +289,8 @@ final class AbemaLiveChannelsTests: XCTestCase {
 
     /// A guest has no Premium: the core's refusal is the page's, and the
     /// page's report is the feed's failure as Android's
-    /// (`abema_bootstrap_feed_failure`): unsupported media, after the slot's
-    /// answered request.
+    /// (`abema_bootstrap_feed_failure`): not free to this viewer, after the
+    /// slot's answered request (#1753).
     func testAPremiumSlotIsRefused() async throws {
         let page = slotPage(Self.slotBody(start: -7200, end: -3600, free: false))
         let manifest = FakeManifest(Self.whole)
@@ -301,7 +301,7 @@ final class AbemaLiveChannelsTests: XCTestCase {
             _ = try await preparing.source(slot: Self.slot, through: .system)
             XCTFail("it was prepared")
         } catch {
-            XCTAssertEqual(error.failure.reason, .unsupportedMedia)
+            XCTAssertEqual(error.failure.reason, .abemaNotFree)
             XCTAssertEqual(error.category, failureJournalAbemaHelperCategory(failure: "UNKNOWN"))
         }
         let refused = await page.refused

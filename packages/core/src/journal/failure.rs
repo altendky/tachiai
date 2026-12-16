@@ -1308,6 +1308,10 @@ fn reason_name(reason: FeedFailureReason) -> &'static str {
         R::Stopped => "STOPPED",
         R::ProviderRemoved => "PROVIDER_REMOVED",
         R::StreamRemoved => "STREAM_REMOVED",
+        R::AbemaNotFree => "ABEMA_NOT_FREE",
+        R::AbemaWindowEnded => "ABEMA_WINDOW_ENDED",
+        R::AbemaRegionRefused => "ABEMA_REGION_REFUSED",
+        R::AbemaRestricted => "ABEMA_RESTRICTED",
     }
 }
 

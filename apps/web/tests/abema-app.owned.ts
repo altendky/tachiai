@@ -158,11 +158,12 @@ test('guest broadcast slots: future not started, airing plays the channel, ended
   });
   const dash = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd', end = 1_800_000_000_000 + 3600000;
   // A slot that hasn't started carries its scheduled start for waiting (#587).
-  expect(result).toEqual({ future: { refused: 'not-live-yet', startMs: 1_800_000_060_000 }, airing: { mode: 'linear' }, airingPaused: { refused: 'unsupported-media' },
-    airingRegion: { refused: 'unsupported-media' }, endedFree: { mode: 'catch-up', playlists: { dash }, expiresAtMs: end },
+  // ABEMA's refusals name why (#1753).
+  expect(result).toEqual({ future: { refused: 'not-live-yet', startMs: 1_800_000_060_000 }, airing: { mode: 'linear' }, airingPaused: { refused: 'abema-restricted' },
+    airingRegion: { refused: 'abema-restricted' }, endedFree: { mode: 'catch-up', playlists: { dash }, expiresAtMs: end },
     noFreeEnd: { mode: 'catch-up', playlists: { dash }, expiresAtMs: 1_800_000_000_000 + 86400000 },
-    premiumOnly: { refused: 'unsupported-media' }, freeWindowClosed: { refused: 'unsupported-media' }, timeshiftClosed: { refused: 'unsupported-media' },
-    drm: { refused: 'unsupported-media' }, paid: { refused: 'unsupported-media' }, foreign: Array(5).fill({ refused: 'refused' }) });
+    premiumOnly: { refused: 'abema-not-free' }, freeWindowClosed: { refused: 'abema-window-ended' }, timeshiftClosed: { refused: 'abema-window-ended' },
+    drm: { refused: 'abema-restricted' }, paid: { refused: 'abema-restricted' }, foreign: Array(5).fill({ refused: 'refused' }) });
 });
 
 test('the public region page must return Japan, NONE division and a reviewed CDN check', async ({ page }) => {
@@ -171,14 +172,14 @@ test('the public region page must return Japan, NONE division and a reviewed CDN
     const core = await (await import('/harness/src/abema-media-core.ts')).loadAbemaProviderCore();
     const region = { isAllowed: true, status: true, isoCountryCode: 'JP', divisionCode: 0, cdnURL: 'https://ds-glb-linear-abematv.akamaized.net/region', timezone: 'Asia/Tokyo' };
     const html = (value: unknown, suffix = ';') => '<html><script>window.__CLIENT_REGION__ = ' + JSON.stringify(value) + suffix + '</script></html>';
-    const outcome = (text: string) => { try { return abemaAppRegion(core, text); } catch { return 'refused'; } };
+    const outcome = (text: string) => { try { return abemaAppRegion(core, text); } catch (error) { return (error as any).notice ?? 'refused'; } };
     return { admitted: outcome(html(region)), statusOff: outcome(html({ ...region, status: false, cdnURL: 'https://ds-linear-abematv.akamaized.net/region' })),
       refused: [html({ ...region, isoCountryCode: 'US' }), html({ ...region, isAllowed: false }), html({ ...region, divisionCode: 1 }),
         html({ ...region, cdnURL: 'https://foreign.invalid/region' }), html(region, ''), html(region) + html(region),
         html(region).replace('<html>', '<html class="com-application-SorryPage">'), '<html></html>'].map(outcome) };
   });
   expect(result).toEqual({ admitted: { status: true, cdnURL: 'https://ds-glb-linear-abematv.akamaized.net/region' },
-    statusOff: { status: false, cdnURL: 'https://ds-linear-abematv.akamaized.net/region' }, refused: Array(8).fill('refused') });
+    statusOff: { status: false, cdnURL: 'https://ds-linear-abematv.akamaized.net/region' }, refused: Array(8).fill('abema-region-refused') });
 });
 
 test('live selection binds the selector output to its channel or slot MPD and composes the ct license', async ({ page }) => {

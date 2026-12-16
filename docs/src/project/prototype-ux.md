@@ -2499,6 +2499,37 @@ the wording, cadence and dropped results. The device acceptance in #560 is
 still open: the line appearing within the deadline while the other feed plays,
 and a Retry during a lookup staying unaffected.
 
+### ABEMA refusals of a broadcast or replay — December 15, 2026
+
+[#1753](https://github.com/altendky/tachiai/issues/1753) (user decision,
+2026-12-15: "yes, be clear"): when ABEMA's own rules refuse a past broadcast or
+a replay, the pane says why instead of "This prototype cannot play the media
+format or provider configuration.". The reason comes from the shared core, so
+Android phone and TV, iPhone and the web and desktop viewers show the same
+text. The wording is proposed and awaits the user's approval.
+
+| ABEMA's refusal | Message |
+| --- | --- |
+| Not free to this viewer: a broadcast without Free catch-up (`SLOT_FREE`), or a replay not labelled free (`REPLAY_FREE`) | "ABEMA doesn't offer this free to watch. It may need ABEMA Premium." |
+| Its viewing window has closed (`SLOT_WINDOW`, `REPLAY_WINDOW`) | "ABEMA's free viewing period for this has ended." |
+| ABEMA's region page refused (`SLOT_REGION_PAGE`, `CHANNEL_REGION_PAGE`) | "ABEMA's region check didn't confirm this connection is in Japan. Check ABEMA's route in Providers." |
+| Another restriction: a paused, DRM-marked, pay-per-view or region-limited broadcast (`SLOT_RESTRICTIONS`), or a replay's rental, early access, device, trial, partner, external or terms rule (the other `REPLAY_*` phases) | "ABEMA restricts how this can be watched, and Tachiai can't play it." |
+
+- **No action.** None offers Retry, waits or starts automatic recovery, as
+  before: trying again gets the same answer.
+- **Unchanged.** A refused or failed request keeps its HTTP or network
+  message, a broadcast that hasn't started still waits for it, and a Premium
+  that lapsed during a continuous run still reads as a preparation timeout.
+- **Journal.** The failure journal names the new reasons (`ABEMA_NOT_FREE`,
+  `ABEMA_WINDOW_ENDED`, `ABEMA_REGION_REFUSED`, `ABEMA_RESTRICTED`).
+
+The page reports one phase per rule, so a reason covers everything that phase
+covers: `REPLAY_FREE` also refuses another program's answer and a download-only
+DRM status, and a region page refusal can also be ABEMA's sorry page or a
+page Tachiai can't read. Tachiai plays only replays ABEMA labels free, so a
+Premium account doesn't change a `REPLAY_FREE` refusal; it does open a
+broadcast's Premium catch-up on Android.
+
 ### Provider text translation — #643
 
 [#643](https://github.com/altendky/tachiai/issues/643) translates

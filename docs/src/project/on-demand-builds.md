@@ -1,0 +1,81 @@
+# Builds for checking on a device
+
+Full CI runs on every push to a pull request and in the merge queue: every
+Linux, Windows and macOS job, with the Simulator, emulator and browser tests.
+When a change only needs a build to try on a device, the **Build** workflow
+([`.github/workflows/build.yml`](../../../.github/workflows/build.yml)) builds
+just the chosen targets and skips the tests
+([#1757](https://github.com/altendky/tachiai/issues/1757)). Use it when a
+target cannot be built locally (the iPhone or Apple TV app on Linux) or no
+local build is set up for it.
+
+An on-demand build is for device checks only. Full CI and the merge queue still
+decide what merges.
+
+## Targets and artifacts
+
+| Target | What it builds | Artifact | Contents | Kept |
+| --- | --- | --- | --- | --- |
+| `iphone` | The unsigned iPhone device build | `tachiai-ios-unsigned-<commit>` | `Tachiai-iOS-unsigned.ipa` | 7 days |
+| `android` | The debug app for phones and TVs, signed with the shared development certificate and checked against it | `tachiai-prerelease-<commit>` | `tachiai.apk` | 30 days |
+
+`<commit>` is the full hash of the commit the run built: the branch's head when
+the run was requested. The artifacts are named and built as CI's own: the build
+steps are composite actions under [`.github/actions/`](../../../.github/actions/)
+that CI's jobs also use, so the two cannot drift. Each target builds only its
+prerequisites; the iPhone build, for example, builds the core's device slice
+but not its Simulator slice. No test jobs run, though the build scripts' own
+checks do (the route library script also runs its Go tests). The runs restore
+the build caches CI saves on `main` and do not save them.
+
+Apple TV, desktop (Linux, macOS and Windows) and web targets are not offered
+yet; they can follow the same pattern when needed.
+
+The iPhone build is re-signed and installed with your own Apple ID as described
+in [the Apple app's README](../../../apps/apple/README.md#continuous-integration).
+The APK carries the shared development certificate, so it updates an installed
+debug or pre-release build in place.
+
+## Running it
+
+GitHub offers `workflow_dispatch` only for workflows on the default branch, so
+Build can be run once it is on `main`. A run uses the workflow and actions from
+the branch it builds.
+
+Name one or more targets, separated by spaces or commas:
+
+```sh
+gh workflow run build.yml --ref <branch> -f targets=iphone
+gh workflow run build.yml --ref <branch> -f targets=android
+gh workflow run build.yml --ref <branch> -f targets='iphone android'
+```
+
+Find the run, wait for it and download the artifact by name:
+
+```sh
+gh run list --workflow build.yml --branch <branch> --json databaseId,headSha,status,conclusion
+gh run watch <run-id>
+gh run download <run-id> --name tachiai-ios-unsigned-<commit>
+gh run download <run-id> --name tachiai-prerelease-<commit>
+```
+
+## Working pattern
+
+1. **No pull request yet:** iterate on the work branch. Push it and run Build
+   on it, check the artifact on the device, and repeat. Open the pull request
+   once the device check passes, so full CI runs once for a verified change.
+2. **Pull request already open:** do not push unverified work to its branch;
+   every push runs full CI. Instead:
+   - push the same commits to a scratch branch `try/<pull-request-branch>`
+     (`git push origin HEAD:refs/heads/try/<pull-request-branch>`), run Build
+     on it and check the artifact on the device, repeating as needed. If the
+     commits are rewritten, delete the remote scratch branch and push it again
+     rather than force-pushing;
+   - push the verified commits, unchanged, to the pull request's branch, so
+     full CI runs once on exactly what was checked;
+   - delete the scratch branch on the remote
+     (`git push origin --delete try/<pull-request-branch>`).
+
+A push to a branch without a pull request runs no CI, so scratch branches cost
+only the builds requested on them. Never open a pull request from a `try/`
+branch.

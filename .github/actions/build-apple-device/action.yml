@@ -1,0 +1,153 @@
+name: Build the Apple app for devices
+description: Build the Rust core (and on iPhone the route bridge) with their caches, build the unsigned device app, and on iPhone upload it as tachiai-ios-unsigned-<commit>
+
+# Shared by CI's Apple / Device tests jobs and the on-demand Build workflow.
+# The calling job checks out the repository on a macOS runner first.
+inputs:
+  device:
+    description: phone or tv; the phone also builds the route bridge and the unsigned .ipa
+    required: true
+  scheme:
+    description: The Xcode scheme
+    required: true
+  runtime:
+    description: The platform for the device build (iOS or tvOS)
+    required: true
+  rust-target:
+    description: The Rust target triple of the Simulator slice
+    required: true
+  rust-device-target:
+    description: The Rust target triple of the device slice
+    required: true
+  simulator-slice:
+    description: Also build the Simulator slice; without it only the device slice is built when the cached core misses, and nothing is saved
+    required: false
+    default: "true"
+
+# Run steps use bash -e, the default shell of the jobs they came from.
+runs:
+  using: composite
+  steps:
+    - name: Find the Xcode build
+      id: xcode
+      shell: bash -e {0}
+      working-directory: apps/apple
+      run: echo "build=$(xcodebuild -version | awk '/^Build version/ { print $3 }')" >> "$GITHUB_OUTPUT"
+
+    # The finished library and bindings, until something they are built from
+    # changes; the Rust cache below keeps only the dependencies.
+    - name: Restore the Rust core
+      id: core
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: build/core/apple
+        key: apple-core-${{ inputs.rust-device-target }}-${{ inputs.rust-target }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('packages/**', 'tools/**', 'providers/**', 'conformance/**', 'scripts/build-core-apple.sh', 'scripts/build-core-bindings.sh', 'scripts/license-policy.json', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
+
+    - uses: ./.github/actions/setup-rust
+      if: steps.core.outputs.cache-hit != 'true'
+      with:
+        cache-key: apple-${{ inputs.device }}
+
+    - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+      with:
+        install_args: ${{ inputs.device == 'phone' && 'uv go' || 'uv' }}
+        cache: true
+
+    # The Simulator slice the tests run on, when built, and the device slice.
+    - name: Build the Rust core
+      if: steps.core.outputs.cache-hit != 'true'
+      shell: bash -e {0}
+      env:
+        RUST_TARGET: ${{ inputs.rust-target }}
+        RUST_DEVICE_TARGET: ${{ inputs.rust-device-target }}
+        SIMULATOR_SLICE: ${{ inputs.simulator-slice }}
+      run: |
+        if [[ "$SIMULATOR_SLICE" == true ]]; then
+          bash scripts/build-core-apple.sh "$RUST_TARGET" "$RUST_DEVICE_TARGET"
+        else
+          bash scripts/build-core-apple.sh "$RUST_DEVICE_TARGET"
+        fi
+
+    - name: Save the Rust core
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.simulator-slice == 'true' && steps.core.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: build/core/apple
+        key: ${{ steps.core.outputs.cache-primary-key }}
+
+    - name: Restore the route bridge
+      if: inputs.device == 'phone'
+      id: routebridge
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          build/routebridge/apple
+          !build/routebridge/apple/tools
+        key: apple-routebridge-${{ steps.xcode.outputs.build }}-${{ hashFiles('apps/android/routebridge/**', 'scripts/build-apple-routebridge.sh', 'mise.toml') }}
+
+    - name: Build the route bridge
+      if: inputs.device == 'phone' && steps.routebridge.outputs.cache-hit != 'true'
+      shell: bash -e {0}
+      run: bash scripts/build-apple-routebridge.sh
+
+    - name: Save the route bridge
+      if: inputs.device == 'phone' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.routebridge.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          build/routebridge/apple
+          !build/routebridge/apple/tools
+        key: ${{ steps.routebridge.outputs.cache-primary-key }}
+
+    - name: Report the Xcode environment
+      shell: bash -e {0}
+      working-directory: apps/apple
+      run: |
+        xcodebuild -version
+        xcrun simctl list runtimes available
+        xcrun simctl list devices available
+
+    # Compiles and links for hardware; unsigned, so not installable. Before
+    # the tests, so that a build to try on a phone does not wait for them.
+    - name: Build for devices
+      shell: bash -e {0}
+      working-directory: apps/apple
+      env:
+        SCHEME: ${{ inputs.scheme }}
+        RUNTIME: ${{ inputs.runtime }}
+      run: |
+        products="$RUNNER_TEMP/apple-device-build"
+        xcodebuild build -project Tachiai.xcodeproj -scheme "$SCHEME" \
+          -destination "generic/platform=$RUNTIME" -derivedDataPath "$products" \
+          CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+        # The app ships the core's dependency notices verbatim.
+        app="$(find "$products/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
+        if [ -z "$app" ] || [ "$(printf '%s\n' "$app" | wc -l)" -ne 1 ]; then
+          printf 'Expected one %s.app, found:\n%s\n' "$SCHEME" "$app" >&2
+          exit 1
+        fi
+        diff -r ../../build/core/apple/licenses/tachiai-core-licenses "$app/tachiai-core-licenses"
+
+    # The iPhone build, kept unsigned for sideloading: it is re-signed and
+    # installed off CI with the user's own Apple ID (#1538).
+    - name: Package the unsigned iPhone build
+      if: inputs.device == 'phone'
+      shell: bash -e {0}
+      working-directory: apps/apple
+      env:
+        SCHEME: ${{ inputs.scheme }}
+      run: |
+        app="$(find "$RUNNER_TEMP/apple-device-build/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
+        package="$RUNNER_TEMP/apple-ipa"
+        mkdir -p "$package/Payload"
+        ditto "$app" "$package/Payload/$SCHEME.app"
+        (cd "$package" && ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/$SCHEME-unsigned.ipa")
+
+    - name: Upload the unsigned iPhone build
+      if: inputs.device == 'phone'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: tachiai-ios-unsigned-${{ github.sha }}
+        path: ${{ runner.temp }}/Tachiai-iOS-unsigned.ipa
+        if-no-files-found: error
+        retention-days: 7

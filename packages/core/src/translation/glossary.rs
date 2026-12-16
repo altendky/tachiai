@@ -15,8 +15,11 @@
 //! (user decision 2026-12-16: the sumo glossary applies only on sumo
 //! programmes; other programmes are translated as before).
 //!
-//! Recognized text passes through here in memory only, never logged, stored
-//! or sent.
+//! The same glossary applies to provider-supplied text on a sumo programme
+//! (user decision 2026-12-16, #1771), before it is translated.
+//!
+//! Recognized and provider text pass through here in memory only, never
+//! logged, stored or sent.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -265,12 +268,7 @@ pub fn glossary_applies(glossary: &Glossary, names: Vec<String>) -> bool {
 /// is replaced.
 #[export]
 pub fn glossary_select(glossary: &Glossary, names: Vec<String>) -> Arc<Glossary> {
-    let names: Vec<String> = names.iter().map(|name| folded_name(name)).collect();
-    let applying: Vec<bool> = glossary
-        .batches
-        .iter()
-        .map(|batch| batch.applies(&names))
-        .collect();
+    let applying = glossary.applying(&names);
     let terms = glossary
         .terms
         .iter()
@@ -480,6 +478,16 @@ fn joins(character: Option<char>) -> bool {
 }
 
 impl Glossary {
+    /// Whether each batch applies to a stream with these names
+    /// (`glossary_applies`), by index.
+    fn applying(&self, names: &[String]) -> Vec<bool> {
+        let names: Vec<String> = names.iter().map(|name| folded_name(name)).collect();
+        self.batches
+            .iter()
+            .map(|batch| batch.applies(&names))
+            .collect()
+    }
+
     /// Whether a standalone term of `batch` stands alone between `before`
     /// and `after`: nothing joins it after, and nothing joins it before or
     /// `before` ends with one of the batch's boundary terms.
@@ -492,11 +500,13 @@ impl Glossary {
                     .any(|term| before.ends_with(term.as_str())))
     }
 
-    /// The longest source at the start of `rest`, after `before`.
-    fn longest(&self, before: &str, rest: &str) -> Option<&Term> {
+    /// The longest source of a batch it `uses` at the start of `rest`,
+    /// after `before`.
+    fn longest(&self, before: &str, rest: &str, uses: &impl Fn(usize) -> bool) -> Option<&Term> {
         let first = rest.chars().next()?;
         self.terms.get(&first)?.iter().find(|term| {
-            rest.starts_with(term.source.as_str())
+            uses(term.batch)
+                && rest.starts_with(term.source.as_str())
                 && (!term.standalone
                     || self.stands_alone(term.batch, before, &rest[term.source.len()..]))
         })
@@ -506,13 +516,18 @@ impl Glossary {
     /// first, left to right. A replacement is separated by a space from a
     /// letter or digit beside it.
     pub(crate) fn apply(&self, text: &str) -> Glossed {
+        self.apply_where(text, |_| true)
+    }
+
+    /// `apply` with only the batches it `uses`, by index.
+    fn apply_where(&self, text: &str, uses: impl Fn(usize) -> bool) -> Glossed {
         let mut result = String::with_capacity(text.len());
         let mut hits = 0;
         let mut replaced = false;
         let mut rest = text;
         while let Some(character) = rest.chars().next() {
             let before = &text[..text.len() - rest.len()];
-            if let Some(term) = self.longest(before, rest) {
+            if let Some(term) = self.longest(before, rest, &uses) {
                 if joins(result.chars().last()) {
                     result.push(' ');
                 }
@@ -533,6 +548,31 @@ impl Glossary {
     }
 }
 
+/// What the glossary makes of one text.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GlossaryText {
+    /// No source was replaced: the text is translated as before.
+    Unchanged,
+    /// Translated with the English forms in place of their sources.
+    Translate { text: String },
+    /// No Japanese (kana or kanji) is left: shown as it is, instead of a
+    /// translation.
+    Literal { text: String },
+}
+
+impl From<Glossed> for GlossaryText {
+    fn from(glossed: Glossed) -> Self {
+        if glossed.hits == 0 {
+            Self::Unchanged
+        } else if !text_may_be_in_language(glossed.text.clone(), "ja".to_owned()) {
+            Self::Literal { text: glossed.text }
+        } else {
+            Self::Translate { text: glossed.text }
+        }
+    }
+}
+
 /// The glossary applied to one sample's held blocks, after the stability
 /// filter. It comes before a printed reading (#664) and needs none. A block
 /// left with no Japanese (no kana or kanji) shows its glossary forms instead
@@ -550,25 +590,48 @@ pub fn frame_text_glossary(
         return held;
     }
     held.into_iter()
-        .map(|entry| {
-            let glossed = glossary.apply(&entry.text);
-            if glossed.hits == 0 {
-                entry
-            } else if !text_may_be_in_language(glossed.text.clone(), "ja".to_owned()) {
-                FrameTextHeld {
-                    literal: Some(glossed.text),
+        .map(
+            |entry| match GlossaryText::from(glossary.apply(&entry.text)) {
+                GlossaryText::Unchanged => entry,
+                GlossaryText::Literal { text } => FrameTextHeld {
+                    literal: Some(text),
                     ..entry
-                }
-            } else if entry.literal.is_some() {
-                entry
-            } else {
-                FrameTextHeld {
-                    text: glossed.text,
-                    ..entry
-                }
-            }
-        })
+                },
+                GlossaryText::Translate { .. } if entry.literal.is_some() => entry,
+                GlossaryText::Translate { text } => FrameTextHeld { text, ..entry },
+            },
+        )
         .collect()
+}
+
+/// The glossary applied to one provider-supplied text (a title, channel
+/// name, tab or description), before it is translated (user decision
+/// 2026-12-16, #1771). Only the batches that apply to the text itself or to
+/// its stream's `names` (title, channel or source name) are used, as
+/// `glossary_select` keeps them, each with its own standalone entries and
+/// boundary terms. Replacement is as for text in the video
+/// (`frame_text_glossary`): text left with no Japanese shows its forms
+/// instead of a translation; other text with a source is translated with
+/// the forms in place. With `romanize` false (the translation target is
+/// Japanese) the text is unchanged. Display only: the original stays for
+/// search, matching and storage.
+#[export]
+pub fn provider_text_glossary(
+    glossary: &Glossary,
+    text: String,
+    names: Vec<String>,
+    romanize: bool,
+) -> GlossaryText {
+    if !romanize {
+        return GlossaryText::Unchanged;
+    }
+    let mut names = names;
+    names.push(text.clone());
+    let applying = glossary.applying(&names);
+    if !applying.contains(&true) {
+        return GlossaryText::Unchanged;
+    }
+    glossary.apply_where(&text, |batch| applying[batch]).into()
 }
 
 #[cfg(test)]
@@ -770,6 +833,65 @@ mod tests {
         assert_eq!(
             frame_text_glossary(&glossary, unchanged.clone(), false),
             unchanged
+        );
+    }
+
+    #[test]
+    fn provider_text_on_a_sumo_programme() {
+        let glossary = glossary_from_batches(vec![
+            GlossaryBatch {
+                words: vec!["相撲".to_owned(), "sumo".to_owned()],
+                boundaries: vec!["前頭".to_owned()],
+                entries: vec![
+                    entry("幕内", None, Some("Makuuchi")),
+                    entry("場所", None, Some("Basho")),
+                    entry("前頭", None, Some("Maegashira")),
+                    GlossaryEntry {
+                        standalone: true,
+                        ..entry("天", None, Some("Amane"))
+                    },
+                ],
+            },
+            GlossaryBatch {
+                words: vec!["news".to_owned()],
+                boundaries: Vec::new(),
+                entries: vec![entry("速報", None, Some("Flash"))],
+            },
+        ]);
+        let glossed = |text: &str, names: &[&str]| {
+            provider_text_glossary(
+                &glossary,
+                text.to_owned(),
+                names.iter().map(|name| (*name).to_owned()).collect(),
+                true,
+            )
+        };
+        let translate = |text: &str| GlossaryText::Translate {
+            text: text.to_owned(),
+        };
+        // The text itself names a sumo programme.
+        assert_eq!(
+            glossed("大相撲LIVE 十一月場所（幕内）", &[]),
+            translate("大相撲LIVE 十一月 Basho（Makuuchi）")
+        );
+        // Its stream's title or channel does.
+        assert_eq!(
+            glossed("生中継・見逃し 幕内", &["midnightsumo"]),
+            translate("生中継・見逃し Makuuchi")
+        );
+        assert_eq!(
+            glossed("前頭天", &["大相撲"]),
+            GlossaryText::Literal {
+                text: "Maegashira Amane".to_owned()
+            }
+        );
+        // Another programme: unchanged, as is a batch that does not apply.
+        assert_eq!(glossed("居場所", &["ABEMA NEWS"]), GlossaryText::Unchanged);
+        assert_eq!(glossed("速報 幕内", &["news"]), translate("Flash 幕内"));
+        assert_eq!(glossed("天皇賜杯", &["sumo"]), GlossaryText::Unchanged);
+        assert_eq!(
+            provider_text_glossary(&glossary, "幕内".to_owned(), vec!["sumo".to_owned()], false),
+            GlossaryText::Unchanged
         );
     }
 

@@ -72,6 +72,7 @@ import net.fstab.tachiai.core.pickerStatus
 import net.fstab.tachiai.presentation.configuredSourceDisplayTitle
 import net.fstab.tachiai.presentation.providerDisplayNames
 import net.fstab.tachiai.presentation.ProviderTextSource
+import net.fstab.tachiai.presentation.forConfigured
 import net.fstab.tachiai.presentation.configuredSourceTextSource
 import net.fstab.tachiai.presentation.providerTextSource
 import net.fstab.tachiai.provider.catalog.formatCatalogDuration
@@ -266,7 +267,8 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                         Modifier.padding(start = 24.dp), style = MaterialTheme.typography.bodySmall)
                     items.forEach { source ->
                         val feedChoice = source.choice
-                        val textSource = ProviderTextSource(service, instance.id)
+                        // Its chosen episodes' titles are this stream's text (#1771).
+                        val textSource = ProviderTextSource(service, instance.id).forConfigured(source)
                         val shownTitle = providerText(configuredSourceDisplayTitle(source), configuredSourceTextSource(source))
                         Row(Modifier.fillMaxWidth().padding(start = 24.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
@@ -342,7 +344,7 @@ private fun CollectionEpisodesPage(source: ConfiguredSource, episodes: Collectio
     onBack: () -> Unit, onAssign: (PrototypeSlot, ConfiguredFeedChoice, ConfiguredEpisodeChoice, Boolean) -> Unit,
     scroll: Boolean, modifier: Modifier) {
     val state = episodes.state(source)
-    val textSource = providerTextSource(source.entry.resource.providerId, source.instanceId)
+    val textSource = providerTextSource(source.entry.resource.providerId, source.instanceId)?.forConfigured(source)
     val back = remember { FocusRequester() }
     val footerFocus = remember { FocusRequester() }
     val lastRow = remember { FocusRequester() }

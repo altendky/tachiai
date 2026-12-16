@@ -1,0 +1,132 @@
+name: Build
+
+# On-demand builds of chosen targets for checking on a device, without CI's
+# tests (#1757). The build steps are the composite actions CI's own jobs use,
+# with the same caches; only CI on main writes those caches. CI and the merge
+# queue still decide what merges. Usage: docs/src/project/on-demand-builds.md.
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Targets to build, separated by spaces or commas: iphone, android"
+        required: true
+        type: string
+
+run-name: Build ${{ inputs.targets }} on ${{ github.ref_name }}
+
+permissions:
+  contents: read
+
+env:
+  # The shared development certificate that signs debug and pre-release APKs.
+  ANDROID_DEBUG_CERT_SHA256: A258F5F71E7D828F51A3AAF6AA94F97B9DBFBD64E0CE08394A59C120914A7A17
+
+jobs:
+  targets:
+    name: Targets
+    runs-on: ubuntu-latest
+    outputs:
+      iphone: ${{ steps.targets.outputs.iphone }}
+      android: ${{ steps.targets.outputs.android }}
+    steps:
+      - name: Check the chosen targets
+        id: targets
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          known=(iphone android)
+          declare -A chosen=()
+          IFS=', ' read -r -a requested <<< "$TARGETS"
+          for target in "${requested[@]}"; do
+            [[ -n "$target" ]] || continue
+            if [[ " ${known[*]} " != *" $target "* ]]; then
+              printf '::error::Unknown target "%s"; the targets are: %s\n' "$target" "${known[*]}"
+              exit 1
+            fi
+            chosen[$target]=true
+          done
+          if ((${#chosen[@]} == 0)); then
+            printf '::error::Choose at least one target: %s\n' "${known[*]}"
+            exit 1
+          fi
+          for target in "${known[@]}"; do
+            printf '%s=%s\n' "$target" "${chosen[$target]:-false}" >> "$GITHUB_OUTPUT"
+          done
+
+  # The unsigned iPhone build, as CI's Apple / Device tests (phone) job builds
+  # and uploads it (tachiai-ios-unsigned-<commit>), without the Simulator
+  # slice or the tests.
+  iphone:
+    name: iPhone / Unsigned build
+    needs: targets
+    if: needs.targets.outputs.iphone == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-apple-device
+        with:
+          device: phone
+          scheme: Tachiai-iOS
+          runtime: iOS
+          rust-target: aarch64-apple-ios-sim
+          rust-device-target: aarch64-apple-ios
+          simulator-slice: "false"
+
+  routebridge:
+    name: Android / Route library
+    needs: targets
+    if: needs.targets.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        with:
+          cache: true
+
+      - uses: ./.github/actions/build-routebridge
+
+  android-core:
+    name: Android / Core library
+    needs: targets
+    if: needs.targets.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-android-core
+
+  # The debug app, for phones and TVs, built as CI's Android / APKs job builds
+  # it and signed as its Android / Pre-release APK job signs it
+  # (tachiai-prerelease-<commit>), without the device tests.
+  android-apk:
+    name: Android / Debug APK
+    needs: [routebridge, android-core]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # Full history: the version code is the number of commits.
+          fetch-depth: 0
+
+      - uses: ./.github/actions/build-android-apks
+        id: build
+        with:
+          device-tests: "false"
+
+      - uses: ./.github/actions/sign-android-prerelease
+        with:
+          apk: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          version-code: ${{ steps.build.outputs.version-code }}
+          version-name: ${{ steps.build.outputs.version-name }}
+          debug-keystore-base64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          certificate-sha256: ${{ env.ANDROID_DEBUG_CERT_SHA256 }}

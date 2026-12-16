@@ -1,0 +1,88 @@
+name: Sign the Android pre-release APK
+description: Re-sign the debug app with the shared development key, verify its version and certificate, and upload it as tachiai-prerelease-<commit>
+
+# Shared by CI's Android / Pre-release APK job and the on-demand Build
+# workflow. The calling job has the Android SDK's build tools installed. The
+# key is removed even if signing fails.
+inputs:
+  apk:
+    description: The debug app to sign
+    required: true
+  version-code:
+    description: The pre-release version code the app must carry
+    required: true
+  version-name:
+    description: The pre-release version name the app must carry
+    required: true
+  debug-keystore-base64:
+    description: The shared debug keystore, base64-encoded (the ANDROID_DEBUG_KEYSTORE_BASE64 secret)
+    required: true
+  certificate-sha256:
+    description: The shared development certificate's SHA-256 fingerprint, upper-case hex
+    required: true
+
+# Run steps use bash -e, the default shell of the jobs they came from.
+runs:
+  using: composite
+  steps:
+    - name: Restore Android debug signing key
+      shell: bash -e {0}
+      env:
+        ANDROID_DEBUG_KEYSTORE_BASE64: ${{ inputs.debug-keystore-base64 }}
+      run: |
+        set +x
+        : "${ANDROID_DEBUG_KEYSTORE_BASE64:?Android debug signing secret is missing}"
+        umask 077
+        mkdir -p "$HOME/.android"
+        printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+        chmod 600 "$HOME/.android/debug.keystore"
+
+    # The standard debug keystore credentials, as the Gradle check assumes.
+    - name: Sign and verify the pre-release APK
+      shell: bash -e {0}
+      env:
+        UNSIGNED_APK: ${{ inputs.apk }}
+        VERSION_CODE: ${{ inputs.version-code }}
+        VERSION_NAME: ${{ inputs.version-name }}
+        ANDROID_DEBUG_CERT_SHA256: ${{ inputs.certificate-sha256 }}
+      run: |
+        tools="$ANDROID_HOME/build-tools/37.0.0"
+        apk="$RUNNER_TEMP/tachiai.apk"
+        "$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+          --ks-key-alias androiddebugkey --out "$apk" "$UNSIGNED_APK"
+        badging="$("$tools/aapt2" dump badging "$apk" | head -n 1)"
+        printf '%s\n' "$badging"
+        if [[ "$badging" != *"versionCode='$VERSION_CODE'"* || "$badging" != *"versionName='$VERSION_NAME'"* ]]; then
+          printf '%s\n' '::error::APK version does not match the computed pre-release version'
+          exit 1
+        fi
+        verification="$("$tools/apksigner" verify --print-certs "$apk")"
+        printf '%s\n' "$verification"
+        fingerprints="$(printf '%s\n' "$verification" | sed -n 's/^.*certificate SHA-256 digest: //p' | tr '[:lower:]' '[:upper:]' | sort -u)"
+        if [[ "$fingerprints" != "$ANDROID_DEBUG_CERT_SHA256" ]]; then
+          printf '%s\n' '::error::APK signer does not match the shared Android debug certificate'
+          exit 1
+        fi
+        sha256sum "$apk"
+
+    - name: Remove Android debug signing key
+      if: always()
+      shell: bash -e {0}
+      run: rm -f "$HOME/.android/debug.keystore"
+
+    # A flat artifact: the APK under its user-facing name. Its notices name
+    # where its native sources are published (#879).
+    - name: Stage pre-release APK
+      shell: bash -e {0}
+      run: |
+        mkdir -p "$RUNNER_TEMP/prerelease"
+        cp "$RUNNER_TEMP/tachiai.apk" "$RUNNER_TEMP/prerelease/tachiai.apk"
+
+    - name: Upload pre-release APK
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: tachiai-prerelease-${{ github.sha }}
+        path: ${{ runner.temp }}/prerelease/
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 30

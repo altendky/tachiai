@@ -1,0 +1,40 @@
+name: Build the Android core library
+description: Build the shared Rust core's Android libraries, host library and Kotlin bindings, and upload them for this run's Android jobs
+
+# Shared by CI's Android / Core library job and the on-demand Build workflow.
+# The calling job checks out the repository first.
+# scripts/build-android-core.sh checks each library's ABI, page alignment and
+# dependencies.
+# Run steps use bash -e, the default shell of the jobs they came from.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-rust
+      with:
+        cache-shared-key: android-core
+
+    - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+      with:
+        cache: true
+
+    - name: Install Android SDK
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      with:
+        packages: platform-tools platforms;android-37.2 build-tools;37.0.0 ndk;30.0.16248370
+
+    - name: Build the core library and its bindings
+      shell: bash -e {0}
+      run: bash scripts/build-android-core.sh
+
+    - name: Upload the core library for this run's Android jobs
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: android-core-build-${{ github.sha }}
+        path: |
+          build/core/native/android
+          build/core/native/host
+          build/core/bindings/kotlin
+          build/core/exports.json
+          build/core/licenses
+        if-no-files-found: error
+        retention-days: 1

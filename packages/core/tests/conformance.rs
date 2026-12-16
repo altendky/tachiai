@@ -455,6 +455,7 @@ functions! {
     sumo_terms_glossary();
     sumo_glossary_words();
     frame_text_glossary(#[opaque] glossary, held, romanize);
+    provider_text_glossary(#[opaque] glossary, text, names, romanize);
     glossary_lists_recent(lists);
     glossary_lists_entries(lists);
     // The JSA's rikishi names for the sumo glossary (#1752).

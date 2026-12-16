@@ -2626,15 +2626,23 @@ Only the engine differs; see the
   or a model cannot be downloaded, originals stay and the setting says
   translation is unavailable. A failed download is retried after 5 minutes.
 - **Cache.** Translations are cached in memory per process, at most 1,024
-  entries. A key is the source text with its language pair; no provider
-  identity or account data is kept with it. Nothing is cached on disk.
-- **No glossary.** There is no sumo or other domain glossary, as decided.
+  entries. A key is the text sent to the translator with its language pair
+  and whether the glossary applied, so a translation made without the
+  glossary is never reused for it; no provider identity or account data is
+  kept with it. Nothing is cached on disk.
+- **Glossary on sumo programmes.** The sumo glossary of text in the video
+  applies to provider text on sumo programmes too (user decision
+  2026-12-16, [#1771](https://github.com/altendky/tachiai/issues/1771),
+  revising #643's "no domain glossary for now"); other text has no
+  glossary. See [the glossary](#text-in-the-video--664) under text in the
+  video for its rules.
 
 Provider-free JVM tests cover the translator states (original first,
 replacement, unsure, unsupported and same-language text kept, cache hits,
 download failure and retry), Source language defaults, the script guard,
 Tachiai-made titles, the per-provider switch and the stored setting,
-including a record written with the former global switch.
+including a record written with the former global switch, and the glossary on
+sumo programmes with its separate cache key.
 The device record in #643 is still open: model download and translation on the
 phone and SHIELD, and the quality of representative ABEMA titles. The ML Kit
 usage terms raise a question for TV; see
@@ -2795,6 +2803,25 @@ tablet and TV have the same setting, control and display.
     example a Twitch channel's login). The sumo glossary's words are 相撲 and
     "sumo": 大相撲LIVE and the midnightsumo channel use it, while a news
     channel is translated exactly as before, so 居場所 there is not touched.
+  - **Provider text** (user decision 2026-12-16,
+    [#1771](https://github.com/altendky/tachiai/issues/1771)). The same
+    batches, title-match words, `standalone` entries and boundary terms
+    apply to translated provider text (titles, channel names, tabs and
+    descriptions) before it is translated. A text uses a batch when the
+    text itself or one of its stream's names contains one of the batch's
+    words. Android passes these names: for a configured stream's title, its
+    episodes (the picker's **A:**/**B:** lines and Episodes rows) and its
+    Episodes tabs, the stream's saved title and identity; in Find streams, a
+    row's own identity and, inside a browsed parent, the parent's title and
+    identity, also for its group tabs; in the viewer's feed labels and a
+    waiting channel's scheduled program title, the same names as text in
+    the video, without the airing-programme lookup. So 大相撲LIVE
+    十一月場所（幕内） is sent to the translator as 大相撲LIVE 十一月
+    Basho（Makuuchi）, and a 幕内 tab of a sumo stream shows Makuuchi
+    without a translation.
+    Provider text follows its **Translate provider text** switch, and the
+    glossary changes only what is shown: search, matching, identities and
+    stored data keep the original.
   - **A live ABEMA channel's airing programme** (user decision 2026-12-16,
     [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770976056)).
     While Translate text in video runs on a live ABEMA channel whose names

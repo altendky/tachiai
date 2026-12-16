@@ -84,7 +84,12 @@ language or an answer means, when a failed model download is retried, the
 limits, the Source language labels and the settings' wording, including each
 translator language's English name, come from the shared core too
 ([#1383](https://github.com/altendky/tachiai/issues/1383)); Android keeps ML
-Kit's calls, its model state and the cache.
+Kit's calls, its model state and the cache. On sumo programmes the shared
+core applies the glossary to provider text before translation
+(`provider_text_glossary`,
+[#1771](https://github.com/altendky/tachiai/issues/1771)); Android passes
+each text's stream names and uses the process-wide sumo glossary it builds
+for text in the video.
 
 Android translates text in the video
 ([#664](prototype-ux.md#text-in-the-video--664)) by copying the main feed's

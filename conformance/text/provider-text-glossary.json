@@ -1,0 +1,1138 @@
+{
+  "function": "provider_text_glossary",
+  "description": "The glossary applied to one provider-supplied text (a title, channel name, tab or description) before it is translated (#1771, user decision 2026-12-16: the sumo glossary applies to provider text on sumo programmes too). Only the batches whose title-match words the text itself or one of its stream's names (title, channel or source name) contains are used, ignoring case, with full-width Latin letters matching as Latin; each keeps its standalone entries and boundary terms. Replacement is as in frame_text_glossary: longest match first, left to right, with a space between a replacement and a letter or digit beside it. A text left with no kana or kanji is shown as it is (literal); another text with a source is translated with the English forms in place (translate); a text without a source, or none of whose batches applies, is translated as before (unchanged). With romanize false (the translation target is Japanese) nothing changes. Rikishi names are the Japan Sumo Association's (November 2026 banzuke); titles are synthetic or modelled on ABEMA's.",
+  "cases": [
+    {
+      "name": "a sumo title names its own programme",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22",
+        "names": [],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "translate",
+        "text": "大相撲LIVE 十一月 Basho（Makuuchi）15日目[Senshuraku]｜11.22"
+      }
+    },
+    {
+      "name": "a tab of a sumo programme",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "幕内",
+        "names": [
+          "大相撲LIVE 十一月場所"
+        ],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "literal",
+        "text": "Makuuchi"
+      }
+    },
+    {
+      "name": "a title on a sumo channel",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "大の里 vs 豊昇龍",
+        "names": [
+          "midnightsumo"
+        ],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "literal",
+        "text": "Onosato vs Hoshoryu"
+      }
+    },
+    {
+      "name": "the channel name in full-width Latin",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "生中継・見逃し 幕内",
+        "names": [
+          "ＳＵＭＯ チャンネル"
+        ],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "translate",
+        "text": "生中継・見逃し Makuuchi"
+      }
+    },
+    {
+      "name": "a one-kanji name after a rank",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "横綱天",
+        "names": [
+          "大相撲"
+        ],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "literal",
+        "text": "Yokozuna Amane"
+      }
+    },
+    {
+      "name": "a one-kanji name inside a word is kept",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "天皇賜杯 千秋楽",
+        "names": [
+          "大相撲"
+        ],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "translate",
+        "text": "天皇賜杯 Senshuraku"
+      }
+    },
+    {
+      "name": "a sumo programme without a source",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "大相撲LIVE",
+        "names": [],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    },
+    {
+      "name": "another programme is translated as before",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "居場所を探して",
+        "names": [
+          "ABEMA NEWSチャンネル"
+        ],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    },
+    {
+      "name": "only the batches that apply",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "速報 幕内",
+        "names": [
+          "ABEMA NEWS"
+        ],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "translate",
+        "text": "Flash 幕内"
+      }
+    },
+    {
+      "name": "no names and no words in the text",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "十一月場所",
+        "names": [],
+        "romanize": true
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    },
+    {
+      "name": "the target is Japanese",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  },
+                  {
+                    "source": "横綱",
+                    "reading": null,
+                    "english": "Yokozuna",
+                    "standalone": false
+                  },
+                  {
+                    "source": "前頭",
+                    "reading": null,
+                    "english": "Maegashira",
+                    "standalone": false
+                  },
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "千秋楽",
+                    "reading": null,
+                    "english": "Senshuraku",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [
+                  "横綱",
+                  "前頭"
+                ],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  },
+                  {
+                    "source": "豊昇龍",
+                    "reading": "ほうしょうりゅう",
+                    "english": "Hoshoryu",
+                    "standalone": false
+                  },
+                  {
+                    "source": "天",
+                    "reading": "あまね",
+                    "english": "Amane",
+                    "standalone": true
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "news"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "速報",
+                    "reading": null,
+                    "english": "Flash",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "大相撲LIVE 幕内",
+        "names": [],
+        "romanize": false
+      },
+      "expected": {
+        "kind": "unchanged"
+      }
+    }
+  ]
+}

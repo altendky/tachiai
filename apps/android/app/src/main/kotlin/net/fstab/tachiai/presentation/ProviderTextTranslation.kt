@@ -1,11 +1,14 @@
 package net.fstab.tachiai.presentation
 
 import java.util.Locale
+import net.fstab.tachiai.core.GlossaryText
 import net.fstab.tachiai.core.TranslationAvailability
 import net.fstab.tachiai.core.TranslationModel
 import net.fstab.tachiai.core.TranslationModelState
 import net.fstab.tachiai.core.TranslationSettingsLine
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.frameTextRomanizes
+import net.fstab.tachiai.core.providerTextGlossary
 import net.fstab.tachiai.core.translationAvailability
 import net.fstab.tachiai.core.translationKeepsOriginal
 import net.fstab.tachiai.core.translationLimits
@@ -70,8 +73,16 @@ internal fun defaultProviderSourceLanguage(service: PrototypeService): ProviderS
 internal fun SourceLanguage.offered(): ProviderSourceLanguage? =
     if (this is SourceLanguage.Unsupported) null else ProviderSourceLanguage(sourceLanguageTag(this))
 
-/** Which provider supplied a string; the instance ID selects its Source language setting. */
-internal data class ProviderTextSource(val service: PrototypeService, val instanceId: String? = null)
+/**
+ * Which provider supplied a string; the instance ID selects its Source language setting. The names of the
+ * stream it belongs to (title, channel or source name) choose the glossary (#1771); they are never logged.
+ */
+internal data class ProviderTextSource(val service: PrototypeService, val instanceId: String? = null,
+    val streamNames: List<String> = emptyList())
+
+/** This source for text of the stream with these names, beside any it already has. */
+internal fun ProviderTextSource.forStream(vararg names: String?): ProviderTextSource =
+    copy(streamNames = (streamNames + names.filterNotNull()).distinct())
 
 internal fun providerTextSource(providerId: ProviderId, instanceId: String?): ProviderTextSource? =
     // The model reads the provider ID (service_from_token).
@@ -87,14 +98,21 @@ internal fun tachiaiCatalogTitle(resource: CatalogResource, title: String): Bool
     net.fstab.tachiai.core.catalogTitleIsTachiai(resource.coreKey(), title,
         net.fstab.tachiai.provider.abema.abemaPublicResourceTitle(resource))
 
-/** The source for a catalog title, or null when Tachiai made the title (never translated). */
+/**
+ * The source for a catalog title, with the resource's identity among its stream's names (for example a Twitch
+ * channel login), or null when Tachiai made the title (never translated).
+ */
 internal fun catalogTitleSource(resource: CatalogResource, title: String, source: ProviderTextSource?): ProviderTextSource? =
-    source.takeUnless { tachiaiCatalogTitle(resource, title) }
+    source.takeUnless { tachiaiCatalogTitle(resource, title) }?.forStream(resource.identity)
 
 /** Null when the shown title is Tachiai's own label rather than provider text. */
 internal fun configuredSourceTextSource(source: ConfiguredSource): ProviderTextSource? =
     catalogTitleSource(source.entry.resource, configuredSourceDisplayTitle(source),
-        providerTextSource(source.entry.resource.providerId, source.instanceId))
+        providerTextSource(source.entry.resource.providerId, source.instanceId)?.forStream(source.entry.title))
+
+/** The source for text within a configured stream, such as its episodes and tabs, with the stream's names. */
+internal fun ProviderTextSource.forConfigured(source: ConfiguredSource): ProviderTextSource =
+    forStream(source.entry.title, source.entry.resource.identity)
 
 /**
  * Android's view of the shared model's text settings document (#991): the
@@ -143,9 +161,12 @@ internal data class ProviderTextTranslationSettings(
         textSettingsSetLanguage(document(), instance.id, instance.service.model(), checkNotNull(sourceLanguageFromTag(language.tag)),
             existingIds.toList()).android()
 
-    /** Null means show the original without consulting an engine, including when this provider's switch is off. */
+    /**
+     * Null means show the original without consulting an engine, including when this provider's switch is off.
+     * On a sumo programme the glossary applies first (#1771).
+     */
     fun request(text: String, source: ProviderTextSource, target: String?): TranslationRequest? =
-        if (!providerText(source.instanceId)) null else languageRequest(text, source, target)
+        if (!providerText(source.instanceId)) null else languageRequest(text, source, target)?.glossed(source.streamNames)
 
     /**
      * The same language rules without the Translate provider text switch. Text
@@ -166,7 +187,24 @@ internal val MAX_TRANSLATED_TEXT = LIMITS.maxTextUnits
 /** Device language as the translation target, or null when it is not a plain language. */
 internal fun translationTargetLanguage(locale: Locale): String? = coreTranslationTargetLanguage(locale.toLanguageTag())
 
-internal data class TranslationRequest(val text: String, val source: ProviderSourceLanguage, val target: String)
+/**
+ * What is sent to the translator, and its cache key. With [glossary] the text has the glossary's English forms in
+ * place (#1771), so a translation made without them is never reused; a [literal] text is shown as it is, without
+ * the engine.
+ */
+internal data class TranslationRequest(val text: String, val source: ProviderSourceLanguage, val target: String,
+    val glossary: Boolean = false, val literal: Boolean = false)
+
+/**
+ * The glossary applied to provider text, display only: the shared core keeps the batches that apply to the text or
+ * its stream's [streamNames] (a sumo programme, user decision 2026-12-16) and replaces their sources (#1771).
+ */
+private fun TranslationRequest.glossed(streamNames: List<String>): TranslationRequest =
+    when (val glossed = providerTextGlossary(recognizedTextGlossary, text, streamNames, frameTextRomanizes(target))) {
+        GlossaryText.Unchanged -> this
+        is GlossaryText.Translate -> copy(text = glossed.text, glossary = true)
+        is GlossaryText.Literal -> copy(text = glossed.text, glossary = true, literal = true)
+    }
 
 /** Engine boundary: ML Kit on Android; fakes in tests. */
 internal interface TextTranslationEngine {
@@ -212,7 +250,7 @@ internal class ProviderTextTranslator(
     private data class Pair(val source: String, val target: String)
 
     private val lock = Any()
-    // Keys are source text plus language pair only; no provider identity is kept.
+    // Keys are the text sent, its language pair and whether the glossary applied; no provider identity is kept.
     private val cache = object : LinkedHashMap<TranslationRequest, Outcome>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TranslationRequest, Outcome>) = size > cacheEntries
     }
@@ -222,8 +260,8 @@ internal class ProviderTextTranslator(
     private val mutableAvailability = MutableStateFlow<TranslationAvailability>(TranslationAvailability.Idle)
     val availability: StateFlow<TranslationAvailability> = mutableAvailability
 
-    /** The cached display text, or null when the original should be shown for now. */
-    fun cached(request: TranslationRequest): String? = synchronized(lock) {
+    /** The cached display text, or null when the original should be shown for now. A literal is its own text. */
+    fun cached(request: TranslationRequest): String? = if (request.literal) request.text else synchronized(lock) {
         (cache[request] as? Outcome.Translated)?.text
     }
 
@@ -236,6 +274,7 @@ internal class ProviderTextTranslator(
 
     /** The translation, or null to keep showing the original. Never throws for engine failures. */
     suspend fun translate(request: TranslationRequest): String? {
+        if (request.literal) return request.text
         val work = synchronized(lock) {
             cache[request]?.let { return (it as? Outcome.Translated)?.text }
             pending.getOrPut(request) {

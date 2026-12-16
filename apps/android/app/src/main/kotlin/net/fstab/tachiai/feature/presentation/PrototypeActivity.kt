@@ -3519,7 +3519,9 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun viewerProviderText(index: Int, text: String): String {
         val feed = selection?.slots?.getOrNull(index) ?: return text
-        return ProviderTextTranslation.displayNow(this, text, ProviderTextSource(feed.service, feed.instanceId)) {
+        // The stream's names choose the glossary (#1771), as for text in the video.
+        return ProviderTextTranslation.displayNow(this, text,
+            ProviderTextSource(feed.service, feed.instanceId, frameTextStreamNames(index))) {
             val shown = viewer ?: return@displayNow
             // The selection may have changed since the request; keep the old labels then.
             if (!isDestroyed) runCatching { sourceLabel(0) to sourceLabel(1) }

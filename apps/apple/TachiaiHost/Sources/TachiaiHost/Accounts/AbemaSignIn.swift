@@ -1,0 +1,152 @@
+import Foundation
+import Observation
+import TachiaiCore
+#if canImport(Network)
+import Network
+#endif
+
+/// The route an ABEMA sign-in page uses, from Connect until the sign-in ends:
+/// the instance's own route for the approval browser (Android's approval
+/// browser's route).
+struct AbemaSignInRoute: Sendable {
+    let path: RoutePath
+    /// Whether the instance still has this route as it was claimed.
+    let holds: @Sendable () async -> Bool
+    /// The same route started again, after the app returned to the screen,
+    /// whose engine may then have been closed (`RouteEngineOwner.closeAll`);
+    /// nil when the instance no longer has it.
+    let reopen: @Sendable () async -> RoutePath?
+
+    /// The device's own connection, for tests and a provider that uses it.
+    static let system = AbemaSignInRoute(path: .system, holds: { true }, reopen: { .system })
+}
+
+extension ProviderRoutes {
+    /// The approval browser's route of `instance`; nil when it has none.
+    func signIn(_ instance: String) async -> AbemaSignInRoute? {
+        let claim = await claim(instance)
+        guard let candidate = await claim.check(), let path = try? await open(candidate, for: .abemaApprovalBrowser) else {
+            return nil
+        }
+        let routes = self
+        return AbemaSignInRoute(
+            path: path, holds: { await claim.check() != nil },
+            reopen: {
+                guard await claim.check() != nil, let now = await routes.current(candidate, of: instance) else { return nil }
+                return try? await routes.open(now, for: .abemaApprovalBrowser)
+            })
+    }
+}
+
+/// One ABEMA sign-in page (Android's `AbemaApprovalBrowserActivity`), from
+/// Connect until it ends. The app's page shows ABEMA's account page with the
+/// instance's own website data on its route; the user signs in on ABEMA's
+/// page. What the page reports here is the URL, method and `Authorization`
+/// values of ABEMA's own email request, which the app's extension observes
+/// (#1777): nothing goes back to the page.
+@MainActor
+@Observable
+public final class AbemaSignIn: Identifiable {
+    public let id = UUID()
+    /// The website data store the instance's sign-in keeps (Android's own
+    /// browser profile): ABEMA's login is remembered there.
+    public let store: UUID
+    /// Sign in again: the page's remembered login is cleared first.
+    public let fresh: Bool
+    /// ABEMA's account page.
+    public let start: URL
+    /// The page's status line.
+    public private(set) var line = AbemaApprovalLine.preparing
+    /// Each time the route is started again, the page takes its new proxies.
+    public private(set) var routeRevision = 0
+    /// The route is gone: the page loads nothing more.
+    public private(set) var routeLost = false
+
+    @ObservationIgnored private(set) var path: RoutePath
+    @ObservationIgnored private let wallMs: @Sendable () -> Int64
+    @ObservationIgnored private let current: () -> Bool
+    @ObservationIgnored private let captured: (AbemaCandidate) -> Void
+    @ObservationIgnored private let closed: () -> Void
+    @ObservationIgnored private let refusedPage: () -> Void
+
+    init(
+        store: UUID, fresh: Bool, path: RoutePath, wallMs: @escaping @Sendable () -> Int64, current: @escaping () -> Bool,
+        captured: @escaping (AbemaCandidate) -> Void, closed: @escaping () -> Void, refused: @escaping () -> Void
+    ) {
+        self.store = store
+        self.fresh = fresh
+        self.path = path
+        self.wallMs = wallMs
+        self.current = current
+        self.captured = captured
+        self.closed = closed
+        refusedPage = refused
+        // The core's start page is a fixed https URL.
+        start = URL(string: abemaApprovalPolicy().startUrl)!
+    }
+
+    /// The match pattern of the one request the extension may observe.
+    public static var observedPattern: String { abemaEmailRequestPattern() }
+
+    /// The page's content-rule filters: every other load is blocked.
+    public static var resourceFilters: [String] { abemaApprovalResourceFilters() }
+
+    public var lineText: String { abemaApprovalText(line: line).render() }
+
+    #if canImport(Network)
+    /// For the page's data store: each of its requests goes through the route
+    /// or fails.
+    public func proxies() throws(RouteRefused) -> [ProxyConfiguration] { try path.proxies() }
+    #endif
+
+    // MARK: What the page reports
+
+    /// Whether the page may load `url` (the core's approval rule): a top-level
+    /// page of ABEMA's account pages, or any other frame's resource.
+    public func allows(_ url: String, method: String, mainFrame: Bool) -> Bool {
+        abemaApprovalRequestAllowed(url: url, method: method, mainFrame: mainFrame)
+    }
+
+    /// The page shows its status line.
+    public func show(_ line: AbemaApprovalLine) { self.line = line }
+
+    /// The page is ready for the user: it says what to do.
+    public func loading() { line = abemaApprovalInstructionLine(automaticReturn: false, email: true) }
+
+    /// ABEMA's email request, as the extension observed it while the page
+    /// showed `page`. Only a request ABEMA's own account page made, with one
+    /// bearer of the account it names, is kept; the latest replaces any
+    /// earlier one, as on Android. Nothing about it is logged.
+    public func observed(url: String, method: String, authorizations: [String], page: String?) {
+        guard current(), let page, abemaApprovalTrustedEmailPage(url: page),
+            let userId = abemaEmailRegistrationId(url: url),
+            let bearer = revealAbemaEmailCandidateBearer(url: url, method: method, authorizations: authorizations),
+            let expiresAtMs = try? abemaBearerExpiryMs(bearer: bearer, userId: userId, nowMs: wallMs())
+        else { return }
+        captured(AbemaCandidate(userId: userId, bearer: bearer, expiresAtMs: expiresAtMs))
+    }
+
+    /// Return to Tachiai, or Back.
+    public func returned() {
+        line = .returning
+        closed()
+    }
+
+    /// The page cannot go on: its web content ended, or its data could not
+    /// be cleared. Nothing it captured is verified.
+    public func refused() { refusedPage() }
+
+    // MARK: Its route
+
+    /// The app returned to the screen: the route is started again, and the
+    /// page takes it. Nil when the instance no longer has it.
+    func rerouted(_ path: RoutePath?) {
+        guard let path else {
+            routeLost = true
+            line = .network
+            return
+        }
+        self.path = path
+        routeRevision += 1
+    }
+}

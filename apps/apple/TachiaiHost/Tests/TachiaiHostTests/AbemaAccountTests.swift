@@ -1,0 +1,209 @@
+import Foundation
+import TachiaiCore
+@testable import TachiaiHost
+import XCTest
+
+/// ABEMA's account requests: each answer is set beforehand, and each request
+/// counted. No request leaves the test.
+actor FakeAbemaAccount: AbemaAccountExchange {
+    var profile = AbemaAccountReply(status: 200, body: #"{"profile":{"userId":"user_1-A"}}"#)
+    var email = AbemaAccountReply(status: 200, body: #"{"email":"a@example.test"}"#)
+    private(set) var requests = 0
+
+    func refuseProfile() { profile = AbemaAccountReply(status: 401, body: nil) }
+
+    func get(_ instance: String, url: String, bearer: String, timeoutMs: Int64) async throws -> AbemaAccountReply {
+        requests += 1
+        return url.hasSuffix("/email") ? email : profile
+    }
+}
+
+/// The ABEMA account section and its sign-in page (#1777): only ABEMA's own
+/// email request carries a grant, which is verified, saved and forgotten.
+@MainActor
+final class AbemaAccountTests: XCTestCase {
+    /// A made-up bearer of `user_1-A`, expiring after the fake clock's now.
+    private static let bearer =
+        "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature"
+    private static let email = "https://api.p-c3-e.abema-tv.com/v1/users/user_1-A/email"
+    private static let account = "https://abema.tv/account"
+
+    private let keys = FakeKeys()
+    private let clock = FakeClock()
+    private let instance = UUID().uuidString.lowercased()
+    private var directory: URL!
+    private var model: AbemaAccountModel?
+
+    override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    override func tearDown() async throws {
+        model?.close()
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private var store: AbemaGrantStore {
+        AbemaGrantStore(instance: instance, records: RecordStore(directory: directory, keys: keys))
+    }
+
+    private func open(_ exchange: FakeAbemaAccount) async -> AbemaAccountModel {
+        let model = AbemaAccountModel(
+            instance: instance, store: store, exchange: exchange, route: { _ in .system }, clock: clock.clock, available: true)
+        self.model = model
+        model.enter(checks: true)
+        await idle(model)
+        return model
+    }
+
+    private func idle(_ model: AbemaAccountModel, file: StaticString = #filePath, line: UInt = #line) async {
+        await eventually({ model.controls(enabled: true).actionsEnabled }, file: file, line: line)
+    }
+
+    private func compact(_ status: AbemaAccountStatus) -> String {
+        abemaAccountCompactText(compact: .status(status: status)).render()
+    }
+
+    /// Opens the sign-in page.
+    private func signIn(_ model: AbemaAccountModel) async -> AbemaSignIn {
+        model.connect(fresh: false)
+        await eventually { model.signIn != nil }
+        return model.signIn!
+    }
+
+    // MARK: Signing in
+
+    func testTheGrantAbemasPageSentIsVerifiedAndSaved() async throws {
+        let exchange = FakeAbemaAccount()
+        let model = await open(exchange)
+        XCTAssertEqual(model.compact, compact(.missing))
+        let page = await signIn(model)
+        XCTAssertEqual(page.start.absoluteString, Self.account)
+        page.observed(url: Self.email, method: "GET", authorizations: ["Bearer \(Self.bearer)"], page: Self.account)
+        page.returned()
+        await eventually { model.compact == compact(.connected) }
+        XCTAssertNil(model.signIn)
+        let saved = try await store.read()
+        XCTAssertEqual(saved?.userId, "user_1-A")
+        XCTAssertEqual(saved?.bearer, Self.bearer)
+        XCTAssertEqual(saved?.expiresAtMs, 2_000_000_000_000)
+        let requests = await exchange.requests
+        XCTAssertEqual(requests, 2)
+    }
+
+    func testOnlyAbemasOwnEmailRequestFromItsAccountPageIsKept() async throws {
+        let exchange = FakeAbemaAccount()
+        let model = await open(exchange)
+        let page = await signIn(model)
+        let bearer = "Bearer \(Self.bearer)"
+        // Another page, method, request, or more than one header.
+        page.observed(url: Self.email, method: "GET", authorizations: [bearer], page: "https://auth.abema.tv/login")
+        page.observed(url: Self.email, method: "GET", authorizations: [bearer], page: nil)
+        page.observed(url: Self.email, method: "POST", authorizations: [bearer], page: Self.account)
+        page.observed(url: Self.email + "/x", method: "GET", authorizations: [bearer], page: Self.account)
+        page.observed(url: Self.email, method: "GET", authorizations: [bearer, bearer], page: Self.account)
+        // A bearer of another account than the request names.
+        page.observed(
+            url: "https://api.p-c3-e.abema-tv.com/v1/users/user_2/email", method: "GET", authorizations: [bearer], page: Self.account)
+        page.returned()
+        await idle(model)
+        XCTAssertNil(model.signIn)
+        XCTAssertEqual(model.compact, compact(.missing))
+        let saved = try await store.read()
+        XCTAssertNil(saved)
+        let requests = await exchange.requests
+        XCTAssertEqual(requests, 0)
+    }
+
+    func testCancelEndsTheSignInWithoutSaving() async throws {
+        let exchange = FakeAbemaAccount()
+        let model = await open(exchange)
+        let page = await signIn(model)
+        page.observed(url: Self.email, method: "GET", authorizations: ["Bearer \(Self.bearer)"], page: Self.account)
+        model.cancel()
+        XCTAssertNil(model.signIn)
+        // The page is gone: what it reports now is dropped.
+        page.returned()
+        await idle(model)
+        let saved = try await store.read()
+        XCTAssertNil(saved)
+        let requests = await exchange.requests
+        XCTAssertEqual(requests, 0)
+    }
+
+    func testAnAccountAbemaRefusesIsNotSaved() async throws {
+        let exchange = FakeAbemaAccount()
+        await exchange.refuseProfile()
+        let model = await open(exchange)
+        let page = await signIn(model)
+        page.observed(url: Self.email, method: "GET", authorizations: ["Bearer \(Self.bearer)"], page: Self.account)
+        page.returned()
+        await eventually { model.compact == compact(.notVerified) }
+        let saved = try await store.read()
+        XCTAssertNil(saved)
+    }
+
+    func testTheSignInGoesOnWhileTheAppIsAway() async throws {
+        let exchange = FakeAbemaAccount()
+        let model = await open(exchange)
+        let page = await signIn(model)
+        // The user reads the emailed code in another app.
+        model.leave()
+        model.enter()
+        await eventually { page.routeRevision == 1 }
+        XCTAssertNotNil(model.signIn)
+        page.observed(url: Self.email, method: "GET", authorizations: ["Bearer \(Self.bearer)"], page: Self.account)
+        page.returned()
+        await eventually { model.compact == compact(.connected) }
+    }
+
+    // MARK: The saved account
+
+    func testASavedAccountIsCheckedWhenTheSectionOpens() async throws {
+        _ = try await store.replace(
+            AbemaCandidate(userId: "user_1-A", bearer: Self.bearer, expiresAtMs: 2_000_000_000_000),
+            acceptedAtMs: clock.clock.wallMs(), gate: AbemaCommitGate())
+        let exchange = FakeAbemaAccount()
+        let model = await open(exchange)
+        await eventually { model.compact == compact(.connected) }
+        let requests = await exchange.requests
+        XCTAssertEqual(requests, 2)
+    }
+
+    func testForgetDeletesTheSavedAccount() async throws {
+        let exchange = FakeAbemaAccount()
+        let model = await open(exchange)
+        let page = await signIn(model)
+        page.observed(url: Self.email, method: "GET", authorizations: ["Bearer \(Self.bearer)"], page: Self.account)
+        page.returned()
+        await eventually { model.compact == compact(.connected) }
+        model.forget()
+        await model.settled()
+        await idle(model)
+        XCTAssertEqual(model.compact, compact(.missing))
+        let saved = try await store.read()
+        XCTAssertNil(saved)
+    }
+
+    func testAClosedGateSavesNothing() async throws {
+        let gate = AbemaCommitGate()
+        gate.close()
+        let saved = try await store.replace(
+            AbemaCandidate(userId: "user_1-A", bearer: Self.bearer, expiresAtMs: 2_000_000_000_000),
+            acceptedAtMs: clock.clock.wallMs(), gate: gate)
+        XCTAssertNil(saved)
+        let read = try await store.read()
+        XCTAssertNil(read)
+    }
+
+    func testSignInIsNotOfferedWhereItCannotRun() async {
+        let model = AbemaAccountModel(
+            instance: instance, store: store, exchange: FakeAbemaAccount(), route: { _ in .system }, clock: clock.clock,
+            available: false)
+        self.model = model
+        model.enter(checks: true)
+        model.connect(fresh: false)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(model.signIn)
+    }
+}

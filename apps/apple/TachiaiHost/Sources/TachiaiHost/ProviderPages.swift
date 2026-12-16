@@ -17,6 +17,10 @@ public final class ProviderPages {
     private let abema: AbemaParts
     private let lengths = ReplayLengths()
     private let clock: AccountClock
+    /// ABEMA's sign-in can run on this device (iOS 18.4 or later, #1777).
+    public var abemaSignIn = false
+    /// Clears an instance's ABEMA sign-in page data when it is deleted.
+    public var clearAbemaSignIn: @MainActor (String) async -> Void = { _ in }
 
     convenience init(
         records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, routes: ProviderRoutes, abema: AbemaParts,
@@ -74,7 +78,7 @@ public final class ProviderPages {
     }
 
     /// The Providers page (Android's `ProvidersActivity`).
-    public func list() -> ProviderList { ProviderList(records: records, accounts: accounts) }
+    public func list() -> ProviderList { ProviderList(records: records, accounts: accounts, clearSignIn: clearAbemaSignIn) }
 
     /// A row's page.
     public func page(_ row: ProviderList.Row) -> ProviderPage { page(row.id, row.service) }
@@ -83,11 +87,16 @@ public final class ProviderPages {
         // The page's failures belong together.
         let paths = paths.separate()
         let account: TwitchAccountModel?
+        var abemaAccount: AbemaAccountModel?
         let attempt: ViewerRoutes.Attempt
         let catalog: (ListingsAccess) -> any StreamCatalog
         if service == .abema {
             let channels = AbemaChannels(instance: instance, routes: paths, connection: abema.connection, wallMs: clock.wallMs)
             account = nil
+            abemaAccount = AbemaAccountModel(
+                instance: instance, store: AbemaGrantStore(instance: instance, records: records),
+                exchange: RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) }, clock: clock,
+                available: abemaSignIn)
             attempt = { _ in await channels.attempt() }
             catalog = { [abema, clock] in abema.listings(instance, paths, channels, refused: $0 == .refused, clock) }
         } else {
@@ -102,8 +111,8 @@ public final class ProviderPages {
             }
         }
         return ProviderPage(
-            instance: instance, service: service == .abema ? .abema : .twitch, account: account, records: records,
-            lengths: lengths, routes: paths, clock: clock, attempt: attempt, catalog: catalog)
+            instance: instance, service: service == .abema ? .abema : .twitch, account: account, abemaAccount: abemaAccount,
+            records: records, lengths: lengths, routes: paths, clock: clock, attempt: attempt, catalog: catalog)
     }
 }
 
@@ -160,8 +169,10 @@ enum ListingsAccess {
 @MainActor
 @Observable
 public final class ProviderPage {
-    /// Nil for ABEMA, whose accounts come later (#1607).
+    /// Twitch's account; nil for ABEMA.
     public let account: TwitchAccountModel?
+    /// ABEMA's account; nil for Twitch.
+    public let abemaAccount: AbemaAccountModel?
     public let naming: ProviderNaming
     /// Its routes.
     public let connection: ProviderConnection
@@ -200,12 +211,14 @@ public final class ProviderPage {
     @ObservationIgnored private var foreground = false
 
     init(
-        instance: String, service: RouteService, account: TwitchAccountModel?, records: RecordStore, lengths: ReplayLengths,
+        instance: String, service: RouteService, account: TwitchAccountModel?, abemaAccount: AbemaAccountModel? = nil,
+        records: RecordStore, lengths: ReplayLengths,
         routes: ProviderRoutes, clock: AccountClock, attempt: @escaping ViewerRoutes.Attempt,
         catalog: @escaping (ListingsAccess) -> any StreamCatalog
     ) {
         self.instance = instance
         self.account = account
+        self.abemaAccount = abemaAccount
         self.records = records
         self.lengths = lengths
         self.routes = routes
@@ -217,6 +230,7 @@ public final class ProviderPage {
         connection = ProviderConnection(instance: instance, records: records)
         message = settingsText(line: .readingConfiguredStreams).render()
         account?.finished = { [weak self] in self?.acted() }
+        abemaAccount?.finished = { [weak self] in self?.acted() }
         naming.renamed = { [weak self] in self?.names = $0 }
         connection.changing = { [weak self] in self?.rerouting() }
         connection.settling = { [weak self] in self?.rerouted() }
@@ -240,14 +254,20 @@ public final class ProviderPage {
     /// The page is on screen: it opened, or the app returned to it.
     public func enter() async {
         foreground = true
-        if acting { account?.enter() } else { await read() }
+        if acting {
+            account?.enter()
+            abemaAccount?.enter()
+        } else {
+            await read()
+        }
     }
 
     /// The app left the screen. A sign-in goes on when the app returns.
     public func leave() {
         foreground = false
         account?.leave()
-        if account?.busy != true { acting = false }
+        abemaAccount?.leave()
+        if account?.busy != true, abemaAccount?.holds != true { acting = false }
         // An action keeps its route.
         if !acting {
             closeStreams()
@@ -258,7 +278,8 @@ public final class ProviderPage {
     /// Closing the page waits for an accepted change, and is refused while a
     /// Forget has not cleared the account.
     public var holds: Bool {
-        leaving || account?.forgetting == true || account?.unconfirmed == true || streams?.saving == true || saving || unsaved
+        leaving || account?.forgetting == true || abemaAccount?.forgetting == true || account?.unconfirmed == true
+            || streams?.saving == true || saving || unsaved
     }
 
     /// A change of the name or the routes could not be saved.
@@ -282,6 +303,7 @@ public final class ProviderPage {
         message = settingsText(line: .savingBeforeReturning).render()
         await streams?.settled()
         await account?.settled()
+        await abemaAccount?.settled()
         await naming.settled()
         await connection.settled()
         guard !unsaved else {
@@ -300,6 +322,7 @@ public final class ProviderPage {
     public func closed() {
         foreground = false
         account?.close()
+        abemaAccount?.close()
         closeStreams()
         endSearch()
     }
@@ -313,6 +336,7 @@ public final class ProviderPage {
         closeStreams()
         endSearch()
         if checksAccount { account?.reset() }
+        abemaAccount?.reset()
         accountRead = false
         connectionStatus = routeStartupStatusText(status: .waitingForRoute).render()
         reading = true
@@ -358,6 +382,7 @@ public final class ProviderPage {
             streams.load()
             accountRead = true
             if checksAccount { account?.enter(checked: search.admitted) } else { account?.showSaved() }
+            abemaAccount?.enter(checks: checksAccount)
         } catch {
             guard reads == read else { return }
             routes.failures.report(.configuredSourcesRead, settings: error)
@@ -372,6 +397,7 @@ public final class ProviderPage {
     private func findRoute() async -> (any StreamCatalog)? {
         let (read, last, status) = (reads, search, connectionStatus)
         account?.reset()
+        abemaAccount?.reset()
         accountRead = false
         let search = walk()
         self.search = search
@@ -385,6 +411,7 @@ public final class ProviderPage {
         }
         accountRead = true
         account?.enter(checked: search.admitted)
+        abemaAccount?.enter(checks: true)
         return ended && !search.failed ? catalog(.checked) : nil
     }
 
@@ -421,6 +448,8 @@ public final class ProviderPage {
         closeStreams()
         acting = false
         account?.reset()
+        abemaAccount?.cancel()
+        abemaAccount?.reset()
         accountRead = false
         endSearch()
         message = settingsText(line: .updatingProviderAccess).render()
@@ -433,10 +462,37 @@ public final class ProviderPage {
 
     // MARK: The account's actions
 
-    public func connect() { act { $0.connect() } }
-    public func validate() { act { $0.validate() } }
-    public func forget() { act { $0.forget() } }
-    public func cancel() { act { checksAgain = $0.cancel() } }
+    public func connect() {
+        if abemaAccount != nil { return actAbema { $0.connect(fresh: false) } }
+        act { $0.connect() }
+    }
+    public func validate() {
+        if abemaAccount != nil { return actAbema { $0.check() } }
+        act { $0.validate() }
+    }
+    public func forget() {
+        if abemaAccount != nil { return actAbema { $0.forget() } }
+        act { $0.forget() }
+    }
+    public func cancel() {
+        if abemaAccount != nil { return actAbema { $0.cancel() } }
+        act { checksAgain = $0.cancel() }
+    }
+    /// ABEMA's Sign in again.
+    public func signInAgain() { actAbema { $0.connect(fresh: true) } }
+    /// ABEMA's Finish connection.
+    public func finishSignIn() { actAbema { $0.finish() } }
+
+    /// ABEMA's actions end in the section, which says when (`acted`). A
+    /// sign-in's Cancel and Finish connection are its own.
+    private func actAbema(_ action: (AbemaAccountModel) -> Void) {
+        guard let abemaAccount, accountEnabled else { return }
+        acting = true
+        checksAgain = true
+        closeStreams()
+        message = settingsText(line: .updatingProviderAccess).render()
+        action(abemaAccount)
+    }
 
     private func act(_ action: (TwitchAccountModel) -> Void) {
         guard accountEnabled, let account else { return }

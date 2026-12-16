@@ -1,0 +1,18 @@
+{
+  "function": "abema_sign_in_unavailable_text",
+  "description": "Where ABEMA's sign-in cannot run: iPhone and iPad before iOS 18.4 (#1777).",
+  "cases": [
+    {
+      "name": "unavailable",
+      "input": {},
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in needs iOS 18.4 or later. Free ABEMA content still plays."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -258,18 +258,21 @@ These paths preserve UNKNOWN availability and make no playback or entitlement
 claim. Fixture coverage establishes filtering and ownership behavior; a fresh
 device observation of channel browsing is still required.
 
-Only this channel-filtered projection also carries each slot's `startAt` and
-`endAt` epoch seconds ([#560](https://github.com/altendky/tachiai/issues/560)).
-Both are present on every filtered slot. Both are `null` unless the raw pair
-is a positive span of at most a week, starting at or after 1 and ending at or
-before 99,999,999,999. Known times must agree with the slot's
-`durationSeconds`. The decoder refuses missing, one-sided or inconsistent
-times on a filtered snapshot, and any times on the global one. The snapshot
-keeps them in a list parallel to its entries; the entries themselves keep no
-schedule timestamp. The private IPC carries the same fields. They serve only
-the catalog's scheduled now/next answer for a waiting channel's
+The projection also carries each slot's `startAt` and `endAt` epoch seconds
+([#560](https://github.com/altendky/tachiai/issues/560)), for a channel's
+snapshot and, since [#1754](https://github.com/altendky/tachiai/issues/1754),
+for the whole Schedule too. Both are present on every slot. Both are `null`
+unless the raw pair is a positive span of at most a week, starting at or after
+1 and ending at or before 99,999,999,999. Known times must agree with the
+slot's `durationSeconds`. The decoder refuses missing, one-sided or
+inconsistent times. The snapshot keeps them in a list parallel to its entries;
+the entries themselves keep no scheduled start. The private IPC carries the
+same fields. They serve the catalog's scheduled now/next answer for a waiting
+channel's
 [next-program line](prototype-ux.md#next-program-on-a-waiting-abema-channel--november-22-2026),
-never browsable, Schedule or configured rows. Channels absent from this
+and each listed page's rows show them
+([broadcast times](prototype-ux.md#broadcast-times-in-abemas-program-lists--1754)).
+A configured row never keeps them. Channels absent from this
 legacy timetable, such as 大相撲チャンネル (`sumo`), have no answer
 ([#630](https://github.com/altendky/tachiai/issues/630)).
 
@@ -309,10 +312,10 @@ channel or slot IDs, malformed dates, invalid identity/title types, invalid
 UTF-8 and local bounds. Valid slot identities remain configurable when a
 channel/date annotation is missing; annotations never substitute a different
 channel or occurrence. Optional groups, timing (beyond the duration and the
-channel-filtered times above), playback, regional policy, entitlement and
+times above), playback, regional policy, entitlement and
 progress fields are not projected. Every returned entry retains
 the existing `slot` / `channelId/slotId` BROADCAST resource with UNKNOWN
-availability and no schedule timestamp. The existing exact-slot refresh and
+availability and no scheduled start. The existing exact-slot refresh and
 explicit URL import retain their separate behavior.
 
 The raw admission ceilings are explicitly local: 8 MiB, depth 24, 300,000 JSON

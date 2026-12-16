@@ -101,7 +101,7 @@ final class PickerStateTests: XCTestCase {
     private func add(_ identity: String, _ title: String) async throws {
         _ = try await ConfiguredStreamStore(twitch, records: store).write(.add(entry: FindStreamsEntry(
             key: CatalogResourceKey(provider: "twitch", kind: "video", identity: identity, intent: "VIDEO"), title: title,
-            availability: .available, scheduledStartMs: nil, durationSeconds: 3600)))
+            availability: .available, scheduledStartMs: nil, durationSeconds: 3600, broadcastTimes: nil)))
     }
 
     private func rows(_ picker: PickerModel) -> [PickerState.Stream] { picker.state.providers.flatMap(\.streams) }
@@ -146,7 +146,7 @@ final class PickerStateTests: XCTestCase {
         func add(_ kind: String, _ identity: String, _ intent: String, _ title: String) async throws {
             _ = try await ConfiguredStreamStore(abema, records: store).write(.add(entry: FindStreamsEntry(
                 key: CatalogResourceKey(provider: "abema", kind: kind, identity: identity, intent: intent), title: title,
-                availability: .available, scheduledStartMs: nil, durationSeconds: nil)))
+                availability: .available, scheduledStartMs: nil, durationSeconds: nil, broadcastTimes: nil)))
         }
         try await add("episode", "test-1_s1_p1", "VIDEO", "Episode")
         try await add("channel", "sumo", "CHANNEL", "Channel")

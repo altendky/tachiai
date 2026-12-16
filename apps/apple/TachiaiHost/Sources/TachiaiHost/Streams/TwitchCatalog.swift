@@ -80,7 +80,7 @@ struct TwitchCatalog: Sendable {
         return found
             ?? FindStreamsEntry(
                 key: key, title: twitchUnavailableTitle(video: isVideo, identity: key.identity), availability: .unavailable,
-                scheduledStartMs: nil, durationSeconds: nil)
+                scheduledStartMs: nil, durationSeconds: nil, broadcastTimes: nil)
     }
 
     /// Which of at most 100 broadcasters are live.
@@ -118,13 +118,14 @@ struct TwitchCatalog: Sendable {
     ) -> FindStreamsEntry {
         FindStreamsEntry(
             key: CatalogResourceKey(provider: "twitch", kind: "video", identity: id, intent: "VIDEO"), title: title,
-            availability: availability, scheduledStartMs: nil, durationSeconds: seconds)
+            availability: availability, scheduledStartMs: nil, durationSeconds: seconds, broadcastTimes: nil)
     }
 
     static func channel(_ user: TwitchHelixBroadcaster, _ availability: StreamAvailability, startMs: Int64? = nil) -> FindStreamsEntry {
         FindStreamsEntry(
             key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: user.id, intent: "CHANNEL"),
-            title: user.name, availability: availability, scheduledStartMs: startMs, durationSeconds: nil)
+            title: user.name, availability: availability, scheduledStartMs: startMs, durationSeconds: nil,
+            broadcastTimes: nil)
     }
 
     private func broadcaster(

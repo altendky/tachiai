@@ -5,14 +5,14 @@ import type { CatalogAccess as CoreAccess, CatalogEntryIntent, CatalogResourceKe
   FindStreamsEntry, FindStreamsEvent, FindStreamsLink, FindStreamsListing, FindStreamsQuery, FindStreamsState, FindStreamsStream, FindStreamsUpdate,
   SettingsLine, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import { AppCatalogError, AppEpisodesError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities,
-  type AppCatalogPage, type AppCatalogQuery } from './app-services';
+  type AppCatalogEntry, type AppCatalogPage, type AppCatalogQuery } from './app-services';
 import { catalogAccessExplanation, catalogCapabilities, loadCatalogCore, metadataRefreshExplanation, pageFailure,
   pageFailureExplanation, type CatalogCore, type CatalogPageState } from './app-catalog-paging';
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
 import { ReplayLengthCache } from './app-collection-episodes';
 
-type Entry = Omit<AppStream, 'id'>;
+type Entry = AppCatalogEntry;
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
   const value = document.createElement(tag); if (text !== undefined) value.textContent = text; if (className) value.className = className; return value;
 };
@@ -20,11 +20,11 @@ const button = (title: string, run: () => void) => { const value = node('button'
 
 // The core's details line, as Android's entryDetails (StreamManagementScreen.kt):
 // the intent, or a browsable row's action, then availability, a known
-// scheduled start and a known length.
+// scheduled start, a listed broadcast's times and a known length.
 export const entryDetails = (core: Pick<CatalogCore, 'catalogEntryDetailsText'>, entry: Entry, actionLabel?: string) =>
   renderText(core.catalogEntryDetailsText({ intent: entry.resource.intent.toLowerCase() as CatalogEntryIntent, action: actionLabel || null,
     availability: entry.availability.toLowerCase() as StreamAvailability, scheduledStartEpochMs: entry.scheduledStartMs ?? null,
-    durationSeconds: entry.durationSeconds ?? null }));
+    durationSeconds: entry.durationSeconds ?? null, broadcastTimes: entry.broadcastTimes ?? null, nowEpochMs: Date.now() }));
 // The settings screens' English (#1317), once the catalog's core has loaded.
 const say = (core: Pick<CatalogCore, 'settingsText'>, line: SettingsLine) => renderText(core.settingsText(line));
 // Android's stream_plus, stream_check, stream_search and stream_remove drawables.
@@ -64,11 +64,12 @@ const coreKey = (service: string, resource: AppResource): CatalogResourceKey =>
 const appResource = (key: CatalogResourceKey): AppResource => ({ kind: key.kind, identity: key.identity, intent: key.intent as AppResource['intent'] });
 const coreEntry = (service: string, entry: Entry): FindStreamsEntry => ({ key: coreKey(service, entry.resource), title: entry.title,
   availability: entry.availability.toLowerCase() as StreamAvailability, scheduledStartMs: entry.scheduledStartMs ?? null,
-  durationSeconds: entry.durationSeconds ?? null });
+  durationSeconds: entry.durationSeconds ?? null, broadcastTimes: entry.broadcastTimes ?? null });
 const appEntry = (entry: FindStreamsEntry): Entry => ({ title: entry.title, resource: appResource(entry.key),
   availability: entry.availability.toUpperCase() as Entry['availability'],
   ...(entry.scheduledStartMs === null ? {} : { scheduledStartMs: entry.scheduledStartMs }),
-  ...(entry.durationSeconds === null ? {} : { durationSeconds: entry.durationSeconds }) });
+  ...(entry.durationSeconds === null ? {} : { durationSeconds: entry.durationSeconds }),
+  ...(entry.broadcastTimes === null ? {} : { broadcastTimes: entry.broadcastTimes }) });
 const coreStreams = (provider: AppProvider, streams: readonly AppStream[]): FindStreamsStream[] => streams.map(stream => ({ id: stream.id,
   instance: provider.id, entry: coreEntry(provider.service, stream), replayLengthSeconds: stream.replayLengthSeconds ?? null }));
 const coreAccess = (access: Exclude<AppCatalogAccess, 'CHECKING'>) =>

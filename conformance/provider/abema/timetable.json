@@ -1,9 +1,9 @@
 {
   "function": "abema_timetable",
-  "description": "ABEMA's timetable (Android's metadata-runtime.js parseScheduleText): every channel's slots or one channel's, with lengths and, for a channel, times.",
+  "description": "ABEMA's timetable (Android's metadata-runtime.js parseScheduleText): every channel's slots or one channel's, with lengths and times.",
   "cases": [
     {
-      "name": "every channel's slots in order, with their lengths but no times",
+      "name": "every channel's slots in order, with their lengths and times",
       "input": {
         "bodyText": "{\"slots\":[{\"id\":\"s1\",\"channelId\":\"sumo\",\"title\":\" 幕内 \",\"programs\":[{\"x\":1}],\"startAt\":1765152000,\"endAt\":1765159200},{\"id\":\"n1\",\"channelId\":\"news\",\"title\":\"News\",\"startAt\":5,\"endAt\":5},{\"id\":\"s2\",\"channelId\":\"sumo\",\"title\":\"Late\",\"startAt\":1765159200,\"endAt\":1765764001}],\"channels\":[{\"id\":\"sumo\",\"name\":\"相撲\"},{\"id\":\"news\"}],\"availableDates\":[\"20261208\",\"20240229\"]}",
         "channelId": null
@@ -16,8 +16,8 @@
               "slotId": "s1",
               "title": "幕内",
               "durationSeconds": 7200,
-              "startAt": null,
-              "endAt": null
+              "startAt": 1765152000,
+              "endAt": 1765159200
             },
             {
               "channelId": "news",

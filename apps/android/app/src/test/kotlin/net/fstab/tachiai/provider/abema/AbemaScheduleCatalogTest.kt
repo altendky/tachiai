@@ -193,7 +193,7 @@ class AbemaScheduleCatalogTest {
         } finally { release.countDown(); worker.join(5000) }
     }
     @Test fun normalizedProjectionRefusesDuplicatesUnicodeUnknownFieldsBoundsAndFalseTruncation() {
-        val valid = """{"slots":[{"id":"slot-A","channelId":"channel-A","title":"Future 雪 😀"}],"truncated":false}"""
+        val valid = """{"slots":[{"id":"slot-A","channelId":"channel-A","title":"Future 雪 😀","startAt":null,"endAt":null}],"truncated":false}"""
         val snapshot = decodeAbemaScheduleProjection(valid)!!
         assertEquals("channel-A/slot-A", snapshot.entries.single().resource.identity)
         assertEquals(CatalogAvailability.UNKNOWN, snapshot.entries.single().availability); assertNull(snapshot.entries.single().scheduledStartEpochMs)
@@ -205,7 +205,8 @@ class AbemaScheduleCatalogTest {
         assertThrows(IllegalArgumentException::class.java) { AbemaScheduleSnapshot(listOf(entry(0), entry(0))) }
         assertThrows(IllegalArgumentException::class.java) { AbemaScheduleSnapshot(List(502, ::entry)) }
         assertThrows(IllegalArgumentException::class.java) { AbemaScheduleSnapshot(listOf(entry(0).copy(availability = CatalogAvailability.LIVE))) }
-        val rows = List(501) { "{\"id\":\"slot-$it\",\"channelId\":\"channel-A\",\"title\":\"Future $it\"}" }.joinToString(",")
+        val rows = List(501) { "{\"id\":\"slot-$it\",\"channelId\":\"channel-A\",\"title\":\"Future $it\",\"startAt\":null,\"endAt\":null}" }
+            .joinToString(",")
         assertTrue(decodeAbemaScheduleProjection("{\"slots\":[$rows],\"truncated\":true}")!!.truncated)
     }
 }

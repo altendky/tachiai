@@ -4,7 +4,7 @@
 //! ([`super::abema_schedule_projection`], [`super::abema_search_projection`]).
 //!
 //! Hosts request the URLs [`crate::abema_request_url`] builds and pass each
-//! 200 body. Only public identities, titles and lengths come out.
+//! 200 body. Only public identities, titles, lengths and times come out.
 
 use std::collections::{HashMap, HashSet};
 
@@ -98,9 +98,9 @@ fn fits(value: &serde_json::Value, limit: usize) -> Result<(), AbemaResponseErro
 /// title (1 to 160 UTF-16 units once trimmed, without a control or format
 /// character). The first 501 listed slots are kept, `truncated` telling
 /// whether more were listed. A slot's length is its span, when its start and
-/// end are safe integers 1 second to a week apart; a channel's snapshot also
-/// keeps the start and end (epoch seconds from 1 to 99,999,999,999), both or
-/// neither. The projection is at most 256 KiB as JSON.
+/// end are safe integers 1 second to a week apart; the slot then also keeps
+/// the start and end (epoch seconds from 1 to 99,999,999,999), both or
+/// neither (#1754). The projection is at most 256 KiB as JSON.
 #[export]
 pub fn abema_timetable(
     body_text: String,
@@ -157,7 +157,7 @@ pub fn abema_timetable(
         };
         let length = (1..=MAX_SECONDS).contains(&span);
         let timed = length && start >= Some(1) && end <= Some(MAX_EPOCH_SECONDS);
-        let times = |value: Option<i64>| value.filter(|_| channel_id.is_some() && timed);
+        let times = |value: Option<i64>| value.filter(|_| timed);
         if listed.len() < SCHEDULE_SLOTS {
             listed.push(AbemaScheduleSlotProjection {
                 channel_id: channel.to_owned(),
@@ -189,10 +189,8 @@ pub fn abema_timetable(
             if let Some(seconds) = slot.duration_seconds {
                 value["durationSeconds"] = seconds.into();
             }
-            if channel_id.is_some() {
-                value["startAt"] = slot.start_at.into();
-                value["endAt"] = slot.end_at.into();
-            }
+            value["startAt"] = slot.start_at.into();
+            value["endAt"] = slot.end_at.into();
             value
         })
         .collect();

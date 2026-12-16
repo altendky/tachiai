@@ -278,9 +278,11 @@ and preserve already-added feedback. Configured streams use compact rows with dr
 icons. Dragging previews a new order and saves it once on drop; tapping a handle
 also offers move actions for keyboard and accessibility use. Browsable titles
 and subtitles form one target; the existing subtitle names the action, such as
-“Browse programs › · Availability unknown”. A result with a known length
-(an ABEMA scheduled broadcast or a Twitch video) ends its subtitle with it, in
-the same format as episode rows (#608). Browse episodes shows replay
+“Browse programs › · Availability unknown”. An ABEMA scheduled broadcast's
+subtitle also shows when it airs or aired
+([#1754](#broadcast-times-in-abemas-program-lists--1754)). A result with a
+known length (an ABEMA scheduled broadcast or a Twitch video) ends its
+subtitle with it, in the same format as episode rows (#608). Browse episodes shows replay
 lengths like the picker's Episodes page (#672): while the listing is shown,
 each finished ABEMA broadcast's real length is read in the background, a page
 at a time, and replaces the slot span when it arrives. Live, in-progress,
@@ -2489,8 +2491,10 @@ starting a competing device. The pane is the same on phone, tablet and TV.
 - **Checks.** The known start times the waiting checks like any known start:
   every 15 s within 2 minutes of it. It takes effect from the next scheduled
   check.
-- **Boundaries.** Times appear only in this line. Channel **Browse programs**,
-  the Schedule collection and configured rows still show no times; see
+- **Boundaries.** In the pane, times appear only in this line. Channel
+  **Browse programs** and the Schedule collection show each broadcast's times
+  since [#1754](#broadcast-times-in-abemas-program-lists--1754); configured
+  rows still show none. See
   [ABEMA catalog access](abema-catalog-access.md#public-schedule-snapshot).
   Logs hold no title, identity or URL.
 
@@ -2498,6 +2502,42 @@ Provider-free JVM and JS tests cover the projection, the now/next selection,
 the wording, cadence and dropped results. The device acceptance in #560 is
 still open: the line appearing within the deadline while the other feed plays,
 and a Retry during a lookup staying unaffected.
+
+### Broadcast times in ABEMA's program lists — #1754
+
+[#1754](https://github.com/altendky/tachiai/issues/1754) (user decision,
+2026-12-15): a channel's programs after **Browse programs** and the Schedule
+collection repeat the same titles every day, so each broadcast row in Find
+streams shows when it airs or aired. This is common UX: Android phone and TV,
+iPhone and the web and desktop apps show the same text from the shared core
+(`catalog_entry_details_text`); the platforms only pass the schedule's times
+and their clock through. No control is added; only the row's subtitle, which
+is also its accessibility text, changes.
+
+- **The subtitle.** The times follow the availability and come before the
+  length, in the device's zone and 12/24-hour setting:
+  - "Specific broadcast · Availability unknown · 9:00 PM–10:00 PM · 1h" for
+    a broadcast starting today, whether it has aired or is still to come;
+  - "Specific broadcast · Availability unknown · Tue Dec 8 9:00 PM–10:00 PM ·
+    1h" for one starting on another day, with its short weekday and its month
+    and day in the device's locale order. The timetable runs from a week back
+    to a week ahead, so the date tells last week's or next week's day from
+    today's weekday (user decision, 2026-12-15);
+  - "Specific broadcast · Availability unknown · Scheduled now · 6:00 AM–9:00
+    AM · 3h" from its start until just before its end, the waiting pane's
+    "Scheduled now" and the channel's now/next rule.
+- **Source.** ABEMA's timetable gives each slot's start and end; the rows show
+  them when both are known and they span 1 second to a week. Others show no
+  times, as before. The times are read against the clock when the row is
+  shown.
+- **Boundaries.** The times are display only: Add saves no times with a
+  configured stream, configured rows show none and availability stays
+  unknown. Provider-wide Search, Episodes and series rows are unchanged.
+
+Rust unit tests and the shared conformance vectors cover the wording, the
+"Scheduled now" boundaries and the timetable and projection times; the
+platforms' tests cover passing the times through. No device observation is
+implied.
 
 ### ABEMA refusals of a broadcast or replay — December 15, 2026
 

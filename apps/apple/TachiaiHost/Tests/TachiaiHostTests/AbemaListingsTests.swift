@@ -148,6 +148,15 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertEqual(titles(), ["Day 1"])
         let key = streams.entries(streams.shown)[0].entry.key
         XCTAssertEqual(key, CatalogResourceKey(provider: "abema", kind: "slot", identity: "sumo/s1", intent: "BROADCAST"))
+        // The row shows when the broadcast airs (#1754).
+        let times = CatalogBroadcastTimes(startEpochMs: 1_765_152_000_000, endEpochMs: 1_765_159_200_000)
+        XCTAssertEqual(streams.entries(streams.shown)[0].entry.broadcastTimes, times)
+        let details = catalogEntryDetailsText(
+            details: CatalogEntryDetails(
+                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7200,
+                broadcastTimes: times, nowEpochMs: streams.nowWallMs())
+        ).render()
+        XCTAssertEqual(streams.result(streams.entries(streams.shown)[0]).details, details)
         let (opened, ended) = (await abema.opened, await abema.ended)
         XCTAssertEqual(opened.count, 1)
         XCTAssertEqual(ended, 1)
@@ -162,6 +171,46 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertTrue(contents.policy.contains(abemaRequestUrl(request: .timetable)!))
         XCTAssertTrue(contents.policy.contains("script-src 'none'"), "the page loads no script")
         XCTAssertFalse("\(contents)".contains(nonce))
+    }
+
+    /// A channel's programs show their times against the device's clock
+    /// (#1754): the one on air now is marked, and today's show no weekday.
+    /// ABEMA's timetable starts seven Tokyo days back, so the same hour a
+    /// week ago is listed too, unmarked and with its weekday and date.
+    func testAChannelsProgramsShowTheirTimesAgainstTheClock() async {
+        // ABEMA's times are epoch seconds; the fake clock's wall time is
+        // 1,800,000,000,000 ms.
+        let now: Int64 = 1_800_000_000
+        let week = now - 7 * 86_400
+        await abema.set(
+            .timetable,
+            #"{"slots":[{"id":"s0","channelId":"sumo","title":"A week ago","startAt":\#(week - 1800),"endAt":\#(week + 1800)},"#
+                + #"{"id":"s1","channelId":"sumo","title":"On now","startAt":\#(now - 1800),"endAt":\#(now + 1800)},"#
+                + #"{"id":"s2","channelId":"sumo","title":"Next","startAt":\#(now + 1800),"endAt":\#(now + 3600)}],"#
+                + #""channels":[{"id":"sumo"}],"availableDates":[]}"#)
+        await page.enter()
+        await settle()
+        await browse("Sumo")
+        let rows = streams.entries(streams.shown).map { streams.result($0).details }
+        func expected(_ start: Int64, _ end: Int64) -> String {
+            catalogEntryDetailsText(
+                details: CatalogEntryDetails(
+                    intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil,
+                    durationSeconds: end - start,
+                    broadcastTimes: CatalogBroadcastTimes(startEpochMs: start * 1000, endEpochMs: end * 1000),
+                    nowEpochMs: now * 1000)
+            ).render()
+        }
+        XCTAssertEqual(
+            rows, [expected(week - 1800, week + 1800), expected(now - 1800, now + 1800), expected(now + 1800, now + 3600)])
+        let formats = LocalTextFormats()
+        XCTAssertFalse(rows[0].contains("Scheduled now"), rows[0])
+        let weekStart = (week - 1800) * 1000
+        XCTAssertTrue(
+            rows[0].contains(" · \(formats.weekday(weekStart)) \(formats.date(weekStart)) \(formats.time(weekStart))–"), rows[0])
+        XCTAssertTrue(rows[1].contains(" · Scheduled now · "), rows[1])
+        XCTAssertFalse(rows[2].contains("Scheduled now"), rows[2])
+        XCTAssertTrue(rows[2].contains(" · \(formats.time((now + 1800) * 1000))–"), rows[2])
     }
 
     func testAChannelsProgramsAreItsOwn() async {
@@ -501,7 +550,8 @@ final class AbemaListingsTests: XCTestCase {
         await page.enter()
         let length = catalogEntryDetailsText(
             details: CatalogEntryDetails(
-                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7083)).render()
+                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7083,
+                broadcastTimes: nil, nowEpochMs: 0)).render()
         await eventually { page.streams?.rows?.first?.details == length }
         let selected = await abema.selected
         XCTAssertEqual(selected, [#"{"dash":"https://vod-abematv.akamaized.net/slot/S1/playlist.mpd"}"#])

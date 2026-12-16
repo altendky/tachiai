@@ -32,7 +32,9 @@
 //!   [`FindStreamsEvent::StreamsChanged`]. Changed capabilities are read
 //!   again with [`FindStreamsEvent::Load`], as Android's controller does.
 
-use crate::{CatalogAccess, CatalogNotice, SettingsLine, StreamAvailability, export};
+use crate::{
+    CatalogAccess, CatalogBroadcastTimes, CatalogNotice, SettingsLine, StreamAvailability, export,
+};
 
 use super::find_streams::child_heading;
 use super::{
@@ -56,6 +58,8 @@ pub struct FindStreamsEntry {
     pub scheduled_start_ms: Option<i64>,
     /// Display length; a known real replay length replaces a listed span.
     pub duration_seconds: Option<i64>,
+    /// A listed broadcast's times, for its row only (#1754).
+    pub broadcast_times: Option<CatalogBroadcastTimes>,
 }
 
 /// A configured stream of the session's provider instance.

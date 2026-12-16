@@ -1,0 +1,543 @@
+{
+  "function": "glossary_airing",
+  "description": "The names that choose a live channel's glossary at a time (#1752, user decision 2026-12-16: while a live ABEMA channel plays, the airing programme's title from its schedule also decides whether the sumo glossary applies, switching as programmes change). Names that apply alone need no schedule; without a schedule it is looked up now; otherwise the programme covering now (from its start until before its end, the latest-starting of overlaps, the first listed of equals) adds its title and the schedule is looked up again at its end, or at the next listed start, or not again. A failed lookup passes the schedule known before it, or an empty one. Titles and names are synthetic or public channel names.",
+  "cases": [
+    {
+      "name": "the stream's names alone apply: no lookup",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "大相撲LIVE",
+          "abema-sumo"
+        ],
+        "schedule": null,
+        "nowEpochMs": 1799996400000
+      },
+      "expected": {
+        "names": [
+          "大相撲LIVE",
+          "abema-sumo"
+        ],
+        "lookUpAtEpochMs": null
+      }
+    },
+    {
+      "name": "names alone apply: a listed programme is not added",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "midnightsumo"
+        ],
+        "schedule": [
+          {
+            "title": "サッカー ハイライト",
+            "startEpochMs": 1800007200000,
+            "endEpochMs": 1800010800000
+          }
+        ],
+        "nowEpochMs": 1800007200001
+      },
+      "expected": {
+        "names": [
+          "midnightsumo"
+        ],
+        "lookUpAtEpochMs": null
+      }
+    },
+    {
+      "name": "not looked up yet: look up now",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": null,
+        "nowEpochMs": 1799996400000
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "lookUpAtEpochMs": 1799996400000
+      }
+    },
+    {
+      "name": "a sumo programme airing: its title counts until its end",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": [
+          {
+            "title": "大相撲LIVE 十一月場所",
+            "startEpochMs": 1800000000000,
+            "endEpochMs": 1800007200000
+          },
+          {
+            "title": "サッカー ハイライト",
+            "startEpochMs": 1800007200000,
+            "endEpochMs": 1800010800000
+          }
+        ],
+        "nowEpochMs": 1800003600000
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel",
+          "大相撲LIVE 十一月場所"
+        ],
+        "lookUpAtEpochMs": 1800007200000
+      }
+    },
+    {
+      "name": "at a programme's start it is airing",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": [
+          {
+            "title": "大相撲LIVE 十一月場所",
+            "startEpochMs": 1800000000000,
+            "endEpochMs": 1800007200000
+          },
+          {
+            "title": "サッカー ハイライト",
+            "startEpochMs": 1800007200000,
+            "endEpochMs": 1800010800000
+          }
+        ],
+        "nowEpochMs": 1800000000000
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel",
+          "大相撲LIVE 十一月場所"
+        ],
+        "lookUpAtEpochMs": 1800007200000
+      }
+    },
+    {
+      "name": "at a programme's end the next one is airing",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": [
+          {
+            "title": "大相撲LIVE 十一月場所",
+            "startEpochMs": 1800000000000,
+            "endEpochMs": 1800007200000
+          },
+          {
+            "title": "サッカー ハイライト",
+            "startEpochMs": 1800007200000,
+            "endEpochMs": 1800010800000
+          }
+        ],
+        "nowEpochMs": 1800007200000
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel",
+          "サッカー ハイライト"
+        ],
+        "lookUpAtEpochMs": 1800010800000
+      }
+    },
+    {
+      "name": "nothing airing yet: look up at the next start",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": [
+          {
+            "title": "大相撲LIVE 十一月場所",
+            "startEpochMs": 1800000000000,
+            "endEpochMs": 1800007200000
+          },
+          {
+            "title": "サッカー ハイライト",
+            "startEpochMs": 1800007200000,
+            "endEpochMs": 1800010800000
+          }
+        ],
+        "nowEpochMs": 1799996400000
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "lookUpAtEpochMs": 1800000000000
+      }
+    },
+    {
+      "name": "everything listed has ended: not again",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": [
+          {
+            "title": "大相撲LIVE 十一月場所",
+            "startEpochMs": 1800000000000,
+            "endEpochMs": 1800007200000
+          },
+          {
+            "title": "サッカー ハイライト",
+            "startEpochMs": 1800007200000,
+            "endEpochMs": 1800010800000
+          }
+        ],
+        "nowEpochMs": 1800010800000
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "lookUpAtEpochMs": null
+      }
+    },
+    {
+      "name": "a failed first lookup (empty schedule): names only, not again",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": [],
+        "nowEpochMs": 1800003600000
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "lookUpAtEpochMs": null
+      }
+    },
+    {
+      "name": "overlapping programmes: the latest-starting",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": [
+          {
+            "title": "大相撲LIVE 十一月場所",
+            "startEpochMs": 1800000000000,
+            "endEpochMs": 1800007200000
+          },
+          {
+            "title": "大相撲 幕内ダイジェスト",
+            "startEpochMs": 1800003600000,
+            "endEpochMs": 1800005400000
+          }
+        ],
+        "nowEpochMs": 1800003660000
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel",
+          "大相撲 幕内ダイジェスト"
+        ],
+        "lookUpAtEpochMs": 1800005400000
+      }
+    },
+    {
+      "name": "equal starts: the first listed",
+      "input": {
+        "glossary": {
+          "$call": "glossary_new",
+          "input": {
+            "words": [
+              "相撲",
+              "sumo"
+            ],
+            "entries": [
+              {
+                "source": "前頭",
+                "reading": null,
+                "english": "Maegashira",
+                "standalone": false
+              },
+              {
+                "source": "場所",
+                "reading": null,
+                "english": "Basho",
+                "standalone": false
+              }
+            ]
+          }
+        },
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel"
+        ],
+        "schedule": [
+          {
+            "title": "サッカー ハイライト",
+            "startEpochMs": 1800007200000,
+            "endEpochMs": 1800010800000
+          },
+          {
+            "title": "相撲 特集",
+            "startEpochMs": 1800007200000,
+            "endEpochMs": 1800014400000
+          }
+        ],
+        "nowEpochMs": 1800007200001
+      },
+      "expected": {
+        "names": [
+          "ABEMA SPORTS",
+          "sports-channel",
+          "サッカー ハイライト"
+        ],
+        "lookUpAtEpochMs": 1800010800000
+      }
+    }
+  ]
+}

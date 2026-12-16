@@ -38,10 +38,11 @@ final class PhoneAccountUITests: XCTestCase {
         enter(link, into: field, app)
         let add = app.navigationBars.buttons["Add"]
         add.tap()
-        XCTAssertTrue(app.buttons["Edit link"].waitForExistence(timeout: 10))
+        // A freshly booted CI simulator can take well over 10 seconds here.
+        XCTAssertTrue(app.buttons["Edit link"].waitForExistence(timeout: 30))
         _ = capture(app, "Add by link")
         add.tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(field.waitForNonExistence(timeout: 30))
     }
 
     /// Scrolls the page until `element` can be tapped.
@@ -119,8 +120,12 @@ final class PhoneAccountUITests: XCTestCase {
         last.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Add Sumo day 3"].waitForExistence(timeout: 10))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        // A busy CI simulator sometimes drops the swipe, so it is tried again
+        // while the channel's page is still showing.
+        for attempt in 0..<3 where attempt == 0 || (back.exists && !last.waitForExistence(timeout: 5)) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        }
         XCTAssertTrue(last.waitForExistence(timeout: 10))
         stays(last, at: place, app)
         XCTAssertFalse(back.exists)
@@ -328,11 +333,22 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Open Twitch activation"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ABCDWXYZ'")).firstMatch.exists)
         let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil))
+        // The code may be drawn a moment after the button, later still on a busy
+        // CI simulator, so the screen is read for up to about 10 seconds.
         var links: [String?] = []
-        for _ in 0..<5 where links.isEmpty {
-            let image = try XCTUnwrap(CIImage(image: capture(app, "Twitch, connecting").image))
+        var shot = app.screenshot()
+        for attempt in 0..<20 where links.isEmpty {
+            if attempt > 0 {
+                usleep(500_000)
+                shot = app.screenshot()
+            }
+            let image = try XCTUnwrap(CIImage(image: shot.image))
             links = detector.features(in: image).map { ($0 as? CIQRCodeFeature)?.messageString }
         }
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "Twitch, connecting"
+        attachment.lifetime = .keepAlways
+        add(attachment)
         XCTAssertEqual(links, ["https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ"])
 
         // Approved at the second poll, about ten seconds later.

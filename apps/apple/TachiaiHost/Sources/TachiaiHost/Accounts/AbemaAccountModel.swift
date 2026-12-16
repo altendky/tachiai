@@ -271,13 +271,15 @@ public final class AbemaAccountModel {
 
     // MARK: Reading and checking
 
+    /// Reads the saved account once. Only Forget, which leaves none, makes
+    /// what it read stale.
     private func load() {
         guard loading == nil else { return }
-        let (run, epoch) = (run, epoch)
+        let epoch = epoch
         loading = Task {
             let read: AbemaSavedAccount??
             do { read = .some(try await store.read()) } catch { read = .none }
-            guard self.run == run, self.epoch == epoch else { return }
+            guard self.epoch == epoch, !loaded else { return }
             if let read {
                 adopt(read)
                 step(.unvalidated(saved: read != nil, foreground: foreground))

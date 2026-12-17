@@ -72,6 +72,9 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case slot(url: String, maximum: Int)
     case linear
     case slotSource(playlists: String, chase: Bool, expiresAtMs: Int64, timeline: String?)
+    /// A feed's saved account, or `GUEST`, for a page started without it
+    /// (#1777, Android's deferred account).
+    case account(String)
 
     public var function: String {
         switch self {
@@ -104,6 +107,7 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .slot: "slot"
         case .linear: "linear"
         case .slotSource: "slotSource"
+        case .account: "account"
         }
     }
 
@@ -123,7 +127,7 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .refuse(let phase, let failure, let startAt):
             [phase.map { $0 as any Sendable } ?? NSNull(), failure] + (startAt.map { [$0] } ?? [])
         case .channels(let url, let maximum): [url, maximum]
-        case .channelSource(let text), .license(let text), .begin(let text): [text]
+        case .channelSource(let text), .license(let text), .begin(let text), .account(let text): [text]
         case .ready, .take, .linear: []
         case .region(let url, let maximum), .regionCheck(let url, let maximum), .slot(let url, let maximum): [url, maximum]
         case .slotSource(let playlists, let chase, let expiresAtMs, let timeline):
@@ -192,5 +196,49 @@ struct AbemaPageReader: Sendable {
             default: throw Stopped()
             }
         }
+    }
+}
+
+/// A feed's saved account, asked for while its page starts and given to the
+/// page once both are ready (Android's deferred account, #603 and #1777).
+/// The page holds a guest's place until then.
+struct AbemaPageAccount: Sendable {
+    private let task: Task<Result<AbemaFeedGrant?, FeedRefusal>, Never>
+
+    /// `acquire` gives the account, nil for a guest, or the feed's failure.
+    init(_ acquire: @escaping @Sendable () async throws(FeedRefusal) -> AbemaFeedGrant?) {
+        task = Task { () async -> Result<AbemaFeedGrant?, FeedRefusal> in
+            do throws(FeedRefusal) { return .success(try await acquire()) } catch { return .failure(error) }
+        }
+    }
+
+    func cancel() { task.cancel() }
+
+    /// Waits for the account and gives it to the page: its account, or
+    /// nil for a guest. A failed account fails the feed.
+    func deliver(to page: AbemaPageReader) async throws -> AbemaFeedGrant? {
+        let task = task
+        let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        let grant = try result.get()
+        let payload = grant.flatMap(Self.payload) ?? "GUEST"
+        guard grant == nil || payload != "GUEST" else { throw AbemaPageReader.Unusable() }
+        while true {
+            switch try await page.call(.account(payload)) {
+            case "ACCEPTED": return grant
+            // Not started yet.
+            case nil: try await page.wait(Int64(abemaPreparationLimits().helperPollMs))
+            default: throw AbemaPageReader.Stopped()
+            }
+        }
+    }
+
+    /// The account as Android's page script takes it: the base64 of a JSON
+    /// object with exactly these four values.
+    private static func payload(_ grant: AbemaFeedGrant) -> String? {
+        let object: [String: Any] = [
+            "userId": grant.account.userId, "bearer": grant.account.bearer,
+            "expiresAtMs": NSNumber(value: grant.account.expiresAtMs), "deviceId": grant.deviceId,
+        ]
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))?.base64EncodedString()
     }
 }

@@ -478,7 +478,7 @@ public final class Watch {
                 if lost.contains(side) { session.routeLost() }
                 if await session.authorized() { continue }
                 guard let self, let feed = feeds[side], feed.session === session else { continue }
-                fail(side, .reason(authorizationLostReason(provider: feed.stream.service)))
+                fail(side, session.authorizationFailure ?? .reason(authorizationLostReason(provider: feed.stream.service)))
             }
             self?.checkingAuthorization = false
         }

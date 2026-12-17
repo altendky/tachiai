@@ -28,8 +28,8 @@ struct Viewing {
     }
 
     /// Twitch streams, with the tokens of the accounts connected in Providers,
-    /// and ABEMA's free episodes, as a guest, with every request on the
-    /// provider's route.
+    /// and ABEMA's free episodes and channels, with the account connected in
+    /// Providers or as a guest, with every request on the provider's route.
     static func providers(
         _ streams: ChosenStreams, access: TwitchAccounts, abema: AbemaPlayback, routes: ProviderRoutes
     ) -> Viewing {
@@ -42,7 +42,7 @@ struct Viewing {
                 if stream.isAbema {
                     return MediaFeedSession(
                         resolve: { () async throws(FeedRefusal) in try await abema.media(for: stream) },
-                        authorized: { await abema.available(stream) },
+                        authorized: { await abema.available(stream) }, accountLost: { await abema.accountLost(stream) },
                         makePlayer: { AVFeedPlayer($0, joint: joint, display: Orientation.display) })
                 }
                 return MediaFeedSession(
@@ -58,7 +58,12 @@ struct Viewing {
                 if stream.isAbema { return AbemaScrubPreviews(stream, playback: abema, files: files) }
                 return TwitchScrubPreviews(stream, exchange: RoutedTwitch(stream.instance, routes: routes), files: files)
             })
-        viewing.routes = ViewerRoutes(streams, routes: routes, nowMs: viewing.clock) { await access.startup($0) }
+        // Each provider's account is read on the routes it is tried on.
+        let abemaInstances = Set([streams.a, streams.b].compactMap { $0 }.filter(\.isAbema).map(\.instance))
+        viewing.routes = ViewerRoutes(streams, routes: routes, nowMs: viewing.clock) { instance in
+            if abemaInstances.contains(instance) { return await abema.startup(instance) }
+            return await access.startup(instance)
+        }
         return viewing
     }
 

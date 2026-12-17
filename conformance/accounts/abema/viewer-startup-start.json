@@ -1,0 +1,119 @@
+{
+  "function": "abema_viewer_startup_start",
+  "description": "What the ABEMA viewer startup does on a route with its instance's saved account before its reads (Android prepareAbemaViewerStartup, #1777): an unreadable record is a storage failure; without an account, or with one past its expiry, the route is held without a read; a clock before the acceptance or a bearer that does not give its saved expiry is refused; otherwise the account is read.",
+  "cases": [
+    {
+      "name": "no account holds the route",
+      "input": {
+        "saved": {
+          "kind": "missing"
+        },
+        "nowWallMs": 2000
+      },
+      "expected": {
+        "kind": "requiresMutation"
+      }
+    },
+    {
+      "name": "an unreadable record is a storage failure",
+      "input": {
+        "saved": {
+          "kind": "unreadable"
+        },
+        "nowWallMs": 2000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "storageFailed"
+      }
+    },
+    {
+      "name": "a usable account is read",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": true
+        },
+        "nowWallMs": 4999
+      },
+      "expected": {
+        "kind": "check"
+      }
+    },
+    {
+      "name": "an expired account holds the route",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": true
+        },
+        "nowWallMs": 5000
+      },
+      "expected": {
+        "kind": "requiresMutation"
+      }
+    },
+    {
+      "name": "a clock before the acceptance is refused",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": true
+        },
+        "nowWallMs": 999
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "a bearer that disagrees is refused",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": false
+        },
+        "nowWallMs": 2000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "a bearer that disagrees is refused after expiry too",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": false
+        },
+        "nowWallMs": 6000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "refused"
+      }
+    }
+  ]
+}

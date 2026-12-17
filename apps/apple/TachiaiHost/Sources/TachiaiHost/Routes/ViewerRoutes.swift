@@ -114,8 +114,9 @@ public final class ViewerRoutes {
             if case .snapshot = read { events.append(.settingsObserved(read: read)) }
             events.append(.scopeOpened(scope: scope, instanceId: instance.id, service: instance.service, deadlineMs: nil, skip: []))
             apply(events)
-            // ABEMA is not asked: its first route is held.
-            for mode in walk ?? [instance.service == .twitch ? .readOnly : .holdFirst] {
+            // Each provider's account is read on each route in turn; an ABEMA
+            // guest's first route is held without a read (#1777).
+            for mode in walk ?? [.readOnly] {
                 // What a kept route is asked replaces that it was kept.
                 if case .heldForMutation? = outcomes[scope] { outcomes[scope] = nil }
                 apply([.scopeWalk(scope: scope, mode: mode, read: read)])

@@ -391,9 +391,9 @@ a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's account signs in, is checked and is forgotten as on
-Android, but is not yet renewed automatically or used: the page lists what a
-guest finds, and of its streams episodes and live channels can be watched, not
-broadcasts. A provider's page has no text
+Android, and episodes and live channels play with it, but it is not yet
+renewed automatically, broadcast slots still play as a guest, and the page
+lists what a guest finds. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
 no frame text or Setup pages. These are temporary gaps of
 an unfinished app
@@ -437,6 +437,29 @@ When the app returns from another app, the sign-in page's route is started
 again and the page takes its new proxies, since the app closes route engines
 iOS may have suspended. As on desktop, a closing page's grant is verified at
 once; automatic renewal is not there yet.
+
+A saved ABEMA account plays there as on Android
+([#1777](https://github.com/altendky/tachiai/issues/1777)). Before playback the
+viewer reads its profile and then its email registration on each route it
+tries (`abema_viewer_startup_start`, `abema_viewer_checks`), and holds the
+route without a read for a guest or an expired account. Each episode or live
+channel feed validates the account again (`abema_playback_account_start`),
+then gives it, with the bearer's device (`abema_bearer_device_id`), to its
+page through the page script's deferred account, as Android's feeds do. A
+failed account fails the feed (`abema_account_feed_failure`) and never plays
+as a guest. While a feed plays, each authorization re-check reads the saved
+account again, and Forget, another sign-in or its expiry stops the feed with
+the account message (`abema_admission_feed_failure` for a held account).
+Behind the scenes, one process owns the account, so a viewer's feeds of the
+same account share one validation in memory, where Android's service shares
+it across processes. The startup's account reads carry no transport evidence,
+so a route that cannot reach ABEMA is rejected as a temporary failure. Premium
+and Chase are not re-checked, because account slots are not there yet. These
+are temporary gaps, not approved UX differences: without renewal or Android's
+readiness check, an expired account holds its route and fails its feeds with
+the account message, where Android renews it first or shows its renewing
+message in the picker; and broadcast slots play as a guest, without the
+account's Premium, Chase or channel context.
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,

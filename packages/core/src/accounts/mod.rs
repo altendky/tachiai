@@ -12,6 +12,7 @@
 mod abema;
 mod abema_admission;
 mod abema_ledger;
+mod abema_playback;
 mod abema_profiles;
 mod abema_readiness;
 mod abema_session;
@@ -27,6 +28,7 @@ mod twitch_upkeep;
 pub use abema::*;
 pub use abema_admission::*;
 pub use abema_ledger::*;
+pub use abema_playback::*;
 pub use abema_profiles::*;
 pub use abema_readiness::*;
 pub use abema_session::*;

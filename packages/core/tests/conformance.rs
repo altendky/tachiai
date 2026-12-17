@@ -1015,6 +1015,8 @@ functions! {
     abema_viewer_checks();
     abema_viewer_check_rejection(failure);
     abema_viewer_startup_failure(failure, transport, route_revoked);
+    abema_viewer_startup_start(saved, now_wall_ms);
+    abema_playback_account_start(saved, now_wall_ms, last_wall_ms);
     abema_admission_checks(held_account);
     abema_admission_feed_failure(refusal, time_bounded, held_account);
     abema_account_feed_failure(failure);

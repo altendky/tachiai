@@ -17,6 +17,8 @@ struct AbemaChannelSource: Sendable, Redacted {
     /// The manifest as it was read, and when on the wall clock, which the
     /// gateway plans first instead of reading it again (#1749).
     var first: (document: String, fetchedAtMs: Int64)? = nil
+    /// The account it was prepared with; nil for a guest (#1777).
+    var account: AbemaFeedGrant? = nil
 }
 
 /// A broadcast's catch-up (#1747): until when it is free, and where its seek
@@ -29,9 +31,10 @@ struct AbemaCatchUp: Sendable, Equatable {
     let ended: Bool
 }
 
-/// Prepares a live channel for AVPlayer as a guest, in a page of its own that
-/// ends once the key is in: the channel steps of Android's
-/// `AbemaBootstrapDriver` and the licence exchange of its cached session.
+/// Prepares a live channel for AVPlayer as a guest, or with the instance's
+/// saved account (#1777), in a page of its own that ends once the key is in:
+/// the channel steps of Android's `AbemaBootstrapDriver` and the licence
+/// exchange of its cached session.
 /// ABEMA's own unchanged selector, asked for DASH as on Android, chooses the
 /// stream, and ABEMA's own licence helper answers the standard Clear Key
 /// request for the manifest's key IDs with `ct=channel`. AVPlayer plays
@@ -54,10 +57,18 @@ struct AbemaLiveChannels: Sendable {
     var steps: @Sendable (AbemaStartStep, Int64) -> Void = AbemaPlayback.stepNotes
     var requests: @Sendable (AbemaStartStep, AbemaRequestTiming) -> Void = AbemaPlayback.requestNotes
 
-    /// Every request goes on `path`.
-    func source(_ channel: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaChannelSource {
+    /// Every request goes on `path`. `account`, when given, is asked for
+    /// while the page starts: the feed's saved account, or nil for a guest.
+    func source(
+        _ channel: String, account acquire: (@Sendable () async throws(FeedRefusal) -> AbemaFeedGrant?)? = nil,
+        through path: RoutePath
+    ) async throws(FeedRefusal) -> AbemaChannelSource {
         let run = AbemaBootstrapRun(episodeId: nil, channelId: channel, slotIdentity: nil, modern: false, continuous: false)
-        return try await prepare(run, channel: channel, slot: nil, through: path) { helper.channelStart(nonce: $0, channel: channel) }
+        let account = acquire.map(AbemaPageAccount.init)
+        defer { account?.cancel() }
+        return try await prepare(run, channel: channel, slot: nil, account: account, through: path) {
+            helper.channelStart(nonce: $0, channel: channel, deferred: account != nil)
+        }
     }
 
     /// A guest's broadcast slot, `channel/slot` (#1747), by the slot steps of
@@ -73,13 +84,14 @@ struct AbemaLiveChannels: Sendable {
         }
         // Continuous, as Android's picker plays a slot: on air, its channel.
         let run = AbemaBootstrapRun(episodeId: nil, channelId: nil, slotIdentity: identity, modern: false, continuous: true)
-        return try await prepare(run, channel: parts[0], slot: parts[1], through: path) {
+        return try await prepare(run, channel: parts[0], slot: parts[1], account: nil, through: path) {
             helper.slotStart(nonce: $0, slot: identity)
         }
     }
 
     private func prepare(
-        _ run: AbemaBootstrapRun, channel: String, slot: String?, through path: RoutePath, start: (String) -> String
+        _ run: AbemaBootstrapRun, channel: String, slot: String?, account: AbemaPageAccount?, through path: RoutePath,
+        start: (String) -> String
     ) async throws(FeedRefusal) -> AbemaChannelSource {
         // The policy is the core's for a valid channel or slot only.
         guard let policy = abemaBootstrapCsp(run: run).flatMap({ abemaInjectedScriptsCsp(policy: $0) }),
@@ -103,7 +115,7 @@ struct AbemaLiveChannels: Sendable {
             noted(.page, since: at)
             let preparation = AbemaChannelPreparation(
                 page: AbemaPageReader(page: page, clock: clock, deadline: deadline), run: run, channel: channel, slot: slot,
-                connection: connection, path: path, log: log, notes: notes, steps: steps, requests: requests)
+                account: account, connection: connection, path: path, log: log, notes: notes, steps: steps, requests: requests)
             let ended: Result<AbemaChannelSource, any Error>
             do {
                 ended = .success(
@@ -158,6 +170,8 @@ private struct AbemaChannelPreparation: Sendable {
     let channel: String
     /// The broadcast slot of `channel` it prepares, if it is one.
     let slot: String?
+    /// The feed's account, which the page waits for.
+    let account: AbemaPageAccount?
     let connection: any AbemaConnecting
     let path: RoutePath
     let log: @Sendable (String) -> Void
@@ -173,6 +187,7 @@ private struct AbemaChannelPreparation: Sendable {
 
     func source() async throws -> AbemaChannelSource {
         let at = page.clock.monotonicMs()
+        let grant = try await account?.deliver(to: page)
         while try await page.call(.next) != "token" {
             // Nil until the guest is ready, and once the page has stopped.
             if let status = try await page.call(.status), abemaHelperState(status: status) != .waitingSession {
@@ -189,7 +204,9 @@ private struct AbemaChannelPreparation: Sendable {
         guard try await page.call(.mediaToken(token, version: abemaAppVersion())) == "ACCEPTED" else { throw AbemaPageReader.Stopped() }
         noted(.mediaToken, since: asked)
         if let slot { return try await slotSource(slot, token: token) }
-        return try await channelSource(token: token)
+        var source = try await channelSource(token: token)
+        source.account = grant
+        return source
     }
 
     /// A live channel, or an airing slot's.

@@ -60,7 +60,7 @@ struct AbemaLiveChannels: Sendable {
     /// Every request goes on `path`. `account`, when given, is asked for
     /// while the page starts: the feed's saved account, or nil for a guest.
     func source(
-        _ channel: String, account acquire: (@Sendable () async throws(FeedRefusal) -> AbemaFeedGrant?)? = nil,
+        _ channel: String, account acquire: (@Sendable () async throws -> AbemaFeedGrant?)? = nil,
         through path: RoutePath
     ) async throws(FeedRefusal) -> AbemaChannelSource {
         let run = AbemaBootstrapRun(episodeId: nil, channelId: channel, slotIdentity: nil, modern: false, continuous: false)

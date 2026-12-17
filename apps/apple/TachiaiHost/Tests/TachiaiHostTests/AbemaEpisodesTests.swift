@@ -25,7 +25,7 @@ final class AbemaEpisodesTests: XCTestCase {
 
     private func prepare(
         _ page: FakeEpisodePage, _ episode: String = episode, clock: FakeClock = FakeClock(),
-        account: (@Sendable () async throws(FeedRefusal) -> AbemaFeedGrant?)? = nil
+        account: (@Sendable () async throws -> AbemaFeedGrant?)? = nil
     ) async throws -> AbemaEpisodeSource {
         try await AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock)
             .source(episode, account: account, through: .system)
@@ -109,7 +109,7 @@ final class AbemaEpisodesTests: XCTestCase {
         let failed = abemaAccountFeedFailure(failure: .refused)
         var failure: FeedFailure?
         do {
-            _ = try await prepare(page, account: { () async throws(FeedRefusal) -> AbemaFeedGrant? in throw FeedRefusal(failed) })
+            _ = try await prepare(page, account: { () async throws -> AbemaFeedGrant? in throw FeedRefusal(failed) })
         } catch { failure = (error as? FeedRefusal)?.failure }
         XCTAssertEqual(failure, failed)
         let accounts = await page.accounts

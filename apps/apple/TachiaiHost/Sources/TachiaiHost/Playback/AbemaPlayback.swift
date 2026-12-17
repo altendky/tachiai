@@ -55,9 +55,9 @@ public actor AbemaPlayback {
 
     /// What asks for a feed's account while its page starts: nil where no
     /// accounts are kept, so the page signs its guest in at once.
-    private func account(_ instance: String) -> (@Sendable () async throws(FeedRefusal) -> AbemaFeedGrant?)? {
+    private func account(_ instance: String) -> (@Sendable () async throws -> AbemaFeedGrant?)? {
         guard let accounts else { return nil }
-        return { () async throws(FeedRefusal) -> AbemaFeedGrant? in
+        return { () async throws -> AbemaFeedGrant? in
             let account: AbemaFeedAccount
             do throws(AbemaFeedAccountFailed) { account = try await accounts.acquire(instance) } catch {
                 if Task.isCancelled { throw FeedRefusal(.stopped) }

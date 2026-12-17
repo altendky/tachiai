@@ -30,7 +30,7 @@ struct AbemaEpisodes: Sendable {
     /// Every request goes on `path`. `account`, when given, is asked for
     /// while the page starts: the feed's saved account, or nil for a guest.
     func source(
-        _ episode: String, account acquire: (@Sendable () async throws(FeedRefusal) -> AbemaFeedGrant?)? = nil,
+        _ episode: String, account acquire: (@Sendable () async throws -> AbemaFeedGrant?)? = nil,
         through path: RoutePath
     ) async throws(FeedRefusal) -> AbemaEpisodeSource {
         let run = AbemaBootstrapRun(episodeId: episode, channelId: nil, slotIdentity: nil, modern: false, continuous: false)

@@ -1,4 +1,5 @@
 import Foundation
+import TachiaiCore
 
 /// A page at ABEMA's own origin, with ABEMA's own unchanged code, that signs a
 /// guest in and reads ABEMA's lists (Android's `AndroidAbemaMetadataRuntime`)
@@ -205,10 +206,13 @@ struct AbemaPageReader: Sendable {
 struct AbemaPageAccount: Sendable {
     private let task: Task<Result<AbemaFeedGrant?, FeedRefusal>, Never>
 
-    /// `acquire` gives the account, nil for a guest, or the feed's failure.
-    init(_ acquire: @escaping @Sendable () async throws(FeedRefusal) -> AbemaFeedGrant?) {
+    /// `acquire` gives the account, nil for a guest, or the feed's failure
+    /// (a `FeedRefusal`).
+    init(_ acquire: @escaping @Sendable () async throws -> AbemaFeedGrant?) {
         task = Task { () async -> Result<AbemaFeedGrant?, FeedRefusal> in
-            do throws(FeedRefusal) { return .success(try await acquire()) } catch { return .failure(error) }
+            do { return .success(try await acquire()) } catch {
+                return .failure(error as? FeedRefusal ?? FeedRefusal(.preparationFailed))
+            }
         }
     }
 

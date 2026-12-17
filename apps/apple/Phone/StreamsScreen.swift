@@ -84,6 +84,12 @@ struct StreamsScreen: View {
             if !here { await Self.engines.closeIdle() }
             if !Task.isCancelled { foreground = here }
         }
+        // The JSA names list is checked about once a day while the app is in
+        // the foreground (#1796), as Android checks it while resumed. A
+        // passing overlay (Control Center, a call's banner) does not stop it.
+        .onChange(of: scenePhase == .background, initial: true) { _, away in
+            if away { JsaNamesUpdates.app.pause() } else { JsaNamesUpdates.app.resume() }
+        }
         // Read again each time it is returned to, as Android does.
         .task(id: front) {
             Self.providers.picker.visible(front, watching: viewer != nil)

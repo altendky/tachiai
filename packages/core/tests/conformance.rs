@@ -479,6 +479,13 @@ functions! {
     jsa_names_update(lists, divisions, profiles);
     jsa_names_store_encode(store);
     jsa_names_store_decode(text);
+    jsa_names_check_start(lists);
+    jsa_names_check_next(run);
+    jsa_names_check_answer(run, answer);
+    jsa_names_request_wait_ms(last_start_ms, now_ms);
+    jsa_names_checked(store, outcome, now_epoch_ms);
+    jsa_names_check_line(result, requests, elapsed_ms);
+    jsa_names_error_line();
     // Translating provider text (#1383).
     translation_source_languages();
     translation_source_language_valid(tag);

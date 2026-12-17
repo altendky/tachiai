@@ -1,6 +1,6 @@
 {
   "function": "jsa_names_update_limits",
-  "description": "The limits of checking for a new JSA names list while the app runs (#1752, user decision 2026-12-16): about once a day, retries from 1 h doubling up to a day, one request at a time at least 1.5 s apart, small timeouts and answer sizes, at most 120 profile pages per check and a generic User-Agent without app, device, account or personal details.",
+  "description": "The limits of checking for a new JSA names list while the app runs (#1752, user decision 2026-12-16): about once a day, retries from 1 h doubling up to a day, one request at a time at least 1.5 s apart, small timeouts and answer sizes, at most 120 profile pages per check, a stored text of at most 1 MiB and a generic User-Agent without app, device, account or personal details.",
   "cases": [
     {
       "name": "the limits",
@@ -15,6 +15,7 @@
         "banzukeMaxBytes": 1048576,
         "profileMaxBytes": 1048576,
         "profilesPerCheck": 120,
+        "storeMaxBytes": 1048576,
         "userAgent": "rikishi-names-list/0.1 (names-only list; sequential requests at least 1 s apart)"
       }
     }

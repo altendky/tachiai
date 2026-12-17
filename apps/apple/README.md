@@ -222,6 +222,36 @@ what the bridge refused, and never a key, host name or address. The tests run
 the Go bridge against peers on the loopback interface, which let nothing
 further.
 
+## Rikishi names
+
+While the app is in the foreground, `Translation/JsaNamesUpdates.swift` checks the Japan
+Sumo Association's English banzuke for new or renamed rikishi about once a
+day, as Android does ([#1796](https://github.com/altendky/tachiai/issues/1796)):
+one request at a time, at least 1.5 seconds apart, to `www.sumo.or.jp` over
+the device's own connection rather than a provider's route, with no cookies,
+caches or redirects. The shared core decides when a check is due, each
+request, what its answer means and what is kept: the names alone (id, kanji,
+kana and official romaji) of at most the two most recent basho the app does
+not ship, in `Library/Application Support/jsa-names/jsa-names.json`, outside
+backups, replaced atomically under a lock file beside it. A stored list
+replaces the app's sumo glossary (`SumoGlossary`) at once. A check that fails
+is quiet and is tried again after an hour, doubling up to a day; one stopped
+because the app left counts as one that failed.
+
+A Debug build writes a line for each check, in the category `translation`:
+its result, the number of requests and the milliseconds it took, never a
+name, address or answer:
+
+```text
+TachiaiFrameText NAMES_UPDATE result=COMPLETE count=7 elapsedMs=9412
+TachiaiFrameText NAMES_UPDATE result=ERROR
+```
+
+`COMPLETE`: every rikishi on the banzuke has a name. `INCOMPLETE`: some
+profile pages could not be read. `FAILED`: a division could not be read, or
+the network failed. `STOPPED`: the app left before the check ended. `ERROR`:
+the stored file could not be written.
+
 ## Playback
 
 `TachiaiHost/Sources/TachiaiHost/Playback/` plays one or two feeds as Android

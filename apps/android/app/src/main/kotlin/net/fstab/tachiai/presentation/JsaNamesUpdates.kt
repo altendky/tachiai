@@ -16,25 +16,24 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.BuildConfig
-import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.GlossaryList
+import net.fstab.tachiai.core.JsaNamesAnswer
 import net.fstab.tachiai.core.JsaNamesCheck
+import net.fstab.tachiai.core.JsaNamesCheckOutcome
+import net.fstab.tachiai.core.JsaNamesCheckStep
 import net.fstab.tachiai.core.JsaNamesStore
-import net.fstab.tachiai.core.JsaNamesUpdate
-import net.fstab.tachiai.core.JsaProfile
-import net.fstab.tachiai.core.jsaBanzukeParse
-import net.fstab.tachiai.core.jsaBanzukeRequests
+import net.fstab.tachiai.core.jsaNamesCheckAnswer
 import net.fstab.tachiai.core.jsaNamesCheckDelayMs
-import net.fstab.tachiai.core.jsaNamesCheckRecord
-import net.fstab.tachiai.core.jsaNamesProfilesWanted
+import net.fstab.tachiai.core.jsaNamesCheckLine
+import net.fstab.tachiai.core.jsaNamesCheckNext
+import net.fstab.tachiai.core.jsaNamesCheckStart
+import net.fstab.tachiai.core.jsaNamesChecked
+import net.fstab.tachiai.core.jsaNamesErrorLine
+import net.fstab.tachiai.core.jsaNamesRequestWaitMs
 import net.fstab.tachiai.core.jsaNamesStoreDecode
 import net.fstab.tachiai.core.jsaNamesStoreEncode
-import net.fstab.tachiai.core.jsaNamesUpdate
 import net.fstab.tachiai.core.jsaNamesUpdateLimits
-import net.fstab.tachiai.core.jsaProfileNameParse
-import net.fstab.tachiai.core.jsaProfileUrl
-import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
 
 // Checking for a new JSA names list while the app runs (#1752, user decision
@@ -42,31 +41,23 @@ import net.fstab.tachiai.platform.diagnostics.logTag
 // over the device's normal network (no provider route), the JSA's English
 // banzuke and then profile pages only for new or renamed rikishi, one request
 // at a time. The shared core decides when a check is due, which requests to
-// make, the list built from the answers, which lists to keep and how they are
-// stored; this file makes the requests, stores the core's text in app-private
-// no-backup storage and swaps the process's glossary. Answers are read only
-// by the core's parsers and never stored or logged; only the names-only lists
-// (rikishi id, kanji, kana, official romaji, basho) are kept. A failed check
-// is quiet: the shipped and stored lists stay, and the core's back-off decides
-// when to try again.
+// make, what each answer means, the list built from the answers, which lists
+// to keep, how they are stored and the log line; this file makes the
+// requests, stores the core's text in app-private no-backup storage and swaps
+// the process's glossary. Answers are read only by the core's parsers and
+// never stored or logged; only the names-only lists (rikishi id, kanji, kana,
+// official romaji, basho) are kept. A failed check is quiet: the shipped and
+// stored lists stay, and the core's back-off decides when to try again.
 
 private val LIMITS = jsaNamesUpdateLimits()
 
-/** How a check ended. Only this name and counts are logged. */
-internal enum class JsaNamesCheckResult { COMPLETE, INCOMPLETE, FAILED, STOPPED }
-
-internal class JsaNamesCheckOutcome(val result: JsaNamesCheckResult, val update: JsaNamesUpdate?, val requests: Int)
-
-/** A request not made because the app stopped the check. */
-private class JsaNamesCheckStopped : Exception()
-
 /**
- * One check: the six divisions of the English banzuke, then the profile pages
- * the core wants, one request at a time and at least the core's interval
- * apart. [fetch] returns an answer's text, or null when the server refused it
- * (a status other than 200, or too large), and throws [IOException] when the
- * network failed. A failed division ends the check; so does a network failure
- * while reading profiles, while a refused or unreadable profile is skipped.
+ * One check: the shared core's requests ([jsaNamesCheckNext]: the six
+ * divisions of the English banzuke, then the profile pages it wants), one at a
+ * time and at least the core's interval apart, until it gives the outcome.
+ * [fetch] returns an answer's text, or null when the server refused it (a
+ * status other than 200, or too large), and throws [IOException] when the
+ * network failed; the core decides what each answer means.
  */
 internal class JsaNamesCheckRun(
     private val fetch: (url: String, form: String?, maxBytes: Int) -> String?,
@@ -75,49 +66,30 @@ internal class JsaNamesCheckRun(
     private val sleep: (Long) -> Unit = Thread::sleep,
 ) {
     private var lastStartMs: Long? = null
-    private var requests = 0
 
-    private fun request(url: String, form: String?, maxBytes: Int): String? {
-        if (!active()) throw JsaNamesCheckStopped()
-        lastStartMs?.let { last ->
-            val wait = last + LIMITS.requestIntervalMs - monotonicMs()
-            if (wait > 0) try { sleep(wait) } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt(); throw JsaNamesCheckStopped()
-            }
+    private fun answer(url: String, form: String?, maxBytes: Int): JsaNamesAnswer {
+        if (!active()) return JsaNamesAnswer.Stopped
+        val wait = jsaNamesRequestWaitMs(lastStartMs, monotonicMs())
+        if (wait > 0) try { sleep(wait) } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt(); return JsaNamesAnswer.Stopped
         }
-        if (!active()) throw JsaNamesCheckStopped()
-        lastStartMs = monotonicMs(); requests++
-        return fetch(url, form, maxBytes)
+        if (!active()) return JsaNamesAnswer.Stopped
+        lastStartMs = monotonicMs()
+        return try {
+            fetch(url, form, maxBytes)?.let { JsaNamesAnswer.Text(it) } ?: JsaNamesAnswer.Refused
+        } catch (_: IOException) {
+            JsaNamesAnswer.Unreached
+        }
     }
 
-    private fun ended(result: JsaNamesCheckResult) = JsaNamesCheckOutcome(result, null, requests)
-
     fun run(lists: List<GlossaryList>): JsaNamesCheckOutcome {
-        val divisions = try {
-            jsaBanzukeRequests().map { division ->
-                request(division.url, division.form, LIMITS.banzukeMaxBytes)?.let(::jsaBanzukeParse)
-                    ?: return ended(JsaNamesCheckResult.FAILED)
+        var check = jsaNamesCheckStart(lists)
+        while (true) {
+            when (val step = jsaNamesCheckNext(check)) {
+                is JsaNamesCheckStep.Done -> return step.outcome
+                is JsaNamesCheckStep.Request -> check = jsaNamesCheckAnswer(check, answer(step.url, step.form, step.maxBytes))
             }
-        } catch (_: JsaNamesCheckStopped) {
-            return ended(JsaNamesCheckResult.STOPPED)
-        } catch (_: IOException) {
-            return ended(JsaNamesCheckResult.FAILED)
         }
-        val profiles = mutableListOf<JsaProfile>()
-        var stopped: JsaNamesCheckResult? = null
-        for (rikishiId in jsaNamesProfilesWanted(lists, divisions)) {
-            val body = try {
-                request(jsaProfileUrl(rikishiId), null, LIMITS.profileMaxBytes)
-            } catch (_: JsaNamesCheckStopped) {
-                stopped = JsaNamesCheckResult.STOPPED; break
-            } catch (_: IOException) {
-                stopped = JsaNamesCheckResult.FAILED; break
-            }
-            body?.let(::jsaProfileNameParse)?.let { profiles += JsaProfile(rikishiId, it) }
-        }
-        val update = jsaNamesUpdate(lists, divisions, profiles)
-        val result = stopped ?: if (update.complete) JsaNamesCheckResult.COMPLETE else JsaNamesCheckResult.INCOMPLETE
-        return JsaNamesCheckOutcome(result, update, requests)
     }
 }
 
@@ -169,7 +141,7 @@ internal class JsaNamesStorage(private val file: File, private val lockFile: Fil
     private val atomic = AtomicFile(file)
 
     fun read(): JsaNamesStore = runCatching {
-        if (file.length() > MAX_FILE_BYTES) null else jsaNamesStoreDecode(String(atomic.readFully(), Charsets.UTF_8))
+        if (file.length() > LIMITS.storeMaxBytes) null else jsaNamesStoreDecode(String(atomic.readFully(), Charsets.UTF_8))
     }.getOrNull() ?: EMPTY
 
     fun write(store: JsaNamesStore) {
@@ -190,7 +162,6 @@ internal class JsaNamesStorage(private val file: File, private val lockFile: Fil
 
     companion object {
         val EMPTY = JsaNamesStore(JsaNamesCheck(null, 0), emptyList())
-        private const val MAX_FILE_BYTES = 4L shl 20
     }
 }
 
@@ -253,9 +224,7 @@ internal object JsaNamesUpdates {
                 if (jsaNamesCheckDelayMs(current.check, System.currentTimeMillis()) > 0) return@checking current
                 val started = SystemClock.elapsedRealtime()
                 val outcome = JsaNamesCheckRun(::jsaNamesFetch, { running }).run(current.lists)
-                val checked = JsaNamesStore(
-                    jsaNamesCheckRecord(current.check, System.currentTimeMillis(), outcome.result == JsaNamesCheckResult.COMPLETE),
-                    outcome.update?.lists ?: current.lists)
+                val checked = jsaNamesChecked(current, outcome, System.currentTimeMillis())
                 storage.write(checked)
                 log(outcome, SystemClock.elapsedRealtime() - started)
                 checked
@@ -265,10 +234,7 @@ internal object JsaNamesUpdates {
             schedule(jsaNamesCheckDelayMs(after.check, System.currentTimeMillis()))
         } catch (_: Exception) {
             // Quiet: the lists already in use stay, and the next try is a back-off away.
-            if (BuildConfig.DEBUG) runCatching {
-                Log.d(DiagnosticTag.FRAME_TEXT.logTag, diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "NAMES_UPDATE",
-                    DiagnosticKey.RESULT to "ERROR"))
-            }
+            if (BuildConfig.DEBUG) runCatching { debugLog(jsaNamesErrorLine()) }
             schedule(LIMITS.retryFirstMs)
         }
     }
@@ -276,10 +242,12 @@ internal object JsaNamesUpdates {
     // Debug builds only: the result's name, the number of requests and the time taken; never URLs, names or answers.
     private fun log(outcome: JsaNamesCheckOutcome, elapsedMs: Long) {
         if (!BuildConfig.DEBUG) return
-        runCatching {
-            Log.d(DiagnosticTag.FRAME_TEXT.logTag, diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "NAMES_UPDATE",
-                DiagnosticKey.RESULT to outcome.result, DiagnosticKey.COUNT to outcome.requests,
-                DiagnosticKey.ELAPSED_MS to elapsedMs))
-        }
+        runCatching { debugLog(jsaNamesCheckLine(outcome.result, outcome.requests, elapsedMs)) }
+    }
+
+    // Logcat carries the core's line after its tag.
+    private fun debugLog(line: String) {
+        val tag = DiagnosticTag.FRAME_TEXT.logTag
+        Log.d(tag, line.removePrefix(tag).removePrefix(" "))
     }
 }

@@ -112,10 +112,19 @@ names choose it (including a live channel's airing programme) and judges player
 discontinuities; Android captures frames,
 computes their signatures, recognizes text and translates it, and looks up a
 live ABEMA channel's schedule. The core also decides when to check the JSA's
-names list for the glossary, which pages to read, the list built from them and
-what is stored; Android makes the requests, stores the core's text and swaps
-its glossary. Only Android checks for a new list, as only Android translates
-text in the video.
+names list for the glossary, which pages to read, what each answer means, the
+list built from them, what is stored and the Debug log's line; Android makes
+the requests, stores the core's text and swaps its glossary. The iPhone does
+the same for the glossary its provider text uses
+([#1796](https://github.com/altendky/tachiai/issues/1796)): it checks while
+the app is not in the background (`scenePhase`), where Android checks while
+its activity is resumed, and stops a check before its next request when the app leaves, as
+Android does. `URLSession` cannot time connecting apart from waiting for the
+answer, so the longer of Android's two timeouts (15 s) applies to each, as for
+the iPhone's Twitch requests. Its store is `jsa-names/jsa-names.json` in
+Application Support, excluded from backups, where Android's is in its
+no-backup storage; both replace it atomically under a lock file beside it,
+which on the iPhone guards against a second check in its one process.
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).

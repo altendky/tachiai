@@ -132,6 +132,7 @@ fn opaque_call(
             glossary_select(opaque_ref(&glossary)?, call.arg("names")?)
         }
         "sumo_glossary" => sumo_glossary(call.arg("lists")?),
+        "translation_model_download_new" => translation_model_download_new(call.arg("file")?),
         other => return Err(format!("`{other}` returns no handle")),
     };
     call.finish()?;
@@ -143,6 +144,9 @@ fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, Str
     match view {
         "live_cache_index_summary" => output(live_cache_index_summary(opaque_ref(handle)?)),
         "glossary_mismatches" => output(glossary_mismatches(opaque_ref(handle)?)),
+        "translation_model_download_progress" => {
+            output(translation_model_download_progress(opaque_ref(handle)?))
+        }
         other => Err(format!("`{other}` is not a view")),
     }
 }
@@ -154,6 +158,7 @@ const OPAQUE_FUNCTIONS: &[&str] = &[
     "glossary_from_batches",
     "glossary_select",
     "sumo_glossary",
+    "translation_model_download_new",
 ];
 
 fn output<T: Serialize>(value: T) -> Result<Value, String> {
@@ -486,6 +491,16 @@ functions! {
     translation_model_retry_due(failed_at_ms, now_ms);
     translation_availability(unsupported_target, models);
     translation_settings_text(line);
+    // The shared translator's models (#1751).
+    translation_model_limits();
+    translation_model_choice(records, source, target, low_memory) -> Result;
+    translation_model_download_due(enabled, failed_at_ms, now_ms);
+    translation_model_records_due(fetched_at_ms, now_ms);
+    translation_model_installed_text(set);
+    translation_model_installed(set, marker);
+    translation_model_stale(sets, directories);
+    translation_model_download_push(#[opaque] download, #[bytes] bytes, last) -> Result bytes;
+    translation_model_download_progress(#[opaque] download);
     // Seek-preview tiles (#1383).
     scrub_sheet_geometry_valid(geometry);
     scrub_tile_at(geometry, position_ms, duration_ms);

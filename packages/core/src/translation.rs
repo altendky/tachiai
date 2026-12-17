@@ -1,10 +1,12 @@
 //! Which text a fixed source language may translate (#1357), readings of
 //! Japanese names in the video, the rules of translating text in the
-//! video (#664) and the glossary of fixed English forms (#1752).
+//! video (#664), the glossary of fixed English forms (#1752) and the
+//! shared translator's models (#1751).
 
 mod frame;
 mod glossary;
 mod letters;
+mod models;
 mod names;
 mod provider;
 mod reading;
@@ -14,6 +16,7 @@ mod sumo_terms;
 
 pub use frame::*;
 pub use glossary::*;
+pub use models::*;
 pub use names::*;
 pub use provider::*;
 pub use reading::*;

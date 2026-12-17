@@ -1,0 +1,11 @@
+{
+  "function": "abema_email_page_pattern",
+  "description": "The WebExtension match pattern of the abema.tv pages the iPhone's sign-in observer may capture ABEMA's email request from; WebKit gives a page's request to the extension only when it may also access the page (#1777).",
+  "cases": [
+    {
+      "name": "the pattern",
+      "input": {},
+      "expected": "https://abema.tv/*"
+    }
+  ]
+}

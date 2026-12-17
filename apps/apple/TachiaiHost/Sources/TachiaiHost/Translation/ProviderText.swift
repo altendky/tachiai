@@ -66,14 +66,6 @@ struct TranslationRequest: Hashable, Sendable {
     var auto: Bool { source == "auto" }
 }
 
-/// The sumo glossary with the rikishi names the app ships, built once on
-/// first use.
-private let shippedNamesGlossary = SharedGlossary()
-
-private final class SharedGlossary: Sendable {
-    let glossary: Glossary = sumoGlossary(lists: [])
-}
-
 /// The app's text settings and the translator they use (Android's
 /// `ProviderTextTranslation` object): each provider's Translate provider text
 /// switch and Source language, read from and saved to the model's document,
@@ -251,7 +243,7 @@ public final class ProviderTextTranslation {
         guard translationWanted(text: text, sourceLanguage: language, targetLanguage: target) else { return nil }
         let request = TranslationRequest(text: text, source: language, target: target, modelTarget: modelTarget)
         switch providerTextGlossary(
-            glossary: shippedNamesGlossary.glossary, text: text, names: source.streamNames,
+            glossary: SumoGlossary.shared.current, text: text, names: source.streamNames,
             romanize: frameTextRomanizes(targetLanguage: target))
         {
         case .unchanged: return request

@@ -3,6 +3,7 @@ package net.fstab.tachiai.presentation
 import java.io.IOException
 import net.fstab.tachiai.core.GlossaryList
 import net.fstab.tachiai.core.GlossaryListEntry
+import net.fstab.tachiai.core.JsaNamesCheckResult
 import net.fstab.tachiai.core.jsaBanzukeRequests
 import net.fstab.tachiai.core.jsaNamesUpdateLimits
 import net.fstab.tachiai.core.jsaProfileUrl

@@ -51,10 +51,16 @@ public final class ProviderList {
     @ObservationIgnored private let accounts: TwitchAccounts
     /// Clears a deleted instance's ABEMA sign-in page data.
     @ObservationIgnored private let clearSignIn: @MainActor (String) async -> Void
+    /// The text settings, which keep a choice per instance.
+    @ObservationIgnored private let translation: ProviderTextTranslation?
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var change: Task<Void, Never>?
 
-    init(records: RecordStore, accounts: TwitchAccounts, clearSignIn: @escaping @MainActor (String) async -> Void = { _ in }) {
+    init(
+        records: RecordStore, accounts: TwitchAccounts, clearSignIn: @escaping @MainActor (String) async -> Void = { _ in },
+        translation: ProviderTextTranslation? = nil
+    ) {
+        self.translation = translation
         self.records = records
         self.accounts = accounts
         self.clearSignIn = clearSignIn
@@ -155,8 +161,7 @@ public final class ProviderList {
             case .abemaGrant:
                 try? await AbemaGrantStore(instance: id, records: records).delete()
                 await clearSignIn(id)
-            // No text settings are stored here yet.
-            case .textSettings: break
+            case .textSettings: await translation?.forget(id)
             }
         }
     }

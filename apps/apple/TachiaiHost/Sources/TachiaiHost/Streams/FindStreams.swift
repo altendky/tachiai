@@ -100,7 +100,11 @@ extension StreamManagement {
 
     /// A listing's heading, when it has one.
     public func heading(_ shown: FindStreamsListing) -> String? {
-        if let heading = shown.heading { return heading }
+        if let heading = shown.heading {
+            // Only the parent's title in it is provider text.
+            guard let title = shown.title, let parent = shown.query.parent, heading.hasSuffix(title) else { return heading }
+            return String(heading.dropLast(title.count)) + providerTitle(title, of: parent)
+        }
         if let parent = shown.query.parent {
             return catalogChildHeadingText(headingPrefix: children(parent)?.headingPrefix, title: parent.identity).render()
         }
@@ -127,9 +131,10 @@ extension StreamManagement {
         let entry = listed.entry
         let streams = session.streams ?? []
         let added = streams.contains { $0.entry.key == entry.key }
+        let title = providerTitle(entry.title, of: entry.key, in: browsed(listing(listed.listing)))
         return Result(
-            title: entry.title, details: entry.details(nowMs: nowWallMs()), action: childAction(entry.key),
-            browse: settingsText(line: .browse(title: entry.title)).render(), added: added,
+            title: title, details: entry.details(nowMs: nowWallMs()), action: childAction(entry.key),
+            browse: settingsText(line: .browse(title: title)).render(), added: added,
             canAdd: actions && !added && streams.count < Int(session.setup.maxStreams))
     }
 
@@ -155,7 +160,19 @@ extension StreamManagement {
     /// A parent's provider groups, as tabs. `shown.group` is the selected one.
     public func groups(_ shown: FindStreamsListing) -> [Tab] {
         guard shown.query.parent != nil else { return [] }
-        return shown.groups.map { Tab(id: $0.id, title: $0.title, access: "", available: true) }
+        let source = browsed(shown)
+        return shown.groups.map { Tab(id: $0.id, title: providerText($0.title, source), access: "", available: true) }
+    }
+
+    /// A browsed parent's groups and children are its stream's text (#1771).
+    private func browsed(_ shown: FindStreamsListing) -> ProviderTextSource {
+        textSource.forStream(shown.title, shown.query.parent?.identity)
+    }
+
+    /// The listing an entry is from: the shown one, one of its parents, or
+    /// the one Back left.
+    private func listing(_ id: Int64) -> FindStreamsListing {
+        ([session.shown] + session.parents + [left].compactMap { $0 }).first { $0.id == id } ?? session.shown
     }
 
     public var canSelectGroup: Bool { !session.saving && !session.streamsUnreadable && session.streams != nil && session.link == nil }

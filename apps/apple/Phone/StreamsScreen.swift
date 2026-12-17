@@ -138,7 +138,9 @@ struct StreamsScreen: View {
     private func open(_ viewing: Viewing) {
         returned = nil
         browsing = nil
-        viewer = viewing.viewer(memory: Self.providers.records, recovery: Self.providers.picker.recovery) { line in
+        viewer = viewing.viewer(
+            memory: Self.providers.records, recovery: Self.providers.picker.recovery, translation: Self.providers.translation
+        ) { line in
             returned = line
             viewer = nil
         }

@@ -55,6 +55,30 @@
         "parts": [
           {
             "kind": "literal",
+            "text": "Downloading Azerbaijani translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "az"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the az model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
             "text": "Downloading Belarusian translation model… Originals are shown until it is ready."
           }
         ]
@@ -871,6 +895,30 @@
         "parts": [
           {
             "kind": "literal",
+            "text": "Downloading Malayalam translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ml"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the ml model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
             "text": "Downloading Marathi translation model… Originals are shown until it is ready."
           }
         ]
@@ -1153,6 +1201,30 @@
         }
       },
       "name": "downloading the sq model"
+    },
+    {
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Downloading Serbian translation model… Originals are shown until it is ready."
+          }
+        ]
+      },
+      "input": {
+        "line": {
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "sr"
+            ]
+          },
+          "kind": "providerTextStatus",
+          "on": true,
+          "targetKnown": true
+        }
+      },
+      "name": "downloading the sr model"
     },
     {
       "expected": {
@@ -2767,7 +2839,7 @@
         "parts": [
           {
             "kind": "literal",
-            "text": "Shows this provider's titles, tab and group names, channel names and schedule titles in this device's language. The original stays until a translation is ready and whenever translation is unavailable. Tachiai's own labels are not translated. Search, saved streams and matching keep the original text. Other providers keep their own setting.\n\nTranslation runs on this device with Google ML Kit; provider text is not sent to a translation service. Turning it on downloads a translation model from Google once for each source language, about 30 MB each. ML Kit also reports diagnostics, such as the language pair and timing, but not the text.\n\nIt uses the Source language below. Auto detects each text's language and keeps text that is already in your language or whose language is unclear."
+            "text": "Shows this provider's titles, tab and group names, channel names and schedule titles in this device's language. The original stays until a translation is ready and whenever translation is unavailable. Tachiai's own labels are not translated. Search, saved streams and matching keep the original text. Other providers keep their own setting.\n\nTranslation runs on this device; provider text is not sent to a translation service. Turning it on downloads a translation model once for each source language, tens of MB each. The translator may report diagnostics, such as the language pair and timing, but never the text.\n\nIt uses the Source language below. Auto detects each text's language and keeps text that is already in your language or whose language is unclear."
           }
         ]
       },

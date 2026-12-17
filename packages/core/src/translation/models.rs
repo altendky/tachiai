@@ -44,6 +44,9 @@ const PIVOT: &str = "en";
 /// The directory, under the host's own storage, holding every model.
 const MODELS_DIRECTORY: &str = "translation-models";
 
+/// The records list the host last fetched, under its own storage.
+const RECORDS_PATH: &str = "translation-models/records.json";
+
 /// Where the models come from and the bounds on what is fetched.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +67,10 @@ pub struct TranslationModelLimits {
     pub retry_after_ms: i64,
     /// The directory under the host's storage that holds the models.
     pub directory: String,
+    /// Where the host keeps the records list it fetched, as fetched, under
+    /// its storage; its time of fetching goes to
+    /// `translation_model_records_due`.
+    pub records_path: String,
 }
 
 /// Where the models come from and the bounds on what is fetched.
@@ -78,6 +85,7 @@ pub fn translation_model_limits() -> TranslationModelLimits {
         records_check_interval_ms: RECORDS_CHECK_INTERVAL_MS,
         retry_after_ms: translation_limits().retry_after_ms,
         directory: MODELS_DIRECTORY.to_owned(),
+        records_path: RECORDS_PATH.to_owned(),
     }
 }
 
@@ -466,6 +474,70 @@ pub fn translation_model_choice(
             _ => TranslationModelChoice::Unsupported,
         },
     )
+}
+
+/// The collection's tag for a plain language subtag as the translation
+/// rules use it (a Source language, a detected language or the device
+/// language): Chinese is Simplified Chinese (`zh-Hans`), Norwegian is
+/// Bokmål (`nb`), and Java's former codes for Hebrew, Indonesian and
+/// Filipino are today's. Others are the collection's as they are.
+#[export]
+pub fn translation_model_language(language: String) -> String {
+    match language.as_str() {
+        "zh" => "zh-Hans".to_owned(),
+        "no" => "nb".to_owned(),
+        "iw" => "he".to_owned(),
+        "in" => "id".to_owned(),
+        "fil" => "tl".to_owned(),
+        _ => language,
+    }
+}
+
+/// The collection's tag for the device language as the translation target,
+/// from its locale's BCP-47 tag, or None when it is not a plain language
+/// (`translation_target_language`). Chinese is Traditional (`zh-Hant`) with
+/// the `Hant` script, or without a script in Taiwan, Hong Kong or Macao,
+/// and Simplified otherwise.
+#[export]
+pub fn translation_model_target(locale_tag: String) -> Option<String> {
+    let language = super::translation_target_language(locale_tag.clone())?;
+    if language != "zh" {
+        return Some(translation_model_language(language));
+    }
+    let subtags: Vec<String> = locale_tag
+        .split('-')
+        .skip(1)
+        .map(|subtag| subtag.to_ascii_lowercase())
+        .collect();
+    let has = |wanted: &[&str]| {
+        subtags
+            .iter()
+            .any(|subtag| wanted.contains(&subtag.as_str()))
+    };
+    let traditional = has(&["hant"]) || (!has(&["hans"]) && has(&["tw", "hk", "mo"]));
+    Some(if traditional { "zh-Hant" } else { "zh-Hans" }.to_owned())
+}
+
+/// Whether the records list has a model into `target` (a collection tag),
+/// so that some source language can be translated into it, directly or
+/// through English. False means the device language is not supported.
+#[export]
+pub fn translation_model_target_supported(
+    records: String,
+    target: String,
+    low_memory: bool,
+) -> Result<bool, TranslationModelError> {
+    let records = self::records(&records)?;
+    let mut sources: Vec<&str> = records
+        .iter()
+        .filter(|record| record.target == target)
+        .map(|record| record.source.as_str())
+        .collect();
+    sources.sort_unstable();
+    sources.dedup();
+    Ok(sources
+        .into_iter()
+        .any(|source| direct_set(&records, source, &target, low_memory).is_some()))
 }
 
 /// Whether the host may fetch the records list or a model file now: only

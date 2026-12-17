@@ -138,10 +138,13 @@ final class JsaNamesUpdatesTests: XCTestCase {
         let server = Server(Self.divisions(Self.banzuke((900_002, "Otsuyama"))))
         let clock = server.clock.clock
         let fetch = server.fetch
-        let outcome = await Task {
-            withUnsafeCurrentTask { $0?.cancel() }
+        let check = Task { () async -> JsaNamesCheckOutcome in
+            // Ends at once when cancelled, whether before or after it began.
+            try? await Task.sleep(for: .seconds(600))
             return await jsaNamesCheck(Self.stored, fetch: fetch, clock: clock)
-        }.value
+        }
+        check.cancel()
+        let outcome = await check.value
         XCTAssertEqual(outcome.result, .stopped)
         XCTAssertEqual(outcome.requests, 0)
         XCTAssertEqual(server.asked.count, 0)

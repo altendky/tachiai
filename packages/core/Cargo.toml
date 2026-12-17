@@ -41,6 +41,9 @@ ctr = { version = "=0.10.1", default-features = false }
 # for hosts without zstd such as iOS (#1751). The SHA-256 of both forms
 # checks them, so the frame checksum is not computed.
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
+# Language identification for the Auto Source language on hosts whose
+# translator has none, such as the shared Bergamot translator (#1751).
+whatlang = { version = "=0.18.0", default-features = false }
 tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
 uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 wasm-bindgen = { workspace = true, optional = true }

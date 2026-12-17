@@ -25,12 +25,24 @@ public struct PickerEpisodes: Equatable, Sendable {
     public let footer: String?
     let action: CollectionEpisodesFooter?
 
-    init(_ series: FindStreamsStream, provider: String?, list: SeriesEpisodes.List, assignments: PickerAssignments) {
-        title = series.displayTitle
+    /// `text` is the series' provider and `translation` translates its text
+    /// for display (#643).
+    @MainActor
+    init(
+        _ series: FindStreamsStream, provider: String?, list: SeriesEpisodes.List, assignments: PickerAssignments,
+        text: ProviderTextSource? = nil, translation: ProviderTextTranslation? = nil
+    ) {
+        func shown(_ value: String, _ from: ProviderTextSource?) -> String { translation?.display(value, from) ?? value }
+        // Text within the configured series, with its names.
+        let configured = text?.forStream(series.entry.title, series.entry.key.identity)
+        title = shown(series.displayTitle, text?.forStream(series.entry.title).catalogTitle(series.entry.key, series.displayTitle))
         subtitle = pickerText(line: .episodeSubtitle(provider: provider)).render()
-        groups = list.groups.map { StreamManagement.Tab(id: $0.id, title: $0.title, access: "", available: true) }
+        groups = list.groups.map { StreamManagement.Tab(id: $0.id, title: shown($0.title, configured), access: "", available: true) }
         group = list.paging.group
-        rows = list.entries.map { Row($0, series, assignments) }
+        rows = list.entries.map { entry in
+            let episode = PickerEpisode(collection: series.entry.key, episode: entry.key, title: entry.title)
+            return Row(entry, series, assignments, shown: shown(episode.displayTitle, configured?.catalogTitle(entry.key, episode.displayTitle)))
+        }
         let paging = list.paging
         lines = collectionEpisodesLines(
             loading: paging.loading, loaded: paging.loaded, empty: rows.isEmpty, status: nil, failure: list.failure
@@ -42,9 +54,8 @@ public struct PickerEpisodes: Equatable, Sendable {
 }
 
 extension PickerEpisodes.Row {
-    fileprivate init(_ entry: FindStreamsEntry, _ series: FindStreamsStream, _ assignments: PickerAssignments) {
+    fileprivate init(_ entry: FindStreamsEntry, _ series: FindStreamsStream, _ assignments: PickerAssignments, shown: String) {
         let episode = PickerEpisode(collection: series.entry.key, episode: entry.key, title: entry.title)
-        let shown = episode.displayTitle
         id = entry.key
         self.episode = episode
         title = shown

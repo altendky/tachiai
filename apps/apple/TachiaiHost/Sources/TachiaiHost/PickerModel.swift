@@ -19,6 +19,8 @@ public final class PickerModel {
 
     @ObservationIgnored private let records: RecordStore
     @ObservationIgnored private let failures: Failures
+    /// Translates provider text for display (#643).
+    @ObservationIgnored private let translation: ProviderTextTranslation?
     @ObservationIgnored private var reads = 0
     /// The saved choices were read, and stand until the user changes them.
     @ObservationIgnored private var restored = false
@@ -27,7 +29,11 @@ public final class PickerModel {
     /// The last change could not be saved.
     @ObservationIgnored private var unsaved = false
 
-    init(records: RecordStore, live: LiveStatuses, series: SeriesEpisodes, failures: Failures = .none) {
+    init(
+        records: RecordStore, live: LiveStatuses, series: SeriesEpisodes, failures: Failures = .none,
+        translation: ProviderTextTranslation? = nil
+    ) {
+        self.translation = translation
         self.failures = failures
         self.records = records
         self.live = live
@@ -35,7 +41,8 @@ public final class PickerModel {
     }
 
     public var state: PickerState {
-        PickerState(setup, assignments: assignments, choices: choices, block: recovery.block, live: live.status)
+        PickerState(
+            setup, assignments: assignments, choices: choices, block: recovery.block, live: live.status, text: translation)
     }
 
     /// Reads the saved setup again, and the choices the first time.
@@ -80,11 +87,11 @@ public final class PickerModel {
     /// What the stream's Episodes page shows; nil once the stream is gone or
     /// lists none.
     public func episodes(of stream: PickerState.Stream) -> PickerEpisodes? {
-        configured(stream).map {
-            PickerEpisodes(
-                $0, provider: setup.registry?.instances.first { $0.id == stream.choice.instance }?.inlineName,
-                list: series.list($0), assignments: assignments)
-        }
+        guard let series = configured(stream) else { return nil }
+        let instance = setup.registry?.instances.first { $0.id == stream.choice.instance }
+        return PickerEpisodes(
+            series, provider: instance?.inlineName, list: self.series.list(series), assignments: assignments,
+            text: instance.map { ProviderTextSource(service: $0.service, instance: $0.id) }, translation: translation)
     }
 
     /// The page is on screen. It reads the newest episodes the first time.

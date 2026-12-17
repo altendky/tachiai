@@ -1,0 +1,97 @@
+{
+  "function": "translation_identify",
+  "description": "The language of a text for the Auto Source language on hosts without their own language identification (#1751), as a plain BCP-47 language subtag, or null when it is unclear (confidence below translation_limits' identificationConfidence). Kana make a text Japanese; Han characters alone are Chinese.",
+  "cases": [
+    {
+      "name": "kanji only is Chinese, as with ML Kit",
+      "input": {
+        "text": "大相撲 十一月場所"
+      },
+      "expected": "zh"
+    },
+    {
+      "name": "kana make Japanese",
+      "input": {
+        "text": "大相撲ライブ 幕内の取組"
+      },
+      "expected": "ja"
+    },
+    {
+      "name": "a Japanese sentence",
+      "input": {
+        "text": "今日の取組を振り返ります"
+      },
+      "expected": "ja"
+    },
+    {
+      "name": "an English title",
+      "input": {
+        "text": "Grand Sumo highlights from the November tournament"
+      },
+      "expected": "en"
+    },
+    {
+      "name": "a French title",
+      "input": {
+        "text": "Les meilleurs moments du tournoi de sumo de novembre"
+      },
+      "expected": "fr"
+    },
+    {
+      "name": "Hangul is Korean",
+      "input": {
+        "text": "한국어 스포츠 방송"
+      },
+      "expected": "ko"
+    },
+    {
+      "name": "Cyrillic Russian",
+      "input": {
+        "text": "Прямой эфир турнира по сумо"
+      },
+      "expected": "ru"
+    },
+    {
+      "name": "Thai",
+      "input": {
+        "text": "ถ่ายทอดสดซูโม่"
+      },
+      "expected": "th"
+    },
+    {
+      "name": "a short Arabic title is unclear among the Arabic-script languages",
+      "input": {
+        "text": "بث مباشر لبطولة السومو"
+      },
+      "expected": null
+    },
+    {
+      "name": "a Norwegian title is unclear beside Danish",
+      "input": {
+        "text": "Direktesending fra sumoturneringen i november"
+      },
+      "expected": null
+    },
+    {
+      "name": "no letters is unclear",
+      "input": {
+        "text": "12:30 - 14:00"
+      },
+      "expected": null
+    },
+    {
+      "name": "a short Latin word is unclear",
+      "input": {
+        "text": "Live"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty text",
+      "input": {
+        "text": ""
+      },
+      "expected": null
+    }
+  ]
+}

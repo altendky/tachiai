@@ -36,11 +36,14 @@ const SOURCE_LANGUAGES: &[(&str, &str)] = &[
     ("id", "Indonesian"),
 ];
 
-/// English names of the other languages the on-device translator offers,
-/// as Android words them (`Locale.getDisplayLanguage(Locale.ENGLISH)`).
+/// English names of the other languages the on-device translators offer,
+/// as Android words them (`Locale.getDisplayLanguage(Locale.ENGLISH)`):
+/// ML Kit's, and those the shared translator adds that its language
+/// identification names (`az`, `ml`, `sr`).
 const OTHER_LANGUAGES: &[(&str, &str)] = &[
     ("af", "Afrikaans"),
     ("ar", "Arabic"),
+    ("az", "Azerbaijani"),
     ("be", "Belarusian"),
     ("bg", "Bulgarian"),
     ("bn", "Bangla"),
@@ -67,6 +70,7 @@ const OTHER_LANGUAGES: &[(&str, &str)] = &[
     ("lt", "Lithuanian"),
     ("lv", "Latvian"),
     ("mk", "Macedonian"),
+    ("ml", "Malayalam"),
     ("mr", "Marathi"),
     ("ms", "Malay"),
     ("mt", "Maltese"),
@@ -77,6 +81,7 @@ const OTHER_LANGUAGES: &[(&str, &str)] = &[
     ("sk", "Slovak"),
     ("sl", "Slovenian"),
     ("sq", "Albanian"),
+    ("sr", "Serbian"),
     ("sv", "Swedish"),
     ("sw", "Swahili"),
     ("ta", "Tamil"),
@@ -411,9 +416,9 @@ pub fn translation_settings_text(line: TranslationSettingsLine) -> Text {
             titles in this device's language. The original stays until a translation is ready and whenever \
             translation is unavailable. Tachiai's own labels are not translated. Search, saved streams and \
             matching keep the original text. Other providers keep their own setting.\n\nTranslation runs on \
-            this device with Google ML Kit; provider text is not sent to a translation service. Turning it on \
-            downloads a translation model from Google once for each source language, about 30 MB each. ML Kit \
-            also reports diagnostics, such as the language pair and timing, but not the text.\n\nIt uses the \
+            this device; provider text is not sent to a translation service. Turning it on downloads a \
+            translation model once for each source language, tens of MB each. The translator may report \
+            diagnostics, such as the language pair and timing, but never the text.\n\nIt uses the \
             Source language below. Auto detects each text's language and keeps text that is already in your \
             language or whose language is unclear."
             .to_owned(),

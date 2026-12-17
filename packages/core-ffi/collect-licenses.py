@@ -169,6 +169,10 @@ def main() -> None:
             texts.add(explicit)
         if not texts and package["license"] == "MPL-2.0" and package["name"].startswith("uniffi"):
             texts.add(root / "packages/core-ffi/licenses/UNIFFI-MPL-2.0.txt")
+        # whatlang's crate archive leaves out the LICENSE its repository has at
+        # the release's tag (github.com/greyblake/whatlang-rs, v0.18.0).
+        if not texts and (package["name"], package["version"]) == ("whatlang", "0.18.0"):
+            texts.add(root / "packages/core-ffi/licenses/WHATLANG-0.18.0-MIT.txt")
         if not texts:
             raise RuntimeError(f"No retained license text for {package['name']} {package['version']}")
         target = output / f"{package['name']}-{package['version']}"

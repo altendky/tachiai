@@ -589,6 +589,10 @@ pub enum DiagnosticKey {
     MaxMs,
     /// How late a deadline callback ran.
     LateMs,
+    /// Whole minutes until an account grant expires (negative once it has).
+    ExpiresInMin,
+    /// Whole minutes until a renewal is due (negative once it is).
+    DueInMin,
     /// The time since the last progress.
     SinceProgressMs,
     /// The time remaining.
@@ -1097,6 +1101,8 @@ impl DiagnosticKey {
             Self::Ms => "ms",
             Self::MaxMs => "maxMs",
             Self::LateMs => "lateMs",
+            Self::ExpiresInMin => "expiresInMin",
+            Self::DueInMin => "dueInMin",
             Self::SinceProgressMs => "sinceProgressMs",
             Self::RemainingMs => "remainingMs",
             Self::AgeMs => "ageMs",
@@ -1378,6 +1384,7 @@ impl DiagnosticKey {
             | Self::RenderAgeMs
             | Self::ProgressAgeMs => ValueKind::Number(0, MAX_ELAPSED_MS),
             Self::TotalMs => ValueKind::Number(0, MAX_TOTAL_MS),
+            Self::ExpiresInMin | Self::DueInMin => ValueKind::Number(-MAX_MINUTES, MAX_MINUTES),
             Self::DeltaMs
             | Self::MovementMs
             | Self::MovementAMs
@@ -1573,6 +1580,8 @@ const MAX_PORT: i64 = 65_535;
 const MAX_TOTAL_MS: i64 = MAX_COUNT * MAX_ELAPSED_MS;
 /// Thirty days: a player's position, duration or buffered position.
 const MAX_MEDIA_MS: i64 = 30 * MAX_ELAPSED_MS;
+/// A year in minutes: how far a grant's expiry or renewal may be.
+const MAX_MINUTES: i64 = 366 * 24 * 60;
 /// A position on a stream's own clock, which may be wall-clock milliseconds
 /// since the epoch: up to 2100-01-01 UTC.
 const MAX_CLOCK_MS: i64 = 4_102_444_800_000;

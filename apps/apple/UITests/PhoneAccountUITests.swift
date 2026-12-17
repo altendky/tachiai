@@ -32,6 +32,8 @@ final class PhoneAccountUITests: XCTestCase {
         let open = app.buttons["Add link"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        // Below the provider's settings.
+        reveal(open, app)
         open.tap()
         let field = app.textFields["Provider URL or channel"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))

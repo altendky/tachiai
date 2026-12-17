@@ -49,10 +49,13 @@ public final class ProviderList {
 
     @ObservationIgnored private let records: RecordStore
     @ObservationIgnored private let accounts: TwitchAccounts
+    /// The text settings, which keep a choice per instance.
+    @ObservationIgnored private let translation: ProviderTextTranslation?
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var change: Task<Void, Never>?
 
-    init(records: RecordStore, accounts: TwitchAccounts) {
+    init(records: RecordStore, accounts: TwitchAccounts, translation: ProviderTextTranslation? = nil) {
+        self.translation = translation
         self.records = records
         self.accounts = accounts
     }
@@ -148,8 +151,9 @@ public final class ProviderList {
                 let account = await accounts.account(id)
                 // It also asks Twitch to revoke the token, which may take long.
                 Task { _ = await account.forget() }
-            // No ABEMA account or text settings are stored here yet.
-            case .abemaGrant, .textSettings: break
+            case .textSettings: await translation?.forget(id)
+            // No ABEMA account is stored here yet.
+            case .abemaGrant: break
             }
         }
     }

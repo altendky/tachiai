@@ -130,6 +130,27 @@ on the device:
   removes its values.
 - Search, matching, saved items and identities keep the original text.
 
+The iPhone uses the shared core's Bergamot translator with Firefox's models
+([#1751](https://github.com/altendky/tachiai/issues/1751)), with the same
+switches, defaults and stored record:
+
+- Nothing is fetched while every provider's switch is off. Turning one on
+  allows the models list to be read from Mozilla
+  (`firefox.settings.services.mozilla.com`, again after a week) and a one-time
+  download of each source language's models
+  (`firefox-settings-attachments.cdn.mozilla.net`), tens of MB each, over the
+  system network. Provider routes are not used for it, no cookie is sent or
+  kept, and no redirect is followed. These requests carry no provider text;
+  the models list is the same for every user, and each file is chosen by its
+  language pair, which Mozilla's servers can see. The core checks each file's
+  sizes and SHA-256 before it is used.
+- The models are stored in the app's Application Support, outside backups. The
+  translator and the language identification run in the app's process; neither
+  sends anything. Translations are cached in memory only, as on Android.
+- Debug builds log bare model states (a list or model fetched or failed);
+  release builds log nothing about translation. No build logs a text, a
+  translation, a language pair or an address.
+
 ML Kit's usage terms limit TV use and ask for attribution. See
 [open questions](open-questions.md#product).
 

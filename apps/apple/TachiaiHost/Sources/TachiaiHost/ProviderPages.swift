@@ -10,6 +10,8 @@ public final class ProviderPages {
     public let picker: PickerModel
     /// The Routes page.
     public let routes: RoutesModel
+    /// Each provider's text settings, and what its text shows (#643).
+    public let translation: ProviderTextTranslation
 
     public let records: RecordStore
     private let paths: ProviderRoutes
@@ -20,11 +22,11 @@ public final class ProviderPages {
 
     convenience init(
         records: RecordStore, oauth: any TwitchOAuthExchange, api: any TwitchExchange, routes: ProviderRoutes, abema: AbemaParts,
-        background: BackgroundTime = .none
+        background: BackgroundTime = .none, translation: ProviderTextTranslation? = nil
     ) {
         self.init(
             accounts: TwitchAccounts(records: records, exchange: oauth, clock: .device, background: background),
-            records: records, routes: routes, api: { _ in api }, abema: abema, clock: .device)
+            records: records, routes: routes, api: { _ in api }, abema: abema, clock: .device, translation: translation)
     }
 
     #if canImport(Network)
@@ -37,13 +39,18 @@ public final class ProviderPages {
     }
     #endif
 
+    /// Without `translation`, provider text is translated with the shared
+    /// translator, its models kept in the app's Application Support.
     init(
         accounts: TwitchAccounts, records: RecordStore, routes: ProviderRoutes,
-        api: @escaping @Sendable (String) -> any TwitchExchange, abema: AbemaParts, clock: AccountClock
+        api: @escaping @Sendable (String) -> any TwitchExchange, abema: AbemaParts, clock: AccountClock,
+        translation: ProviderTextTranslation? = nil
     ) {
         paths = routes
         self.accounts = accounts
         self.records = records
+        let translation = translation ?? ProviderTextTranslation(records: records, engine: { BergamotEngine() })
+        self.translation = translation
         exchange = api
         self.abema = abema
         self.clock = clock
@@ -57,7 +64,7 @@ public final class ProviderPages {
             series: SeriesEpisodes(lengths: lengths) {
                 let channels = AbemaChannels(instance: $0, routes: routes, connection: abema.connection, wallMs: wallMs)
                 return abema.listings($0, routes, channels, refused: false, clock)
-            }, failures: routes.failures)
+            }, failures: routes.failures, translation: translation)
     }
 
     /// Prepares ABEMA's streams for the viewer.
@@ -74,7 +81,7 @@ public final class ProviderPages {
     }
 
     /// The Providers page (Android's `ProvidersActivity`).
-    public func list() -> ProviderList { ProviderList(records: records, accounts: accounts) }
+    public func list() -> ProviderList { ProviderList(records: records, accounts: accounts, translation: translation) }
 
     /// A row's page.
     public func page(_ row: ProviderList.Row) -> ProviderPage { page(row.id, row.service) }
@@ -103,7 +110,8 @@ public final class ProviderPages {
         }
         return ProviderPage(
             instance: instance, service: service == .abema ? .abema : .twitch, account: account, records: records,
-            lengths: lengths, routes: paths, clock: clock, attempt: attempt, catalog: catalog)
+            lengths: lengths, routes: paths, clock: clock, attempt: attempt, catalog: catalog,
+            text: ProviderTextPage(translation: translation, instance: instance, service: service))
     }
 }
 
@@ -165,6 +173,8 @@ public final class ProviderPage {
     public let naming: ProviderNaming
     /// Its routes.
     public let connection: ProviderConnection
+    /// Its Provider text and Source language.
+    public let text: ProviderTextPage?
     /// What its routes do.
     public private(set) var connectionStatus = routeStartupStatusText(status: .waitingForRoute).render()
     /// The instance's names; nil until it is read.
@@ -202,8 +212,9 @@ public final class ProviderPage {
     init(
         instance: String, service: RouteService, account: TwitchAccountModel?, records: RecordStore, lengths: ReplayLengths,
         routes: ProviderRoutes, clock: AccountClock, attempt: @escaping ViewerRoutes.Attempt,
-        catalog: @escaping (ListingsAccess) -> any StreamCatalog
+        catalog: @escaping (ListingsAccess) -> any StreamCatalog, text: ProviderTextPage? = nil
     ) {
+        self.text = text
         self.instance = instance
         self.account = account
         self.records = records
@@ -330,6 +341,8 @@ public final class ProviderPage {
                 return
             }
             names = saved.names
+            text?.existing = registry.instances.map(\.id)
+            text?.translation.refresh()
             naming.read(registry)
             connection.read(saved, inventory)
             guard !saved.routes.isEmpty else {
@@ -345,7 +358,8 @@ public final class ProviderPage {
             guard
                 let streams = StreamManagement(
                     instance: saved, catalog: catalog(!checksAccount ? .unchecked : search.failed ? .refused : .checked),
-                    lengths: lengths, records: records, failures: routes.failures, wallMs: clock.wallMs)
+                    lengths: lengths, records: records, failures: routes.failures, wallMs: clock.wallMs,
+                    translation: text?.translation)
             else {
                 message = settingsText(line: .instanceUnavailableReturn).render()
                 return

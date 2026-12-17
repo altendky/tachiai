@@ -87,6 +87,9 @@ public final class Watch {
     }
 
     public let streams: ChosenStreams
+    /// Translates the streams' titles for display (#643); nil shows them as
+    /// supplied.
+    public var translation: ProviderTextTranslation?
     public var paired: Bool { feeds.count == 2 }
     /// Called when anything shown may have changed.
     var changed: (() -> Void)?
@@ -165,7 +168,8 @@ public final class Watch {
     var selected: [FeedSide] { FeedSide.both.filter { feeds[$0] != nil } }
 
     func label(_ side: FeedSide) -> String {
-        feeds[side]?.stream.label(side) ?? viewerFeedLabel(feed: side.letter, sourceLabel: nil)
+        guard let stream = feeds[side]?.stream else { return viewerFeedLabel(feed: side.letter, sourceLabel: nil) }
+        return stream.label(side, title: translation?.display(stream.title, stream.titleSource))
     }
 
     var requestedPlaying: Bool { transport.playingRequested }

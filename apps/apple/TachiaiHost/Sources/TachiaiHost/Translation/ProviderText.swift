@@ -1,0 +1,284 @@
+import Foundation
+import Observation
+import TachiaiCore
+
+// Display-only translation of provider-supplied text (#643, #765; Android's
+// `ProviderTextTranslation.kt` and `ProviderText.kt`). Search, matching,
+// persistence and IDs always keep the original; Tachiai's own strings never
+// enter this layer. The shared core decides what is translated, what an
+// answer means, when a failed model is retried and what the settings say;
+// the shared translator (#1751) translates. Provider text and translations
+// stay in memory: nothing here logs, stores or sends them.
+
+/// Which provider supplied a text; the instance selects its Source language
+/// and switch. The names of the stream it belongs to (title, channel or
+/// source name) choose the glossary (#1771); they are never logged.
+public struct ProviderTextSource: Equatable, Hashable, Sendable {
+    public let service: Service
+    public let instance: String?
+    public let streamNames: [String]
+
+    public init(service: Service, instance: String?, streamNames: [String] = []) {
+        self.service = service
+        self.instance = instance
+        self.streamNames = streamNames
+    }
+
+    /// The provider the core's catalog names with `token`, or nil for one this
+    /// version does not know.
+    init?(provider token: String, instance: String?) {
+        guard let service = serviceFromToken(token: token) else { return nil }
+        self.init(service: service, instance: instance)
+    }
+
+    /// This source for text of the stream with these names, beside any it
+    /// already has.
+    public func forStream(_ names: String?...) -> ProviderTextSource {
+        var all = streamNames
+        for name in names.compactMap({ $0 }) where !all.contains(name) { all.append(name) }
+        return ProviderTextSource(service: service, instance: instance, streamNames: all)
+    }
+
+    /// The source for a catalog title, with the resource's identity among its
+    /// stream's names, or nil when Tachiai made the title (never translated).
+    func catalogTitle(_ resource: CatalogResourceKey, _ title: String) -> ProviderTextSource? {
+        let link = resource.provider == "abema" ? abemaLinkTitle(resource: Resource(resource)) : nil
+        guard !catalogTitleIsTachiai(resource: resource, title: title, linkTitle: link) else { return nil }
+        return forStream(resource.identity)
+    }
+}
+
+/// What is sent to the translator, and its cache key. With `glossary` the
+/// text has the glossary's English forms in place (#1771), so a translation
+/// made without them is never reused; a `literal` text is shown as it is,
+/// without the engine.
+struct TranslationRequest: Hashable, Sendable {
+    let text: String
+    /// The Source language: `auto` or a fixed tag.
+    let source: String
+    /// The device language as the core's rules name it.
+    let target: String
+    /// The device language as the models name it (`zh-Hant`, `nb`).
+    let modelTarget: String
+    var glossary = false
+    var literal = false
+
+    var auto: Bool { source == "auto" }
+}
+
+/// The sumo glossary with the rikishi names the app ships, built once on
+/// first use.
+private let shippedNamesGlossary = SharedGlossary()
+
+private final class SharedGlossary: Sendable {
+    let glossary: Glossary = sumoGlossary(lists: [])
+}
+
+/// The app's text settings and the translator they use (Android's
+/// `ProviderTextTranslation` object): each provider's Translate provider text
+/// switch and Source language, read from and saved to the model's document,
+/// and what a provider text shows. The translator starts only once a switch
+/// is on.
+@MainActor
+@Observable
+public final class ProviderTextTranslation {
+    /// The model's text settings document.
+    public private(set) var settings = ProviderTextSettings(languages: [], frameText: [], providerText: [], schemaMinor: 0, extra: [])
+    /// The last change could not be saved.
+    public private(set) var saveFailed = false
+    /// Whether translation can run, as the settings show it.
+    public private(set) var availability: TranslationAvailability = .idle
+    /// Changes whenever a translation became ready, so what shows provider
+    /// text reads it again.
+    private var translated = 0
+    /// The stored settings were read, so what showed originals reads again.
+    private var loaded = false
+
+    @ObservationIgnored private let records: RecordStore
+    @ObservationIgnored private let engine: @Sendable () -> any TextTranslationEngine
+    @ObservationIgnored private let locale: @Sendable () -> String
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var instance: ProviderTextTranslator?
+    /// Requests waiting for the translator, so a redraw asks only once.
+    @ObservationIgnored private var asked: Set<TranslationRequest> = []
+
+    /// `engine` is made once a switch is on; `locale` is the device's first
+    /// preferred language as a BCP-47 tag.
+    public init(
+        records: RecordStore, engine: @escaping @Sendable () -> any TextTranslationEngine,
+        locale: @escaping @Sendable () -> String = { Locale.preferredLanguages.first ?? "en" }
+    ) {
+        self.records = records
+        self.engine = engine
+        self.locale = locale
+    }
+
+    // MARK: The settings
+
+    /// The device language as the translation target, or nil when it is not a
+    /// plain language.
+    public var target: String? { translationTargetLanguage(localeTag: locale()) }
+
+    /// Whether this instance's provider-supplied text is translated; off
+    /// unless chosen.
+    public func providerText(_ instance: String?) -> Bool {
+        instance.map { settings.providerText.contains($0) } ?? false
+    }
+
+    /// Whether this instance translates text in its video; only Android does.
+    public func frameText(_ instance: String?) -> Bool {
+        instance.map { settings.frameText.contains($0) } ?? false
+    }
+
+    /// The instance's Source language tag: its choice, or its service's default.
+    public func sourceLanguage(_ service: Service, _ instance: String?) -> String {
+        if let instance, let tag = offered(textSettingsLanguage(settings: settings, instance: instance, service: service)) {
+            return tag
+        }
+        return defaultSourceLanguage(service)
+    }
+
+    /// The model's default: ABEMA text is Japanese; kanji-only strings would
+    /// otherwise be detected as Chinese.
+    public func defaultSourceLanguage(_ service: Service) -> String {
+        offered(sourceLanguageDefault(service: service)) ?? "auto"
+    }
+
+    /// Nil for a language from a newer version, which this one does not offer.
+    private func offered(_ language: SourceLanguage) -> String? {
+        if case .unsupported = language { return nil }
+        return sourceLanguageTag(language: language)
+    }
+
+    /// Reads the stored settings again, as when a page opens. An unreadable
+    /// record keeps translation off: originals are always safe.
+    public func refresh() {
+        guard reading == nil else { return }
+        reading = Task { [saving] in
+            // A change being saved is newer than what is read.
+            await saving?.value
+            if let data = try? await records.read(.textSettings), let read = try? textSettingsFromJson(json: data) {
+                settings = read
+            }
+            loaded = true
+            reading = nil
+        }
+    }
+
+    public func setProviderText(_ on: Bool, instance: String, existing: [String]) {
+        update { try textSettingsSetProviderText(settings: $0, instance: instance, on: on, existing: existing) }
+    }
+
+    public func setSourceLanguage(_ tag: String, instance: String, service: Service, existing: [String]) {
+        guard let language = sourceLanguageFromTag(tag: tag) else { return }
+        update {
+            try textSettingsSetLanguage(settings: $0, instance: instance, service: service, language: language, existing: existing)
+        }
+    }
+
+    /// A deleted instance's choices do not outlive it.
+    func forget(_ instance: String) async {
+        await saving?.value
+        let changed = try? await records.update(.textSettings) {
+            (stored: Result<Data?, RecordError>) throws -> (Data?, ProviderTextSettings?) in
+            guard let data = try stored.get() else { return (nil, nil) }
+            let next = textSettingsWithoutInstance(settings: try textSettingsFromJson(json: data), instance: instance)
+            return (try textSettingsToJson(settings: next), next)
+        }
+        if let changed { settings = changed }
+    }
+
+    /// Saves each change after the one before it, from the stored document.
+    private func update(_ change: @escaping @Sendable (ProviderTextSettings) throws -> ProviderTextSettings) {
+        saving = Task { [saving, records] in
+            await saving?.value
+            do {
+                settings = try await records.update(.textSettings) {
+                    (stored: Result<Data?, RecordError>) throws -> (Data?, ProviderTextSettings) in
+                    let current = try stored.get().map { try textSettingsFromJson(json: $0) }
+                        ?? ProviderTextSettings(languages: [], frameText: [], providerText: [], schemaMinor: 0, extra: [])
+                    let next = try change(current)
+                    return (try textSettingsToJson(settings: next), next)
+                }
+                saveFailed = false
+            } catch {
+                saveFailed = true
+            }
+        }
+    }
+
+    /// Waits for the changes asked for.
+    func settled() async {
+        await reading?.value
+        await saving?.value
+    }
+
+    // MARK: What provider text shows
+
+    /// The text to show now for a provider text: a ready translation, or the
+    /// original until one is. Reading it again after a translation is ready
+    /// gives the translation. Callers keep the original for keys, search,
+    /// matching and storage.
+    public func display(_ text: String, _ source: ProviderTextSource?) -> String {
+        _ = translated
+        guard let source else { return text }
+        if !loaded {
+            refresh()
+            return text
+        }
+        guard let request = request(text, source) else { return text }
+        let translator = translator()
+        if let cached = translator.cached(request) { return cached }
+        if asked.insert(request).inserted {
+            Task {
+                let translation = await translator.translate(request)
+                asked.remove(request)
+                if translation != nil { translated += 1 }
+            }
+        }
+        return text
+    }
+
+    /// Nil means show the original without the translator, also while this
+    /// provider's switch is off. On a sumo programme the glossary applies
+    /// first (#1771).
+    func request(_ text: String, _ source: ProviderTextSource) -> TranslationRequest? {
+        guard providerText(source.instance), let target, let modelTarget = translationModelTarget(localeTag: locale()) else {
+            return nil
+        }
+        let language = sourceLanguage(source.service, source.instance)
+        guard translationWanted(text: text, sourceLanguage: language, targetLanguage: target) else { return nil }
+        let request = TranslationRequest(text: text, source: language, target: target, modelTarget: modelTarget)
+        switch providerTextGlossary(
+            glossary: shippedNamesGlossary.glossary, text: text, names: source.streamNames,
+            romanize: frameTextRomanizes(targetLanguage: target))
+        {
+        case .unchanged: return request
+        case .translate(let glossed):
+            return TranslationRequest(text: glossed, source: language, target: target, modelTarget: modelTarget, glossary: true)
+        case .literal(let glossed):
+            return TranslationRequest(
+                text: glossed, source: language, target: target, modelTarget: modelTarget, glossary: true, literal: true)
+        }
+    }
+
+    /// Starts the model download for a fixed Source language while the
+    /// instance's switch is on.
+    public func prepare(_ language: String) {
+        guard let target, let modelTarget = translationModelTarget(localeTag: locale()), language != "auto" else { return }
+        translator().prepare([language], target: target, modelTarget: modelTarget)
+    }
+
+    /// The translator, made on first use.
+    func translator() -> ProviderTextTranslator {
+        if let instance { return instance }
+        let made = ProviderTextTranslator(
+            engine: engine(), enabled: { [weak self] in self.map { !$0.settings.providerText.isEmpty } ?? false }
+        ) { [weak self] availability in
+            if self?.availability != availability { self?.availability = availability }
+        }
+        instance = made
+        return made
+    }
+}

@@ -67,11 +67,16 @@ struct Viewing {
     /// Its viewer, which ends by giving `finished` the line the streams screen
     /// shows. `memory` keeps the pair's offset and the replays' positions, and
     /// `recovery` holds the next viewer until this one ended.
-    func viewer(memory: any ViewingMemory, recovery: PlaybackRecovery, finished: @escaping (String?) -> Void) -> ViewerModel {
+    func viewer(
+        memory: any ViewingMemory, recovery: PlaybackRecovery, translation: ProviderTextTranslation? = nil,
+        finished: @escaping (String?) -> Void
+    ) -> ViewerModel {
+        let watch = Watch(
+            streams, audio: DeviceAudio(), memory: memory, routes: routes, recovery: recovery,
+            diagnostics: WatchDiagnostics(Self.journals), nowMs: clock, open: open)
+        watch.translation = translation
         let model = ViewerModel(
-            Watch(
-                streams, audio: DeviceAudio(), memory: memory, routes: routes, recovery: recovery,
-                diagnostics: WatchDiagnostics(Self.journals), nowMs: clock, open: open), turns: Orientation.turns,
+            watch, turns: Orientation.turns,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         return model

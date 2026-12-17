@@ -158,7 +158,7 @@ extension Intent {
 }
 
 extension Resource {
-    fileprivate init(_ key: CatalogResourceKey) {
+    init(_ key: CatalogResourceKey) {
         self.init(kind: key.kind, identity: key.identity, intent: Intent(key: key.intent))
     }
 

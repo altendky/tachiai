@@ -1,0 +1,20 @@
+{
+  "function": "translation_model_limits",
+  "description": "Where Firefox's translation models come from and the bounds on what is fetched (#1751).",
+  "cases": [
+    {
+      "name": "the limits",
+      "input": {},
+      "expected": {
+        "recordsUrl": "https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models-v2/records",
+        "attachmentsUrl": "https://firefox-settings-attachments.cdn.mozilla.net/",
+        "recordsMaxBytes": 4194304,
+        "fileMaxBytes": 100663296,
+        "fileMaxDecompressedBytes": 134217728,
+        "recordsCheckIntervalMs": 604800000,
+        "retryAfterMs": 300000,
+        "directory": "translation-models"
+      }
+    }
+  ]
+}

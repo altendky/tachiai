@@ -94,6 +94,10 @@ def main() -> None:
         "--output", type=Path, default=root / "build/core/licenses",
         help="Directory to hold tachiai-core-licenses/ (default build/core/licenses)",
     )
+    parser.add_argument(
+        "--translator", action="store_true",
+        help="The library links the shared translator: also retain its C++ components' texts",
+    )
     arguments = parser.parse_args()
     policy = json.loads((root / "scripts/license-policy.json").read_text())
     allowed = set(policy["anywhere"])
@@ -201,6 +205,49 @@ def main() -> None:
     shutil.copyfile(rust_docs / "COPYRIGHT-library.html", rust_output / "COPYRIGHT-library.html")
     shutil.copytree(rust_docs / "licenses", rust_output / "licenses")
     print(f"Retained license/notice texts for {sum(packages[key]['source'] is not None for key in selected)} Rust dependencies")
+    translator_output = output.parent / "bergamot"
+    if translator_output.exists():
+        shutil.rmtree(translator_output)
+    if arguments.translator:
+        collect_translator(root, translator_output, allowed | set(policy["pending-review"]), policy["pending-review"])
+
+
+def collect_translator(root: Path, output: Path, allowed: set[str], pending: dict[str, str]) -> None:
+    """The C++ components packages/translator compiles in (#1751), from the
+    unpacked pinned sources, as packages/translator/bergamot-notices.json lists them."""
+    listing = json.loads((root / "packages/translator/bergamot-notices.json").read_text())
+    pins = json.loads((root / "packages/translator/bergamot-sources.json").read_text())
+    source = root / "build/bergamot/source"
+    output.mkdir(parents=True)
+    notices = [
+        "Tachiai shared translator (Bergamot) notices", "",
+        "C++ components compiled from these unmodified source archives, each checked by its SHA-256:",
+        *(f"  {component['url']}" for component in pins["components"]), "",
+        "The Mozilla Public License 2.0 covers bergamot-translator; its source is the first archive above.",
+        "The license texts below apply to those components, not to Tachiai's own code.", "",
+    ]
+    for notice in listing["notices"]:
+        if not license_allowed(notice["license"], allowed):
+            raise RuntimeError(f"{notice['name']} is licensed {notice['license']!r}, which scripts/license-policy.json does not allow")
+        if notice["license"] in pending:
+            print(f"Pending license review: {notice['license']}: {pending[notice['license']]}")
+        target = output / re.sub(r"[^a-z0-9]+", "-", notice["name"].split(" (")[0].lower()).strip("-")
+        target.mkdir()
+        names = []
+        for text in notice["texts"]:
+            path = (source / text).resolve()
+            if not path.is_relative_to(source.resolve()) or not path.is_file():
+                raise RuntimeError(f"Missing license text {text}; run scripts/fetch-bergamot-sources.py")
+            shutil.copyfile(path, target / path.name)
+            names.append(f"{target.name}/{path.name}")
+        notices.extend([
+            notice["name"],
+            f"Declared license: {notice['license']}",
+            *([f"Source: {notice['source']}"] if "source" in notice else []),
+            "License and notice texts: " + ", ".join(names), "",
+        ])
+    (output / "THIRD-PARTY-NOTICES.txt").write_text("\n".join(notices))
+    print(f"Retained license/notice texts for {len(listing['notices'])} translator components")
 
 
 if __name__ == "__main__":

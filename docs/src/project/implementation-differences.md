@@ -458,7 +458,9 @@ and Chase are not re-checked, because account slots are not there yet. These
 are temporary gaps, not approved UX differences: without renewal or Android's
 readiness check, an expired account holds its route and fails its feeds with
 the account message, where Android renews it first or shows its renewing
-message in the picker; and broadcast slots play as a guest, without the
+message in the picker (merged ahead of renewal by the
+[user's choice](https://github.com/altendky/tachiai/issues/1777#issuecomment-7809658343));
+and broadcast slots play as a guest, without the
 account's Premium, Chase or channel context.
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the

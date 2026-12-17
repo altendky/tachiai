@@ -83,6 +83,13 @@ final class PhoneAccountUITests: XCTestCase {
         // Added by its link before.
         XCTAssertEqual(app.buttons["Add MidnightSumo"].value as? String, "Already added")
         _ = capture(app, "Find streams, Following")
+        // Well inside the screen, so that it stays there on the way back,
+        // when the video added below moves it down.
+        for _ in 0..<4 where channel.frame.midY > app.frame.height * 0.6 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+        }
+        XCTAssertTrue(channel.isHittable)
 
         channel.tap()
         XCTAssertTrue(app.staticTexts["Videos from MidnightSumo"].waitForExistence(timeout: 10))

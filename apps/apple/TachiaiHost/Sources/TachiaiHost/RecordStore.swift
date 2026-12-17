@@ -36,6 +36,11 @@ public struct Record: Sendable {
     static func twitchGrant(_ instance: String) -> Record {
         Record("model-twitch-grant-\(instance)", limit: documentByteLimits().twitchGrant)
     }
+
+    /// One instance's ABEMA account.
+    static func abemaGrant(_ instance: String) -> Record {
+        Record("model-abema-grant-\(instance)", limit: documentByteLimits().abemaGrant)
+    }
 }
 
 /// Why a record could not be read or written. It says nothing about the

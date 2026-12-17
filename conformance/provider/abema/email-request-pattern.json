@@ -1,0 +1,11 @@
+{
+  "function": "abema_email_request_pattern",
+  "description": "The WebExtension match pattern of ABEMA's email request, which the iPhone's sign-in observer is limited to (#1777).",
+  "cases": [
+    {
+      "name": "the pattern",
+      "input": {},
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/users/*/email"
+    }
+  ]
+}

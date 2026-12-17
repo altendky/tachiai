@@ -63,8 +63,8 @@ an unreadable file are three different errors; none of them resets or replaces
 the record. Only an absent file means that nothing is stored.
 
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
-unit tests use a stand-in for it. The app stores its routes, its Twitch
-accounts, each provider's streams and the feeds' choices. A write never replaces a record
+unit tests use a stand-in for it. The app stores its routes, its Twitch and
+ABEMA accounts, each provider's streams and the feeds' choices. A write never replaces a record
 whose key is gone; only the user's Connect or Forget replaces an account that
 cannot be read.
 
@@ -141,6 +141,54 @@ In Debug builds, `TestPages.swift` also stands in for ABEMA under
 `-test-accounts`: a UI test opens a series' episodes and prepares one through
 the real web view and page scripts, with made-up code and answers inside the
 page.
+
+## ABEMA accounts
+
+An ABEMA instance's page has Android's account section: its status, Connect by
+email (Open account once connected), and Sign in again, Check connection and
+Forget account… in its menu. The rules and texts are the shared core's; the
+flow is desktop's port of Android's (`apps/desktop/src/abema-account.ts`),
+without automatic renewal or the account's playback yet (#1777).
+
+| Type | What it does |
+| --- | --- |
+| `AbemaAccountModel` | The section: the core's session, actions and controls, and a sign-in from Connect until it is verified, cancelled or expires |
+| `AbemaSignIn` | One sign-in page: its route, status line and what its extension observed |
+| `AbemaGrantStore` | The shared model's grant record (`model-abema-grant-<instance>`, as on Android) |
+| `RoutedAbemaAccount` | The profile and email checks over the instance's route, as Android's `AbemaAccountTransport` |
+| `AbemaSignInScreen` (`Phone/`) | ABEMA's account page over the app, and its extension |
+
+The sign-in page is a `WKWebView` with the instance's own
+`WKWebsiteDataStore(forIdentifier:)`, so ABEMA's login is remembered per
+instance. WebKit refuses some identifiers, among them the default ABEMA
+instance's, so the store's is a version 4 UUID made from the instance's
+(`AbemaSignIn.store(for:)`); Sign in again clears it first, and deleting the instance removes it.
+Its proxies are the instance's route; when the app returns from another app,
+for example Mail for ABEMA's emailed code, the route is started again and the
+page takes it. A content rule list blocks every load except the core's
+filters (`abema_approval_resource_filters`), and the navigation delegate
+applies the core's request rule to each page and frame. The page has ABEMA's
+real user agent, no added script and no message handler.
+
+On iOS 18.4 and later, an app-owned WebExtension (`WKWebExtension`) observes
+ABEMA's own email request, as Android's approval browser does
+([security boundary](../../docs/src/project/security-and-privacy.md#abema-sign-in-on-iphone-and-ipad--2026-12-16)):
+a background page with `webRequest` and native messaging, and no content
+script or scripting. Its listener is limited to the core's pattern of that
+request (`abema_email_request_pattern`). WebKit gives an extension a page's
+request only when it may also access the page, so its host permissions are
+that pattern and `abema.tv`'s pages (`abema_email_page_pattern`). It sends the request's URL, method and `Authorization` values to
+the app; the app keeps a grant only from ABEMA's account page, checks it with
+the core, and verifies it with ABEMA when the user returns, as Android does.
+Nothing goes back to the page or the extension. The extension is unloaded when
+the page closes. Before iOS 18.4 the section says that sign-in needs iOS 18.4
+and offers no sign-in (UX-038).
+
+The device's log names each account request's step and HTTP status, each
+failure's category and each step of a sign-in page's observation, from the
+extension loading to the grant being saved or the check that refused it
+(`AbemaSignInStep`; `TachiaiAbemaAccount event=…` lines), never an account,
+email, grant, header or address.
 
 ## Routes
 

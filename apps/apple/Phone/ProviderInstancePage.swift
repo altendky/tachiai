@@ -3,7 +3,7 @@ import TachiaiCore
 import TachiaiHost
 
 /// A provider instance's page (Android's `StreamManagementScreen` with its
-/// provider header). ABEMA's account comes later (#1607).
+/// provider header).
 /// A listing opened from another shows the page once more, as its next step,
 /// so that Back and the edge swipe return from it.
 struct ProviderInstancePage: View {
@@ -104,6 +104,9 @@ struct ProviderInstancePage: View {
             if page.names != nil, let text = page.text { ProviderTextSection(text: text, enabled: !page.leaving) }
             if page.accountRead {
                 if let account = page.account { TwitchAccountSection(page: page, account: account) }
+                if let account = page.abemaAccount {
+                    AbemaAccountSection(page: page, account: account, front: step == page.streams?.steps ?? 0)
+                }
             } else if page.names != nil {
                 Text(page.accountPending)
             }

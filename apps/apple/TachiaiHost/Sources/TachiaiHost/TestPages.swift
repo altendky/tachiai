@@ -14,7 +14,7 @@ extension ProviderPages {
         let directory = FileManager.default.temporaryDirectory.appending(path: "test-\(UUID().uuidString)")
         let abema = TestAbema()
         let records = RecordStore(directory: directory, keys: TestKeys())
-        return ProviderPages(
+        let made = ProviderPages(
             records: records, oauth: twitch, api: twitch,
             routes: ProviderRoutes(records: records, owner: RouteEngineOwner(bridge: TestBridge())),
             abema: AbemaParts(
@@ -22,6 +22,9 @@ extension ProviderPages {
                     playback: TestAbema.answers + helper.playback),
                 code: abema, pages: pages, connection: abema),
             translation: ProviderTextTranslation(records: records, engine: { TestTranslation() }, locale: { "en-US" }))
+        // ABEMA's sign-in page opens with nothing in it: the rules refuse it.
+        made.abemaSignInStart = URL(string: "about:blank")
+        return made
     }
 }
 

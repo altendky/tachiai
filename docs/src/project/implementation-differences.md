@@ -114,7 +114,8 @@ its conformance vectors pin its answers. Apple's `NLLanguageRecognizer` was
 not used because it would keep a second detection rule in Swift. `whatlang`
 answers fewer short texts than ML Kit: it reads kana as Japanese and Han
 alone as Chinese, and leaves some short or closely related text (Norwegian
-beside Danish, a short Arabic title) unclear, which keeps its original.
+beside Danish, a short Arabic title) unclear, which keeps its original
+(UX-039, approved on 2026-12-17).
 A fixed Source language does not need identification.
 
 The device language is iOS's first preferred language
@@ -124,7 +125,7 @@ Norwegian) and a provider text's language to theirs
 (`translation_model_language`). Chinese provider text is translated with the
 Simplified Chinese models. The iPhone has no updater for the Japan Sumo
 Association's rikishi names, so its sumo glossary has the names the app
-ships. It has no Translate text in video (#664). The iPhone translates its
+ships ([#1796](https://github.com/altendky/tachiai/issues/1796)). It has no Translate text in video (#664). The iPhone translates its
 Find streams, configured streams, episodes and viewer labels as Android does;
 it has no waiting pane with a schedule's airing title.
 
@@ -423,12 +424,14 @@ surfaces.
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Routes page, the Providers list, a Twitch provider's
 page with its account, Add link and Find streams, an ABEMA provider's page with
-Add link and Find streams, the viewer, and the Open-source licenses pages. There,
+its account, Add link and Find streams, the viewer, and the Open-source licenses pages. There,
 a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
-exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
-of its streams episodes and live channels can be watched, not broadcasts. A provider's page has no text
+exist there yet. ABEMA's account signs in, is checked and is forgotten as on
+Android, but is not yet renewed automatically or used: the page lists what a
+guest finds, and of its streams episodes and live channels can be watched, not
+broadcasts. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
 no frame text or Setup pages. These are temporary gaps of
 an unfinished app
@@ -450,6 +453,28 @@ expiry (`TwitchSignInEvent::PollUnreached`).
 
 Deleting a Twitch provider there also asks Twitch to revoke its token, as Forget
 does, where Android only clears the saved account.
+
+ABEMA's sign-in page there ([#1777](https://github.com/altendky/tachiai/issues/1777))
+is a `WKWebView`, which cannot read request headers as Android's approval
+browser does. On iOS 18.4 and later an app-owned WebExtension with no content
+script observes only ABEMA's email request and sends its URL, method and
+`Authorization` values to the app
+([boundary](security-and-privacy.md#abema-sign-in-on-iphone-and-ipad--2026-12-16)).
+The extension does not see the request's `Origin`, so where Android requires
+none or ABEMA's account page (`abema_email_request_origins_allowed`), the
+iPhone requires that the page showing is ABEMA's account page
+(`abema_approval_trusted_email_page`), which Android also requires. The page's
+loads are limited by a content rule list from the core's filters
+(`abema_approval_resource_filters`), coarser than Android's per-request check
+because it cannot see the method; the navigation delegate applies the core's
+request rule to pages and frames. The region resources load in the page over
+the route, where Android's browser fetches them itself, so the iPhone has no
+"rejected this route's region" line. The instance's login is kept in its own
+`WKWebsiteDataStore(forIdentifier:)`, as in Android's per-instance profile.
+When the app returns from another app, the sign-in page's route is started
+again and the page takes its new proxies, since the app closes route engines
+iOS may have suspended. As on desktop, a closing page's grant is verified at
+once; automatic renewal is not there yet.
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,

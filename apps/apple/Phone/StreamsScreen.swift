@@ -21,7 +21,7 @@ struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
         if Viewing.testAccounts != nil || Viewing.test != nil {
-            return .test(helper: .bundled, pages: AbemaWebPages())
+            return withAbemaSignIn(.test(helper: .bundled, pages: AbemaWebPages()))
         }
         #endif
         let pages = ProviderPages(
@@ -31,8 +31,15 @@ struct StreamsScreen: View {
                 directory: .cachesDirectory.appending(path: "abema")),
             background: .phone)
         if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
-        return pages
+        return withAbemaSignIn(pages)
     }()
+    /// ABEMA's sign-in needs iOS 18.4 for its extension; before that it is
+    /// not offered (#1777).
+    private static func withAbemaSignIn(_ pages: ProviderPages) -> ProviderPages {
+        if #available(iOS 18.4, *) { pages.abemaSignIn = true }
+        pages.clearAbemaSignIn = { await AbemaSignInBrowser.clear($0) }
+        return pages
+    }
     private static let records = RecordStore(
         directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())
     private static let engines = RouteEngineOwner(bridge: NativeRoutes())

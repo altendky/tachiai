@@ -7,9 +7,10 @@
 //! kanji, kana, official romaji, per basho) for the two most recent basho,
 //! used together with the shipped copy.
 //!
-//! The rules are here: when a check is due, the requests' limits and order,
-//! which profiles to read, the list built from the answers, which lists to
-//! keep and how they are stored. A platform only makes the requests, stores
+//! The rules are here: when a check is due, the requests' limits, order and
+//! spacing, which profiles to read, what each answer means, the list built
+//! from the answers, which lists to keep and how they are stored, and the
+//! check's Debug log line. A platform only makes the requests, stores
 //! the text and rebuilds its glossary with [`super::sumo_glossary`].
 
 use std::collections::BTreeSet;
@@ -18,11 +19,15 @@ use serde_json::Value;
 
 use crate::export;
 use crate::provider::kotlin_space;
+use crate::{
+    DiagnosticField, DiagnosticKey, DiagnosticTag, DiagnosticValue, diagnostic_event_line,
+};
 
 use super::glossary::{GlossaryList, GlossaryListEntry, glossary_lists_recent};
 use super::japanese_kana_only;
 use super::sumo_names::{
-    JsaBanzuke, JsaProfile, jsa_banzuke_requests, jsa_names_list, jsa_names_needed, shipped_lists,
+    JsaBanzuke, JsaProfile, jsa_banzuke_parse, jsa_banzuke_requests, jsa_names_list,
+    jsa_names_needed, jsa_profile_name_parse, jsa_profile_url, shipped_lists,
 };
 
 const HOUR_MS: i64 = 3_600_000;
@@ -48,6 +53,9 @@ pub struct JsaNamesUpdateLimits {
     pub profile_max_bytes: i32,
     /// The most profile pages read in one check; the rest wait for the next.
     pub profiles_per_check: i32,
+    /// The largest stored text a platform reads; a longer one is not a
+    /// store ([`jsa_names_store_decode`]).
+    pub store_max_bytes: i32,
     /// The User-Agent sent: generic, with no app, device, account or
     /// personal details.
     pub user_agent: String,
@@ -66,6 +74,7 @@ pub fn jsa_names_update_limits() -> JsaNamesUpdateLimits {
         banzuke_max_bytes: 1 << 20,
         profile_max_bytes: 1 << 20,
         profiles_per_check: 120,
+        store_max_bytes: STORE_MAX_BYTES as i32,
         user_agent:
             "rikishi-names-list/0.1 (names-only list; sequential requests at least 1 s apart)"
                 .to_owned(),
@@ -183,6 +192,260 @@ pub fn jsa_names_update(
         lists: kept(all),
         complete,
     }
+}
+
+/// How a check ended. Only this name and counts are logged.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum JsaNamesCheckResult {
+    /// Every rikishi on the banzuke has a name.
+    Complete,
+    /// The banzuke was read, but names are still missing.
+    Incomplete,
+    /// A division could not be read, or the network failed.
+    Failed,
+    /// The app stopped it, for example when it left the foreground.
+    Stopped,
+}
+
+/// What a platform got for one of a check's requests.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JsaNamesAnswer {
+    /// The answer's text: status 200 and within the request's size.
+    Text { text: String },
+    /// The server refused it: another status, a redirect or too large.
+    Refused,
+    /// The network failed.
+    Unreached,
+    /// The app stopped the check instead of making the request.
+    Stopped,
+}
+
+/// One check in progress: what it has read.
+/// Start it with [`jsa_names_check_start`], then make each request
+/// [`jsa_names_check_next`] gives and pass its answer to
+/// [`jsa_names_check_answer`] until it gives the outcome.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsaNamesCheckState {
+    /// The stored lists the check started from.
+    pub lists: Vec<GlossaryList>,
+    /// The banzuke's divisions read so far, in request order.
+    pub divisions: Vec<JsaBanzuke>,
+    /// The profiles still to read, once every division is read.
+    pub wanted: Vec<i64>,
+    /// The profiles read.
+    pub profiles: Vec<JsaProfile>,
+    /// The requests made.
+    pub requests: i32,
+    /// How it ended early: a failure or a stop.
+    pub ended: Option<JsaNamesCheckResult>,
+}
+
+/// What a platform does next in a check.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JsaNamesCheckStep {
+    /// Make this request, at least [`jsa_names_request_wait_ms`] after the
+    /// last one began: a form POST when `form` is given, otherwise a GET.
+    /// An answer over `max_bytes` is refused.
+    Request {
+        url: String,
+        form: Option<String>,
+        max_bytes: i32,
+    },
+    /// The check is over.
+    Done { outcome: JsaNamesCheckOutcome },
+}
+
+/// How a check ended, with the lists it built.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsaNamesCheckOutcome {
+    pub result: JsaNamesCheckResult,
+    /// The lists to store, once every division of the banzuke was read.
+    pub update: Option<JsaNamesUpdate>,
+    /// The requests made.
+    pub requests: i32,
+}
+
+/// A check that has read nothing yet, from the stored `lists`.
+#[export]
+pub fn jsa_names_check_start(lists: Vec<GlossaryList>) -> JsaNamesCheckState {
+    JsaNamesCheckState {
+        lists,
+        divisions: Vec::new(),
+        wanted: Vec::new(),
+        profiles: Vec::new(),
+        requests: 0,
+        ended: None,
+    }
+}
+
+/// The next request of a check, or its outcome: the six divisions of the
+/// English banzuke in order, then the profile pages
+/// [`jsa_names_profiles_wanted`] gives, one at a time.
+#[export]
+pub fn jsa_names_check_next(run: JsaNamesCheckState) -> JsaNamesCheckStep {
+    let limits = jsa_names_update_limits();
+    let requests = jsa_banzuke_requests();
+    let read_all = run.divisions.len() == requests.len();
+    if run.ended.is_none() {
+        if let Some(division) = requests.into_iter().nth(run.divisions.len()) {
+            return JsaNamesCheckStep::Request {
+                url: division.url,
+                form: Some(division.form),
+                max_bytes: limits.banzuke_max_bytes,
+            };
+        }
+        if let Some(rikishi_id) = run.wanted.first() {
+            return JsaNamesCheckStep::Request {
+                url: jsa_profile_url(*rikishi_id),
+                form: None,
+                max_bytes: limits.profile_max_bytes,
+            };
+        }
+    }
+    let update = read_all.then(|| jsa_names_update(run.lists, run.divisions, run.profiles));
+    let result = run.ended.unwrap_or(match &update {
+        Some(update) if update.complete => JsaNamesCheckResult::Complete,
+        _ => JsaNamesCheckResult::Incomplete,
+    });
+    JsaNamesCheckStep::Done {
+        outcome: JsaNamesCheckOutcome {
+            result,
+            update,
+            requests: run.requests,
+        },
+    }
+}
+
+/// The check after the answer to its next request. A division that is
+/// refused or not a banzuke, or a network failure, ends it as failed; a
+/// refused or unreadable profile is skipped. A stop ends it before the
+/// request; the profiles read so far are still kept.
+#[export]
+pub fn jsa_names_check_answer(
+    mut run: JsaNamesCheckState,
+    answer: JsaNamesAnswer,
+) -> JsaNamesCheckState {
+    if run.ended.is_some() {
+        return run;
+    }
+    let divisions = jsa_banzuke_requests().len();
+    let on_banzuke = run.divisions.len() < divisions;
+    if !on_banzuke && run.wanted.is_empty() {
+        return run;
+    }
+    if answer != JsaNamesAnswer::Stopped {
+        run.requests = run.requests.saturating_add(1);
+    }
+    let text = match answer {
+        JsaNamesAnswer::Stopped => {
+            run.ended = Some(JsaNamesCheckResult::Stopped);
+            return run;
+        }
+        JsaNamesAnswer::Unreached => {
+            run.ended = Some(JsaNamesCheckResult::Failed);
+            return run;
+        }
+        JsaNamesAnswer::Refused => None,
+        JsaNamesAnswer::Text { text } => Some(text),
+    };
+    if on_banzuke {
+        match text.and_then(jsa_banzuke_parse) {
+            Some(division) => run.divisions.push(division),
+            None => run.ended = Some(JsaNamesCheckResult::Failed),
+        }
+        if run.divisions.len() == divisions {
+            run.wanted = jsa_names_profiles_wanted(run.lists.clone(), run.divisions.clone());
+        }
+    } else {
+        let rikishi_id = run.wanted.remove(0);
+        if let Some(name) = text.and_then(jsa_profile_name_parse) {
+            run.profiles.push(JsaProfile { rikishi_id, name });
+        }
+    }
+    run
+}
+
+/// The milliseconds to wait before a check's next request, whose last one
+/// began at `last_start_ms` (`None`: there was none), on a clock that does
+/// not jump: requests begin at least `request_interval_ms` apart.
+#[export]
+pub fn jsa_names_request_wait_ms(last_start_ms: Option<i64>, now_ms: i64) -> i64 {
+    last_start_ms.map_or(0, |last| {
+        last.saturating_add(jsa_names_update_limits().request_interval_ms)
+            .saturating_sub(now_ms)
+            .max(0)
+    })
+}
+
+/// What to store after a check that ended at `now_epoch_ms`: its record,
+/// counted as completed only when every name was read, and the lists it
+/// built, or the stored ones when it built none.
+#[export]
+pub fn jsa_names_checked(
+    store: JsaNamesStore,
+    outcome: JsaNamesCheckOutcome,
+    now_epoch_ms: i64,
+) -> JsaNamesStore {
+    JsaNamesStore {
+        check: jsa_names_check_record(
+            store.check,
+            now_epoch_ms,
+            outcome.result == JsaNamesCheckResult::Complete,
+        ),
+        lists: outcome.update.map_or(store.lists, |update| update.lists),
+    }
+}
+
+/// The Debug log's line for a check: `TachiaiFrameText NAMES_UPDATE
+/// result=COMPLETE count=7 elapsedMs=12034`, the result's name, the number
+/// of requests and the time taken; never a URL, a name or an answer.
+#[export]
+pub fn jsa_names_check_line(result: JsaNamesCheckResult, requests: i32, elapsed_ms: i64) -> String {
+    let name = match result {
+        JsaNamesCheckResult::Complete => "COMPLETE",
+        JsaNamesCheckResult::Incomplete => "INCOMPLETE",
+        JsaNamesCheckResult::Failed => "FAILED",
+        JsaNamesCheckResult::Stopped => "STOPPED",
+    };
+    names_update_line(vec![
+        DiagnosticField {
+            key: DiagnosticKey::Result,
+            value: DiagnosticValue::Name {
+                value: name.to_owned(),
+            },
+        },
+        DiagnosticField {
+            key: DiagnosticKey::Count,
+            value: DiagnosticValue::Number {
+                value: i64::from(requests),
+            },
+        },
+        DiagnosticField {
+            key: DiagnosticKey::ElapsedMs,
+            value: DiagnosticValue::Number { value: elapsed_ms },
+        },
+    ])
+}
+
+/// The Debug log's line when the stored lists could not be read or written:
+/// `TachiaiFrameText NAMES_UPDATE result=ERROR`.
+#[export]
+pub fn jsa_names_error_line() -> String {
+    names_update_line(vec![DiagnosticField {
+        key: DiagnosticKey::Result,
+        value: DiagnosticValue::Name {
+            value: "ERROR".to_owned(),
+        },
+    }])
+}
+
+fn names_update_line(fields: Vec<DiagnosticField>) -> String {
+    diagnostic_event_line(DiagnosticTag::FrameText, "NAMES_UPDATE".to_owned(), fields)
 }
 
 /// What a platform stores: the last check and the fetched lists.
@@ -385,5 +648,169 @@ mod tests {
         assert!(!update.complete);
         assert_eq!(update.lists.len(), 1);
         assert_eq!(update.lists[0].entries.len(), 5);
+    }
+
+    /// A whole check against made-up answers by URL, as a platform runs it:
+    /// the URLs asked, in order, and the outcome. A URL without an answer is
+    /// refused; `stop_after` stops the check after that many requests.
+    fn checked(
+        answers: &[(String, JsaNamesAnswer)],
+        stop_after: Option<usize>,
+    ) -> (Vec<String>, JsaNamesCheckOutcome) {
+        let stored = vec![GlossaryList {
+            edition: 100_000,
+            entries: vec![entry(900_001, "甲山", "こうやま", "Koyama")],
+        }];
+        let mut run = jsa_names_check_start(stored);
+        let mut asked = Vec::new();
+        loop {
+            match jsa_names_check_next(run.clone()) {
+                JsaNamesCheckStep::Done { outcome } => return (asked, outcome),
+                JsaNamesCheckStep::Request { url, .. } => {
+                    let answer = if stop_after.is_some_and(|stop| asked.len() >= stop) {
+                        JsaNamesAnswer::Stopped
+                    } else {
+                        asked.push(url.clone());
+                        answers
+                            .iter()
+                            .find(|(known, _)| *known == url)
+                            .map_or(JsaNamesAnswer::Refused, |(_, answer)| answer.clone())
+                    };
+                    run = jsa_names_check_answer(run, answer);
+                }
+            }
+        }
+    }
+
+    fn banzuke(rikishi: &[(i64, &str)]) -> JsaNamesAnswer {
+        let table: Vec<String> = rikishi
+            .iter()
+            .map(|(id, shikona)| {
+                format!(r#"{{"banzuke_id":1,"rikishi_id":{id},"shikona":"{shikona}"}}"#)
+            })
+            .collect();
+        JsaNamesAnswer::Text {
+            text: format!(
+                r#"{{"basho_id":100001,"BanzukeTable":[{}]}}"#,
+                table.join(",")
+            ),
+        }
+    }
+
+    fn profile(shikona: &str, reading: &str) -> JsaNamesAnswer {
+        JsaNamesAnswer::Text {
+            text: format!(
+                r#"<html><body><span class="fntXL">{shikona} 太郎</span><br>({reading} たろう)</body></html>"#
+            ),
+        }
+    }
+
+    /// The banzuke: `first` as the first division, and every other one
+    /// listing a rikishi the stored list knows.
+    fn divisions(first: &[(i64, &str)]) -> Vec<(String, JsaNamesAnswer)> {
+        jsa_banzuke_requests()
+            .into_iter()
+            .enumerate()
+            .map(|(index, request)| {
+                let answer = if index == 0 {
+                    banzuke(first)
+                } else {
+                    banzuke(&[(900_001, "Koyama")])
+                };
+                (request.url, answer)
+            })
+            .collect()
+    }
+
+    fn banzuke_urls() -> Vec<String> {
+        jsa_banzuke_requests()
+            .into_iter()
+            .map(|request| request.url)
+            .collect()
+    }
+
+    #[test]
+    fn a_new_rikishi_is_read_from_its_profile() {
+        let mut answers = divisions(&[(900_001, "Koyama"), (900_002, "Otsuyama")]);
+        answers.push((jsa_profile_url(900_002), profile("乙山", "おつやま")));
+        let (asked, outcome) = checked(&answers, None);
+        let mut expected = banzuke_urls();
+        expected.push(jsa_profile_url(900_002));
+        assert_eq!(asked, expected);
+        assert_eq!(outcome.result, JsaNamesCheckResult::Complete);
+        assert_eq!(outcome.requests, 7);
+        let lists = outcome.update.expect("an update").lists;
+        assert_eq!(
+            lists.iter().map(|list| list.edition).collect::<Vec<_>>(),
+            [100_001, 100_000]
+        );
+        assert_eq!(
+            lists[0].entries,
+            [
+                entry(900_001, "甲山", "こうやま", "Koyama"),
+                entry(900_002, "乙山", "おつやま", "Otsuyama")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_refused_division_ends_the_check_without_a_list() {
+        let mut answers = divisions(&[(900_001, "Koyama")]);
+        answers.remove(2);
+        let (asked, outcome) = checked(&answers, None);
+        assert_eq!(asked.len(), 3);
+        assert_eq!(outcome.result, JsaNamesCheckResult::Failed);
+        assert_eq!(outcome.update, None);
+    }
+
+    #[test]
+    fn a_network_failure_stops_reading_profiles_and_keeps_what_was_read() {
+        let mut answers = divisions(&[
+            (900_002, "Otsuyama"),
+            (900_003, "Heiyama"),
+            (900_004, "Teiyama"),
+        ]);
+        answers.push((jsa_profile_url(900_002), profile("乙山", "おつやま")));
+        answers.push((jsa_profile_url(900_003), JsaNamesAnswer::Unreached));
+        let (asked, outcome) = checked(&answers, None);
+        assert_eq!(asked.len(), 8);
+        assert_eq!(outcome.result, JsaNamesCheckResult::Failed);
+        let lists = outcome.update.expect("an update").lists;
+        assert_eq!(
+            lists[0]
+                .entries
+                .iter()
+                .map(|entry| entry.id)
+                .collect::<Vec<_>>(),
+            [900_001, 900_002]
+        );
+    }
+
+    #[test]
+    fn a_refused_profile_is_skipped() {
+        let mut answers = divisions(&[(900_002, "Otsuyama"), (900_003, "Heiyama")]);
+        answers.push((jsa_profile_url(900_003), profile("丙山", "へいやま")));
+        let (asked, outcome) = checked(&answers, None);
+        assert_eq!(asked.len(), 8);
+        assert_eq!(outcome.result, JsaNamesCheckResult::Incomplete);
+        let lists = outcome.update.expect("an update").lists;
+        assert_eq!(
+            lists[0]
+                .entries
+                .iter()
+                .map(|entry| entry.id)
+                .collect::<Vec<_>>(),
+            [900_001, 900_003]
+        );
+    }
+
+    #[test]
+    fn a_stopped_check_makes_no_further_request() {
+        let answers = divisions(&[(900_002, "Otsuyama")]);
+        let (asked, outcome) = checked(&answers, Some(2));
+        assert_eq!(asked.len(), 2);
+        assert_eq!(outcome.result, JsaNamesCheckResult::Stopped);
+        assert_eq!(outcome.requests, 2);
+        assert_eq!(outcome.update, None);
     }
 }

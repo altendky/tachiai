@@ -1,0 +1,38 @@
+{
+  "function": "jsa_names_request_wait_ms",
+  "description": "How long a check waits before its next request (#1796, #1752): requests begin at least 1.5 s apart on a clock that does not jump; the first is made at once.",
+  "cases": [
+    {
+      "name": "the first request",
+      "input": {
+        "lastStartMs": null,
+        "nowMs": 5000
+      },
+      "expected": 0
+    },
+    {
+      "name": "half a second after the last",
+      "input": {
+        "lastStartMs": 5000,
+        "nowMs": 5500
+      },
+      "expected": 1000
+    },
+    {
+      "name": "exactly the interval after",
+      "input": {
+        "lastStartMs": 5000,
+        "nowMs": 6500
+      },
+      "expected": 0
+    },
+    {
+      "name": "long after",
+      "input": {
+        "lastStartMs": 5000,
+        "nowMs": 60000
+      },
+      "expected": 0
+    }
+  ]
+}

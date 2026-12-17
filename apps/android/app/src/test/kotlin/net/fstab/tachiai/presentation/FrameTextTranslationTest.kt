@@ -473,6 +473,8 @@ class FrameTextTranslationTest {
         val lines = mutableListOf<String>()
         val glossed = "東 Maegashira 三枚目"; val translation = "East Maegashira No. 3"
         val translator = FakeTranslator(mapOf(glossed to translation))
+        // Held until the sample's own chips are read, so the translation cannot land first.
+        val gate = CompletableDeferred<Unit>().also { translator.gate = it }
         val ready = CompletableDeferred<Unit>()
         val pipeline = FrameTextPipeline(translator, scope, { synchronized(lines) { lines += it } }, { 0L },
             recognizedTextGlossary) { ready.complete(Unit) }
@@ -480,6 +482,7 @@ class FrameTextTranslationTest {
         pipeline.process(sample, 1, 0)
         // Text left without Japanese shows its glossary forms at once; the rest is translated with them in place.
         assertEquals(listOf("Yokozuna"), pipeline.process(sample, 1, 2_000).map { it.text })
+        gate.complete(Unit)
         withTimeout(5_000) { ready.await() }
         assertEquals(listOf("Yokozuna", translation), pipeline.chips().map { it.text })
         assertEquals(listOf(glossed), synchronized(translator.requests) { translator.requests.toList() })

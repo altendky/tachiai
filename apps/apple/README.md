@@ -181,9 +181,11 @@ Nothing goes back to the page or the extension. The extension is unloaded when
 the page closes. Before iOS 18.4 the section says that sign-in needs iOS 18.4
 and offers no sign-in (UX-038).
 
-The device's log names each account request's step and HTTP status and each
-failure's category (`TachiaiAbemaAccount` lines), never an account, email,
-grant, header or address.
+The device's log names each account request's step and HTTP status, each
+failure's category and each step of a sign-in page's observation, from the
+extension loading to the grant being saved or the check that refused it
+(`AbemaSignInStep`; `TachiaiAbemaAccount event=…` lines), never an account,
+email, grant, header or address.
 
 ## Routes
 

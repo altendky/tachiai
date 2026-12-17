@@ -39,6 +39,44 @@ extension ProviderRoutes {
     }
 }
 
+/// Each step of a sign-in page's observation, by a fixed name in the device's
+/// log (`TachiaiAbemaAccount event=…`). A name says only which step was
+/// reached or which check refused; no URL, header, account or email is in
+/// one.
+public enum AbemaSignInStep: String, CaseIterable, Sendable {
+    /// The app's extension was loaded into the page's controller, or not.
+    case extensionLoaded = "EXTENSION_LOADED"
+    case extensionFailed = "EXTENSION_FAILED"
+    /// Its background page ran, or did not.
+    case backgroundLoaded = "BACKGROUND_LOADED"
+    case backgroundFailed = "BACKGROUND_FAILED"
+    /// A message from the extension arrived; one the app does not take.
+    case messageReceived = "MESSAGE_RECEIVED"
+    case messageRefused = "MESSAGE_REFUSED"
+    /// The background page's listener was added.
+    case listenerReady = "LISTENER_READY"
+    /// The listener saw a request of the email pattern.
+    case requestSeen = "REQUEST_SEEN"
+    /// Why an observed request was not kept: the sign-in had ended, the
+    /// page was not one of `abema.tv`'s, the URL was not the email request,
+    /// its `Authorization` values were not one bearer, or the bearer's
+    /// expiry could not be read.
+    case notCurrent = "NOT_CURRENT"
+    case pageUntrusted = "PAGE_UNTRUSTED"
+    case requestUnmatched = "REQUEST_UNMATCHED"
+    case bearerRefused = "BEARER_REFUSED"
+    case expiryRefused = "EXPIRY_REFUSED"
+    /// An observed request's grant was kept for verifying.
+    case grantCaptured = "GRANT_CAPTURED"
+    /// The page closed with no grant to verify.
+    case returnedWithout = "RETURNED_WITHOUT_GRANT"
+    /// The page could not go on (`refused()`).
+    case pageRefused = "PAGE_REFUSED"
+    /// The kept grant's account is being read, and the result was saved.
+    case readStarted = "READ_STARTED"
+    case grantStored = "GRANT_STORED"
+}
+
 /// One ABEMA sign-in page (Android's `AbemaApprovalBrowserActivity`), from
 /// Connect until it ends. The app's page shows ABEMA's account page with the
 /// instance's own website data on its route; the user signs in on ABEMA's
@@ -69,11 +107,12 @@ public final class AbemaSignIn: Identifiable {
     @ObservationIgnored private let captured: (AbemaCandidate) -> Void
     @ObservationIgnored private let closed: () -> Void
     @ObservationIgnored private let refusedPage: () -> Void
+    @ObservationIgnored private let step: (AbemaSignInStep) -> Void
 
     init(
         store: UUID, fresh: Bool, path: RoutePath, start: URL? = nil, wallMs: @escaping @Sendable () -> Int64,
         current: @escaping () -> Bool, captured: @escaping (AbemaCandidate) -> Void, closed: @escaping () -> Void,
-        refused: @escaping () -> Void
+        refused: @escaping () -> Void, step: @escaping (AbemaSignInStep) -> Void = { _ in }
     ) {
         self.store = store
         self.fresh = fresh
@@ -83,6 +122,7 @@ public final class AbemaSignIn: Identifiable {
         self.captured = captured
         self.closed = closed
         refusedPage = refused
+        self.step = step
         // The core's start page is a fixed https URL.
         self.start = start ?? URL(string: abemaApprovalPolicy().startUrl)!
     }
@@ -134,15 +174,23 @@ public final class AbemaSignIn: Identifiable {
     /// ABEMA's email request, as the extension observed it while the page
     /// showed `page`. Only a request ABEMA's own account page made, with one
     /// bearer of the account it names, is kept; the latest replaces any
-    /// earlier one, as on Android. Nothing about it is logged.
+    /// earlier one, as on Android. Only the step it reached is logged.
     public func observed(url: String, method: String, authorizations: [String], page: String?) {
-        guard current(), let page, abemaApprovalTrustedEmailPage(url: page),
-            let userId = abemaEmailRegistrationId(url: url),
-            let bearer = revealAbemaEmailCandidateBearer(url: url, method: method, authorizations: authorizations),
-            let expiresAtMs = try? abemaBearerExpiryMs(bearer: bearer, userId: userId, nowMs: wallMs())
-        else { return }
+        guard current() else { return step(.notCurrent) }
+        guard let page, abemaApprovalTrustedEmailPage(url: page) else { return step(.pageUntrusted) }
+        guard let userId = abemaEmailRegistrationId(url: url) else { return step(.requestUnmatched) }
+        guard let bearer = revealAbemaEmailCandidateBearer(url: url, method: method, authorizations: authorizations) else {
+            return step(.bearerRefused)
+        }
+        guard let expiresAtMs = try? abemaBearerExpiryMs(bearer: bearer, userId: userId, nowMs: wallMs()) else {
+            return step(.expiryRefused)
+        }
+        step(.grantCaptured)
         captured(AbemaCandidate(userId: userId, bearer: bearer, expiresAtMs: expiresAtMs))
     }
+
+    /// The page's extension reached `step`.
+    public func note(_ step: AbemaSignInStep) { self.step(step) }
 
     /// Return to Tachiai, or Back.
     public func returned() {

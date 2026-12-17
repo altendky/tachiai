@@ -101,7 +101,11 @@ final class AbemaSignInBrowser: NSObject {
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         if #available(iOS 18.4, *) {
-            let observer = try await AbemaSignInObserver(store: store, signIn: signIn)
+            let observer: AbemaSignInObserver
+            do { observer = try await AbemaSignInObserver(store: store, signIn: signIn) } catch {
+                signIn.note(.extensionFailed)
+                throw error
+            }
             guard !closed else { return observer.close() }
             configuration.webExtensionController = observer.controller
             self.observer = observer
@@ -240,7 +244,7 @@ extension AbemaSignInBrowser: WKNavigationDelegate, WKUIDelegate {
 /// request (the core's pattern), reads only its `Authorization` values and
 /// sends them, with its URL and method, to the app. It has no content
 /// script, and no page can message it. It is unloaded when the sign-in page
-/// closes.
+/// closes. Each step it reaches is logged by a fixed name (`AbemaSignInStep`).
 @available(iOS 18.4, *)
 @MainActor
 private final class AbemaSignInObserver: NSObject, WKWebExtensionControllerDelegate {
@@ -285,10 +289,18 @@ private final class AbemaSignInObserver: NSObject, WKWebExtensionControllerDeleg
         context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission.nativeMessaging)
         context.setPermissionStatus(.grantedExplicitly, for: try WKWebExtension.MatchPattern(string: pattern))
         try controller.load(context)
+        signIn.note(.extensionLoaded)
         // Not awaited: a background page that has not loaded observes nothing,
         // which ends in no grant, as on a page that never sent the request.
         let context = context
-        Task { try? await context.loadBackgroundContent() }
+        Task {
+            do {
+                try await context.loadBackgroundContent()
+                signIn.note(.backgroundLoaded)
+            } catch {
+                signIn.note(.backgroundFailed)
+            }
+        }
     }
 
     /// The page the extension's events belong to.
@@ -320,31 +332,44 @@ private final class AbemaSignInObserver: NSObject, WKWebExtensionControllerDeleg
     }
 
     /// Reads only the `Authorization` values of the observed request and sends
-    /// them, with its URL and method, to the app.
+    /// them, with its URL and method, to the app. It also says when its
+    /// listener is ready, with nothing else.
     private static func background(_ pattern: String) throws -> Data {
         let quoted = String(decoding: try JSONSerialization.data(withJSONObject: [pattern]), as: UTF8.self)
         return Data(
             """
             'use strict';
+            const send = message => browser.runtime.sendNativeMessage('tachiai', message).catch(() => {});
             browser.webRequest.onSendHeaders.addListener(details => {
               const authorizations = (details.requestHeaders || [])
                 .filter(header => header.name.toLowerCase() === 'authorization')
                 .map(header => typeof header.value === 'string' ? header.value : '');
-              if (authorizations.length === 0) return;
-              browser.runtime.sendNativeMessage('tachiai', { url: details.url, method: details.method, authorizations });
+              send({ event: 'request', url: details.url, method: details.method, authorizations });
             }, { urls: \(quoted) }, ['requestHeaders']);
+            send({ event: 'ready' });
             """.utf8)
     }
 
-    /// One observed request. Nothing is sent back.
+    /// A message from the extension: its listener is ready, or one observed
+    /// request. Nothing is sent back.
     func webExtensionController(
         _ controller: WKWebExtensionController, sendMessage message: Any, toApplicationWithIdentifier identifier: String?,
         for extensionContext: WKWebExtensionContext, replyHandler: @escaping (Any?, (any Error)?) -> Void
     ) {
         replyHandler(nil, nil)
-        guard extensionContext === context, let values = message as? [String: Any], let url = values["url"] as? String,
-            let method = values["method"] as? String, let authorizations = values["authorizations"] as? [String]
-        else { return }
-        signIn.observed(url: url, method: method, authorizations: authorizations, page: web?.url?.absoluteString)
+        signIn.note(.messageReceived)
+        guard extensionContext === context, let values = message as? [String: Any] else { return signIn.note(.messageRefused) }
+        switch values["event"] as? String {
+        case "ready":
+            signIn.note(.listenerReady)
+        case "request":
+            signIn.note(.requestSeen)
+            guard let url = values["url"] as? String, let method = values["method"] as? String,
+                let authorizations = values["authorizations"] as? [String]
+            else { return signIn.note(.messageRefused) }
+            signIn.observed(url: url, method: method, authorizations: authorizations, page: web?.url?.absoluteString)
+        default:
+            signIn.note(.messageRefused)
+        }
     }
 }

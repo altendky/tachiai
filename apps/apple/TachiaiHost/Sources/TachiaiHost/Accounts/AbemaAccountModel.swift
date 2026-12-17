@@ -419,10 +419,11 @@ public final class AbemaAccountModel {
             },
             refused: { [weak self, weak pending] in
                 guard let self, let pending, self.pending === pending, !pending.ended else { return }
-                self.log(AbemaAccountLog.signIn("PAGE_REFUSED"))
+                self.log(AbemaAccountLog.signIn(AbemaSignInStep.pageRefused.rawValue))
                 self.stop()
                 self.applyForeground()
-            })
+            },
+            step: { [weak self] step in self?.log(AbemaAccountLog.signIn(step.rawValue)) })
         pending.page = page
         self.pending = pending
         pending.timer = Task { [weak self, weak pending] in
@@ -452,6 +453,7 @@ public final class AbemaAccountModel {
         signIn = nil
         let usable = pending.candidate != nil && clock.monotonicMs() < pending.deadlineMs && !busy
         if abemaSignInReturn(grantCaptured: usable, automaticRenewal: false) != .verify {
+            log(AbemaAccountLog.signIn(AbemaSignInStep.returnedWithout.rawValue))
             run += 1
             let run = run
             end(pending)
@@ -483,6 +485,7 @@ public final class AbemaAccountModel {
         busy = true
         progress = .checking
         updateReveal()
+        log(AbemaAccountLog.signIn(AbemaSignInStep.readStarted.rawValue))
         work = Task { await verifying(grant, pending, run) }
     }
 
@@ -537,6 +540,7 @@ public final class AbemaAccountModel {
             if step(.replaced(grant: saved.saved.times, nowWallMs: clock.wallMs(), admitted: admitted)) {
                 adopt(saved.saved)
                 watchExpiry()
+                log(AbemaAccountLog.signIn(AbemaSignInStep.grantStored.rawValue))
                 if self.run == run {
                     end(pending)
                     finishRun(run)

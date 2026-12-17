@@ -367,8 +367,8 @@ carries the account's grant, within these limits:
   model's grant record in the app's encrypted records (Keychain key for this
   device only, usable after the first unlock). The page keeps ABEMA's login in
   the instance's own `WKWebsiteDataStore`. Neither is logged, exported or sent
-  elsewhere; the device's log names only request steps, HTTP statuses and
-  failure categories.
+  elsewhere; the device's log names only request steps, HTTP statuses,
+  failure categories and the sign-in's steps, by fixed names.
 - **Credentials.** Tachiai never sees or collects the password or the emailed
   code; the user types them into ABEMA's page.
 - **Page rules.** The page uses the instance's route as its data store's

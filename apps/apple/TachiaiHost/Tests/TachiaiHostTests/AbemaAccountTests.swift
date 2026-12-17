@@ -33,6 +33,14 @@ final class AbemaAccountTests: XCTestCase {
     private let instance = UUID().uuidString.lowercased()
     private var directory: URL!
     private var model: AbemaAccountModel?
+    private var lines: [String] = []
+
+    /// The sign-in steps logged so far, by name.
+    private var steps: [String] {
+        let names = Dictionary(
+            uniqueKeysWithValues: AbemaSignInStep.allCases.map { (AbemaAccountLog.signIn($0.rawValue), $0.rawValue) })
+        return lines.compactMap { names[$0] }
+    }
 
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -51,6 +59,7 @@ final class AbemaAccountTests: XCTestCase {
         let model = AbemaAccountModel(
             instance: instance, store: store, exchange: exchange, route: { _ in .system }, clock: clock.clock, available: true)
         self.model = model
+        model.log = { [weak self] in self?.lines.append($0) }
         model.enter(checks: true)
         await idle(model)
         return model
@@ -89,6 +98,10 @@ final class AbemaAccountTests: XCTestCase {
         XCTAssertEqual(saved?.expiresAtMs, 2_000_000_000_000)
         let requests = await exchange.requests
         XCTAssertEqual(requests, 2)
+        XCTAssertEqual(steps, ["GRANT_CAPTURED", "READ_STARTED", "GRANT_STORED"])
+        // Each line names steps and statuses only.
+        XCTAssertFalse(
+            lines.contains { $0.contains("CANARY") || $0.contains("user_") || $0.contains("example") || $0.contains("https") })
     }
 
     func testOnlyAbemasOwnEmailRequestFromItsAccountPageIsKept() async throws {
@@ -113,6 +126,13 @@ final class AbemaAccountTests: XCTestCase {
         XCTAssertNil(saved)
         let requests = await exchange.requests
         XCTAssertEqual(requests, 0)
+        XCTAssertEqual(
+            steps,
+            [
+                "PAGE_UNTRUSTED", "PAGE_UNTRUSTED", "BEARER_REFUSED", "REQUEST_UNMATCHED", "BEARER_REFUSED", "EXPIRY_REFUSED",
+                "RETURNED_WITHOUT_GRANT",
+            ])
+        XCTAssertFalse(lines.contains { $0.contains("CANARY") || $0.contains("user_") || $0.contains("https") })
     }
 
     func testCancelEndsTheSignInWithoutSaving() async throws {

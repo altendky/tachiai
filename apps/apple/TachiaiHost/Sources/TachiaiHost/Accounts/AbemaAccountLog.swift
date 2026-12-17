@@ -29,7 +29,7 @@ enum AbemaAccountLog {
             ])
     }
 
-    /// What the sign-in page did, by one of the fixed names below.
+    /// What the sign-in page did, by one of `AbemaSignInStep`'s names.
     static func signIn(_ event: String) -> String {
         diagnosticLine(tag: .abemaAccount, fields: [DiagnosticField(key: .event, value: .name(value: event))])
     }

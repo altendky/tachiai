@@ -337,6 +337,56 @@ What is retained:
   ([#1745](https://github.com/altendky/tachiai/issues/1745)); a broadcast
   slot's are not kept.
 
+## ABEMA sign-in on iPhone and iPad — 2026-12-16
+
+On 2026-12-16 the user approved how the iPhone and iPad app signs in to an
+ABEMA account ([#1777](https://github.com/altendky/tachiai/issues/1777)),
+chosen over waiting and over a device code on both platforms. The visible flow
+is Android's: ABEMA's own account page, where the user signs in by email, and
+the account Android's approval browser keeps. `WKWebView` cannot read a
+request's headers, so an app-owned WebExtension observes the one request that
+carries the account's grant, within these limits:
+
+- **No page access.** The extension has no content scripts and injects nothing
+  into ABEMA's pages, including the sign-in page. It only observes request
+  headers. The app adds no script and no message handler to the page, and
+  declares nothing externally connectable, so no script in the page can reach
+  the extension or the app.
+- **Narrow scope.** Its listener observes only the core's pattern of ABEMA's
+  email-registration request (`abema_email_request_pattern`), and it reads only
+  that request's `Authorization` values. WebKit gives an extension a page's
+  request only when it may also access the page, so on 2026-12-16 the user
+  also allowed host permission for `abema.tv`'s pages
+  (`abema_email_page_pattern`), the page the app already trusts
+  ([decision](https://github.com/altendky/tachiai/issues/1777#issuecomment-7792379534)).
+  It has no scripting permission, so it still cannot read or change a page.
+  It is unloaded when the sign-in page closes: on Return to Tachiai, Cancel,
+  the deadline, or a failure.
+- **One-way.** The request's URL, method and `Authorization` values go to the
+  app over the extension's native messaging. Nothing goes from the app to the
+  extension or the page. The app keeps a grant only when the page showing is
+  ABEMA's account page (`abema_approval_trusted_email_page`) and the core reads
+  one bearer of the account the URL names; the latest replaces any earlier one,
+  as on Android.
+- **Same grant as Android.** It is verified with ABEMA's profile and email
+  checks over the instance's route, as on Android, and stored as the shared
+  model's grant record in the app's encrypted records (Keychain key for this
+  device only, usable after the first unlock). The page keeps ABEMA's login in
+  the instance's own `WKWebsiteDataStore`. Neither is logged, exported or sent
+  elsewhere; the device's log names only request steps, HTTP statuses,
+  failure categories and the sign-in's steps, by fixed names.
+- **Credentials.** Tachiai never sees or collects the password or the emailed
+  code; the user types them into ABEMA's page.
+- **Page rules.** The page uses the instance's route as its data store's
+  proxy and ABEMA's real user agent. A content rule list blocks every load but
+  the core's approval filters (`abema_approval_resource_filters`), and the
+  navigation delegate applies the core's request rule to every page and frame.
+  Downloads, other windows, camera and microphone are refused, and TLS errors
+  are not bypassed.
+- **Older iOS.** iOS versions before 18.4 cannot run the extension, so ABEMA
+  sign-in is not offered there. This visible difference comes from the
+  platform (UX-038); ABEMA's free content still plays.
+
 ## ABEMA live channels on iPhone — 2026-12-15
 
 On 2026-12-15 the user approved how the iPhone app plays ABEMA's live channels

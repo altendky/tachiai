@@ -183,6 +183,14 @@ pub fn account_actions_pending_text(checking: bool) -> Text {
     })
 }
 
+/// What the ABEMA account section says where ABEMA's sign-in cannot run:
+/// iPhone and iPad before iOS 18.4, whose web views have no extension to
+/// observe the sign-in (#1777).
+#[export]
+pub fn abema_sign_in_unavailable_text() -> Text {
+    Text::from("ABEMA sign-in needs iOS 18.4 or later. Free ABEMA content still plays.")
+}
+
 /// While a screen checks the saved account.
 #[export]
 pub fn abema_account_checking_text() -> Text {

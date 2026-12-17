@@ -258,6 +258,54 @@ pub fn reveal_abema_email_candidate_bearer(
     Some(value[7..].to_owned())
 }
 
+/// The WebExtension match pattern of ABEMA's email request
+/// ([`abema_email_registration_id`]'s URL with any ID): an observer a browser
+/// limits to it sees no other request (iPhone and iPad, #1777). It admits
+/// more IDs than the email rule does, so the host still reads what it
+/// observes with [`abema_email_registration_id`] and
+/// [`reveal_abema_email_candidate_bearer`].
+#[export]
+pub fn abema_email_request_pattern() -> String {
+    format!("{EMAIL_PREFIX}*{EMAIL_SUFFIX}")
+}
+
+/// The WebExtension match pattern of the pages the email request is
+/// captured from: every `https` page of `abema.tv`, the host
+/// [`abema_approval_trusted_email_page`] trusts (iPhone and iPad, #1777).
+/// WebKit gives a listener a page's request only when the extension may
+/// also access the page, so the observer needs this beside
+/// [`abema_email_request_pattern`]; the host still checks the page with
+/// [`abema_approval_trusted_email_page`].
+#[export]
+pub fn abema_email_page_pattern() -> String {
+    "https://abema.tv/*".to_owned()
+}
+
+/// The approval browser's resource rule as WebKit content-rule `url-filter`
+/// patterns, for a browser that blocks every other load (iPhone and iPad):
+/// any `https` URL on the account pages' hosts or a provider-owned
+/// `*.abema-tv.com` host on the default port, the two region resources
+/// exactly, and `data:` and `blob:` URLs, which reach no network. It is
+/// coarser than [`abema_approval_resource_allowed`]: it cannot check the
+/// method or Android's canonical form, so the host checks top-level pages
+/// and frames with [`abema_approval_request_allowed`].
+#[export]
+pub fn abema_approval_resource_filters() -> Vec<String> {
+    let escaped = |text: &str| text.replace('.', "\\.");
+    let mut filters: Vec<String> = NAVIGATION_HOSTS
+        .iter()
+        .map(|host| format!("^https://{}/", escaped(host)))
+        .collect();
+    filters.push(format!("^https://[^/?#@:]+{}/", escaped(PROVIDER_SUFFIX)));
+    filters.extend(
+        REGION_HOSTS
+            .iter()
+            .map(|host| format!("^https://{}/region$", escaped(host))),
+    );
+    filters.extend(strings(&["^data:", "^blob:"]));
+    filters
+}
+
 /// Whether the email request's `Origin` values (every one) allow its
 /// capture: none, or one that is ABEMA's account page.
 #[export]

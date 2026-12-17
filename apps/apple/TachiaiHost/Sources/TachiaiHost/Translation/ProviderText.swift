@@ -274,10 +274,10 @@ public final class ProviderTextTranslation {
     func translator() -> ProviderTextTranslator {
         if let instance { return instance }
         let made = ProviderTextTranslator(
-            engine: engine(), enabled: { [weak self] in self.map { !$0.settings.providerText.isEmpty } ?? false }
-        ) { [weak self] availability in
-            if self?.availability != availability { self?.availability = availability }
-        }
+            engine: engine(), enabled: { [weak self] in self.map { !$0.settings.providerText.isEmpty } ?? false },
+            publish: { [weak self] availability in
+                if self?.availability != availability { self?.availability = availability }
+            })
         instance = made
         return made
     }

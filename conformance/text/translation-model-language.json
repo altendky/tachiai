@@ -1,0 +1,69 @@
+{
+  "function": "translation_model_language",
+  "description": "The model collection's tag (#1751) for a plain language subtag as the translation rules use it: a Source language, a detected language or the device language.",
+  "cases": [
+    {
+      "name": "Chinese is Simplified Chinese",
+      "input": {
+        "language": "zh"
+      },
+      "expected": "zh-Hans"
+    },
+    {
+      "name": "Norwegian is Bokmål",
+      "input": {
+        "language": "no"
+      },
+      "expected": "nb"
+    },
+    {
+      "name": "Bokmål",
+      "input": {
+        "language": "nb"
+      },
+      "expected": "nb"
+    },
+    {
+      "name": "Nynorsk",
+      "input": {
+        "language": "nn"
+      },
+      "expected": "nn"
+    },
+    {
+      "name": "Java's former Hebrew",
+      "input": {
+        "language": "iw"
+      },
+      "expected": "he"
+    },
+    {
+      "name": "Java's former Indonesian",
+      "input": {
+        "language": "in"
+      },
+      "expected": "id"
+    },
+    {
+      "name": "Filipino is Tagalog",
+      "input": {
+        "language": "fil"
+      },
+      "expected": "tl"
+    },
+    {
+      "name": "Japanese",
+      "input": {
+        "language": "ja"
+      },
+      "expected": "ja"
+    },
+    {
+      "name": "English",
+      "input": {
+        "language": "en"
+      },
+      "expected": "en"
+    }
+  ]
+}

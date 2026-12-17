@@ -18,6 +18,11 @@
       "expected": "TachiaiAbemaRenewal TIMER_SCHEDULED"
     },
     {
+      "name": "a renewal timer's minutes until expiry and until it is due, either of which may have passed",
+      "input": {"tag":"abemaRenewal","event":"TIMER_SCHEDULED","fields":[{"key":"expiresInMin","value":{"kind":"number","value":95}},{"key":"dueInMin","value":{"kind":"number","value":-5}}]},
+      "expected": "TachiaiAbemaRenewal TIMER_SCHEDULED expiresInMin=95 dueInMin=-5"
+    },
+    {
       "name": "a camelCase event is written as an enum name",
       "input": {"tag":"viewer","event":"playbackHealth","fields":[{"key":"slot","value":{"kind":"name","value":"A"}},{"key":"health","value":{"kind":"name","value":"PLAYING"}}]},
       "expected": "TachiaiPrototype PLAYBACK_HEALTH slot=A health=PLAYING"

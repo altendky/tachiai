@@ -707,7 +707,7 @@ public final class AbemaRenewals {
         guard automatic, let generation else { return }
         let slot = AbemaTimerSlot(generation: generation)
         entry.timer = slot
-        log(AbemaAccountLog.renewal("TIMER_SCHEDULED"))
+        log(scheduled("TIMER_SCHEDULED", generation, dueWallMs: abemaRenewalDueWallMs(generation: generation)))
         armTimer(entry, slot)
     }
 
@@ -763,8 +763,30 @@ public final class AbemaRenewals {
     /// the core's recheck time without spending an attempt.
     private func reconcileJob(_ entry: AbemaRenewalEntry) async {
         let generation = entry.record.flatMap { $0.expiresAtMs > $0.acceptedAtMs ? Self.generation($0) : nil }
-        do { try await ledger.reconcile(entry.id, generation) } catch { return disable() }
+        let prior = ledger.plan(entry.id)
+        let plan: AbemaRenewalPlan?
+        do { plan = try await ledger.reconcile(entry.id, generation) } catch { return disable() }
+        if let plan, plan != prior, plan.pending {
+            log(scheduled("JOB_SCHEDULED", plan.generation, dueWallMs: plan.dueWallMs))
+        }
         armJob(entry)
+    }
+
+    /// A renewal plan's line. Debug builds also give the whole minutes until
+    /// the grant expires and until the renewal is due, for timing a device
+    /// test; Release builds name the event only.
+    private func scheduled(_ event: String, _ generation: AbemaGrantGeneration, dueWallMs: Int64) -> String {
+        #if DEBUG
+        let now = clock.wallMs()
+        return AbemaAccountLog.renewal(
+            event,
+            [
+                DiagnosticField(key: .expiresInMin, value: .number(value: (generation.expiresWallMs - now) / 60_000)),
+                DiagnosticField(key: .dueInMin, value: .number(value: (dueWallMs - now) / 60_000)),
+            ])
+        #else
+        return AbemaAccountLog.renewal(event)
+        #endif
     }
 
     private func armJob(_ entry: AbemaRenewalEntry) {

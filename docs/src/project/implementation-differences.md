@@ -491,7 +491,9 @@ per instance, an open sign-in page holds it, and the ledger's plan is kept in
 an encrypted record (`model-abema-renewal-jobs`, the core's document). iOS
 gives an app no closed-app execution like Android's job, so the timer and the
 job run only while the app is open; a renewal in flight ends when the app
-leaves the screen, and a plan that came due meanwhile runs when it returns.
+leaves the screen, and a plan that came due meanwhile runs when it returns. So
+an account that expired while the app was closed shows the renewing line
+before playback more often than on Android ([UX-040](ux-variations.md)).
 Before the viewer opens, each ABEMA instance whose startup kept a route waits
 for its readiness as Android's picker does, showing the renewing message while
 a renewal runs, and the core's readiness message if one fails. The account

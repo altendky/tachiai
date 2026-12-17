@@ -408,6 +408,10 @@ carries the account's grant, within these limits:
   sign-in is not offered there. This visible difference comes from the
   platform (UX-038); ABEMA's free content still plays.
 
+Automatic renewal ([#1777](https://github.com/altendky/tachiai/issues/1777))
+opens ABEMA's account page out of sight with the same extension, permissions
+and data store as sign-in, and no new page access.
+
 ## ABEMA live channels on iPhone — 2026-12-15
 
 On 2026-12-15 the user approved how the iPhone app plays ABEMA's live channels

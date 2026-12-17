@@ -243,6 +243,26 @@ final class AbemaRenewalsTests: XCTestCase {
         assertNothingRevealed()
     }
 
+    func testThePlanSaysWhenItsGrantExpiresAndWhenItIsDue() async throws {
+        try await save(lifetimeMs: 7_200_000)
+        let renewals = make(page: { _, _ in })
+        await renewals.start([instance])
+        let line = try XCTUnwrap(lines.first { $0.hasPrefix("TachiaiAbemaRenewal TIMER_SCHEDULED") })
+        #if DEBUG
+        // Due 15 minutes before the two-hour grant expires.
+        let minutes = Dictionary(
+            uniqueKeysWithValues: line.split(separator: " ").dropFirst(2).compactMap { field -> (String, Int)? in
+                let parts = field.split(separator: "=")
+                guard parts.count == 2, let value = Int(parts[1]) else { return nil }
+                return (String(parts[0]), value)
+            })
+        XCTAssertTrue((119...120).contains(minutes["expiresInMin"] ?? 0), line)
+        XCTAssertTrue((104...105).contains(minutes["dueInMin"] ?? 0), line)
+        #else
+        XCTAssertEqual(line, "TachiaiAbemaRenewal TIMER_SCHEDULED")
+        #endif
+    }
+
     func testAPlanThatGotNoGrantLeavesTheAccount() async throws {
         let first = try await save(lifetimeMs: 7_200_000)
         let renewals = make { _, page in page.refused() }

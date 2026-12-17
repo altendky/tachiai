@@ -967,6 +967,7 @@ functions! {
     abema_email_registration_id(url);
     abema_email_request_origins_allowed(origins);
     abema_email_request_pattern();
+    abema_email_page_pattern();
     abema_approval_resource_filters();
     reveal_abema_email_candidate_bearer(url, method, authorizations);
     abema_bearer_device_id(bearer, user_id, expires_at_ms, now_ms) -> Result;

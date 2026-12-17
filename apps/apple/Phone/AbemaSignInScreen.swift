@@ -242,9 +242,12 @@ extension AbemaSignInBrowser: WKNavigationDelegate, WKUIDelegate {
 /// The app's own WebExtension for one sign-in page (iOS 18.4 or later): a
 /// background page and nothing else. It may observe only ABEMA's email
 /// request (the core's pattern), reads only its `Authorization` values and
-/// sends them, with its URL and method, to the app. It has no content
-/// script, and no page can message it. It is unloaded when the sign-in page
-/// closes. Each step it reaches is logged by a fixed name (`AbemaSignInStep`).
+/// sends them, with its URL and method, to the app. WebKit gives it a page's
+/// request only when it may also access the page, so it is also granted
+/// `abema.tv`'s pages (the core's page pattern), and nothing more. It has no
+/// content script and no scripting, and no page can message it. It is
+/// unloaded when the sign-in page closes. Each step it reaches is logged by a
+/// fixed name (`AbemaSignInStep`).
 @available(iOS 18.4, *)
 @MainActor
 private final class AbemaSignInObserver: NSObject, WKWebExtensionControllerDelegate {
@@ -274,9 +277,10 @@ private final class AbemaSignInObserver: NSObject, WKWebExtensionControllerDeleg
     init(store: WKWebsiteDataStore, signIn: AbemaSignIn) async throws {
         self.signIn = signIn
         let pattern = AbemaSignIn.observedPattern
+        let page = AbemaSignIn.pagePattern
         let directory = FileManager.default.temporaryDirectory.appending(path: "abema-sign-in", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Self.manifest(pattern).write(to: directory.appending(path: "manifest.json"))
+        try Self.manifest([pattern, page]).write(to: directory.appending(path: "manifest.json"))
         try Self.background(pattern).write(to: directory.appending(path: "background.js"))
         let webExtension = try await WKWebExtension(resourceBaseURL: directory)
         let setup = WKWebExtensionController.Configuration.nonPersistent()
@@ -288,6 +292,7 @@ private final class AbemaSignInObserver: NSObject, WKWebExtensionControllerDeleg
         context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission.webRequest)
         context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission.nativeMessaging)
         context.setPermissionStatus(.grantedExplicitly, for: try WKWebExtension.MatchPattern(string: pattern))
+        context.setPermissionStatus(.grantedExplicitly, for: try WKWebExtension.MatchPattern(string: page))
         try controller.load(context)
         signIn.note(.extensionLoaded)
         // Not awaited: a background page that has not loaded observes nothing,
@@ -318,16 +323,16 @@ private final class AbemaSignInObserver: NSObject, WKWebExtensionControllerDeleg
     }
 
     /// The manifest: a background page, `webRequest` and native messaging,
-    /// and the one request's pattern. No content script, no page access and
-    /// nothing externally connectable.
-    private static func manifest(_ pattern: String) throws -> Data {
+    /// and the request's and pages' patterns. No content script, no
+    /// scripting and nothing externally connectable.
+    private static func manifest(_ patterns: [String]) throws -> Data {
         try JSONSerialization.data(withJSONObject: [
             "manifest_version": 3,
             "name": "Tachiai ABEMA sign-in",
             "version": "1.0",
             "background": ["scripts": ["background.js"], "persistent": false],
             "permissions": ["webRequest", "nativeMessaging"],
-            "host_permissions": [pattern],
+            "host_permissions": patterns,
         ] as [String: Any])
     }
 

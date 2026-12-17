@@ -269,6 +269,18 @@ pub fn abema_email_request_pattern() -> String {
     format!("{EMAIL_PREFIX}*{EMAIL_SUFFIX}")
 }
 
+/// The WebExtension match pattern of the pages the email request is
+/// captured from: every `https` page of `abema.tv`, the host
+/// [`abema_approval_trusted_email_page`] trusts (iPhone and iPad, #1777).
+/// WebKit gives a listener a page's request only when the extension may
+/// also access the page, so the observer needs this beside
+/// [`abema_email_request_pattern`]; the host still checks the page with
+/// [`abema_approval_trusted_email_page`].
+#[export]
+pub fn abema_email_page_pattern() -> String {
+    "https://abema.tv/*".to_owned()
+}
+
 /// The approval browser's resource rule as WebKit content-rule `url-filter`
 /// patterns, for a browser that blocks every other load (iPhone and iPad):
 /// any `https` URL on the account pages' hosts or a provider-owned

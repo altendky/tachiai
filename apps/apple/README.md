@@ -172,9 +172,11 @@ real user agent, no added script and no message handler.
 On iOS 18.4 and later, an app-owned WebExtension (`WKWebExtension`) observes
 ABEMA's own email request, as Android's approval browser does
 ([security boundary](../../docs/src/project/security-and-privacy.md#abema-sign-in-on-iphone-and-ipad--2026-12-16)):
-a background page with `webRequest` and native messaging, host permission only
-for the core's pattern of that request (`abema_email_request_pattern`), and no
-content script. It sends the request's URL, method and `Authorization` values to
+a background page with `webRequest` and native messaging, and no content
+script or scripting. Its listener is limited to the core's pattern of that
+request (`abema_email_request_pattern`). WebKit gives an extension a page's
+request only when it may also access the page, so its host permissions are
+that pattern and `abema.tv`'s pages (`abema_email_page_pattern`). It sends the request's URL, method and `Authorization` values to
 the app; the app keeps a grant only from ABEMA's account page, checks it with
 the core, and verifies it with ABEMA when the user returns, as Android does.
 Nothing goes back to the page or the extension. The extension is unloaded when

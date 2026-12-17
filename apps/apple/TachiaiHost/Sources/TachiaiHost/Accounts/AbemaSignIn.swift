@@ -146,6 +146,11 @@ public final class AbemaSignIn: Identifiable {
     /// The match pattern of the one request the extension may observe.
     public static var observedPattern: String { abemaEmailRequestPattern() }
 
+    /// The match pattern of the pages it may observe that request from:
+    /// WebKit gives the extension a page's request only when it may also
+    /// access the page.
+    public static var pagePattern: String { abemaEmailPagePattern() }
+
     /// The page's content-rule filters: every other load is blocked.
     public static var resourceFilters: [String] { abemaApprovalResourceFilters() }
 

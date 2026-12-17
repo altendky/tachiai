@@ -352,10 +352,16 @@ carries the account's grant, within these limits:
   headers. The app adds no script and no message handler to the page, and
   declares nothing externally connectable, so no script in the page can reach
   the extension or the app.
-- **Narrow scope.** Its host permission is only the core's pattern of ABEMA's
+- **Narrow scope.** Its listener observes only the core's pattern of ABEMA's
   email-registration request (`abema_email_request_pattern`), and it reads only
-  that request's `Authorization` values. It is unloaded when the sign-in page
-  closes: on Return to Tachiai, Cancel, the deadline, or a failure.
+  that request's `Authorization` values. WebKit gives an extension a page's
+  request only when it may also access the page, so on 2026-12-16 the user
+  also allowed host permission for `abema.tv`'s pages
+  (`abema_email_page_pattern`), the page the app already trusts
+  ([decision](https://github.com/altendky/tachiai/issues/1777#issuecomment-7792379534)).
+  It has no scripting permission, so it still cannot read or change a page.
+  It is unloaded when the sign-in page closes: on Return to Tachiai, Cancel,
+  the deadline, or a failure.
 - **One-way.** The request's URL, method and `Authorization` values go to the
   app over the extension's native messaging. Nothing goes from the app to the
   extension or the page. The app keeps a grant only when the page showing is

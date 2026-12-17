@@ -15,6 +15,8 @@ secur = "secur"
 fpr = "fpr"
 # Simulator device identifier field in `xcrun simctl` output.
 udid = "udid"
+# whatlang's name for Thai (`Lang::Tha`).
+tha = "tha"
 
 [files]
 # Upstream notices, copyright names and patch context must remain verbatim, and

@@ -499,7 +499,11 @@ functions! {
     translation_availability(unsupported_target, models);
     translation_settings_text(line);
     // The shared translator's models (#1751).
+    translation_identify(text);
     translation_model_limits();
+    translation_model_language(language);
+    translation_model_target(locale_tag);
+    translation_model_target_supported(records, target, low_memory) -> Result;
     translation_model_choice(records, source, target, low_memory) -> Result;
     translation_model_download_due(enabled, failed_at_ms, now_ms);
     translation_model_records_due(fetched_at_ms, now_ms);

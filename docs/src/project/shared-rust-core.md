@@ -116,7 +116,11 @@ Android's parsers check. RustCrypto's `aes` and `ctr`, without default
 features, decrypt `cenc` fMP4 segments in memory for a player without Clear
 Key (#1733). `ruzstd`, with only its `std` feature, decompresses the
 shared translator's models as they download (#1751); the SHA-256 of both
-forms checks them, so its frame checksum is not computed. The
+forms checks them, so its frame checksum is not computed. `whatlang`,
+without default features, identifies a provider text's language for the
+Auto Source language where the translator has no identification (#1751); its
+crate archive leaves out its MIT license text, so `packages/core-ffi/licenses/`
+keeps a copy from its repository at the release's tag. The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
@@ -2438,8 +2442,8 @@ projections, which it checks with `abema_json_check` before decoding them.
 
 `packages/core/src/translation` holds the rules of translation (#643, #765)
 and of text in the video (#664), ported from Android, whose results are the
-shared rule (#1383). Only Android translates today; a web or desktop version
-(#950) would use the same functions. Recognized text and translations pass
+shared rule (#1383). Android and the iPhone (#1751) translate provider text;
+a web or desktop version (#950) would use the same functions. Recognized text and translations pass
 through the core in memory only: neither the core nor a host logs, stores or
 sends them. Text recognition, translation and their models stay native.
 
@@ -2450,7 +2454,7 @@ sends them. Text recognition, translation and their models stay native.
 | Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed` | `FrameTextTranslation.kt`, `NativePairViewer.kt` |
 | Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_detail_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
 | Stable text (#664) | `frame_text_block` (a block's text and line height from the recognizer's lines, #1496), `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `MlKitFrameTextRecognizer.kt`, `FrameTextTranslation.kt` |
-| Translating provider text (#643, #765) | `translation_source_languages`, `translation_source_language_valid`, `translation_source_language_label`, `translation_limits`, `translation_wanted`, `translation_target_language`, `translation_source`, `translation_keeps_original`, `translation_model_retry_due`, `translation_availability`, `translation_settings_text` | `ProviderTextTranslation.kt`, `ProviderTextTranslationSettings.kt`, `MlKitTextTranslationEngine.kt` |
+| Translating provider text (#643, #765) | `translation_source_languages`, `translation_source_language_valid`, `translation_source_language_label`, `translation_limits`, `translation_wanted`, `translation_target_language`, `translation_source`, `translation_keeps_original`, `translation_model_retry_due`, `translation_availability`, `translation_settings_text`, `translation_identify` (the Auto Source language for a translator without identification, #1751: `whatlang`, kept only at `translation_limits`' confidence) | `ProviderTextTranslation.kt`, `ProviderTextTranslationSettings.kt`, `MlKitTextTranslationEngine.kt`; on the iPhone `ProviderText.swift`, `ProviderTextTranslator.swift`, `ProviderTextPage.swift` |
 | Glossary (#1752) | `glossary_new`, `glossary_from_batches` (batches with their own title-match words, boundary terms and entries with a `standalone` option), `glossary_applies` (a batch's title-match words in a stream's names: sumo programmes only, user decision 2026-12-16), `glossary_select` (only the batches that apply), `glossary_airing` (a live channel's airing programme among those names, and when to look up its schedule), `glossary_mismatches`, `glossary_merge`, `sumo_terms_glossary`, `sumo_glossary_words`, `frame_text_glossary`, `provider_text_glossary` (one provider text with the batches that apply to it or its stream's names, #1771) | `FrameTextTranslation.kt`, `FrameTextAiringLookup.kt`, `FrameTextOverlay.kt`, `ProviderTextTranslation.kt` |
 | Glossary lists (#1752) | `glossary_lists_recent` (the two most recent editions, user decision 2026-12-15), `glossary_lists_entries` (them combined with `glossary_merge`, newer first) | Used through `sumo_glossary` |
 | JSA rikishi names (#1752) | `sumo_glossary` (two batches from `providers/jsa/sumo-glossary.json`: the sumo terms, then the shipped and given name lists' two most recent basho, one-kanji names standalone), `sumo_names_recent`, `jsa_banzuke_requests`, `jsa_profile_url`, `jsa_banzuke_parse`, `jsa_profile_name_parse`, `jsa_names_needed`, `jsa_names_list` (names only: id, kanji, kana and official romaji per basho, user decision 2026-12-16) | `FrameTextTranslation.kt`; on the iPhone `SumoGlossary.swift`; `tools/jsa-names` writes the shipped `providers/jsa/rikishi-names.json`, which the core embeds |
@@ -2504,8 +2508,9 @@ instead of aborting. Text and translations stay in memory.
 (`TACHIAI_TRANSLATOR_MODELS`; ignored by default). On 2026-12-16 it passed
 with Firefox's Japanese-to-English 3.1 `base-memory` model on x86-64 Linux
 and on an arm64 Mac in CI (the Ruy and NEON path iOS uses), four texts in
-about 0.16 s; the iOS and tvOS apps link the library, but no Apple device
-or Simulator has translated yet.
+about 0.16 s. The iPhone translates provider text with it (`BergamotEngine.swift`):
+one model set per pair through English, at most two loaded, its Simulator
+tests with a stand-in translator.
 
 The models are Firefox's, from the Remote Settings collection
 `translations-models-v2`, downloaded zstd-compressed from its attachment
@@ -2514,7 +2519,8 @@ does the HTTP requests and file effects:
 
 | Area | Exports |
 | --- | --- |
-| Where models come from, size and time bounds | `translation_model_limits` |
+| Where models come from, size and time bounds | `translation_model_limits` (also where a host keeps the records list as fetched) |
+| Language tags | `translation_model_language` (a provider text's language as the models name it: `zh` is `zh-Hans`, `no` is `nb`), `translation_model_target` (the device locale as a target: `zh-Hant` for Traditional Chinese), `translation_model_target_supported` (whether any model translates into it) |
 | Which files translate a pair | `translation_model_choice` (the records list as fetched, a pair and whether the host is low-memory: the newest released complete set, Firefox's Android models on phones and TVs, through English when there is no direct model) |
 | When a host may fetch | `translation_model_download_due` (only while a translation switch is on, as ML Kit's models, #643; five minutes after a failure), `translation_model_records_due` (a week) |
 | Checking a download as it arrives | `translation_model_download_new`, `translation_model_download_push` (compressed bytes in, decompressed bytes out; sizes and both SHA-256 checked at the end), `translation_model_download_progress` |

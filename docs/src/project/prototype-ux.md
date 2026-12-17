@@ -2621,7 +2621,7 @@ Only the engine differs; see the
     Russian Cyrillic, and so on. Latin-script languages are not checked.
 - **On-device.** Provider text is translated on the device and is not sent to
   a translation service. Turning a provider's translation on allows a one-time model
-  download from the platform's engine, about 30 MB per source language.
+  download from the platform's engine, tens of MB per source language.
 - **Unavailable.** If the device language or a source language is unsupported,
   or a model cannot be downloaded, originals stay and the setting says
   translation is unavailable. A failed download is retried after 5 minutes.

@@ -4,7 +4,8 @@ import TachiaiCore
 /// The sumo glossary the app applies (Android's `recognizedTextGlossary`,
 /// #1752): the shared core's sumo terms and the rikishi names of the two most
 /// recent basho among those the app ships and those it stored after checking
-/// the JSA's list (`JsaNamesUpdates`), each batch with its own rules. The
+/// the JSA's list (`JsaNamesUpdates`), each batch with its own rules.
+/// Provider text applies it (`ProviderTextTranslation`). The
 /// core builds it; the shipped one once, on first use, and another each time
 /// the stored lists change, which replaces it for what asks next.
 final class SumoGlossary: @unchecked Sendable {

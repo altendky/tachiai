@@ -6,7 +6,8 @@ slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
 screen, the Routes page, the Providers page, a Twitch and an ABEMA provider's
-page, the viewer and the Open-source licenses pages. Of ABEMA's streams, episodes
+page with its Provider text settings, the viewer and the Open-source licenses
+pages. Of ABEMA's streams, episodes
 and live channels can be watched; broadcasts can only be found and added. The Apple TV
 app has no product screens: its single screen is a build and loading check, not
 the common Tachiai UX.
@@ -222,11 +223,26 @@ what the bridge refused, and never a key, host name or address. The tests run
 the Go bridge against peers on the loopback interface, which let nothing
 further.
 
+## Provider text
+
+Each provider's page has Android's **Provider text** switch and **Source
+language** (#765), stored in the same record (`model-text-settings`). While a
+switch is on, `ProviderTextTranslation` shows that provider's titles, tab and
+group names, channel names and episode titles translated into the device's
+first preferred language once a translation is ready, and the original until
+then; search, saved streams and matching keep the original. The core decides
+what is translated, the glossary, what an answer means and the settings'
+words. `BergamotEngine` translates with the core's Bergamot and Firefox's
+models, fetched from Mozilla only while a switch is on and kept in Application
+Support outside backups; the core identifies the language for **Auto**
+([#1751](https://github.com/altendky/tachiai/issues/1751)). Tests use a
+stand-in translator: the models are tens of MB.
+
 ## Rikishi names
 
-While the app is in the foreground, `Translation/JsaNamesUpdates.swift` checks the Japan
-Sumo Association's English banzuke for new or renamed rikishi about once a
-day, as Android does ([#1796](https://github.com/altendky/tachiai/issues/1796)):
+While the app is in the foreground, `Translation/JsaNamesUpdates.swift`
+checks the Japan Sumo Association's English banzuke for new or renamed rikishi
+about once a day, as Android does ([#1796](https://github.com/altendky/tachiai/issues/1796)):
 one request at a time, at least 1.5 seconds apart, to `www.sumo.or.jp` over
 the device's own connection rather than a provider's route, with no cookies,
 caches or redirects. The shared core decides when a check is due, each
@@ -234,7 +250,8 @@ request, what its answer means and what is kept: the names alone (id, kanji,
 kana and official romaji) of at most the two most recent basho the app does
 not ship, in `Library/Application Support/jsa-names/jsa-names.json`, outside
 backups, replaced atomically under a lock file beside it. A stored list
-replaces the app's sumo glossary (`SumoGlossary`) at once. A check that fails
+replaces the app's sumo glossary (`SumoGlossary`), which provider text uses,
+at once. A check that fails
 is quiet and is tried again after an hour, doubling up to a day; one stopped
 because the app left counts as one that failed.
 

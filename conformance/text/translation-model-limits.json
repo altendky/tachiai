@@ -13,7 +13,8 @@
         "fileMaxDecompressedBytes": 134217728,
         "recordsCheckIntervalMs": 604800000,
         "retryAfterMs": 300000,
-        "directory": "translation-models"
+        "directory": "translation-models",
+        "recordsPath": "translation-models/records.json"
       }
     }
   ]

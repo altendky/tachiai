@@ -34,5 +34,21 @@ enum AbemaAccountLog {
         diagnosticLine(tag: .abemaAccount, fields: [DiagnosticField(key: .event, value: .name(value: event))])
     }
 
+    /// A renewal's step, by a fixed name (`TachiaiAbemaRenewal EVENT …`, as
+    /// Android's renewal lines): never a grant, URL or account.
+    static func renewal(_ event: String, _ fields: [DiagnosticField] = []) -> String {
+        diagnosticEventLine(tag: .abemaRenewal, event: event, fields: fields)
+    }
+
+    /// A renewal's account request and its HTTP status.
+    static func renewalCheck(http: Int32) -> String {
+        diagnosticLine(
+            tag: .abemaRenewal,
+            fields: [
+                DiagnosticField(key: .phase, value: .name(value: "RENEWAL_CHECK")),
+                DiagnosticField(key: .http, value: .number(value: Int64(http))),
+            ])
+    }
+
     static func write(_ line: String) { TwitchAccountLog.write(line) }
 }

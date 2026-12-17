@@ -160,6 +160,31 @@ final class AbemaAccountAccessTests: XCTestCase {
         XCTAssertFalse(held)
     }
 
+    func testAPlayingFeedKeepsItsAccountsVerifiedRenewal() async throws {
+        let first = try await Self.save(store, clock)
+        let renewals = AbemaAccountAccessTests.Renewed()
+        let access = AbemaAccountAccess(
+            records: records, exchange: server, clock: clock.clock, log: lines.add,
+            renewed: { instance, saved, held in await renewals.succeeds(instance, saved, held) })
+        guard case .success(.account(let grant)) = await acquire(access) else { return XCTFail("no account") }
+        XCTAssertEqual(grant.account, first)
+        clock.advance(1_000)
+        // The same account, saved again by a renewal.
+        let renewed = try await Self.save(store, clock)
+        await renewals.set(instance, from: first, to: renewed)
+        let held = await access.held(instance, grant)
+        XCTAssertTrue(held)
+    }
+
+    /// Which saved accounts a renewal made of which.
+    actor Renewed {
+        private var chain: [String: (from: AbemaSavedAccount, to: AbemaSavedAccount)] = [:]
+        func set(_ instance: String, from: AbemaSavedAccount, to: AbemaSavedAccount) { chain[instance] = (from, to) }
+        func succeeds(_ instance: String, _ saved: AbemaSavedAccount, _ held: AbemaSavedAccount) -> Bool {
+            chain[instance].map { $0.from == held && $0.to == saved } ?? false
+        }
+    }
+
     // MARK: Before playback
 
     func testTheStartupHoldsAGuestsRouteWithoutARequest() async {

@@ -391,9 +391,9 @@ a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's account signs in, is checked and is forgotten as on
-Android, and episodes and live channels play with it, but it is not yet
-renewed automatically, broadcast slots still play as a guest, and the page
-lists what a guest finds. A provider's page has no text
+Android, is renewed automatically while the app is open, and episodes and
+live channels play with it, but broadcast slots still play as a guest, and
+the page lists what a guest finds. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
 no frame text or Setup pages. These are temporary gaps of
 an unfinished app
@@ -436,7 +436,31 @@ the route, where Android's browser fetches them itself, so the iPhone has no
 When the app returns from another app, the sign-in page's route is started
 again and the page takes its new proxies, since the app closes route engines
 iOS may have suspended. As on desktop, a closing page's grant is verified at
-once; automatic renewal is not there yet.
+once.
+
+A saved ABEMA account is renewed there as on Android
+([#1777](https://github.com/altendky/tachiai/issues/1777)), by desktop's port
+(`abema-account.ts`) of Android's timer, job, readiness and renewal
+operation, with the shared core's rules. A renewal opens ABEMA's account page
+out of sight with the sign-in page's browser, the instance's own website data,
+its route, rules and extension; ABEMA's remembered login makes its email
+request there, and its grant must decode, name the saved account, which the
+profile and email checks confirm over the route, and expire later before it
+replaces the saved grant (`abema_renewal_candidate_verdict`); a grant, Forget
+or sign-in that changed first keeps it from being saved. Nothing is entered on
+the page. As on desktop, the website data is per instance, so one renewal runs
+per instance, an open sign-in page holds it, and the ledger's plan is kept in
+an encrypted record (`model-abema-renewal-jobs`, the core's document). iOS
+gives an app no closed-app execution like Android's job, so the timer and the
+job run only while the app is open; a renewal in flight ends when the app
+leaves the screen, and a plan that came due meanwhile runs when it returns.
+Before the viewer opens, each ABEMA instance whose startup kept a route waits
+for its readiness as Android's picker does, showing the renewing message while
+a renewal runs, and the core's readiness message if one fails. The account
+section renews an expired grant before its first check, as on Android. A
+feed keeps playing after a renewal saved the same account's successor, as
+Android's leases follow it. The extension needs iOS 18.4, so earlier systems
+do not renew.
 
 A saved ABEMA account plays there as on Android
 ([#1777](https://github.com/altendky/tachiai/issues/1777)). Before playback the
@@ -454,14 +478,9 @@ Behind the scenes, one process owns the account, so a viewer's feeds of the
 same account share one validation in memory, where Android's service shares
 it across processes. The startup's account reads carry no transport evidence,
 so a route that cannot reach ABEMA is rejected as a temporary failure. Premium
-and Chase are not re-checked, because account slots are not there yet. These
-are temporary gaps, not approved UX differences: without renewal or Android's
-readiness check, an expired account holds its route and fails its feeds with
-the account message, where Android renews it first or shows its renewing
-message in the picker (merged ahead of renewal by the
-[user's choice](https://github.com/altendky/tachiai/issues/1777#issuecomment-7809658343));
-and broadcast slots play as a guest, without the
-account's Premium, Chase or channel context.
+and Chase are not re-checked, because account slots are not there yet. This
+is a temporary gap, not an approved UX difference: broadcast slots play as a
+guest, without the account's Premium, Chase or channel context.
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,

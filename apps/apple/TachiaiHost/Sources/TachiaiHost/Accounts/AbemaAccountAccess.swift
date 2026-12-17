@@ -32,6 +32,9 @@ public actor AbemaAccountAccess {
     private let exchange: any AbemaAccountExchange
     private let clock: AccountClock
     private let log: @Sendable (String) -> Void
+    /// Whether the saved account is a verified renewal of the one a feed
+    /// holds (`AbemaRenewals.succeeds`).
+    private let renewed: @Sendable (_ instance: String, _ saved: AbemaSavedAccount, _ held: AbemaSavedAccount) async -> Bool
     private let limits = abemaAccountLimits()
     /// The latest wall time each instance's account was found usable: a
     /// clock set back before it refuses the account.
@@ -42,12 +45,14 @@ public actor AbemaAccountAccess {
 
     init(
         records: RecordStore, exchange: any AbemaAccountExchange, clock: AccountClock,
-        log: @escaping @Sendable (String) -> Void = AbemaAccountLog.write
+        log: @escaping @Sendable (String) -> Void = AbemaAccountLog.write,
+        renewed: @escaping @Sendable (String, AbemaSavedAccount, AbemaSavedAccount) async -> Bool = { _, _, _ in false }
     ) {
         self.records = records
         self.exchange = exchange
         self.clock = clock
         self.log = log
+        self.renewed = renewed
     }
 
     // MARK: Before playback
@@ -127,7 +132,10 @@ public actor AbemaAccountAccess {
     /// the saved one, accepted no later than now and not expired (Android's
     /// account monitor). Forget, another sign-in or the expiry end it.
     func held(_ instance: String, _ grant: AbemaFeedGrant) async -> Bool {
-        guard case .some(.some(let saved)) = await read(instance), saved == grant.account else { return false }
+        // A renewal's same-account successor keeps the feed, as Android's
+        // lease follows it.
+        guard case .some(.some(let saved)) = await read(instance) else { return false }
+        if saved != grant.account, !(await renewed(instance, saved, grant.account)) { return false }
         let now = clock.wallMs()
         guard
             abemaAccountWallUsable(

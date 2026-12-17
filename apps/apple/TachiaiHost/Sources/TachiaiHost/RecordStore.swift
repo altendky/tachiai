@@ -26,6 +26,9 @@ public struct Record: Sendable {
     public static let pairOffsets = Record("model-pair-offsets", limit: documentByteLimits().pairOffsets)
     public static let replayPositions = Record("model-replay-positions", limit: documentByteLimits().replayPositions)
     public static let routeInventory = Record("model-route-inventory", limit: documentByteLimits().routeInventory)
+    /// ABEMA's renewal plans: the core's ledger document, as Android's
+    /// `AbemaRenewalJobLedger` file holds it (#1777).
+    static let abemaRenewalJobs = Record("model-abema-renewal-jobs", limit: UInt32(abemaRenewalLedgerLimits().bytes))
 
     /// One provider instance's configured streams.
     static func streamList(_ instance: String) -> Record {

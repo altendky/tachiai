@@ -54,10 +54,11 @@ struct AbemaGrantStore: Sendable {
     }
 
     /// Saves `grant`, accepted at `acceptedAtMs`, in place of the record,
-    /// unless `gate` closed by the time it is written: then nothing is written
-    /// and the result is nil. Also returns what it replaced, for `restore`.
+    /// unless `gate` closed by the time it is written, or (a renewal) the
+    /// saved account is no longer `expected`: then nothing is written and the
+    /// result is nil. Also returns what it replaced, for `restore`.
     func replace(
-        _ grant: AbemaCandidate, acceptedAtMs: Int64, gate: AbemaCommitGate
+        _ grant: AbemaCandidate, acceptedAtMs: Int64, gate: AbemaCommitGate, expected: AbemaSavedAccount? = nil
     ) async throws(AbemaGrantStoreError) -> (saved: AbemaSavedAccount, replaced: Data?)? {
         let instance = instance
         do {
@@ -67,6 +68,9 @@ struct AbemaGrantStore: Sendable {
                 let previous = try? stored.get()
                 // A record that cannot be read is replaced by a new one.
                 let readable = try? previous.map { try Self.grant($0, instance) }
+                if let expected {
+                    guard let readable, (try? Self.account(readable)) == expected else { return (nil, nil) }
+                }
                 let base = try readable ?? abemaGrantEmpty(instance: instance)
                 let next = try abemaGrantReplace(grant: base, userId: grant.userId, bearer: grant.bearer, nowMs: acceptedAtMs)
                 guard let saved = try Self.account(next) else { throw AbemaGrantStoreError() }

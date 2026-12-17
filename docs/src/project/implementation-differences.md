@@ -72,9 +72,8 @@ datatransport Firelog backend registration is removed too, so ML Kit's
 ([#751](https://github.com/altendky/tachiai/issues/751)). Models
 download from `dl.google.com` through Android's DownloadManager. That download
 uses the system network, not a provider's route, because it is not provider
-traffic. Phone and TV share the same code and settings. The same rules are
-expected to use Apple's Translation framework on iOS and macOS and Chrome's
-built-in Translator API on the web; neither is implemented. Whether text may
+traffic. Phone and TV share the same code and settings. The web app has no
+provider text translation yet. Whether text may
 be in a fixed source language written in its own script comes from the
 shared core (`text_may_be_in_language`,
 [#1357](https://github.com/altendky/tachiai/issues/1357)), by each
@@ -90,6 +89,45 @@ core applies the glossary to provider text before translation
 [#1771](https://github.com/altendky/tachiai/issues/1771)); Android passes
 each text's stream names and uses the process-wide sumo glossary it builds
 for text in the video.
+
+The iPhone translates provider text
+([#1751](https://github.com/altendky/tachiai/issues/1751)) with the shared
+core's Bergamot translator (`TextTranslator`) and Firefox's translation
+models, so that later implementations can share one translator in the core.
+The same core rules choose the text, the Source language, the answers and
+the settings' wording as on Android. Which model set serves a language pair,
+through English when there is no direct one, how each file is fetched,
+checked and stored, and which directories are stale come from the core
+(`translation_model_*`); the iPhone uses the smaller models made for
+Android. They are fetched only while a Translate provider text switch is on,
+from `firefox.settings.services.mozilla.com` (the models list) and
+`firefox-settings-attachments.cdn.mozilla.net` (the files), over the system
+network, never a provider's route, without following redirects. They are kept
+in the app's Application Support under `translation-models/`, outside backups.
+At most two models are loaded at once.
+
+Bergamot has no language identification, so the iPhone's Auto Source language
+uses the core's (`translation_identify`), the `whatlang` crate (MIT), with the
+same confidence threshold as ML Kit's identification on Android. It runs in
+the core, so every implementation can share it, and it is deterministic, so
+its conformance vectors pin its answers. Apple's `NLLanguageRecognizer` was
+not used because it would keep a second detection rule in Swift. `whatlang`
+answers fewer short texts than ML Kit: it reads kana as Japanese and Han
+alone as Chinese, and leaves some short or closely related text (Norwegian
+beside Danish, a short Arabic title) unclear, which keeps its original
+(UX-039, approved on 2026-12-17).
+A fixed Source language does not need identification.
+
+The device language is iOS's first preferred language
+(`Locale.preferredLanguages`), which the core maps to the models' tags
+(`translation_model_target`: `zh-Hant` for Traditional Chinese, `nb` for
+Norwegian) and a provider text's language to theirs
+(`translation_model_language`). Chinese provider text is translated with the
+Simplified Chinese models. The iPhone has no updater for the Japan Sumo
+Association's rikishi names, so its sumo glossary has the names the app
+ships ([#1796](https://github.com/altendky/tachiai/issues/1796)). It has no Translate text in video (#664). The iPhone translates its
+Find streams, configured streams, episodes and viewer labels as Android does;
+it has no waiting pane with a schedule's airing title.
 
 Android translates text in the video
 ([#664](prototype-ux.md#text-in-the-video--664)) by copying the main feed's

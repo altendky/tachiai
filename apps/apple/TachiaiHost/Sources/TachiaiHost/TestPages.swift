@@ -7,7 +7,8 @@ extension ProviderPages {
     /// For UI tests: records and keys that end with the launch, and answers
     /// made here in place of the providers', which approve a Twitch sign-in at
     /// its second poll. ABEMA's `pages` are real, with code and answers made
-    /// here: nothing they ask leaves them.
+    /// here: nothing they ask leaves them. Provider text is translated by a
+    /// stand-in that marks what it translated, with no model to fetch.
     public static func test(helper: AbemaHelper, pages: any AbemaPages) -> ProviderPages {
         let twitch = TestTwitch()
         let directory = FileManager.default.temporaryDirectory.appending(path: "test-\(UUID().uuidString)")
@@ -19,11 +20,22 @@ extension ProviderPages {
             abema: AbemaParts(
                 helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize,
                     playback: TestAbema.answers + helper.playback),
-                code: abema, pages: pages, connection: abema))
+                code: abema, pages: pages, connection: abema),
+            translation: ProviderTextTranslation(records: records, engine: { TestTranslation() }, locale: { "en-US" }))
         // ABEMA's sign-in page opens with nothing in it: the rules refuse it.
         made.abemaSignInStart = URL(string: "about:blank")
         return made
     }
+}
+
+/// Reads Latin text as French, and translates it into the device's English
+/// by marking it.
+private struct TestTranslation: TextTranslationEngine {
+    func identify(_ text: String) async -> String? { text.allSatisfy(\.isASCII) ? "fr" : nil }
+    func supports(target: String, enabled: Bool) async -> Bool? { target == "en" }
+    func supports(source: String, target: String, enabled: Bool) async -> Bool? { target == "en" }
+    func prepare(source: String, target: String, enabled: Bool) async throws {}
+    func translate(_ text: String, source: String, target: String) async throws -> String { "Translated: \(text)" }
 }
 
 /// Starts no route.

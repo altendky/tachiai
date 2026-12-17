@@ -3,7 +3,7 @@ import TachiaiCore
 import TachiaiHost
 
 /// A provider instance's page (Android's `StreamManagementScreen` with its
-/// provider header). Its text settings come later (#1607).
+/// provider header).
 /// A listing opened from another shows the page once more, as its next step,
 /// so that Back and the edge swipe return from it.
 struct ProviderInstancePage: View {
@@ -101,6 +101,7 @@ struct ProviderInstancePage: View {
                     .foregroundStyle(Palette.error)
             }
             if page.names != nil { ConnectionSection(page: page, importing: importing) }
+            if page.names != nil, let text = page.text { ProviderTextSection(text: text, enabled: !page.leaving) }
             if page.accountRead {
                 if let account = page.account { TwitchAccountSection(page: page, account: account) }
                 if let account = page.abemaAccount {

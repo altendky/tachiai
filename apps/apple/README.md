@@ -6,7 +6,8 @@ slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
 screen, the Routes page, the Providers page, a Twitch and an ABEMA provider's
-page, the viewer and the Open-source licenses pages. Of ABEMA's streams, episodes
+page with its Provider text settings, the viewer and the Open-source licenses
+pages. Of ABEMA's streams, episodes
 and live channels can be watched; broadcasts can only be found and added. The Apple TV
 app has no product screens: its single screen is a build and loading check, not
 the common Tachiai UX.
@@ -221,6 +222,21 @@ The log's `TachiaiRouteEngine` lines name engines' starts and ends, counts and
 what the bridge refused, and never a key, host name or address. The tests run
 the Go bridge against peers on the loopback interface, which let nothing
 further.
+
+## Provider text
+
+Each provider's page has Android's **Provider text** switch and **Source
+language** (#765), stored in the same record (`model-text-settings`). While a
+switch is on, `ProviderTextTranslation` shows that provider's titles, tab and
+group names, channel names and episode titles translated into the device's
+first preferred language once a translation is ready, and the original until
+then; search, saved streams and matching keep the original. The core decides
+what is translated, the glossary, what an answer means and the settings'
+words. `BergamotEngine` translates with the core's Bergamot and Firefox's
+models, fetched from Mozilla only while a switch is on and kept in Application
+Support outside backups; the core identifies the language for **Auto**
+([#1751](https://github.com/altendky/tachiai/issues/1751)). Tests use a
+stand-in translator: the models are tens of MB.
 
 ## Playback
 

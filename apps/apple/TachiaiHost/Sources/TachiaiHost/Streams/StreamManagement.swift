@@ -54,6 +54,8 @@ public final class StreamManagement {
     @ObservationIgnored private(set) var catalog: any StreamCatalog
     @ObservationIgnored private let lengths: ReplayLengths
     @ObservationIgnored private let store: ConfiguredStreamStore
+    /// Translates provider text for display (#643); nil shows it as supplied.
+    @ObservationIgnored private let translation: ProviderTextTranslation?
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
     /// The furthest entry of each listing that was on screen; -1 is the
     /// listing's beginning.
@@ -67,9 +69,10 @@ public final class StreamManagement {
     /// Nil for a service this version does not support.
     init?(
         instance: ProviderInstance, catalog: any StreamCatalog, lengths: ReplayLengths, records: RecordStore, failures: Failures,
-        wallMs: @escaping @Sendable () -> Int64
+        wallMs: @escaping @Sendable () -> Int64, translation: ProviderTextTranslation? = nil
     ) {
         guard let provider = serviceKey(instance.service) else { return nil }
+        self.translation = translation
         self.catalog = catalog
         self.lengths = lengths
         self.failures = failures
@@ -88,7 +91,7 @@ public final class StreamManagement {
     public var rows: [Row]? {
         session.streams.map { streams in
             streams.map { stream in
-                let title = stream.displayTitle
+                let title = providerTitle(stream.displayTitle, of: stream.entry.key)
                 let action = childAction(stream.entry.key)
                 return Row(
                     id: stream.id, title: title,
@@ -151,7 +154,7 @@ public final class StreamManagement {
         let error = link.notice.map { catalogNoticeText(notice: $0).render() } ?? link.failure.map(Self.text)
             ?? catalogLinkNotice(alreadyConfigured: duplicate, atLimit: full).map { catalogNoticeText(notice: $0).render() }
         return Link(
-            title: link.entry.map { configuredStreamDisplayTitle(resource: $0.key, title: $0.title) },
+            title: link.entry.map { providerTitle(configuredStreamDisplayTitle(resource: $0.key, title: $0.title), of: $0.key) },
             details: link.entry.map { $0.details(nowMs: wallMs()) }, loading: link.loading, saving: link.saving, error: error,
             canSubmit: actions && !link.loading && !link.saving && due(link.failure) && (link.entry == nil || !duplicate && !full))
     }
@@ -159,6 +162,22 @@ public final class StreamManagement {
     /// The shown listing's failure, unless it is its next page's, which shows
     /// at the listing's end.
     private var listingFailure: FindStreamsFailure? { pageFailure(shown) == nil ? session.shown.failure : nil }
+
+    // MARK: Provider text
+
+    /// The instance's provider text, without a stream's names.
+    var textSource: ProviderTextSource { ProviderTextSource(service: store.service, instance: store.instance) }
+
+    /// Provider text as shown: its translation once ready, while the
+    /// instance's Translate provider text is on.
+    func providerText(_ text: String, _ source: ProviderTextSource?) -> String {
+        translation?.display(text, source) ?? text
+    }
+
+    /// A catalog title as shown, unless Tachiai made it.
+    func providerTitle(_ title: String, of resource: CatalogResourceKey, in source: ProviderTextSource? = nil) -> String {
+        providerText(title, (source ?? textSource).catalogTitle(resource, title))
+    }
 
     func due(_ failure: FindStreamsFailure?) -> Bool { failure?.retryAtMs.map { nowMs >= $0 } ?? true }
 

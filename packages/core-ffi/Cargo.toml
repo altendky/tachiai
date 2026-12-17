@@ -14,6 +14,13 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [dependencies]
 tachiai-core = { workspace = true, features = ["uniffi"] }
 tachiai-model = { workspace = true, features = ["uniffi"] }
+# The shared translator (#1751), its own UniFFI namespace. Only the Apple
+# library links it (scripts/build-core-apple.sh); Android translates with
+# ML Kit.
+tachiai-translator = { path = "../translator", features = ["uniffi"], optional = true }
+
+[features]
+translator = ["dep:tachiai-translator"]
 
 [lints]
 workspace = true

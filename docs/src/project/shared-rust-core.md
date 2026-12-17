@@ -75,10 +75,11 @@ core's own messages into the core. The principles for everything that moves in:
 | `packages/core` / `tachiai-core` | Domain library: typed snapshots, plans and functions, each with one `#[export]` definition. Depends on `serde`; `uniffi` and `wasm` features add the bindings | Other Rust applications and the binding libraries |
 | `packages/model` / `tachiai-model` | Typed setup and account records with one canonical JSON form, validation, public-link parsing, route profiles, grants and legacy migrations ([design](core-data-model.md)); its own UniFFI namespace. Depends on `tachiai-core` for the playback kind, the pair-offset preference and identity and the key derivations, which it does not redefine | The binding libraries and `tachiai-sync` |
 | `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` and `tachiai-model` |
-| `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
+| `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library; its `translator` feature, which only the Apple build enables, adds `tachiai-translator` | Generated Kotlin and Swift bindings |
 | `packages/core-web` | Links `tachiai-core` with its `wasm` feature into the `tachiai_core_web` WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
 | `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code: public links, the setup bundle, route import and the saved route inventory, pair offsets and replay positions; desktop's ABEMA grant |
 | `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
+| `packages/translator` / `tachiai-translator` | The shared translator (#1751): Mozilla's Bergamot, compiled from pinned C++ sources, behind `TextTranslator` (load a model's files, translate a batch of strings, unload); its own UniFFI namespace, `TachiaiTranslator` in Swift. [Shared translator](#shared-translator) | The Apple library (`core-ffi`'s `translator` feature); later desktop and web |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
@@ -113,7 +114,9 @@ and entities before reading, bounds the input by the manifest's byte, element
 and depth limits and never recurses, and checks the namespace well-formedness
 Android's parsers check. RustCrypto's `aes` and `ctr`, without default
 features, decrypt `cenc` fMP4 segments in memory for a player without Clear
-Key (#1733). The
+Key (#1733). `ruzstd`, with only its `std` feature, decompresses the
+shared translator's models as they download (#1751); the SHA-256 of both
+forms checks them, so its frame checksum is not computed. The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
@@ -2471,6 +2474,61 @@ The translator's language names are English names as Java 21's locale data
 gives them (for example Bangla for `bn`), the names Android showed; a
 device's own locale data could word a few of them differently.
 
+### Shared translator
+
+The iPhone, and later desktop and web, translate with Mozilla's Bergamot in
+the core rather than a platform translator, so one engine serves them (user
+decision, [2026-12-16](https://github.com/altendky/tachiai/issues/1751#issuecomment-7776108553)).
+Android keeps ML Kit for now (#754).
+
+`packages/translator` compiles Bergamot (`inference/` of
+`mozilla/translations`, with its Marian fork, SentencePiece, Ruy, intgemm on
+x86-64, simd_utils and ssplit-cpp) and PCRE2 with the `cc` crate, without
+CMake, in the configuration Firefox ships: single-threaded, no BLAS. On ARM,
+integer and float products use Ruy and the SSE code goes through simd_utils'
+NEON mappings, as Bergamot's Android build does; PCRE2 is built without its
+JIT, which iOS does not allow. `bergamot-sources.json` pins each source
+archive by commit and SHA-256, and `scripts/fetch-bergamot-sources.py`
+downloads and unpacks them under ignored `build/bergamot/` (no clones or
+submodules); `bergamot-notices.json` lists the compiled components and
+their licenses, which the Apple build's notices retain
+(`collect-licenses.py --translator`). Not compiled: the SentencePiece
+trainer, ONNX export, faiss, fbgemm, zlib, cpuinfo and ssplit-cpp's LGPL
+nonbreaking-prefix data.
+
+`TextTranslator` loads one direction's files (model, shortlist, vocabularies)
+into memory, translates a batch of plain-text strings in order and unloads.
+Errors name only their kind; the engine logs nothing and its failures throw
+instead of aborting. Text and translations stay in memory.
+`packages/translator/tests/model.rs` translates with a downloaded model
+(`TACHIAI_TRANSLATOR_MODELS`; ignored by default). On 2026-12-16 it passed
+with Firefox's Japanese-to-English 3.1 `base-memory` model on x86-64 Linux
+and on an arm64 Mac in CI (the Ruy and NEON path iOS uses), four texts in
+about 0.16 s; the iOS and tvOS apps link the library, but no Apple device
+or Simulator has translated yet.
+
+The models are Firefox's, from the Remote Settings collection
+`translations-models-v2`, downloaded zstd-compressed from its attachment
+CDN as Firefox fetches them, and never bundled. The core decides; the host
+does the HTTP requests and file effects:
+
+| Area | Exports |
+| --- | --- |
+| Where models come from, size and time bounds | `translation_model_limits` |
+| Which files translate a pair | `translation_model_choice` (the records list as fetched, a pair and whether the host is low-memory: the newest released complete set, Firefox's Android models on phones and TVs, through English when there is no direct model) |
+| When a host may fetch | `translation_model_download_due` (only while a translation switch is on, as ML Kit's models, #643; five minutes after a failure), `translation_model_records_due` (a week) |
+| Checking a download as it arrives | `translation_model_download_new`, `translation_model_download_push` (compressed bytes in, decompressed bytes out; sizes and both SHA-256 checked at the end), `translation_model_download_progress` |
+| Storage | Each file at its `path`, `translation-models/<source>-<target>/<version>-<architecture>/<name>`; `translation_model_installed_text` (the marker written once every file is checked), `translation_model_installed`, `translation_model_stale` (other versions of a pair in use, and stray entries) |
+
+The records carry no license field; Mozilla publishes the models under
+MPL-2.0 (the archived `mozilla/firefox-translations-models` repository).
+Translation quality relies on the glossary (#1752).
+
+Bergamot bundles protobuf-lite inside SentencePiece. ONNX Runtime, which a
+later PaddleOCR text reader would link, has its own protobuf; the two clash
+only when one library links both, and resolving that (for example a renamed
+namespace) is left until then.
+
 ## Behavior and platform boundary
 
 The core receives only explicit optional millisecond clocks and capabilities.
@@ -2669,6 +2727,10 @@ release build keeps them small without changing behavior or losing names:
   codegen unit (`Cargo.toml`). None of it is hot.
 - The model is its own WebAssembly module, so the viewer, which loads only
   `tachiai_core_web`, does not download it.
+- The shared translator, which only the Apple library links, adds about
+  5.5 MB of code and constants to the iPhone app (arm64 `__TEXT` of the
+  unsigned CI build, 2026-12-16) and about 5.6 MB to an x86-64 host library,
+  which also has intgemm. Its models are downloaded, never bundled.
 - Every build keeps its function names, so stack traces show Rust names: the
   WebAssembly modules keep their name section and the Android libraries their
   symbol tables (user decision, 2026-12-03, that readable traces matter more
@@ -2712,7 +2774,9 @@ Swift source/header/module-map generation runs on Linux; Apple target
 compilation and packaging need macOS/Xcode. There, `scripts/build-core-apple.sh`
 builds iOS and tvOS device and Simulator static libraries into an XCFramework
 and packages it with matching bindings as one Swift module, `TachiaiCore`, in
-the generated package `build/core/apple/TachiaiCore`. The `apps/apple` seed calls both the core and model
+the generated package `build/core/apple/TachiaiCore`. The Apple library also
+links the shared translator: the script fetches the pinned Bergamot sources
+first, and its Swift bindings join the same module. The `apps/apple` seed calls both the core and model
 namespaces; on 2026-12-05 CI checked their results on iPhone 17 and Apple TV 4K
 Simulators (Xcode 26.6, iOS/tvOS 26.5) and compiled and linked unsigned device
 apps. No physical Apple device has run the library.

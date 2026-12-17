@@ -1,0 +1,190 @@
+{
+  "function": "translation_model_installed",
+  "description": "Whether a set is installed (#1751): its directory's marker is exactly the set's own.",
+  "cases": [
+    {
+      "name": "its own marker",
+      "input": {
+        "set": {
+          "source": "ja",
+          "target": "en",
+          "version": "3.1",
+          "architecture": "base-memory",
+          "directory": "translation-models/ja-en/3.1-base-memory",
+          "files": [
+            {
+              "fileType": "model",
+              "name": "model.jaen.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+              "size": 31973916,
+              "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+              "decompressedSize": 43977787,
+              "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+              "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+            },
+            {
+              "fileType": "shortlist",
+              "name": "lex.50.50.jaen.s2t.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+              "size": 3359102,
+              "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+              "decompressedSize": 9348172,
+              "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+              "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+            },
+            {
+              "fileType": "vocabulary",
+              "name": "vocab.jaen.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+              "size": 617539,
+              "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+              "decompressedSize": 1443222,
+              "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+            }
+          ]
+        },
+        "marker": "tachiai translation model 1\nja en 3.1 base-memory\nmodel.jaen.intgemm.alphas.bin 43977787 3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\nlex.50.50.jaen.s2t.bin 9348172 525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\nvocab.jaen.spm 1443222 5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\n"
+      },
+      "expected": true
+    },
+    {
+      "name": "no marker",
+      "input": {
+        "set": {
+          "source": "ja",
+          "target": "en",
+          "version": "3.1",
+          "architecture": "base-memory",
+          "directory": "translation-models/ja-en/3.1-base-memory",
+          "files": [
+            {
+              "fileType": "model",
+              "name": "model.jaen.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+              "size": 31973916,
+              "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+              "decompressedSize": 43977787,
+              "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+              "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+            },
+            {
+              "fileType": "shortlist",
+              "name": "lex.50.50.jaen.s2t.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+              "size": 3359102,
+              "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+              "decompressedSize": 9348172,
+              "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+              "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+            },
+            {
+              "fileType": "vocabulary",
+              "name": "vocab.jaen.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+              "size": 617539,
+              "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+              "decompressedSize": 1443222,
+              "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+            }
+          ]
+        },
+        "marker": null
+      },
+      "expected": false
+    },
+    {
+      "name": "another version's marker",
+      "input": {
+        "set": {
+          "source": "ja",
+          "target": "en",
+          "version": "3.0",
+          "architecture": "base",
+          "directory": "translation-models/ja-en/3.0-base",
+          "files": [
+            {
+              "fileType": "model",
+              "name": "model.jaen.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/53a52e41-5abb-4705-9ba8-8dbc07614bdc.zst",
+              "size": 41929252,
+              "sha256": "c0c9f2e48979f022e16271049d96dbef9aa28f8fddc2d1db8fa0c399dec903f7",
+              "decompressedSize": 59504955,
+              "decompressedSha256": "a9bf800679bba570520e1161d7b4fbfcb957add32ca35812134add85689752ad",
+              "path": "translation-models/ja-en/3.0-base/model.jaen.intgemm.alphas.bin"
+            },
+            {
+              "fileType": "shortlist",
+              "name": "lex.50.50.jaen.s2t.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/3fe6eec6-c9fa-4262-85d1-a773ece70b6c.zst",
+              "size": 3358329,
+              "sha256": "e6715f3e8a9d2ff08004b8185305de73906d7c31352f99a7f0424b4bf96a9422",
+              "decompressedSize": 9346816,
+              "decompressedSha256": "8f858a72fcbaa476c582577b04d6f5f89d645d2335b0b4a794c2706d4b1f75ff",
+              "path": "translation-models/ja-en/3.0-base/lex.50.50.jaen.s2t.bin"
+            },
+            {
+              "fileType": "vocabulary",
+              "name": "vocab.jaen.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/2566c4c6-4b9f-4d94-8898-38dbda231813.zst",
+              "size": 617539,
+              "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+              "decompressedSize": 1443222,
+              "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+              "path": "translation-models/ja-en/3.0-base/vocab.jaen.spm"
+            }
+          ]
+        },
+        "marker": "tachiai translation model 1\nja en 3.1 base-memory\nmodel.jaen.intgemm.alphas.bin 43977787 3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\nlex.50.50.jaen.s2t.bin 9348172 525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\nvocab.jaen.spm 1443222 5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\n"
+      },
+      "expected": false
+    },
+    {
+      "name": "a marker cut short",
+      "input": {
+        "set": {
+          "source": "ja",
+          "target": "en",
+          "version": "3.1",
+          "architecture": "base-memory",
+          "directory": "translation-models/ja-en/3.1-base-memory",
+          "files": [
+            {
+              "fileType": "model",
+              "name": "model.jaen.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+              "size": 31973916,
+              "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+              "decompressedSize": 43977787,
+              "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+              "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+            },
+            {
+              "fileType": "shortlist",
+              "name": "lex.50.50.jaen.s2t.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+              "size": 3359102,
+              "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+              "decompressedSize": 9348172,
+              "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+              "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+            },
+            {
+              "fileType": "vocabulary",
+              "name": "vocab.jaen.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+              "size": 617539,
+              "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+              "decompressedSize": 1443222,
+              "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+            }
+          ]
+        },
+        "marker": "tachiai translation model 1\nja en 3.1 base-memory\nmodel.jaen.intgemm.alphas.bin 43977787 3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\nlex.50.50.jaen.s2t.bin 9348172 525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\nvocab.jaen.spm 1443222 5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919"
+      },
+      "expected": false
+    }
+  ]
+}

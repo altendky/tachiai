@@ -1,0 +1,30 @@
+[package]
+name = "tachiai-translator"
+description = "On-device text translation for Tachiai with Mozilla's Bergamot translator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+# The C++ sources it compiles are fetched by scripts/fetch-bergamot-sources.py.
+links = "tachiai_bergamot"
+
+[features]
+# Generated Swift (and Kotlin) bindings, in their own UniFFI namespace.
+uniffi = ["dep:uniffi"]
+
+[dependencies]
+uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
+
+[build-dependencies]
+# Compiles Bergamot's C++ sources and the shim for the host and Apple targets.
+cc = { version = "=1.12.0", features = ["parallel"] }
+
+# The workspace forbids unsafe code; this crate's C calls are confined to its
+# `ffi` module, which allows it.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"

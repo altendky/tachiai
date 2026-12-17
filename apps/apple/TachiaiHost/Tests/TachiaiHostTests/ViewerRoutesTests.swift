@@ -187,13 +187,15 @@ final class ViewerRoutesTests: XCTestCase {
         XCTAssertEqual(ended, [])
     }
 
-    /// ABEMA's feeds share a route, which the core waits for.
+    /// ABEMA's feeds share a route, which the core waits for. Its account is
+    /// read on the route first, once for both (#1777).
     func testAbemasFeedsKeepPlayingOnTheirRouteAndMoveWithIt() async throws {
         instance = providerReservedInstanceId(service: .abema)!
         let tokyo = try await save(TestRoute.socks5, as: "Tokyo"), osaka = try await save(TestRoute.http, as: "Osaka")
         try await choose([tokyo, osaka])
         let viewer = viewer(.abema, feeds: 2)
         await play(viewer)
+        XCTAssertEqual(provider.take(), ["Tokyo"])
         XCTAssertEqual(bridge.take(), ["listen socks5", "listen socks5"])
         for moved in [false, true] {
             if moved {

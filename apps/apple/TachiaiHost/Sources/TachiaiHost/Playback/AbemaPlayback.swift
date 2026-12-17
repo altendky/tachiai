@@ -5,7 +5,9 @@ import TachiaiCore
 /// (Android's `CachedPrototypeAbemaSession`) and serves it to AVPlayer through
 /// the app's own gateway. The playlists, the segments and their key are in
 /// memory only while the player reads them. A channel's or a slot's DASH
-/// stream is served as HLS and decrypted in memory (#1733, #1747).
+/// stream is served as HLS and decrypted in memory (#1733, #1747). An episode
+/// or a channel plays with the instance's saved account, if it has one, and
+/// otherwise as a guest (#1777).
 public actor AbemaPlayback {
     /// Nothing of the episode's address.
     private struct Prepared {
@@ -26,14 +28,48 @@ public actor AbemaPlayback {
     private let channels: AbemaLiveChannels?
     private let routes: ProviderRoutes
     private let clock: AccountClock
+    /// The saved accounts; without them every feed plays as a guest.
+    private let accounts: AbemaAccountAccess?
     /// The newest preparation of each episode, and of each slot's catch-up.
     private var prepared: [String: Prepared] = [:]
+    /// The account each stream's newest preparation plays with.
+    private var holders: [String: AbemaFeedGrant] = [:]
 
-    init(episodes: AbemaEpisodes, channels: AbemaLiveChannels? = nil, routes: ProviderRoutes, clock: AccountClock) {
+    init(
+        episodes: AbemaEpisodes, channels: AbemaLiveChannels? = nil, routes: ProviderRoutes, clock: AccountClock,
+        accounts: AbemaAccountAccess? = nil
+    ) {
         self.episodes = episodes
         self.channels = channels
         self.routes = routes
         self.clock = clock
+        self.accounts = accounts
+    }
+
+    /// Whether the instance's account answers on the route the viewer tries
+    /// before playback; a guest's route is held without a read.
+    public func startup(_ instance: String) async -> AttemptOutcome {
+        guard let accounts else { return .requiresMutation }
+        return await accounts.startup(instance)
+    }
+
+    /// What asks for a feed's account while its page starts: nil where no
+    /// accounts are kept, so the page signs its guest in at once.
+    private func account(_ instance: String) -> (@Sendable () async throws -> AbemaFeedGrant?)? {
+        guard let accounts else { return nil }
+        return { () async throws -> AbemaFeedGrant? in
+            let account: AbemaFeedAccount
+            do throws(AbemaFeedAccountFailed) { account = try await accounts.acquire(instance) } catch {
+                if Task.isCancelled { throw FeedRefusal(.stopped) }
+                Self.accountNotes(error.failure)
+                var refused = FeedRefusal(abemaAccountFeedFailure(failure: error.failure))
+                refused.category = failureJournalAbemaAccountCategory(failure: error.failure)
+                throw refused
+            }
+            Self.accountNotes(account)
+            if case .account(let grant) = account { return grant }
+            return nil
+        }
     }
 
     /// The preparation, the playlists, the segments and the key all use the
@@ -57,9 +93,11 @@ public actor AbemaPlayback {
                 let path = path.sharingConnections()
                 defer { path.connections?.end() }
                 let atMs = clock.wallMs()
-                let source = try await episodes.source(episode, through: path)
+                let asks = await account(stream.instance)
+                let source = try await episodes.source(episode, account: asks, through: path)
                 guard let address = URL(string: source.address) else { throw FeedRefusal(.preparationFailed) }
                 await remember(episode, Prepared(atMs: atMs, expiresAtMs: source.expiresAtMs, timeline: source.timeline))
+                await hold(episode, source.account)
                 return FeedMedia(address: address, kind: .replay)
             },
             serve: { media, path async throws(FeedRefusal) in
@@ -94,9 +132,12 @@ public actor AbemaPlayback {
                 let atMs = clock.wallMs()
                 let source: AbemaChannelSource
                 if slot {
+                    // A broadcast still plays as a guest: its account's Premium,
+                    // Chase and channel context are not here yet (#1777).
                     source = try await channels.source(slot: identity, through: path)
                 } else {
-                    source = try await channels.source(identity, through: path)
+                    let asks = await account(stream.instance)
+                    source = try await channels.source(identity, account: asks, through: path)
                 }
                 guard let address = URL(string: source.manifest) else {
                     Self.playbackNotes("NO_ADDRESS")
@@ -105,6 +146,7 @@ public actor AbemaPlayback {
                 await remember(
                     identity,
                     source.catchUp.map { Prepared(atMs: atMs, expiresAtMs: $0.expiresAtMs, timeline: $0.timeline) })
+                await hold(identity, source.account)
                 handoff.put(source)
                 return FeedMedia(address: address, kind: source.catchUp?.ended == true ? .replay : .live)
             },
@@ -224,6 +266,45 @@ public actor AbemaPlayback {
     }
 
     private func remember(_ episode: String, _ preparation: Prepared?) { prepared[episode] = preparation }
+
+    private func hold(_ identity: String, _ grant: AbemaFeedGrant?) { holders[identity] = grant }
+
+    /// Why a stream that plays with an account may not go on, asked again
+    /// while it plays: its account is no longer the saved one, or has
+    /// expired (Android's account monitor, by the core's admission rule).
+    /// Nil while it may, and for a guest.
+    public func accountLost(_ stream: ChosenStream) async -> FeedFailureReason? {
+        let identity = stream.feed.resource.identity
+        guard let grant = holders[identity], let accounts else { return nil }
+        let held = await accounts.held(stream.instance, grant)
+        // A newer preparation of the stream is asked about next time.
+        guard !held, holders[identity] == grant else { return nil }
+        Self.playbackNotes("ACCOUNT_REFUSED")
+        return abemaAdmissionFeedFailure(refusal: .account, timeBounded: false, heldAccount: true)
+    }
+
+    /// Notes whose a feed plays as, or why its account failed, as Android's
+    /// `ACCOUNT_ACQUIRED` line: names only, and only in a Debug build (#1777).
+    private static func accountNotes(_ account: AbemaFeedAccount) {
+        #if DEBUG
+        AbemaLog.write(accountLine(status: account == .guest ? "GUEST" : "ACCOUNT", category: nil))
+        #endif
+    }
+
+    private static func accountNotes(_ failure: AbemaAccountFailure) {
+        #if DEBUG
+        AbemaLog.write(accountLine(status: "FAILURE", category: "\(failure)"))
+        #endif
+    }
+
+    static func accountLine(status: String, category: String?) -> String {
+        diagnosticLine(
+            tag: .abemaPlayback,
+            fields: [
+                DiagnosticField(key: .startup, value: .name(value: "ACCOUNT_ACQUIRED")),
+                DiagnosticField(key: .status, value: .name(value: status)),
+            ] + (category.map { [DiagnosticField(key: .category, value: .name(value: $0))] } ?? []))
+    }
 
     /// Whether the episode or a slot's catch-up is still free, asked again
     /// while it plays. A live channel, and a slot playing its, has no free

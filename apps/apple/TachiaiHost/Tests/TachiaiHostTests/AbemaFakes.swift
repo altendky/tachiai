@@ -170,7 +170,7 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
                 return #"{"uri":"\#(FakeAbema.manifest(slot, token))"}"#
             case .complete: return bound ? "true" : "false"
             case .next, .locale, .token, .mediaToken, .program, .programSource, .metadata, .refuse, .channels, .channelSource,
-                .license, .ready, .begin, .take, .region, .regionCheck, .slot, .linear, .slotSource:
+                .license, .ready, .begin, .take, .region, .regionCheck, .slot, .linear, .slotSource, .account:
                 return nil
             }
         }

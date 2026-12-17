@@ -148,7 +148,8 @@ An ABEMA instance's page has Android's account section: its status, Connect by
 email (Open account once connected), and Sign in again, Check connection and
 Forget account… in its menu. The rules and texts are the shared core's; the
 flow is desktop's port of Android's (`apps/desktop/src/abema-account.ts`),
-without automatic renewal or the account's playback yet (#1777).
+without automatic renewal yet (#1777). Episodes and live channels play with
+the saved account; broadcast slots still play as a guest.
 
 | Type | What it does |
 | --- | --- |
@@ -156,6 +157,8 @@ without automatic renewal or the account's playback yet (#1777).
 | `AbemaSignIn` | One sign-in page: its route, status line and what its extension observed |
 | `AbemaGrantStore` | The shared model's grant record (`model-abema-grant-<instance>`, as on Android) |
 | `RoutedAbemaAccount` | The profile and email checks over the instance's route, as Android's `AbemaAccountTransport` |
+| `AbemaAccountAccess` | The viewer's account, as Android's `AbemaViewerStartup` and `AbemaAccountAccessOwner`: its read on each route before playback, each feed's validation, and the re-check while a feed plays |
+| `AbemaPageAccount` | A feed's account, given to its page once both are ready (the page script's deferred account) |
 | `AbemaSignInScreen` (`Phone/`) | ABEMA's account page over the app, and its extension |
 
 The sign-in page is a `WKWebView` with the instance's own

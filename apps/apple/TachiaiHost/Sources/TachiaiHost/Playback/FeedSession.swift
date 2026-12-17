@@ -86,6 +86,9 @@ public protocol FeedSession: AnyObject {
     func prepare()
     /// Whether the provider account the feed plays with still allows it.
     func authorized() async -> Bool
+    /// Why the feed's own account no longer allows it, once `authorized`
+    /// found that; nil when the provider's usual reason applies.
+    var authorizationFailure: FeedFailure? { get }
     /// Whether the provider still has the route the feed plays on.
     func routeHolds() async -> Bool
     /// The feed stops, as its route changed or was removed, and sends nothing
@@ -102,6 +105,7 @@ public protocol FeedSession: AnyObject {
 
 extension FeedSession {
     public var refusedCategory: FailureJournalCategory? { nil }
+    public var authorizationFailure: FeedFailure? { nil }
     public var routeClosed: Task<Bool, Never>? { nil }
     public func routeHolds() async -> Bool { true }
     public func routeLost() {}
@@ -115,6 +119,7 @@ public final class MediaFeedSession: FeedSession {
 
     private let resolve: @Sendable () async throws(FeedRefusal) -> FeedMedia
     private let stillAuthorized: @Sendable () async -> Bool
+    private let accountLost: @Sendable () async -> FeedFailureReason?
     private let makePlayer: @MainActor (FeedMedia) -> any FeedPlayer
     private var refusal: FeedRefusal?
     private var preparation: Task<Void, Never>?
@@ -123,15 +128,21 @@ public final class MediaFeedSession: FeedSession {
     private var routeEnded = true
     private var closed = false
 
+    /// `accountLost` gives why the account the feed plays with no longer
+    /// allows it, which is asked before `authorized` (#1777).
     public init(
         resolve: @escaping @Sendable () async throws(FeedRefusal) -> FeedMedia,
         authorized: @escaping @Sendable () async -> Bool = { true },
+        accountLost: @escaping @Sendable () async -> FeedFailureReason? = { nil },
         makePlayer: @escaping @MainActor (FeedMedia) -> any FeedPlayer
     ) {
         self.resolve = resolve
         stillAuthorized = authorized
+        self.accountLost = accountLost
         self.makePlayer = makePlayer
     }
+
+    public private(set) var authorizationFailure: FeedFailure?
 
     public var failure: FeedFailure? { refusal?.failure ?? player?.failure }
     public var evidence: RequestEvidence? { refusal.map(\.evidence) ?? player?.evidence }
@@ -181,7 +192,13 @@ public final class MediaFeedSession: FeedSession {
         changed?()
     }
 
-    public func authorized() async -> Bool { await stillAuthorized() }
+    public func authorized() async -> Bool {
+        if let reason = await accountLost() {
+            authorizationFailure = .reason(reason)
+            return false
+        }
+        return await stillAuthorized()
+    }
 
     public func routeHolds() async -> Bool { await media?.route?.holds() ?? true }
 

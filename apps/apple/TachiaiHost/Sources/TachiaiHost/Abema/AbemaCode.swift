@@ -41,17 +41,19 @@ public struct AbemaHelper: Sendable {
     }
 
     /// Android's start line, with the streams this app's player plays. The
-    /// page then signs its guest in.
-    func playbackStart(nonce: String, episode: String, plays: [AbemaReplayDelivery]) -> String {
+    /// page then signs its guest in, or, when `deferred`, waits for the
+    /// feed's account or `GUEST` (`AbemaPageAccount`, #1777).
+    func playbackStart(nonce: String, episode: String, plays: [AbemaReplayDelivery], deferred: Bool = false) -> String {
         "window.__tachiaiStartNativeBootstrap('\(nonce)', true, '\(episode)', undefined, undefined, undefined, false, false, "
-            + "false, false, false, \(abemaReplayDeliveryArgument(playable: plays)));"
+            + "false, false, \(deferred), \(abemaReplayDeliveryArgument(playable: plays)));"
     }
 
-    /// Android's start line for a configured guest channel, whose page asks
-    /// ABEMA's selector for DASH (#1733). The page then signs its guest in.
-    func channelStart(nonce: String, channel: String) -> String {
+    /// Android's start line for a configured channel, whose page asks
+    /// ABEMA's selector for DASH (#1733). The page then signs its guest in,
+    /// or, when `deferred`, waits for the feed's account or `GUEST` (#1777).
+    func channelStart(nonce: String, channel: String, deferred: Bool = false) -> String {
         "window.__tachiaiStartNativeBootstrap('\(nonce)', false, undefined, '\(channel)', undefined, undefined, false, false, "
-            + "false, false, false);"
+            + "false, false, \(deferred));"
     }
 
     /// Android's start line for a guest's broadcast slot, `channel/slot`

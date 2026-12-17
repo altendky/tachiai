@@ -134,15 +134,16 @@ final class JsaNamesUpdatesTests: XCTestCase {
         XCTAssertEqual(server.asked.count, 2)
     }
 
+    /// A check with the default `active`, once this task is cancelled.
+    private static func checkOnceCancelled(_ server: Server) async -> JsaNamesCheckOutcome {
+        // Ends at once when cancelled, whether before or after it began.
+        try? await Task.sleep(for: .seconds(600))
+        return await jsaNamesCheck(stored, fetch: server.fetch, clock: server.clock.clock)
+    }
+
     func testACancelledCheckMakesNoRequest() async {
         let server = Server(Self.divisions(Self.banzuke((900_002, "Otsuyama"))))
-        let clock = server.clock.clock
-        let fetch = server.fetch
-        let check = Task { () async -> JsaNamesCheckOutcome in
-            // Ends at once when cancelled, whether before or after it began.
-            try? await Task.sleep(for: .seconds(600))
-            return await jsaNamesCheck(Self.stored, fetch: fetch, clock: clock)
-        }
+        let check = Task { await Self.checkOnceCancelled(server) }
         check.cancel()
         let outcome = await check.value
         XCTAssertEqual(outcome.result, .stopped)

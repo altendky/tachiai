@@ -134,16 +134,13 @@ final class JsaNamesUpdatesTests: XCTestCase {
         XCTAssertEqual(server.asked.count, 2)
     }
 
-    /// A check with the default `active`, once this task is cancelled.
-    private static func checkOnceCancelled(_ server: Server) async -> JsaNamesCheckOutcome {
-        // Ends at once when cancelled, whether before or after it began.
-        try? await Task.sleep(for: .seconds(600))
-        return await jsaNamesCheck(stored, fetch: server.fetch, clock: server.clock.clock)
-    }
-
     func testACancelledCheckMakesNoRequest() async {
         let server = Server(Self.divisions(Self.banzuke((900_002, "Otsuyama"))))
-        let check = Task { await Self.checkOnceCancelled(server) }
+        // The task captures no metatype: Swift's region checker cannot check one.
+        let lists = Self.stored
+        let fetch = server.fetch
+        let clock = server.clock.clock
+        let check = Task { await checkOnceCancelled(lists, fetch: fetch, clock: clock) }
         check.cancel()
         let outcome = await check.value
         XCTAssertEqual(outcome.result, .stopped)
@@ -286,4 +283,13 @@ final class JsaNamesUpdatesTests: XCTestCase {
         glossary.use([])
         XCTAssertTrue(glossary.current === shipped)
     }
+}
+
+/// A check with the default `active`, once its task is cancelled.
+private func checkOnceCancelled(
+    _ lists: [GlossaryList], fetch: @escaping JsaNamesFetch, clock: AccountClock
+) async -> JsaNamesCheckOutcome {
+    // Ends at once when cancelled, whether before or after it began.
+    try? await Task.sleep(for: .seconds(600))
+    return await jsaNamesCheck(lists, fetch: fetch, clock: clock)
 }

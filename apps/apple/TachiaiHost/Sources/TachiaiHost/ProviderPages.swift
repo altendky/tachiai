@@ -73,8 +73,13 @@ public final class ProviderPages {
             }, failures: routes.failures, translation: translation)
     }
 
-    /// Prepares ABEMA's streams for the viewer.
-    public func abemaPlayback() -> AbemaPlayback { abema.playback(paths.separate(), clock) }
+    /// Prepares ABEMA's streams for the viewer, with each instance's saved
+    /// account if it has one (#1777).
+    public func abemaPlayback() -> AbemaPlayback {
+        let routes = paths.separate()
+        return abema.playback(
+            routes, clock, accounts: AbemaAccountAccess(records: records, exchange: RoutedAbemaAccount(routes: routes), clock: clock))
+    }
 
     /// Prepares the end of the app: no new token is asked for, a refresh that
     /// has begun ends, because one that is cut off costs its account, and what
@@ -147,11 +152,12 @@ public struct AbemaParts: Sendable {
         self.init(helper: helper, code: AbemaBundles(directory: directory, connection: connection), pages: pages, connection: connection)
     }
 
-    func playback(_ routes: ProviderRoutes, _ clock: AccountClock) -> AbemaPlayback {
+    /// Without `accounts`, every feed plays as a guest.
+    func playback(_ routes: ProviderRoutes, _ clock: AccountClock, accounts: AbemaAccountAccess? = nil) -> AbemaPlayback {
         AbemaPlayback(
             episodes: AbemaEpisodes(helper: helper, code: code, pages: pages, clock: clock),
             channels: AbemaLiveChannels(helper: helper, code: code, pages: pages, connection: connection, clock: clock),
-            routes: routes, clock: clock)
+            routes: routes, clock: clock, accounts: accounts)
     }
 
     func listings(

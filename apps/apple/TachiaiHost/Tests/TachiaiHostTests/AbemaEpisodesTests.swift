@@ -24,10 +24,11 @@ final class AbemaEpisodesTests: XCTestCase {
     }
 
     private func prepare(
-        _ page: FakeEpisodePage, _ episode: String = episode, clock: FakeClock = FakeClock()
+        _ page: FakeEpisodePage, _ episode: String = episode, clock: FakeClock = FakeClock(),
+        account: (@Sendable () async throws -> AbemaFeedGrant?)? = nil
     ) async throws -> AbemaEpisodeSource {
         try await AbemaEpisodes(helper: FakeAbema().parts.helper, code: FakeAbema(), pages: page, clock: clock.clock)
-            .source(episode, through: .system)
+            .source(episode, account: account, through: .system)
     }
 
     private func refusal(
@@ -64,6 +65,59 @@ final class AbemaEpisodesTests: XCTestCase {
         let plays = abemaReplayDeliveryArgument(playable: [.hlsCustomRawKey])
         XCTAssertTrue(start?.hasSuffix(", \(plays));") == true)
         XCTAssertTrue(start?.contains("'\(Self.episode)'") == true)
+    }
+
+    private static let grant = AbemaFeedGrant(
+        account: AbemaSavedAccount(
+            userId: "user_1-A", bearer: AbemaAccountAccessTests.bearer, expiresAtMs: 2_000_000_000_000,
+            acceptedAtMs: 1_800_000_000_000, generation: 1),
+        deviceId: "device-1")
+
+    /// The page waits for the feed's account, and is given it once (#1777).
+    func testThePageIsGivenTheFeedsAccount() async throws {
+        let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
+        let source = try await prepare(page, account: { Self.grant })
+        XCTAssertEqual(source.account, Self.grant)
+        let start = await page.opened.first?.start
+        let plays = abemaReplayDeliveryArgument(playable: [.hlsCustomRawKey])
+        XCTAssertTrue(start?.hasSuffix("false, false, true, \(plays));") == true)
+        let accounts = await page.accounts
+        XCTAssertEqual(accounts.count, 1)
+        let given = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: XCTUnwrap(Data(base64Encoded: XCTUnwrap(accounts.first)))) as? [String: Any])
+        XCTAssertEqual(given.keys.sorted(), ["bearer", "deviceId", "expiresAtMs", "userId"])
+        XCTAssertEqual(given["bearer"] as? String, AbemaAccountAccessTests.bearer)
+        XCTAssertEqual(given["deviceId"] as? String, "device-1")
+        XCTAssertEqual((given["expiresAtMs"] as? NSNumber)?.int64Value, 2_000_000_000_000)
+        let asked = await page.asked
+        XCTAssertEqual(asked.first, "account")
+        XCTAssertFalse("\(source)".contains("CANARY"))
+    }
+
+    func testAPageWithoutAnAccountIsToldItPlaysAsAGuest() async throws {
+        let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
+        let source = try await prepare(page, account: { nil })
+        XCTAssertNil(source.account)
+        let accounts = await page.accounts
+        XCTAssertEqual(accounts, ["GUEST"])
+    }
+
+    /// A failed account fails the feed: the page is not told to go on as a
+    /// guest.
+    func testAFailedAccountEndsThePreparation() async throws {
+        let page = FakeEpisodePage(program: Self.program(), selection: Self.selection())
+        let failed = abemaAccountFeedFailure(failure: .refused)
+        var failure: FeedFailure?
+        do {
+            _ = try await prepare(page, account: { () async throws -> AbemaFeedGrant? in throw FeedRefusal(failed) })
+        } catch { failure = (error as? FeedRefusal)?.failure }
+        XCTAssertEqual(failure, failed)
+        let accounts = await page.accounts
+        XCTAssertEqual(accounts, [])
+        let asked = await page.asked
+        XCTAssertFalse(asked.contains("next"))
+        let ended = await page.ended
+        XCTAssertEqual(ended, 1)
     }
 
     func testThePageLoadsNoScript() async throws {
@@ -337,6 +391,7 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
     private(set) var opened: [AbemaPageContents] = []
     private(set) var paths: [RoutePath] = []
     private(set) var asked: [String] = []
+    private(set) var accounts: [String] = []
     private(set) var ended = 0
 
     init(
@@ -389,6 +444,9 @@ private actor FakeEpisodePage: AbemaPages, AbemaPage {
             refused = true
             return "REFUSED"
         case .metadata: return #"{"phase":"\#(phase)","modules":1,"lastModule":1,"http":\#(http),"failure":"\#(failure)"}"#
+        case .account(let given):
+            accounts.append(given)
+            return "ACCEPTED"
         default: return nil
         }
     }

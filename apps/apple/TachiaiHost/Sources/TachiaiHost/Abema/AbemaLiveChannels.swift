@@ -19,6 +19,9 @@ struct AbemaChannelSource: Sendable, Redacted {
     var first: (document: String, fetchedAtMs: Int64)? = nil
     /// The account it was prepared with; nil for a guest (#1777).
     var account: AbemaFeedGrant? = nil
+    /// A broadcast slot's authority from that account, once its source is
+    /// selected (#1813); nil for a guest and a channel.
+    var slot: AbemaSlotAuthority? = nil
 }
 
 /// A broadcast's catch-up (#1747): until when it is free, and where its seek
@@ -71,37 +74,80 @@ struct AbemaLiveChannels: Sendable {
         }
     }
 
-    /// A guest's broadcast slot, `channel/slot` (#1747), by the slot steps of
+    /// A broadcast slot, `channel/slot` (#1747), by the slot steps of
     /// Android's driver: ABEMA's region checks and the slot's answer, which
     /// the core reads. A slot still on air plays its live channel; a finished
     /// one its catch-up, whose licence names the slot. A guest has neither
-    /// Premium nor Chase. Every request goes on `path`.
-    func source(slot identity: String, through path: RoutePath) async throws(FeedRefusal) -> AbemaChannelSource {
+    /// Premium nor Chase. With the instance's saved account (#1813),
+    /// `account` is asked for while the page starts, with the page's
+    /// readiness deadline: the feed's account and its slot authority, which
+    /// the page and the slot's read are given, and an airing slot's channel
+    /// is read in ABEMA's modern channel context, as on Android. Its page is
+    /// prepared for that context before the account is known. Every request
+    /// goes on `path`.
+    func source(
+        slot identity: String, account acquire: (@Sendable (_ deadline: Int64) async throws -> AbemaFeedGrant?)? = nil,
+        through path: RoutePath
+    ) async throws(FeedRefusal) -> AbemaChannelSource {
         let parts = identity.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 2 else {
             notes("NOT_SLOT")
             throw FeedRefusal(.preparationFailed)
         }
         // Continuous, as Android's picker plays a slot: on air, its channel.
-        let run = AbemaBootstrapRun(episodeId: nil, channelId: nil, slotIdentity: identity, modern: false, continuous: true)
-        return try await prepare(run, channel: parts[0], slot: parts[1], account: nil, through: path) {
-            helper.slotStart(nonce: $0, slot: identity)
+        let run = AbemaBootstrapRun(
+            episodeId: nil, channelId: nil, slotIdentity: identity, modern: acquire != nil, continuous: true)
+        guard let acquire else {
+            return try await prepare(run, channel: parts[0], slot: parts[1], account: nil, through: path) {
+                helper.slotStart(nonce: $0, slot: identity)
+            }
+        }
+        let deadline = clock.monotonicMs() + abemaPreparationLimits().readinessMs
+        // An account that is gone by its validation leaves a guest, whose
+        // page is not the account's: it is prepared again as a guest's, as
+        // Android plays it.
+        let guest = GuestInstead()
+        let account = AbemaPageAccount {
+            guard let grant = try await acquire(deadline) else {
+                guest.found()
+                throw FeedRefusal(.stopped)
+            }
+            return grant
+        }
+        defer { account.cancel() }
+        do {
+            return try await prepare(run, channel: parts[0], slot: parts[1], account: account, deadline: deadline, through: path) {
+                helper.slotStart(nonce: $0, slot: identity, deferred: true)
+            }
+        } catch {
+            guard guest.isFound, !Task.isCancelled else { throw error }
+            notes("SLOT_GUEST")
+            return try await source(slot: identity, through: path)
         }
     }
 
+    /// Whether a slot's account turned out to be a guest.
+    private final class GuestInstead: @unchecked Sendable {
+        private let lock = NSLock()
+        private var guest = false
+        func found() { lock.withLock { guest = true } }
+        var isFound: Bool { lock.withLock { guest } }
+    }
+
     private func prepare(
-        _ run: AbemaBootstrapRun, channel: String, slot: String?, account: AbemaPageAccount?, through path: RoutePath,
-        start: (String) -> String
+        _ run: AbemaBootstrapRun, channel: String, slot: String?, account: AbemaPageAccount?, deadline: Int64? = nil,
+        through path: RoutePath, start: (String) -> String
     ) async throws(FeedRefusal) -> AbemaChannelSource {
-        // The policy is the core's for a valid channel or slot only.
+        // The policy is the core's for a valid channel or slot only. The
+        // modern context's page has no guest (#1813).
         guard let policy = abemaBootstrapCsp(run: run).flatMap({ abemaInjectedScriptsCsp(policy: $0) }),
             let guest = abemaRequestUrl(request: .guest),
-            abemaBootstrapRequestAllowed(url: guest, mainFrame: false, method: "POST", run: run)
+            run.modern || abemaBootstrapRequestAllowed(url: guest, mainFrame: false, method: "POST", run: run)
         else {
             notes(slot == nil ? "NOT_CHANNEL" : "NOT_SLOT")
             throw FeedRefusal(.preparationFailed)
         }
-        let deadline = clock.monotonicMs() + abemaPreparationLimits().readinessMs
+        let deadline = deadline ?? clock.monotonicMs() + abemaPreparationLimits().readinessMs
         do {
             let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
             var at = clock.monotonicMs()
@@ -155,6 +201,8 @@ private struct AbemaChannelPreparation: Sendable {
 
     private struct Source: Decodable {
         let uri: String
+        /// The device type the modern context's selector named (#1813).
+        let dtid: String?
     }
 
     /// The licence exchange did not give the key; the page may say why.
@@ -203,22 +251,41 @@ private struct AbemaChannelPreparation: Sendable {
             ) { .token(url: $0, maximum: $1) })
         guard try await page.call(.mediaToken(token, version: abemaAppVersion())) == "ACCEPTED" else { throw AbemaPageReader.Stopped() }
         noted(.mediaToken, since: asked)
-        if let slot { return try await slotSource(slot, token: token) }
-        var source = try await channelSource(token: token)
+        var source: AbemaChannelSource
+        if let slot {
+            source = try await slotSource(slot, token: token, grant: grant)
+        } else {
+            source = try await channelSource(token: token)
+        }
         source.account = grant
         return source
     }
 
-    /// A live channel, or an airing slot's.
-    private func channelSource(token: String) async throws -> AbemaChannelSource {
+    /// A live channel, or an airing slot's. With `region`, the region
+    /// object an account's airing slot read, in ABEMA's modern channel
+    /// context, as Android's driver reads it (#1813): the page names ABEMA's
+    /// division and device type, and the list is the core's for them.
+    private func channelSource(token: String, region: String? = nil) async throws -> AbemaChannelSource {
         // ABEMA's selector chooses among the channel's playlists, as on Android.
         var at = page.clock.monotonicMs()
-        let list = try await text(abemaRequestUrl(request: .channels), .channels) { .channels(url: $0, maximum: $1) }
+        let list: String
+        if let region {
+            guard let context = try await page.text(.context(region), maximum: Int(abemaBootstrapLimits().contextUnits)),
+                let url = abemaBootstrapContextChannelsUrl(answerText: context.text)
+            else {
+                notes("CONTEXT_REFUSED")
+                throw AbemaPageReader.Unusable()
+            }
+            list = try await text(url, .channels) { .modernChannels(url: $0, maximum: $1) }
+        } else {
+            list = try await text(abemaRequestUrl(request: .channels), .channels) { .channels(url: $0, maximum: $1) }
+        }
         at = noted(.channels, since: at)
-        let chosen = try abemaBootstrapChannel(bodyText: list, channelId: channel, configured: true, open: true)
+        let chosen = try abemaBootstrapChannel(bodyText: list, channelId: channel, configured: true, open: region == nil)
         guard let raw = try await page.call(.channelSource(chosen)),
             let source = try? JSONDecoder().decode(Source.self, from: Data(raw.utf8)),
-            abemaBootstrapChannelSource(url: source.uri, channelId: channel, mediaToken: token, modern: false, deviceTypeId: nil)
+            abemaBootstrapChannelSource(
+                url: source.uri, channelId: channel, mediaToken: token, modern: region != nil, deviceTypeId: source.dtid)
         else {
             notes("SOURCE_REFUSED")
             throw AbemaPageReader.Unusable()
@@ -233,54 +300,101 @@ private struct AbemaChannelPreparation: Sendable {
     }
 
     /// A broadcast slot, after ABEMA's region checks, as the core reads its
-    /// answer for a guest (#1747).
-    private func slotSource(_ slot: String, token: String) async throws -> AbemaChannelSource {
-        try await region()
+    /// answer for a guest (#1747) or for the feed's account and its slot
+    /// authority (#1813). The source the slot's read chooses is selected as
+    /// Android's source binding selects it.
+    private func slotSource(_ slot: String, token: String, grant: AbemaFeedGrant?) async throws -> AbemaChannelSource {
+        let regionObject = try await region()
         var at = page.clock.monotonicMs()
         let answer = try await text(abemaRequestUrl(request: .slot(slotId: slot)), .slot) { .slot(url: $0, maximum: $1) }
         at = noted(.slot, since: at)
         let plan = try abemaBootstrapSlot(
-            bodyText: answer, channelId: channel, slotId: slot, continuous: run.continuous, account: nil, nowMs: page.clock.wallMs())
+            bodyText: answer, channelId: channel, slotId: slot, continuous: run.continuous, account: grant?.slot?.account,
+            nowMs: page.clock.wallMs())
         switch plan {
         case .notStarted(let startMs):
             throw NotStarted(startAt: startMs / 1000)
         case .linear:
-            // A guest's page has no modern context.
-            guard try await page.call(.linear) == "LEGACY" else { throw AbemaPageReader.Stopped() }
-            return try await channelSource(token: token)
+            let authority = try selected(.linear, grant)
+            // An account's page reads the channel in the modern context; a
+            // guest's has none.
+            let modern = grant != nil
+            guard modern == run.modern, try await page.call(.linear) == (modern ? "MODERN" : "LEGACY") else {
+                throw AbemaPageReader.Stopped()
+            }
+            var source = try await channelSource(token: token, region: modern ? regionObject : nil)
+            source.slot = authority
+            return source
         case .catchUp(let playlists, let expiresAtMs, let timeline):
-            guard
-                let raw = try await page.call(
-                    .slotSource(playlists: playlists, chase: false, expiresAtMs: expiresAtMs, timeline: timeline)),
-                let source = try? JSONDecoder().decode(Source.self, from: Data(raw.utf8)),
-                abemaBootstrapSlotSource(url: source.uri, slotId: slot, mediaToken: token)
-            else {
-                notes("SOURCE_REFUSED")
+            let authority = try selected(.ordinary, grant)
+            var source = try await catchUp(
+                slot, playlists: playlists, chase: false, expiresAtMs: expiresAtMs, timeline: timeline, token: token, since: at)
+            source.slot = authority
+            return source
+        case .chase(let playlists, let expiresAtMs):
+            // Only an account's Chase authority plays it.
+            guard grant?.slot != nil else {
+                notes("CHASE")
                 throw AbemaPageReader.Unusable()
             }
-            try await license(.slot(slotId: slot), token: token)
-            at = noted(.source, since: at)
-            let read = try await keyIds(source.uri, channel: false)
-            at = noted(.manifest, since: at)
-            let keys = try await keys(read.keyIds)
-            noted(.keys, since: at)
-            return AbemaChannelSource(
-                manifest: source.uri, keyIds: read.keyIds, keys: keys,
-                catchUp: AbemaCatchUp(expiresAtMs: expiresAtMs, timeline: timeline, ended: read.ended), first: read.first)
-        case .chase:
-            // Only an account's Chase authority plays it.
-            notes("CHASE")
-            throw AbemaPageReader.Unusable()
+            let authority = try selected(.chase, grant)
+            var source = try await catchUp(
+                slot, playlists: playlists, chase: true, expiresAtMs: expiresAtMs, timeline: nil, token: token, since: at)
+            source.slot = authority
+            return source
         }
     }
 
-    /// The public region page, and its CDN check when it asks for one.
-    private func region() async throws {
+    /// The slot's source mode, as Android's source binding selects it, and
+    /// the account's slot authority checked for it (#1813): nil for a guest.
+    /// A refusal is the slot's account requirement.
+    private func selected(_ mode: AbemaSlotMode, _ grant: AbemaFeedGrant?) throws -> AbemaSlotAuthority? {
+        guard let slot = grant?.slot else { return nil }
+        let check = abemaSlotAuthoritySelect(
+            authority: slot.authority, selected: mode, sameScope: true, wall: page.clock.wallMs(),
+            elapsed: page.clock.monotonicMs())
+        if let refusal = check.refusal {
+            notes("SLOT_REFUSED \(refusal)")
+            throw FeedRefusal(abemaAdmissionFeedFailure(refusal: refusal, timeBounded: false, heldAccount: false))
+        }
+        notes("SLOT_MODE \(mode) premium=\(slot.authority.premium != nil) chase=\(slot.authority.chase != nil)")
+        return check.authority
+    }
+
+    /// A finished slot's catch-up, or an airing slot's Chase play: the
+    /// slot's own playlists for ABEMA's selector, and a licence for the slot.
+    private func catchUp(
+        _ slot: String, playlists: String, chase: Bool, expiresAtMs: Int64, timeline: String?, token: String, since began: Int64
+    ) async throws -> AbemaChannelSource {
+        var at = began
+        guard
+            let raw = try await page.call(
+                .slotSource(playlists: playlists, chase: chase, expiresAtMs: expiresAtMs, timeline: timeline)),
+            let source = try? JSONDecoder().decode(Source.self, from: Data(raw.utf8)),
+            abemaBootstrapSlotSource(url: source.uri, slotId: slot, mediaToken: token)
+        else {
+            notes("SOURCE_REFUSED")
+            throw AbemaPageReader.Unusable()
+        }
+        try await license(.slot(slotId: slot), token: token)
+        at = noted(.source, since: at)
+        let read = try await keyIds(source.uri, channel: false)
+        at = noted(.manifest, since: at)
+        let keys = try await keys(read.keyIds)
+        noted(.keys, since: at)
+        return AbemaChannelSource(
+            manifest: source.uri, keyIds: read.keyIds, keys: keys,
+            catchUp: AbemaCatchUp(expiresAtMs: expiresAtMs, timeline: timeline, ended: read.ended), first: read.first)
+    }
+
+    /// The public region page, and its CDN check when it asks for one. Gives
+    /// the region object, for the modern channel context.
+    private func region() async throws -> String {
         let at = page.clock.monotonicMs()
         let body = try await text(abemaRequestUrl(request: .regionPage), .regionPage) { .region(url: $0, maximum: $1) }
         let checked = noted(.regionPage, since: at)
         let region = try abemaBootstrapRegion(pageText: body)
-        guard region.status else { return }
+        guard region.status else { return region.objectJson }
         guard abemaBootstrapRequestAllowed(url: region.cdnUrl, mainFrame: false, method: "GET", run: run) else {
             throw AbemaPageReader.Unusable()
         }
@@ -290,6 +404,7 @@ private struct AbemaChannelPreparation: Sendable {
             throw AbemaPageReader.Unusable()
         }
         noted(.regionCheck, since: checked)
+        return region.objectJson
     }
 
     /// The licence's address, which ABEMA's helper is given, for `content`.

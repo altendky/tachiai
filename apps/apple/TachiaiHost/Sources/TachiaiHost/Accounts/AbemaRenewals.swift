@@ -737,10 +737,17 @@ public final class AbemaRenewals {
             return self.automatic && self.entries[entry.id] === entry && entry.timer?.generation == generation
         }
         Task {
-            let result = await ready(
-                entry.id, leadMs: policy.leadMs, deadline: clock.monotonicMs() + limits.renewalMs, current: current, renewing: {})
+            // As Android's `AbemaRenewalTimerRun`, only a grant that changed
+            // before the attempt makes it stale. Its own renewal replaces the
+            // generation it fired for (#1813), so its result stands.
+            var timed = AbemaRenewalTimerResult.stale
+            if current() {
+                let result = await ready(
+                    entry.id, leadMs: policy.leadMs, deadline: clock.monotonicMs() + limits.renewalMs, current: current,
+                    renewing: {})
+                timed = abemaRenewalTimerResult(status: result.status, current: true)
+            }
             entry.timing = false
-            let timed = abemaRenewalTimerResult(status: result.status, current: current())
             log(AbemaAccountLog.renewal("TIMER_RESULT", [DiagnosticField(key: .result, value: .name(value: "\(timed)"))]))
             // Only the same window retries; a replaced one has its own schedule.
             guard entry.timer === slot, slot.retries < policy.timer.retryMs.count, abemaRenewalTimerRetries(result: timed) else {

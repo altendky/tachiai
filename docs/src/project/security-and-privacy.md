@@ -452,11 +452,20 @@ and the app decrypts the stream in memory only, so that AVPlayer can play it.
   ends the feed with the existing failure the core gives it
   (`dash_hls_init_key`, `live_gateway_feed_failure`), as on Android. There is
   no renewal and no second licence request.
-- **Broadcast slots.** A guest's broadcast slot is prepared by the same page
-  with Android's slot steps ([#1747](https://github.com/altendky/tachiai/issues/1747)):
+- **Broadcast slots.** A broadcast slot is prepared by the same page with
+  Android's slot steps ([#1747](https://github.com/altendky/tachiai/issues/1747)):
   ABEMA's public region page and its CDN check, then the slot, which the core
-  reads (`abema_bootstrap_slot`), Free catch-up only, without Premium or Chase.
-  A slot on air plays its live channel as above. A finished slot's catch-up
+  reads (`abema_bootstrap_slot`). A guest has Free catch-up only, without
+  Premium or Chase. With the instance's saved account
+  ([#1813](https://github.com/altendky/tachiai/issues/1813)), the account's
+  profile is read once more with its grant on the instance's route, as
+  Android's account step reads it, and the core gives the slot the Premium and
+  Chase its subscriptions carry. The page is given the grant and those windows
+  in memory, as an episode's or a channel's is, and asks only ABEMA's API;
+  nothing of the profile is kept, logged or sent elsewhere. Its page has no
+  guest, and its policy allows ABEMA's modern channel list and device type
+  request, as Android's does for an account's slot. A slot on air plays its
+  live channel as above, read in that modern context with the account. A finished slot's catch-up
   manifest, as ABEMA's selector chose it, is admitted by the core
   (`abema_bootstrap_slot_source`), and its one licence is asked for with
   `ct=slot` (`abema_license_url`). Its stream is decrypted in memory exactly as

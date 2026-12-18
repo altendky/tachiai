@@ -5,9 +5,9 @@ import TachiaiCore
 /// (Android's `CachedPrototypeAbemaSession`) and serves it to AVPlayer through
 /// the app's own gateway. The playlists, the segments and their key are in
 /// memory only while the player reads them. A channel's or a slot's DASH
-/// stream is served as HLS and decrypted in memory (#1733, #1747). An episode
-/// or a channel plays with the instance's saved account, if it has one, and
-/// otherwise as a guest (#1777).
+/// stream is served as HLS and decrypted in memory (#1733, #1747). An episode,
+/// a channel or a broadcast slot plays with the instance's saved account, if
+/// it has one, and otherwise as a guest (#1777, #1813).
 public actor AbemaPlayback {
     /// Nothing of the episode's address.
     private struct Prepared {
@@ -34,6 +34,9 @@ public actor AbemaPlayback {
     private var prepared: [String: Prepared] = [:]
     /// The account each stream's newest preparation plays with.
     private var holders: [String: AbemaFeedGrant] = [:]
+    /// A broadcast slot's authority from that account, as its latest check
+    /// left it (#1813).
+    private var authorities: [String: AbemaSlotAuthority] = [:]
 
     init(
         episodes: AbemaEpisodes, channels: AbemaLiveChannels? = nil, routes: ProviderRoutes, clock: AccountClock,
@@ -60,16 +63,39 @@ public actor AbemaPlayback {
         return { () async throws -> AbemaFeedGrant? in
             let account: AbemaFeedAccount
             do throws(AbemaFeedAccountFailed) { account = try await accounts.acquire(instance) } catch {
-                if Task.isCancelled { throw FeedRefusal(.stopped) }
-                Self.accountNotes(error.failure)
-                var refused = FeedRefusal(abemaAccountFeedFailure(failure: error.failure))
-                refused.category = failureJournalAbemaAccountCategory(failure: error.failure)
-                throw refused
+                throw Self.refusal(error.failure)
             }
             Self.accountNotes(account)
             if case .account(let grant) = account { return grant }
             return nil
         }
+    }
+
+    /// What asks for a broadcast slot's account while its page starts
+    /// (#1813): the validated account with its slot authority, read before
+    /// the page's readiness deadline. Nil when the instance plays the slot
+    /// as a guest, so its page signs its guest in at once.
+    private func slotAccount(_ instance: String, _ identity: String) async -> (@Sendable (Int64) async throws -> AbemaFeedGrant?)? {
+        let parts = identity.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard let accounts, parts.count == 2, await accounts.usesAccount(instance) else { return nil }
+        return { (deadline: Int64) async throws -> AbemaFeedGrant? in
+            do throws(AbemaFeedAccountFailed) {
+                let account = try await accounts.acquire(instance)
+                Self.accountNotes(account)
+                // Forget meanwhile: the slot is prepared again as a guest's.
+                guard case .account(let grant) = account else { return nil }
+                return try await accounts.slot(instance, grant, channel: parts[0], slot: parts[1], deadline: deadline)
+            } catch { throw Self.refusal(error.failure) }
+        }
+    }
+
+    /// A feed's failed account, as the core words it.
+    private static func refusal(_ failure: AbemaAccountFailure) -> FeedRefusal {
+        if Task.isCancelled { return FeedRefusal(.stopped) }
+        accountNotes(failure)
+        var refused = FeedRefusal(abemaAccountFeedFailure(failure: failure))
+        refused.category = failureJournalAbemaAccountCategory(failure: failure)
+        return refused
     }
 
     /// The preparation, the playlists, the segments and the key all use the
@@ -132,9 +158,8 @@ public actor AbemaPlayback {
                 let atMs = clock.wallMs()
                 let source: AbemaChannelSource
                 if slot {
-                    // A broadcast still plays as a guest: its account's Premium,
-                    // Chase and channel context are not here yet (#1777).
-                    source = try await channels.source(slot: identity, through: path)
+                    let asks = await slotAccount(stream.instance, identity)
+                    source = try await channels.source(slot: identity, account: asks, through: path)
                 } else {
                     let asks = await account(stream.instance)
                     source = try await channels.source(identity, account: asks, through: path)
@@ -143,10 +168,15 @@ public actor AbemaPlayback {
                     Self.playbackNotes("NO_ADDRESS")
                     throw FeedRefusal(.preparationFailed)
                 }
+                // A Premium or Chase window ends it too (#1813).
+                let authority = source.slot
                 await remember(
                     identity,
-                    source.catchUp.map { Prepared(atMs: atMs, expiresAtMs: $0.expiresAtMs, timeline: $0.timeline) })
-                await hold(identity, source.account)
+                    source.catchUp.map { catchUp in
+                        let until = authority.map { abemaSlotAvailableUntil(authority: $0, sourceExpiresAtMs: catchUp.expiresAtMs) }
+                        return Prepared(atMs: atMs, expiresAtMs: until ?? catchUp.expiresAtMs, timeline: catchUp.timeline)
+                    })
+                await hold(identity, source.account, source.slot)
                 handoff.put(source)
                 return FeedMedia(address: address, kind: source.catchUp?.ended == true ? .replay : .live)
             },
@@ -267,20 +297,33 @@ public actor AbemaPlayback {
 
     private func remember(_ episode: String, _ preparation: Prepared?) { prepared[episode] = preparation }
 
-    private func hold(_ identity: String, _ grant: AbemaFeedGrant?) { holders[identity] = grant }
+    private func hold(_ identity: String, _ grant: AbemaFeedGrant?, _ authority: AbemaSlotAuthority? = nil) {
+        holders[identity] = grant
+        authorities[identity] = authority
+    }
 
     /// Why a stream that plays with an account may not go on, asked again
     /// while it plays: its account is no longer the saved one, or has
-    /// expired (Android's account monitor, by the core's admission rule).
+    /// expired, or a broadcast slot's Premium or Chase lapsed (Android's
+    /// account monitor, in the core's order and by its admission rule).
     /// Nil while it may, and for a guest.
     public func accountLost(_ stream: ChosenStream) async -> FeedFailureReason? {
         let identity = stream.feed.resource.identity
         guard let grant = holders[identity], let accounts else { return nil }
         let held = await accounts.held(stream.instance, grant)
         // A newer preparation of the stream is asked about next time.
-        guard !held, holders[identity] == grant else { return nil }
-        Self.playbackNotes("ACCOUNT_REFUSED")
-        return abemaAdmissionFeedFailure(refusal: .account, timeBounded: false, heldAccount: true)
+        guard holders[identity] == grant else { return nil }
+        guard held else {
+            Self.playbackNotes("ACCOUNT_REFUSED")
+            return abemaAdmissionFeedFailure(refusal: .account, timeBounded: false, heldAccount: true)
+        }
+        guard let authority = authorities[identity] else { return nil }
+        let check = abemaSlotAuthorityCheck(
+            authority: authority, sameScope: true, wall: clock.wallMs(), elapsed: clock.monotonicMs())
+        authorities[identity] = check.authority
+        guard let refusal = check.refusal else { return nil }
+        Self.playbackNotes("\(refusal)".uppercased() + "_REFUSED")
+        return abemaAdmissionFeedFailure(refusal: refusal, timeBounded: false, heldAccount: true)
     }
 
     /// Notes whose a feed plays as, or why its account failed, as Android's

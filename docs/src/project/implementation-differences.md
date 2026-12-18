@@ -438,9 +438,9 @@ a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
 Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's account signs in, is checked and is forgotten as on
-Android, is renewed automatically while the app is open, and episodes and
-live channels play with it, but broadcast slots still play as a guest, and
-the page lists what a guest finds. A provider's page has no text
+Android, is renewed automatically while the app is open, and episodes, live
+channels and broadcast slots play with it, and the page lists what a guest
+finds. A provider's page has no text
 settings, because nothing there translates or reads text yet. Its viewer has
 no frame text or Setup pages. These are temporary gaps of
 an unfinished app
@@ -526,10 +526,33 @@ the account message (`abema_admission_feed_failure` for a held account).
 Behind the scenes, one process owns the account, so a viewer's feeds of the
 same account share one validation in memory, where Android's service shares
 it across processes. The startup's account reads carry no transport evidence,
-so a route that cannot reach ABEMA is rejected as a temporary failure. Premium
-and Chase are not re-checked, because account slots are not there yet. This
-is a temporary gap, not an approved UX difference: broadcast slots play as a
-guest, without the account's Premium, Chase or channel context.
+so a route that cannot reach ABEMA is rejected as a temporary failure.
+
+A broadcast slot plays with the account as on Android
+([#1813](https://github.com/altendky/tachiai/issues/1813)). After the account
+is validated, its profile is read once more on the instance's route before
+the slot's readiness deadline, as Android's `AbemaBorrowedSlotProfile` reads
+it, and the core reads its subscriptions (`abema_subscription_profile`) into
+the slot's Premium and Chase receipts (`abema_slot_account_start`): a profile
+that is refused, inconclusive or no longer the saved account's fails the feed
+as not verified. The page is given the account with the slot's Premium and
+Chase windows, the slot's read is given them (`abema_bootstrap_slot`), and its
+source mode is selected and checked as Android's source binding does
+(`abema_slot_authority_select`). Each authorization re-check then checks the
+account, its Premium and its Chase in Android's order
+(`abema_slot_authority_check`), and a catch-up ends with its Premium or Chase
+(`abema_slot_available_until`). Like Android's picker, the app plays slots
+continuously, so a slot on air plays its channel, and its Chase is never
+selected. An airing slot's channel is read in ABEMA's modern channel context
+with the account, as Android's page does: the page names ABEMA's division and
+device type, and the core gives the modern channel list
+(`abema_bootstrap_context_channels_url`). Behind the scenes, the iPhone decides
+that context before the page opens, from whether the instance's saved account
+would be validated (`abema_playback_account_start`), so the page's policy
+allows the modern channel list and the device type request and has no guest;
+Android decides it once the account step has given the account. If Forget
+removes the saved account before it is validated, the slot is prepared again
+in a guest's page, so it plays as a guest's, as on Android.
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,
@@ -685,8 +708,8 @@ for it, as for Twitch.
 A broadcast slot is prepared with the same page script's slot steps, as
 Android's are ([#1747](https://github.com/altendky/tachiai/issues/1747)):
 ABEMA's region page and its CDN check, then the slot, which the core reads for
-a guest (`abema_bootstrap_slot`). A slot that has not begun is refused with its
-start, and one on air plays its live channel, as above. A finished slot's
+a guest or, as above, for the account (`abema_bootstrap_slot`). A slot that has not begun is refused with its start, and one
+on air plays its live channel, as above. A finished slot's
 catch-up is chosen by ABEMA's selector (`abema_bootstrap_slot_source`) and its
 key comes from ABEMA's helper with `ct=slot`, and the gateway serves it as for
 a channel. Its manifest is expected to be a whole presentation (`static`),

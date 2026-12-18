@@ -1,0 +1,426 @@
+{
+  "function": "abema_slot_authority_check",
+  "description": "Whether a slot run's authority still grants it, Premium then Chase (Android's AbemaSlotLinearAdmission and AbemaSlotChaseAdmission current checks, #1813).",
+  "cases": [
+    {
+      "name": "an unselected continuous run needs no Premium",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "a catch-up keeps a current Premium",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1300,
+            "minimumElapsed": 30,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "a Free catch-up has no receipt to need",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "a lapsed Premium refuses a catch-up for good",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 5000,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 5000,
+            "minimumElapsed": 30,
+            "refused": true
+          },
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "premium"
+      }
+    },
+    {
+      "name": "another scope refuses Premium",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sameScope": false,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1300,
+            "minimumElapsed": 30,
+            "refused": true
+          },
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "premium"
+      }
+    },
+    {
+      "name": "a clock set back refuses Premium",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 1100,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 30,
+            "refused": true
+          },
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "premium"
+      }
+    },
+    {
+      "name": "a live channel needs neither",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "linear",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 9000,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "linear",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "Chase keeps current receipts",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "chase",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1300,
+            "minimumElapsed": 30,
+            "refused": false
+          },
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1300,
+            "minimumElapsed": 30,
+            "refused": false
+          },
+          "mode": "chase",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "a lapsed Chase refuses Chase",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "chase",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 6000,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 6000,
+            "minimumElapsed": 30,
+            "refused": true
+          },
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "chase"
+      }
+    },
+    {
+      "name": "Chase without a receipt is refused",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "chase",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "chase"
+      }
+    },
+    {
+      "name": "a refused mode stays refused",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "premium"
+      }
+    },
+    {
+      "name": "past the playback deadline refuses Premium",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 500
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1300,
+            "minimumElapsed": 500,
+            "refused": true
+          },
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "premium"
+      }
+    }
+  ]
+}

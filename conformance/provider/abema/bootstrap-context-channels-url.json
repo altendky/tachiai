@@ -1,0 +1,104 @@
+{
+  "function": "abema_bootstrap_context_channels_url",
+  "description": "The modern channel list named by the page's modern channel context answer (Android's AbemaBootstrapDriver context step, #1813).",
+  "cases": [
+    {
+      "name": "no division and no device type",
+      "input": {
+        "answerText": "{\"division\":null,\"dtid\":null}"
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/channels"
+    },
+    {
+      "name": "division 1",
+      "input": {
+        "answerText": "{\"division\":1,\"dtid\":null}"
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/channels?division=1"
+    },
+    {
+      "name": "a device type ID",
+      "input": {
+        "answerText": "{\"division\":null,\"dtid\":\"dt-1\"}"
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/channels?dtid=dt-1"
+    },
+    {
+      "name": "a device type ID with a space",
+      "input": {
+        "answerText": "{\"division\":1,\"dtid\":\"dt 1\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "both, in either order",
+      "input": {
+        "answerText": "{\"dtid\":\"dt-1\",\"division\":1}"
+      },
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/channels?division=1&dtid=dt-1"
+    },
+    {
+      "name": "another division",
+      "input": {
+        "answerText": "{\"division\":2,\"dtid\":null}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a division as text",
+      "input": {
+        "answerText": "{\"division\":\"1\",\"dtid\":null}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a fractional division",
+      "input": {
+        "answerText": "{\"division\":1.0,\"dtid\":null}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a numeric device type",
+      "input": {
+        "answerText": "{\"division\":null,\"dtid\":5}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a missing field",
+      "input": {
+        "answerText": "{\"division\":null}"
+      },
+      "expected": null
+    },
+    {
+      "name": "another field",
+      "input": {
+        "answerText": "{\"division\":null,\"dtid\":null,\"extra\":1}"
+      },
+      "expected": null
+    },
+    {
+      "name": "not an object",
+      "input": {
+        "answerText": "[null,null]"
+      },
+      "expected": null
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "answerText": "division"
+      },
+      "expected": null
+    },
+    {
+      "name": "too long",
+      "input": {
+        "answerText": "{\"division\":null,\"dtid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+      },
+      "expected": null
+    }
+  ]
+}

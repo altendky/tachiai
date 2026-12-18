@@ -73,6 +73,11 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case slot(url: String, maximum: Int)
     case linear
     case slotSource(playlists: String, chase: Bool, expiresAtMs: Int64, timeline: String?)
+    /// An account's airing slot's modern channel context (#1813): the
+    /// region object, for ABEMA's division and device type, then the modern
+    /// channel list the core names for them.
+    case context(String)
+    case modernChannels(url: String, maximum: Int)
     /// A feed's saved account, or `GUEST`, for a page started without it
     /// (#1777, Android's deferred account).
     case account(String)
@@ -108,6 +113,8 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .slot: "slot"
         case .linear: "linear"
         case .slotSource: "slotSource"
+        case .context: "context"
+        case .modernChannels: "modernChannels"
         case .account: "account"
         }
     }
@@ -127,8 +134,8 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         // The page tells a start from none by its absence.
         case .refuse(let phase, let failure, let startAt):
             [phase.map { $0 as any Sendable } ?? NSNull(), failure] + (startAt.map { [$0] } ?? [])
-        case .channels(let url, let maximum): [url, maximum]
-        case .channelSource(let text), .license(let text), .begin(let text), .account(let text): [text]
+        case .channels(let url, let maximum), .modernChannels(let url, let maximum): [url, maximum]
+        case .channelSource(let text), .license(let text), .begin(let text), .account(let text), .context(let text): [text]
         case .ready, .take, .linear: []
         case .region(let url, let maximum), .regionCheck(let url, let maximum), .slot(let url, let maximum): [url, maximum]
         case .slotSource(let playlists, let chase, let expiresAtMs, let timeline):
@@ -237,12 +244,20 @@ struct AbemaPageAccount: Sendable {
     }
 
     /// The account as Android's page script takes it: the base64 of a JSON
-    /// object with exactly these four values.
+    /// object with exactly these four values, and, for a broadcast slot, its
+    /// published Premium and Chase windows (#1813).
     private static func payload(_ grant: AbemaFeedGrant) -> String? {
-        let object: [String: Any] = [
+        var object: [String: Any] = [
             "userId": grant.account.userId, "bearer": grant.account.bearer,
             "expiresAtMs": NSNumber(value: grant.account.expiresAtMs), "deviceId": grant.deviceId,
         ]
+        if let slot = grant.slot {
+            func window(_ expiresAtMs: Int64) -> [String: Any] {
+                ["channelId": slot.channelId, "slotId": slot.slotId, "expiresAtMs": NSNumber(value: expiresAtMs)]
+            }
+            if let premium = slot.account.premiumExpiresAtMs { object["slotPremium"] = window(premium) }
+            if let chase = slot.account.chaseExpiresAtMs { object["slotChase"] = window(chase) }
+        }
         return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))?.base64EncodedString()
     }
 }

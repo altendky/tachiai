@@ -7,6 +7,20 @@ import TachiaiCore
 struct AbemaFeedGrant: Sendable, Equatable, Redacted {
     let account: AbemaSavedAccount
     let deviceId: String
+    /// A broadcast slot's authority from the account's subscription, for
+    /// its page and the slot's read (#1813); nil for anything else.
+    var slot: AbemaSlotGrant? = nil
+}
+
+/// What a saved account's fresh subscription profile gives one broadcast
+/// slot's preparation (Android's account step for a slot, #1813): its
+/// Premium and Chase receipts and source mode, and what the core's read of
+/// the slot is given. In memory only while the feed plays.
+struct AbemaSlotGrant: Sendable, Equatable, Redacted {
+    let channelId: String
+    let slotId: String
+    let authority: AbemaSlotAuthority
+    let account: AbemaBootstrapSlotAccount
 }
 
 /// Whose an ABEMA feed plays as (Android's `AbemaAccountAccessIpc.Status`).
@@ -126,6 +140,65 @@ public actor AbemaAccountAccess {
         if flights[instance]?.task == task { flights[instance] = nil }
         if Task.isCancelled { throw AbemaFeedAccountFailed(failure: .cancelled) }
         return .account(try result.get())
+    }
+
+    /// Whether a feed of the instance plays with its saved account, or fails
+    /// with it, rather than as a guest: its page is prepared for the account
+    /// before the account is validated (#1813).
+    func usesAccount(_ instance: String) async -> Bool {
+        let read = await read(instance)
+        let start = abemaPlaybackAccountStart(saved: Self.saved(read), nowWallMs: clock.wallMs(), lastWallMs: last[instance] ?? 0)
+        if case .guest = start { return false }
+        return true
+    }
+
+    /// A broadcast slot's authority for a feed's validated account (#1813):
+    /// the account's profile read again over the instance's route, as
+    /// Android's `AbemaBorrowedSlotProfile` reads it before the slot's
+    /// readiness `deadline`, and the core's reading of its subscriptions for
+    /// `channel/slot`. A profile that is refused, inconclusive or no longer
+    /// the saved account's fails the feed as not verified; it never plays as
+    /// a guest.
+    func slot(
+        _ instance: String, _ grant: AbemaFeedGrant, channel: String, slot: String, deadline: Int64
+    ) async throws(AbemaFeedAccountFailed) -> AbemaFeedGrant {
+        let account = grant.account
+        let beganWall = clock.wallMs()
+        let beganElapsed = clock.monotonicMs()
+        guard let url = abemaRequestUrl(request: .profile(userId: account.userId)) else {
+            throw AbemaFeedAccountFailed(failure: .refused)
+        }
+        let remaining = min(limits.requestMs, deadline - beganElapsed)
+        guard remaining > 0 else { throw AbemaFeedAccountFailed(failure: .timeLimitReached) }
+        let reply: AbemaAccountReply
+        do { reply = try await exchange.get(instance, url: url, bearer: account.bearer, timeoutMs: remaining) } catch {
+            if Task.isCancelled { throw AbemaFeedAccountFailed(failure: .cancelled) }
+            throw AbemaFeedAccountFailed(failure: clock.monotonicMs() >= deadline ? .timeLimitReached : .temporary)
+        }
+        log(AbemaAccountLog.request(.profile, http: reply.status))
+        if Task.isCancelled { throw AbemaFeedAccountFailed(failure: .cancelled) }
+        // Forget, another sign-in or the expiry meanwhile.
+        guard await held(instance, grant) else { throw AbemaFeedAccountFailed(failure: .notVerified) }
+        if clock.monotonicMs() >= deadline { throw AbemaFeedAccountFailed(failure: .timeLimitReached) }
+        var profile: AbemaSubscriptionProfile?
+        var chaseIds: [String] = []
+        if case .read = abemaProfileAnswer(status: reply.status), let body = reply.body {
+            let now = clock.wallMs()
+            profile = abemaSubscriptionProfile(body: body, expectedUserId: account.userId, nowMs: now)
+            chaseIds = revealAbemaSubscriptionChaseIds(body: body, expectedUserId: account.userId, nowMs: now)
+        }
+        // Android's picker plays a slot continuously: on air, its channel.
+        let run = AbemaSlotReceiptRun(
+            run: 1, beganWall: beganWall, beganElapsed: beganElapsed, readinessDeadline: deadline, playbackDeadline: .max)
+        switch abemaSlotAccountStart(
+            profile: profile, chaseIds: chaseIds, run: run, continuous: true, wall: clock.wallMs(), elapsed: clock.monotonicMs())
+        {
+        case .failed(let failure): throw AbemaFeedAccountFailed(failure: failure)
+        case .granted(let authority, let read):
+            var granted = grant
+            granted.slot = AbemaSlotGrant(channelId: channel, slotId: slot, authority: authority, account: read)
+            return granted
+        }
     }
 
     /// Whether the account a feed plays with still allows it: it is still

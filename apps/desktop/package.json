@@ -22,7 +22,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@types/node": "24.19.5",
-    "electron": "45.8.1",
+    "electron": "45.8.2",
     "electron-builder": "26.18.1",
     "typescript": "7.1.2"
   },

@@ -1,0 +1,61 @@
+name: Test the Apple app on a Simulator
+description: Boot the Simulator, run the unit and UI tests, and on failure upload the result bundle as apple-device-test-output-<device>-<commit>
+
+# Shared by CI's Apple / Device tests jobs and the on-demand Build workflow.
+# The calling job runs ./.github/actions/build-apple-device first, which builds
+# the core's Simulator slice the tests link.
+inputs:
+  device:
+    description: phone or tv
+    required: true
+  scheme:
+    description: The Xcode scheme
+    required: true
+  runtime:
+    description: The Simulator platform (iOS or tvOS)
+    required: true
+  simulator:
+    description: The Simulator device name
+    required: true
+
+# Run steps use bash -e, the default shell of the jobs they came from.
+runs:
+  using: composite
+  steps:
+    # The newest installed runtime's device of that name.
+    - name: Boot the Simulator
+      shell: bash -e {0}
+      working-directory: apps/apple
+      env:
+        RUNTIME: ${{ inputs.runtime }}
+        SIMULATOR: ${{ inputs.simulator }}
+      run: |
+        udid=$(xcrun simctl list devices available -j | jq -r --arg runtime "$RUNTIME" --arg name "$SIMULATOR" '
+          .devices | to_entries
+          | map(select(.key | test("SimRuntime\\." + $runtime + "-[0-9-]+$")))
+          | sort_by(.key | capture("-(?<v>[0-9-]+)$").v | split("-") | map(tonumber))
+          | map(.value[] | select(.name == $name)) | last | .udid // empty')
+        if [ -z "$udid" ]; then echo "No available $RUNTIME Simulator named $SIMULATOR" >&2; exit 1; fi
+        xcrun simctl boot "$udid"
+        xcrun simctl bootstatus "$udid"
+        echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+
+    - name: Run UI tests
+      shell: bash -e {0}
+      working-directory: apps/apple
+      env:
+        SCHEME: ${{ inputs.scheme }}
+        RESULTS: ${{ runner.temp }}/apple-device-tests-${{ inputs.device }}.xcresult
+      run: |
+        xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
+          -destination "id=$SIMULATOR_UDID,arch=arm64" -resultBundlePath "$RESULTS" \
+          CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+
+    - name: Upload device test output
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: apple-device-test-output-${{ inputs.device }}-${{ github.sha }}
+        path: ${{ runner.temp }}/apple-device-tests-${{ inputs.device }}.xcresult
+        if-no-files-found: ignore
+        retention-days: 7

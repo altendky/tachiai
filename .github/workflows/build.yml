@@ -1,14 +1,15 @@
 name: Build
 
 # On-demand builds of chosen targets for checking on a device, without CI's
-# tests (#1757). The build steps are the composite actions CI's own jobs use,
-# with the same caches; only CI on main writes those caches. CI and the merge
-# queue still decide what merges. Usage: docs/src/project/on-demand-builds.md.
+# tests (#1757), and CI's iPhone tests on their own (#1806). The build and test
+# steps are the composite actions CI's own jobs use, with the same caches; only
+# CI on main writes those caches. CI and the merge queue still decide what
+# merges. Usage: docs/src/project/on-demand-builds.md.
 on:
   workflow_dispatch:
     inputs:
       targets:
-        description: "Targets to build, separated by spaces or commas: iphone, android"
+        description: "Targets to build, separated by spaces or commas: iphone, iphone-tests, android"
         required: true
         type: string
 
@@ -27,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       iphone: ${{ steps.targets.outputs.iphone }}
+      iphone-tests: ${{ steps.targets.outputs.iphone-tests }}
       android: ${{ steps.targets.outputs.android }}
     steps:
       - name: Check the chosen targets
@@ -34,7 +36,7 @@ jobs:
         env:
           TARGETS: ${{ inputs.targets }}
         run: |
-          known=(iphone android)
+          known=(iphone iphone-tests android)
           declare -A chosen=()
           IFS=', ' read -r -a requested <<< "$TARGETS"
           for target in "${requested[@]}"; do
@@ -55,11 +57,11 @@ jobs:
 
   # The unsigned iPhone build, as CI's Apple / Device tests (phone) job builds
   # and uploads it (tachiai-ios-unsigned-<commit>), without the Simulator
-  # slice or the tests.
+  # slice or the tests. With iphone-tests, that job uploads the same build.
   iphone:
     name: iPhone / Unsigned build
     needs: targets
-    if: needs.targets.outputs.iphone == 'true'
+    if: needs.targets.outputs.iphone == 'true' && needs.targets.outputs.iphone-tests != 'true'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -75,6 +77,35 @@ jobs:
           rust-target: aarch64-apple-ios-sim
           rust-device-target: aarch64-apple-ios
           simulator-slice: "false"
+
+  # CI's Apple / Device tests (phone) job: the Simulator and device builds,
+  # the unsigned iPhone build's upload and the unit and UI tests, with the
+  # test results uploaded on failure.
+  iphone-tests:
+    name: iPhone / Device tests
+    needs: targets
+    if: needs.targets.outputs.iphone-tests == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-apple-device
+        with:
+          device: phone
+          scheme: Tachiai-iOS
+          runtime: iOS
+          rust-target: aarch64-apple-ios-sim
+          rust-device-target: aarch64-apple-ios
+
+      - uses: ./.github/actions/test-apple-device
+        with:
+          device: phone
+          scheme: Tachiai-iOS
+          runtime: iOS
+          simulator: iPhone 17
 
   routebridge:
     name: Android / Route library

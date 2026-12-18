@@ -416,9 +416,17 @@ continue to prevent publication or replacement after uncertainty.
 
 Schedule-specific raw limits preserve the older metadata parser bounds. Local
 admission is 8 MiB, depth 24, 300,000 values and 20,000 items per array; these
-are implementation ceilings awaiting real-response measurement. Slots,
+are implementation ceilings. One real answer, measured on 2026-12-18 through
+the `tachiai-dev` emulator (API 36, windscribe Tokyo route, saved account),
+was 7,644,990 bytes with 174,218 values, nesting 4 below the root, 6,532 slots,
+59 channels and 15 available dates
+([#1822](https://github.com/altendky/tachiai/issues/1822)); the 8 MiB ceiling
+has little room left. Slots,
 channels and `yyyyMMdd` available-date arrays require strict types, unique IDs
-and unambiguous JSON. At most 501 exact BROADCAST identities/titles are retained,
+and unambiguous JSON. A slot whose string title cannot be shown (blank, over
+160 units, or holding a control or format character) is left out, since one
+such title, a U+200B in that measured answer, otherwise refused every channel's
+schedule (#1822). At most 501 exact BROADCAST identities/titles are retained,
 with explicit prefix truncation and a 256 KiB normalized IPC ceiling. UNKNOWN
 availability and omitted timestamps avoid treating schedule membership as live
 playback, regional availability or entitlement. See

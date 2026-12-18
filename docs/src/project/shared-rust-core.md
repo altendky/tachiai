@@ -2029,7 +2029,8 @@ with their tests turned into vectors under `conformance/provider`:
   (#946). The timetable (8 MiB, depth 24, 300,000 values, 20,000 slots)
   checks its channels, dates and slots and keeps the first 501 slots, of
   one channel when one is asked for, with a length from their times (1
-  second to a week) and, for a channel, the times; a repeated slot refuses.
+  second to a week) and, for a channel, the times; a repeated slot refuses,
+  and a slot whose title cannot be shown is left out (#1822).
   A search answer (512 KiB) is a summary's content groups, spot groups
   skipped, at most 8 rows each, or one group's page of at most 20 rows, with
   each group's total (at most 1,000,000). Rows are episodes, seasons

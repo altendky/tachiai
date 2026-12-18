@@ -248,7 +248,8 @@ stand-in translator: the models are tens of MB.
 
 Text in video is to be read by the core's PaddleOCR recognizer (#1751), whose
 models `FrameTextModels` fetches from ModelScope (about 21 MB) only while
-Translate text in video is on, as the core decides. Nothing in the app uses
+Translate text in video is on, as the core decides, following only the one
+redirect the core allows (to ModelScope's download CDN) in its own session. Nothing in the app uses
 it yet except this Debug-only check. Launched with
 `-frame-text-speed-check <rounds>`, a Debug build fetches the models if they
 are missing, then reads the four synthetic sumo captions it carries

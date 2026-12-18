@@ -7,8 +7,11 @@ import TachiaiCore
 /// into the core's recognizer (`TextRecognizer`, PaddleOCR through ONNX
 /// Runtime). Models are fetched only while Translate text in video is on
 /// (`enabled`), from the address the core names, over the system network,
-/// never a provider's route, following no redirect. Frames and text never
-/// pass through here.
+/// never a provider's route. This session alone follows the one redirect the
+/// core allows (ModelScope's signed address on its download CDN); every other
+/// download in the app still refuses redirects. Each file is checked against
+/// the size and SHA-256 built into the core. Frames and text never pass
+/// through here.
 public actor FrameTextModels {
     private let root: URL
     private let session: URLSession
@@ -33,7 +36,7 @@ public actor FrameTextModels {
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 60
         configuration.timeoutIntervalForResource = 30 * 60
-        session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+        session = URLSession(configuration: configuration, delegate: FrameTextModelRedirects(), delegateQueue: nil)
     }
 
     /// Whether every model file is in place and checked.
@@ -142,5 +145,20 @@ public actor FrameTextModels {
         #if DEBUG
         Logger(subsystem: "net.fstab.tachiai", category: "translation").notice("TachiaiFrameText \(line, privacy: .public)")
         #endif
+    }
+}
+
+/// The model session's redirects: only those the core allows for the
+/// models' own addresses (one, to ModelScope's download CDN). The address
+/// carries a time-limited key and is never logged or kept.
+final class FrameTextModelRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        guard let from = response.url?.absoluteString, let to = request.url?.absoluteString,
+              frameTextModelRedirectAllowed(set: frameTextModelSet(), from: from, to: to)
+        else { return nil }
+        return request
     }
 }

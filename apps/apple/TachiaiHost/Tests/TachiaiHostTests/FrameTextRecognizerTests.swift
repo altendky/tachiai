@@ -46,6 +46,40 @@ final class FrameTextRecognizerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
     }
 
+    /// Only the model session follows a redirect, and only from a model's own
+    /// address to ModelScope's CDN; the app's other downloads still refuse
+    /// every redirect.
+    func testOnlyModelAddressesRedirectToTheCdn() async {
+        let set = frameTextModelSet()
+        let cdn = "https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/4d/97/x?filename=a.onnx&auth_key=1-0-0-ab"
+        let models = FrameTextModelRedirects()
+        let shared = NoRedirects()
+        func redirect(shared useShared: Bool = false, from: String, to: String) async -> URLRequest? {
+            let response = HTTPURLResponse(
+                url: URL(string: from)!, statusCode: 302, httpVersion: nil, headerFields: ["Location": to])!
+            let task = URLSession.shared.dataTask(with: URL(string: from)!)
+            let request = URLRequest(url: URL(string: to)!)
+            if useShared {
+                return await shared.urlSession(
+                    URLSession.shared, task: task, willPerformHTTPRedirection: response, newRequest: request)
+            }
+            return await models.urlSession(
+                URLSession.shared, task: task, willPerformHTTPRedirection: response, newRequest: request)
+        }
+        for file in set.files {
+            let followed = await redirect(from: file.url, to: cdn)
+            XCTAssertEqual(followed?.url?.absoluteString, cdn)
+            let refused = await redirect(shared: true, from: file.url, to: cdn)
+            XCTAssertNil(refused)
+        }
+        let again = await redirect(from: cdn, to: cdn)
+        XCTAssertNil(again)
+        let other = await redirect(from: "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/x.bin", to: cdn)
+        XCTAssertNil(other)
+        let elsewhere = await redirect(from: set.files[0].url, to: "https://www.modelscope.cn/x")
+        XCTAssertNil(elsewhere)
+    }
+
     /// The speed check on the Simulator, with the models already in
     /// `TEST_RUNNER_FRAME_TEXT_MODELS` (an Application Support-like folder
     /// holding `text-recognition-models/`), so nothing is downloaded.

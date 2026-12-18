@@ -7,15 +7,19 @@
 //! models (Apache-2.0) as RapidOCR converts them to ONNX, the conversion the
 //! #1751 spike measured; the recognition model carries its character
 //! dictionary. They are fetched from RapidOCR's ModelScope repository at a
-//! fixed tag, which serves them directly without a redirect. The host does
-//! the requests and the file effects; these rules name the files and check
-//! every byte that arrives. Frames and text never pass through here.
+//! fixed tag, which redirects once to a signed address on ModelScope's
+//! download CDN, and checked against the sizes and SHA-256 built in here
+//! (user decision, 2026-12-18, #1751). The host does the requests and the
+//! file effects; these rules name the files, say which redirect to follow
+//! and check every byte that arrives. Frames and text never pass through
+//! here.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use sha2::{Digest, Sha256};
 
 use crate::export;
+use crate::provider::url::{dns_label, https};
 
 use super::translation_model_retry_due;
 
@@ -28,6 +32,14 @@ const MODELS_DIRECTORY: &str = "text-recognition-models";
 
 /// This set's directory name: the models and the tag they come from.
 const SET_NAME: &str = "pp-ocrv5-mobile-rapidocr-3.4.0";
+
+/// ModelScope's download CDN: one label starting `cdn-` before this
+/// (`cdn-lfs-cn-1.modelscope.cn` in December 2026).
+const CDN_SUFFIX: &str = ".modelscope.cn";
+
+/// The longest redirect address followed; ModelScope's signed ones are about
+/// 310 characters.
+const REDIRECT_MAX_CHARS: usize = 2048;
 
 /// The largest file is the 16.6 MB recognition model.
 const FILE_MAX_BYTES: i64 = 32 * 1024 * 1024;
@@ -136,6 +148,22 @@ pub fn frame_text_model_download_due(
     now_ms: i64,
 ) -> bool {
     enabled && failed_at_ms.is_none_or(|failed| translation_model_retry_due(failed, now_ms))
+}
+
+/// Whether the host may follow a redirect while it fetches the set's
+/// files: only from one of the set's own addresses (so at most one redirect
+/// per file) to a strict `https` address (no user info, at most `:443`, no
+/// odd characters, at most 2048 characters) on ModelScope's download CDN, a
+/// host `cdn-<name>.modelscope.cn`. Every other redirect is refused. The
+/// address carries a time-limited key: a host never logs or keeps it.
+#[export]
+pub fn frame_text_model_redirect_allowed(set: FrameTextModelSet, from: String, to: String) -> bool {
+    set.files.iter().any(|file| file.url == from)
+        && https(&to, REDIRECT_MAX_CHARS).is_some_and(|url| {
+            url.host
+                .strip_suffix(CDN_SUFFIX)
+                .is_some_and(|label| label.starts_with("cdn-") && dns_label(label))
+        })
 }
 
 /// The marker a host writes as `installed` in the set's directory once
@@ -364,5 +392,46 @@ mod tests {
             frame_text_model_download_push(&download, bytes[..4].to_vec(), true),
             Err(FrameTextModelError::FileMismatch)
         );
+    }
+
+    #[test]
+    fn only_a_model_address_redirects_and_only_to_the_cdn() {
+        let set = frame_text_model_set();
+        let model = set.files[1].url.clone();
+        let cdn = "https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/58/25/rest?filename=a.onnx&auth_key=1-0-0-ab";
+        let allowed = |from: &str, to: &str| {
+            frame_text_model_redirect_allowed(set.clone(), from.into(), to.into())
+        };
+        assert!(allowed(&model, cdn));
+        assert!(allowed(
+            &set.files[0].url,
+            "https://cdn-lfs-us-2.modelscope.cn/x"
+        ));
+        // From the CDN (a second redirect) or any other address.
+        assert!(!allowed(cdn, cdn));
+        assert!(!allowed(
+            "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/cls/x.onnx",
+            cdn
+        ));
+        assert!(!allowed(&format!("{model}?x"), cdn));
+        for to in [
+            "http://cdn-lfs-cn-1.modelscope.cn/x",
+            "https://www.modelscope.cn/x",
+            "https://modelscope.cn/x",
+            "https://cdn-lfs-cn-1.modelscope.cn.example.com/x",
+            "https://a.cdn-lfs-cn-1.modelscope.cn/x",
+            "https://cdn.example.com/x",
+            "https://CDN-LFS-CN-1.modelscope.cn/x",
+            "https://user@cdn-lfs-cn-1.modelscope.cn/x",
+            "https://cdn-lfs-cn-1.modelscope.cn:8443/x",
+            "https://cdn-lfs-cn-1.modelscope.cn/a b",
+            "https://cdn-lfs-cn-1.modelscope.cn/../x",
+            "",
+        ] {
+            assert!(!allowed(&model, to), "{to}");
+        }
+        assert!(allowed(&model, "https://cdn-lfs-cn-1.modelscope.cn:443/x"));
+        let long = format!("https://cdn-lfs-cn-1.modelscope.cn/{}", "a".repeat(2048));
+        assert!(!allowed(&model, &long));
     }
 }

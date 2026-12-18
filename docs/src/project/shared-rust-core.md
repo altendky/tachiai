@@ -2579,14 +2579,21 @@ reads the speed check's synthetic frames with downloaded models
 (`TACHIAI_OCR_MODELS`; ignored by default).
 
 The models are RapidOCR's ONNX conversions of PaddleOCR's, fetched from
-ModelScope (`RapidAI/RapidOCR` at tag `v3.4.0`, which answers without a
-redirect), about 21 MB in all, and never bundled. As for the translator, the
-core decides and the host fetches:
+ModelScope (`RapidAI/RapidOCR` at tag `v3.4.0`), about 21 MB in all, and
+never bundled. Both are downloaded, and each is checked against the size and
+SHA-256 built into the core, so a new model comes with an app update (user
+decision, [2026-12-18](https://github.com/altendky/tachiai/issues/1751#issuecomment-7852852373)).
+ModelScope answers each address with one redirect to a signed, time-limited
+address on its download CDN (`cdn-lfs-cn-1.modelscope.cn` in December
+2026). The core allows that redirect for these files alone; every other
+download keeps refusing redirects. As for the translator, the core decides
+and the host fetches:
 
 | Area | Exports |
 | --- | --- |
 | Where models come from, size and time bounds | `frame_text_model_limits` |
 | Which files | `frame_text_model_set` (each file's address, size and SHA-256) |
+| Which redirect to follow | `frame_text_model_redirect_allowed` (only from one of the set's addresses, so once, to a strict `https` address on a `cdn-<name>.modelscope.cn` host; never logged, as it carries a key) |
 | When a host may fetch | `frame_text_model_download_due` (only while Translate text in video is on; five minutes after a failure) |
 | Checking a download as it arrives | `frame_text_model_download_new`, `frame_text_model_download_push` (size and SHA-256 checked at the end), `frame_text_model_download_progress` |
 | Storage | Each file at its `path`, `text-recognition-models/<set>/<name>`; `frame_text_model_installed_text`, `frame_text_model_installed`, `frame_text_model_stale` (other sets and stray entries) |

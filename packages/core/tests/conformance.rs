@@ -524,6 +524,7 @@ functions! {
     frame_text_model_installed_text(set);
     frame_text_model_installed(set, marker);
     frame_text_model_stale(set, entries);
+    frame_text_model_redirect_allowed(set, from, to);
     frame_text_model_download_push(#[opaque] download, #[bytes] bytes, last) -> Result;
     frame_text_model_download_progress(#[opaque] download);
     // Seek-preview tiles (#1383).

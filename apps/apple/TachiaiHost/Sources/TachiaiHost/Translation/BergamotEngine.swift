@@ -287,7 +287,7 @@ public actor BergamotEngine: TextTranslationEngine {
 
 /// Model downloads follow no redirect: every address is the one the core
 /// named.
-private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest

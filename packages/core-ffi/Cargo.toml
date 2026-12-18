@@ -18,9 +18,13 @@ tachiai-model = { workspace = true, features = ["uniffi"] }
 # library links it (scripts/build-core-apple.sh); Android translates with
 # ML Kit.
 tachiai-translator = { path = "../translator", features = ["uniffi"], optional = true }
+# The shared text recognizer (#1751), PaddleOCR through ONNX Runtime, in its
+# own UniFFI namespace. Only the Apple library links it, as the translator.
+tachiai-ocr = { path = "../ocr", features = ["uniffi"], optional = true }
 
 [features]
 translator = ["dep:tachiai-translator"]
+ocr = ["dep:tachiai-ocr"]
 
 [lints]
 workspace = true

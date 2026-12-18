@@ -1,0 +1,101 @@
+{
+  "comment": [
+    "The components of the prebuilt ONNX Runtime packages/ocr links (#1751) and the models",
+    "it reads, with their licenses and license texts (paths under build/onnxruntime/texts, as",
+    "scripts/fetch-onnxruntime.py fetches onnxruntime-binaries.json). The components are those",
+    "whose symbols the iOS and Linux libraries define; ONNX Runtime's ThirdPartyNotices.txt",
+    "holds each one's notice. packages/core-ffi/collect-licenses.py copies the texts into the",
+    "notices the Apple builds ship and checks each license against scripts/license-policy.json.",
+    "The models are downloaded at run time, not bundled; their licenses are kept beside them."
+  ],
+  "notices": [
+    {
+      "name": "ONNX Runtime 1.31.0 (with MLAS)",
+      "license": "MIT",
+      "source": "https://github.com/microsoft/onnxruntime/tree/402979ac1bef89dcd55add41eaa7277c407599eb",
+      "texts": ["onnxruntime/LICENSE", "onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "Protocol Buffers with utf8_range (in ONNX Runtime)",
+      "license": "BSD-3-Clause AND MIT",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "ONNX (in ONNX Runtime)",
+      "license": "Apache-2.0",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "Abseil (in ONNX Runtime)",
+      "license": "Apache-2.0",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "RE2 (in ONNX Runtime)",
+      "license": "BSD-3-Clause",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "FlatBuffers (in ONNX Runtime)",
+      "license": "Apache-2.0",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "Eigen (in ONNX Runtime)",
+      "license": "MPL-2.0",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "Microsoft GSL (in ONNX Runtime)",
+      "license": "MIT",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "nlohmann/json (in ONNX Runtime)",
+      "license": "MIT",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "SafeInt (in ONNX Runtime)",
+      "license": "MIT",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "HowardHinnant/date (in ONNX Runtime)",
+      "license": "MIT",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "Boost.Mp11 (in ONNX Runtime)",
+      "license": "BSL-1.0",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "cpuinfo (in ONNX Runtime)",
+      "license": "BSD-2-Clause",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "KleidiAI (in ONNX Runtime for Apple arm64)",
+      "license": "Apache-2.0",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "coremltools model format (in ONNX Runtime's Core ML provider for Apple)",
+      "license": "BSD-3-Clause",
+      "texts": ["onnxruntime/ThirdPartyNotices.txt"]
+    },
+    {
+      "name": "PaddleOCR PP-OCRv5 mobile models (downloaded, not bundled)",
+      "license": "Apache-2.0",
+      "source": "https://github.com/PaddlePaddle/PaddleOCR/tree/a8474288ad53c0f439c272b786c5fa6240f0cf27",
+      "texts": ["paddleocr/LICENSE"]
+    },
+    {
+      "name": "RapidOCR's ONNX conversions of those models (downloaded, not bundled)",
+      "license": "Apache-2.0",
+      "source": "https://www.modelscope.cn/models/RapidAI/RapidOCR/files?revision=v3.4.0",
+      "texts": ["rapidocr/LICENSE"]
+    }
+  ]
+}

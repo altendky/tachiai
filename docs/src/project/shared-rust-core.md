@@ -80,6 +80,7 @@ core's own messages into the core. The principles for everything that moves in:
 | `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code: public links, the setup bundle, route import and the saved route inventory, pair offsets and replay positions; desktop's ABEMA grant |
 | `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
 | `packages/translator` / `tachiai-translator` | The shared translator (#1751): Mozilla's Bergamot, compiled from pinned C++ sources, behind `TextTranslator` (load a model's files, translate a batch of strings, unload); its own UniFFI namespace, `TachiaiTranslator` in Swift. [Shared translator](#shared-translator) | The Apple library (`core-ffi`'s `translator` feature); later desktop and web |
+| `packages/ocr` / `tachiai-ocr` | The shared text recognizer (#1751): PaddleOCR's PP-OCRv5 mobile models through a pinned prebuilt ONNX Runtime, behind `TextRecognizer` (load the two models, read one BGRA or RGBA frame into lines with corners, boxes and confidence, unload); its own UniFFI namespace, `TachiaiOcr` in Swift. [Shared text recognizer](#shared-text-recognizer) | The Apple library (`core-ffi`'s `ocr` feature; unsupported on tvOS); later desktop |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
@@ -2531,10 +2532,70 @@ The records carry no license field; Mozilla publishes the models under
 MPL-2.0 (the archived `mozilla/firefox-translations-models` repository).
 Translation quality relies on the glossary (#1752).
 
-Bergamot bundles protobuf-lite inside SentencePiece. ONNX Runtime, which a
-later PaddleOCR text reader would link, has its own protobuf; the two clash
-only when one library links both, and resolving that (for example a renamed
-namespace) is left until then.
+Bergamot bundles protobuf-lite inside SentencePiece. ONNX Runtime, which the
+shared text recognizer links into the same Apple library, has its own, newer
+protobuf: unchanged, the two archives define 230 of the same `google::protobuf`
+symbols, so one library would fail to link or bind one copy's calls to the
+other's code. `packages/translator` therefore compiles all of Bergamot with
+`-Dgoogle=tachiai_bergamot_google`, moving SentencePiece's copy into a
+namespace of its own (Bergamot's sources use `google` only as that namespace;
+include paths are not macro-expanded). ONNX Runtime's library stays as
+published, and `scripts/check-core.sh` links both (`core-ffi` with
+`translator,ocr`).
+
+### Shared text recognizer
+
+The iPhone reads text in video (#1607) with PaddleOCR's PP-OCRv5 mobile
+models through ONNX Runtime in the core, rather than Apple's Vision, so one
+recognizer serves it and later desktop; Android keeps ML Kit (#664). The
+adoption waits on the phone speed check and on reading small sumo kana
+readings at least as well as ML Kit (user decision,
+[2026-12-15](https://github.com/altendky/tachiai/issues/1751)).
+
+`packages/ocr` links ONNX Runtime 1.31 statically from pyke's prebuilt
+archives (the ones the `ort` crate's `ort-sys` would download), pinned by
+SHA-256 in `onnxruntime-binaries.json` and fetched by
+`scripts/fetch-onnxruntime.py` into ignored `build/onnxruntime/` (Linux
+x86-64 for tests, iOS device and Simulator). There is none for tvOS, where
+the crate builds without it and `TextRecognizer` returns `Unsupported`.
+`onnxruntime-notices.json` lists the components the library carries
+(protobuf, ONNX, Abseil, RE2, FlatBuffers, Eigen and others, all from ONNX
+Runtime's ThirdPartyNotices) and the models' licenses, which the Apple
+build's notices retain (`collect-licenses.py --ocr`). ONNX Runtime runs on the
+CPU, its logger discards everything and its telemetry is off.
+
+`TextRecognizer` loads the detection and recognition models (the recognition
+model carries its character list) with a thread count and an optional mask
+to the characters Japanese text uses (cp932). `recognize` takes one frame's
+pixels, size and row stride and returns lines in reading order: text,
+confidence, the four corners, the bounding box, whether it is vertical, and
+the milliseconds spent detecting and recognizing. Detection, cropping and
+decoding follow PaddleOCR's defaults (long side at most 960, threshold 0.3,
+box score 0.6, unclip 1.5, height-48 recognition, greedy CTC, lines under 0.5
+confidence dropped). Frames, crops and text stay in memory and are never
+logged. `text_character_accuracy` and `text_lines_accuracy` score recognized
+lines against known ones for measurements. `packages/ocr/tests/model.rs`
+reads the speed check's synthetic frames with downloaded models
+(`TACHIAI_OCR_MODELS`; ignored by default).
+
+The models are RapidOCR's ONNX conversions of PaddleOCR's, fetched from
+ModelScope (`RapidAI/RapidOCR` at tag `v3.4.0`, which answers without a
+redirect), about 21 MB in all, and never bundled. As for the translator, the
+core decides and the host fetches:
+
+| Area | Exports |
+| --- | --- |
+| Where models come from, size and time bounds | `frame_text_model_limits` |
+| Which files | `frame_text_model_set` (each file's address, size and SHA-256) |
+| When a host may fetch | `frame_text_model_download_due` (only while Translate text in video is on; five minutes after a failure) |
+| Checking a download as it arrives | `frame_text_model_download_new`, `frame_text_model_download_push` (size and SHA-256 checked at the end), `frame_text_model_download_progress` |
+| Storage | Each file at its `path`, `text-recognition-models/<set>/<name>`; `frame_text_model_installed_text`, `frame_text_model_installed`, `frame_text_model_stale` (other sets and stray entries) |
+
+On x86-64 Linux, with one thread, the recognizer read the 108 rendered sumo
+captions of the #1751 spike at 960×540 with 0.983 character accuracy (98
+exact) and a median of about 300 ms a frame (160 ms with four threads), the
+same as the spike's Python pipeline. A Debug iPhone build measures the phone
+(`-frame-text-speed-check`, [apps/apple](https://github.com/altendky/tachiai/tree/main/apps/apple#text-recognizer-speed-check)).
 
 ## Behavior and platform boundary
 

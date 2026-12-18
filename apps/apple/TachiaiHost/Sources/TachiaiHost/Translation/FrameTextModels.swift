@@ -1,0 +1,146 @@
+import Foundation
+import OSLog
+import TachiaiCore
+
+/// The text recognizer's models for text in the video (#1751): fetched,
+/// checked and named by the core's rules (`frame_text_model_*`) and loaded
+/// into the core's recognizer (`TextRecognizer`, PaddleOCR through ONNX
+/// Runtime). Models are fetched only while Translate text in video is on
+/// (`enabled`), from the address the core names, over the system network,
+/// never a provider's route, following no redirect. Frames and text never
+/// pass through here.
+public actor FrameTextModels {
+    private let root: URL
+    private let session: URLSession
+    private let limits = frameTextModelLimits()
+    private let set = frameTextModelSet()
+    private let clock: @Sendable () -> Int64
+    private var failedMs: Int64?
+    private var installing: Task<Void, any Error>?
+
+    /// Models are kept under `root` (the app's Application Support), outside
+    /// backups.
+    public init(
+        root: URL = .applicationSupportDirectory,
+        clock: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+    ) {
+        self.root = root
+        self.clock = clock
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 60
+        configuration.timeoutIntervalForResource = 30 * 60
+        session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
+    /// Whether every model file is in place and checked.
+    public var installed: Bool {
+        let marker = try? String(contentsOf: url(set.directory).appending(path: "installed"), encoding: .utf8)
+        return frameTextModelInstalled(set: set, marker: marker)
+    }
+
+    /// Fetches the models unless they are installed, then removes other
+    /// sets.
+    public func install(enabled: Bool) async throws {
+        if installed { return }
+        guard frameTextModelDownloadDue(enabled: enabled, failedAtMs: failedMs, nowMs: clock()) else {
+            throw Failure.notDue
+        }
+        if let running = installing { return try await running.value }
+        let work = Task { try await download() }
+        installing = work
+        defer { installing = nil }
+        do {
+            try await work.value
+            failedMs = nil
+        } catch {
+            failedMs = clock()
+            log("MODEL_FAILED")
+            throw error
+        }
+        removeStale()
+        log("MODEL_READY")
+    }
+
+    /// The installed models' paths, for `TextRecognizerModels`.
+    public func files() throws -> (detection: String, recognition: String) {
+        guard installed else { throw Failure.notInstalled }
+        func path(_ type: FrameTextModelFileType) -> String? {
+            set.files.first { $0.fileType == type }.map { url($0.path).path }
+        }
+        guard let detection = path(.detection), let recognition = path(.recognition) else { throw Failure.notInstalled }
+        return (detection, recognition)
+    }
+
+    private func download() async throws {
+        let folder = url(set.directory)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var base = url(limits.directory)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? base.setResourceValues(values)
+        do {
+            for file in set.files { try await download(file) }
+            try Data(frameTextModelInstalledText(set: set).utf8).write(to: folder.appending(path: "installed"), options: .atomic)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    /// Fetches one file to a temporary file, then copies it into place
+    /// through the core, which checks its size and SHA-256.
+    private func download(_ file: FrameTextModelFile) async throws {
+        guard file.url.hasPrefix(limits.urlPrefix), file.size <= limits.fileMaxBytes, let address = URL(string: file.url)
+        else { throw Failure.address }
+        let (fetched, response) = try await session.download(from: address)
+        defer { try? FileManager.default.removeItem(at: fetched) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.answer }
+        let target = url(file.path)
+        let partial = target.appendingPathExtension("part")
+        FileManager.default.createFile(atPath: partial.path, contents: nil)
+        let input = try FileHandle(forReadingFrom: fetched)
+        let output = try FileHandle(forWritingTo: partial)
+        defer {
+            try? input.close()
+            try? output.close()
+        }
+        let checking = frameTextModelDownloadNew(file: file)
+        while true {
+            let chunk = try input.read(upToCount: 1 << 20) ?? Data()
+            let last = chunk.isEmpty
+            _ = try frameTextModelDownloadPush(download: checking, bytes: chunk, last: last)
+            try output.write(contentsOf: chunk)
+            if last { break }
+        }
+        try output.close()
+        try FileManager.default.moveItem(at: partial, to: target)
+    }
+
+    private func removeStale() {
+        let base = url(limits.directory)
+        let entries = ((try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? [])
+            .map { "\(limits.directory)/\($0)" }
+        for stale in frameTextModelStale(set: set, entries: entries) {
+            try? FileManager.default.removeItem(at: url(stale))
+        }
+    }
+
+    private func url(_ path: String) -> URL { root.appending(path: path) }
+
+    public enum Failure: Error {
+        case address, answer, notDue, notInstalled
+    }
+
+    /// Debug builds name what happened to the models: bare states, never an
+    /// address or text.
+    private nonisolated func log(_ line: String) {
+        #if DEBUG
+        Logger(subsystem: "net.fstab.tachiai", category: "translation").notice("TachiaiFrameText \(line, privacy: .public)")
+        #endif
+    }
+}

@@ -133,6 +133,7 @@ fn opaque_call(
         }
         "sumo_glossary" => sumo_glossary(call.arg("lists")?),
         "translation_model_download_new" => translation_model_download_new(call.arg("file")?),
+        "frame_text_model_download_new" => frame_text_model_download_new(call.arg("file")?),
         other => return Err(format!("`{other}` returns no handle")),
     };
     call.finish()?;
@@ -147,6 +148,9 @@ fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, Str
         "translation_model_download_progress" => {
             output(translation_model_download_progress(opaque_ref(handle)?))
         }
+        "frame_text_model_download_progress" => {
+            output(frame_text_model_download_progress(opaque_ref(handle)?))
+        }
         other => Err(format!("`{other}` is not a view")),
     }
 }
@@ -159,6 +163,7 @@ const OPAQUE_FUNCTIONS: &[&str] = &[
     "glossary_select",
     "sumo_glossary",
     "translation_model_download_new",
+    "frame_text_model_download_new",
 ];
 
 fn output<T: Serialize>(value: T) -> Result<Value, String> {
@@ -512,6 +517,15 @@ functions! {
     translation_model_stale(sets, directories);
     translation_model_download_push(#[opaque] download, #[bytes] bytes, last) -> Result bytes;
     translation_model_download_progress(#[opaque] download);
+    // The shared text recognizer's models (#1751).
+    frame_text_model_limits();
+    frame_text_model_set();
+    frame_text_model_download_due(enabled, failed_at_ms, now_ms);
+    frame_text_model_installed_text(set);
+    frame_text_model_installed(set, marker);
+    frame_text_model_stale(set, entries);
+    frame_text_model_download_push(#[opaque] download, #[bytes] bytes, last) -> Result;
+    frame_text_model_download_progress(#[opaque] download);
     // Seek-preview tiles (#1383).
     scrub_sheet_geometry_valid(geometry);
     scrub_tile_at(geometry, position_ms, duration_ms);

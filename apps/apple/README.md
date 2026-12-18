@@ -19,7 +19,7 @@ the common Tachiai UX.
 | `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in the iPhone and iPad app and the host's tests |
 | `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, routes, what the screens show, and playback, with their unit tests |
-| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`; no other app contains any |
+| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`, with the synthetic captions `frame-text-*.jpg` for the [text recognizer speed check](#text-recognizer-speed-check); no other app contains any |
 | `build/routebridge/apple` (generated) | `Routebridge.xcframework`, the Go route bridge for iPhone and iPad, and the notices of what it links |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
@@ -243,6 +243,42 @@ models, fetched from Mozilla only while a switch is on and kept in Application
 Support outside backups; the core identifies the language for **Auto**
 ([#1751](https://github.com/altendky/tachiai/issues/1751)). Tests use a
 stand-in translator: the models are tens of MB.
+
+### Text recognizer speed check
+
+Text in video is to be read by the core's PaddleOCR recognizer (#1751), whose
+models `FrameTextModels` fetches from ModelScope (about 21 MB) only while
+Translate text in video is on, as the core decides. Nothing in the app uses
+it yet except this Debug-only check. Launched with
+`-frame-text-speed-check <rounds>`, a Debug build fetches the models if they
+are missing, then reads the four synthetic sumo captions it carries
+(`TestMedia/frame-text-*.jpg`, 960×540, from
+`scripts/frame-text-speed-images.py`; no video or provider frame) `rounds`
+times with 1, 2 and 4 threads. It shows and keeps only numbers, never text:
+in the device's log (category `frame-text`), the console and
+`Documents/frame-text-speed.txt`, each line starting `FRAMETEXT_SPEED`:
+
+| Line | Numbers |
+| --- | --- |
+| `START` | rounds, frames, frame size |
+| `MODELS` | whether they were already installed, the download's milliseconds |
+| `LOAD` | threads, milliseconds to load both models, peak resident memory so far (MB) |
+| `FRAME` | per read: threads, round, frame, `detectionMs`, `recognitionMs`, `callMs` (the whole call), lines found, character `accuracy` against the frame's known lines (1 is exact), lines read exactly of those expected |
+| `SUMMARY` | per thread count: medians of detection, recognition and their total, the slowest total, accuracy and exact lines of the first round, peak memory (MB) |
+| `ERROR` | the step that failed |
+
+The last line is `finished`. With the phone set up
+[as for screenshots](#screenshots-and-launching-1551) and a Debug build
+installed (the on-demand Build workflow's `-f targets=iphone` artifact):
+
+```sh
+ios launch <bundle-id> --kill-existing --arg=-frame-text-speed-check --arg=3
+ios syslog | grep FRAMETEXT_SPEED     # or wait for "finished" on screen
+ios file pull --app=<bundle-id> --remote=Documents/frame-text-speed.txt --local=frame-text-speed.txt
+```
+
+The Simulator tests run it once when `TEST_RUNNER_FRAME_TEXT_MODELS` names a
+folder holding `text-recognition-models/` as the app keeps it.
 
 ## Rikishi names
 

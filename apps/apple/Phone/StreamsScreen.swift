@@ -36,7 +36,10 @@ struct StreamsScreen: View {
     /// ABEMA's sign-in needs iOS 18.4 for its extension; before that it is
     /// not offered (#1777).
     private static func withAbemaSignIn(_ pages: ProviderPages) -> ProviderPages {
-        if #available(iOS 18.4, *) { pages.abemaSignIn = true }
+        if #available(iOS 18.4, *) {
+            pages.abemaSignIn = true
+            pages.abemaRenewals.pages = { AbemaRenewalPage.open($0) }
+        }
         pages.clearAbemaSignIn = { await AbemaSignInBrowser.clear($0) }
         return pages
     }
@@ -81,6 +84,7 @@ struct StreamsScreen: View {
                 guard !Task.isCancelled else { return }
             }
             await Self.providers.accounts.setForeground(here)
+            Self.providers.abemaRenewals.setForeground(here)
             if !here { await Self.engines.closeIdle() }
             if !Task.isCancelled { foreground = here }
         }
@@ -97,7 +101,10 @@ struct StreamsScreen: View {
         }
         // A route's configuration, opened or shared in another app.
         .onOpenURL { if $0.isFileURL { importRoute($0) } }
-        .task { await Self.providers.routes.launched() }
+        .task {
+            await Self.providers.routes.launched()
+            await Self.providers.startAbemaRenewals()
+        }
         .onChange(of: pages.contains(.routes)) { _, open in if open { routes.opened() } else { routes.closed() } }
         // An import's preview is in front until Back discards it.
         .onChange(of: routes.draft?.id) { before, draft in
@@ -126,8 +133,16 @@ struct StreamsScreen: View {
         checking = Task {
             let ready = await routes.prepare { returned = $0 }
             guard !Task.isCancelled else { return routes.stop() }
+            // Each ABEMA account is ready first, renewed if it expired.
+            let refused = ready ? await Self.providers.abemaRenewals.viewer(routes.abemaInstances) { returned = $0 } : nil
+            guard !Task.isCancelled else { return routes.stop() }
             checking = nil
-            if ready { open(viewing) }
+            if let refused {
+                routes.stop()
+                returned = refused
+            } else if ready {
+                open(viewing)
+            }
         }
     }
 

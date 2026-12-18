@@ -22,7 +22,12 @@ public final class ProviderPages {
     /// ABEMA's sign-in can run on this device (iOS 18.4 or later, #1777).
     public var abemaSignIn = false
     /// The ABEMA sign-in page's first page in place of ABEMA's (UI tests).
-    var abemaSignInStart: URL?
+    var abemaSignInStart: URL? {
+        didSet { abemaRenewals.start = abemaSignInStart }
+    }
+    /// The saved ABEMA accounts' automatic renewal, while the app runs.
+    public let abemaRenewals: AbemaRenewals
+    private var renewalsStarted = false
     /// Clears an instance's ABEMA sign-in page data when it is deleted.
     public var clearAbemaSignIn: @MainActor (String) async -> Void = { _ in }
 
@@ -61,6 +66,9 @@ public final class ProviderPages {
         self.abema = abema
         self.clock = clock
         self.routes = RoutesModel(records: records)
+        let renewing = routes.separate()
+        abemaRenewals = AbemaRenewals(
+            records: records, exchange: RoutedAbemaAccount(routes: renewing), route: { await renewing.signIn($0) }, clock: clock)
         let wallMs = clock.wallMs
         picker = PickerModel(
             records: records,
@@ -77,8 +85,20 @@ public final class ProviderPages {
     /// account if it has one (#1777).
     public func abemaPlayback() -> AbemaPlayback {
         let routes = paths.separate()
+        let renewals = abemaRenewals
         return abema.playback(
-            routes, clock, accounts: AbemaAccountAccess(records: records, exchange: RoutedAbemaAccount(routes: routes), clock: clock))
+            routes, clock,
+            accounts: AbemaAccountAccess(
+                records: records, exchange: RoutedAbemaAccount(routes: routes), clock: clock,
+                renewed: { await renewals.succeeds($1, $2, of: $0) }))
+    }
+
+    /// Each saved ABEMA account's renewal schedule, once, as the app starts.
+    public func startAbemaRenewals() async {
+        guard !renewalsStarted else { return }
+        renewalsStarted = true
+        guard let registry = try? await records.providers() else { return }
+        await abemaRenewals.start(registry.instances.filter { $0.service == .abema }.map(\.id))
     }
 
     /// Prepares the end of the app: no new token is asked for, a refresh that
@@ -93,7 +113,14 @@ public final class ProviderPages {
 
     /// The Providers page (Android's `ProvidersActivity`).
     public func list() -> ProviderList {
-        ProviderList(records: records, accounts: accounts, clearSignIn: clearAbemaSignIn, translation: translation)
+        let renewals = abemaRenewals
+        let clear = clearAbemaSignIn
+        return ProviderList(
+            records: records, accounts: accounts,
+            clearSignIn: {
+                await renewals.removed($0)
+                await clear($0)
+            }, translation: translation)
     }
 
     /// A row's page.
@@ -112,7 +139,7 @@ public final class ProviderPages {
             abemaAccount = AbemaAccountModel(
                 instance: instance, store: AbemaGrantStore(instance: instance, records: records),
                 exchange: RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) }, clock: clock,
-                available: abemaSignIn, signInStart: abemaSignInStart)
+                available: abemaSignIn, signInStart: abemaSignInStart, renewals: abemaRenewals)
             attempt = { _ in await channels.attempt() }
             catalog = { [abema, clock] in abema.listings(instance, paths, channels, refused: $0 == .refused, clock) }
         } else {

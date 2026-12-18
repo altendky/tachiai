@@ -19,6 +19,8 @@ actor PlaybackAccountServer: AbemaAccountExchange {
     func answer(profile status: Int32) { profile = AbemaAccountReply(status: status, body: status == 200 ? Self.named : nil) }
     func answer(email status: Int32) { email = AbemaAccountReply(status: status, body: status == 200 ? Self.registered : nil) }
     func unreach() { unreached = true }
+    /// The profile answers with this body.
+    func answer(profileBody body: String) { profile = AbemaAccountReply(status: 200, body: body) }
 
     func get(_ instance: String, url: String, bearer: String, timeoutMs: Int64) async throws -> AbemaAccountReply {
         requests += 1
@@ -183,6 +185,90 @@ final class AbemaAccountAccessTests: XCTestCase {
         func succeeds(_ instance: String, _ saved: AbemaSavedAccount, _ held: AbemaSavedAccount) -> Bool {
             chain[instance].map { $0.from == held && $0.to == saved } ?? false
         }
+    }
+
+    // MARK: A broadcast slot
+
+    /// A profile of `user_1-A` with one subscription ending at `expire`
+    /// (epoch seconds), Premium or not, and a Chase authority if given.
+    private static func subscribed(expire: Int64, premium: Bool, chase: String? = nil) -> String {
+        let feature = chase.map { #","featureAuthorities":[{"id":"\#($0)","type":"FEATURE_AUTHORITY_TYPE_CHASE_PLAY"}]"# } ?? ""
+        return #"{"profile":{"userId":"user_1-A"},"userSubscriptions":[{"expire":\#(expire),"#
+            + #""viewingAuthorities":[{"isPremium":\#(premium)}]\#(feature)}]}"#
+    }
+
+    private func slotGrant(_ access: AbemaAccountAccess) async -> Result<AbemaFeedGrant, AbemaFeedAccountFailed> {
+        guard case .success(.account(let grant)) = await acquire(access) else {
+            XCTFail("no account")
+            return .failure(AbemaFeedAccountFailed(failure: .refused))
+        }
+        let deadline = clock.clock.monotonicMs() + 10_000
+        do throws(AbemaFeedAccountFailed) {
+            return .success(try await access.slot(instance, grant, channel: "abema-news", slot: "SLOT_1", deadline: deadline))
+        } catch { return .failure(error) }
+    }
+
+    /// A slot's feed reads the account's profile again, and the core gives
+    /// its Premium and Chase to the slot (#1813).
+    func testASlotsAccountHasItsPremiumAndChase() async throws {
+        try await Self.save(store, clock)
+        let access = access()
+        await server.answer(profileBody: Self.subscribed(expire: 1_900_000_000, premium: true, chase: "CHASE_A"))
+        let granted = try await slotGrant(access).get()
+        let slot = try XCTUnwrap(granted.slot)
+        XCTAssertEqual(slot.channelId, "abema-news")
+        XCTAssertEqual(slot.slotId, "SLOT_1")
+        XCTAssertEqual(slot.account.premiumExpiresAtMs, 1_900_000_000_000)
+        XCTAssertEqual(slot.account.chaseExpiresAtMs, 1_900_000_000_000)
+        XCTAssertEqual(slot.account.chaseAuthorityIds, ["CHASE_A"])
+        XCTAssertEqual(slot.authority.mode, .unselected)
+        XCTAssertTrue(slot.authority.continuous)
+        let requests = await server.requests
+        XCTAssertEqual(requests, 3)
+        XCTAssertEqual(lines.all.last, AbemaAccountLog.request(.profile, http: 200))
+        XCTAssertFalse(lines.all.contains { $0.contains("CANARY") || $0.contains("user_") || $0.contains("CHASE") })
+        XCTAssertFalse("\(granted)".contains("CHASE"))
+    }
+
+    /// A free plan's slot plays as a guest's would, but with the account.
+    func testAFreePlansSlotHasNeitherPremiumNorChase() async throws {
+        try await Self.save(store, clock)
+        let access = access()
+        await server.answer(profileBody: Self.subscribed(expire: 1_900_000_000, premium: false))
+        let slot = try XCTUnwrap(try await slotGrant(access).get().slot)
+        XCTAssertEqual(
+            slot.account, AbemaBootstrapSlotAccount(premiumExpiresAtMs: nil, chaseExpiresAtMs: nil, chaseAuthorityIds: []))
+        XCTAssertNil(slot.authority.premium)
+        XCTAssertNil(slot.authority.chase)
+    }
+
+    /// A slot's account whose profile ABEMA refuses, or that names another
+    /// account, fails the feed rather than playing as a guest.
+    func testASlotsRefusedProfileFailsTheFeed() async throws {
+        try await Self.save(store, clock)
+        let access = access()
+        guard case .success(.account(let grant)) = await acquire(access) else { return XCTFail("no account") }
+        for refused in [false, true] {
+            if refused { await server.answer(profile: 401) } else {
+                await server.answer(profileBody: #"{"profile":{"userId":"user_2-B"}}"#)
+            }
+            do throws(AbemaFeedAccountFailed) {
+                _ = try await access.slot(
+                    instance, grant, channel: "abema-news", slot: "SLOT_1", deadline: clock.clock.monotonicMs() + 10_000)
+                XCTFail("played")
+            } catch { XCTAssertEqual(error.failure, .notVerified) }
+        }
+    }
+
+    /// Whether a slot's page is prepared for the account: only with a saved
+    /// account.
+    func testOnlyASavedAccountIsUsed() async throws {
+        let access = access()
+        let without = await access.usesAccount(instance)
+        XCTAssertFalse(without)
+        try await Self.save(store, clock)
+        let with = await access.usesAccount(instance)
+        XCTAssertTrue(with)
     }
 
     // MARK: Before playback

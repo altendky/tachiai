@@ -235,7 +235,8 @@ final class AbemaAccountAccessTests: XCTestCase {
         try await Self.save(store, clock)
         let access = access()
         await server.answer(profileBody: Self.subscribed(expire: 1_900_000_000, premium: false))
-        let slot = try XCTUnwrap(try await slotGrant(access).get().slot)
+        let granted = try await slotGrant(access).get()
+        let slot = try XCTUnwrap(granted.slot)
         XCTAssertEqual(
             slot.account, AbemaBootstrapSlotAccount(premiumExpiresAtMs: nil, chaseExpiresAtMs: nil, chaseAuthorityIds: []))
         XCTAssertNil(slot.authority.premium)

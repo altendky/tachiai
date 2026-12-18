@@ -7,16 +7,21 @@ When a change only needs a build to try on a device, the **Build** workflow
 just the chosen targets and skips the tests
 ([#1757](https://github.com/altendky/tachiai/issues/1757)). Use it when a
 target cannot be built locally (the iPhone or Apple TV app on Linux) or no
-local build is set up for it.
+local build is set up for it. Its `iphone-tests` target runs CI's iPhone tests
+on their own ([#1806](https://github.com/altendky/tachiai/issues/1806)), for
+iterating on Swift, which cannot be built or tested on Linux; see
+[testing iPhone changes](#testing-iphone-changes).
 
-An on-demand build is for device checks only. Full CI and the merge queue still
-decide what merges.
+An on-demand build or test run is for checking a change before full CI only.
+It does not affect merging: full CI and the merge queue still decide what
+merges.
 
 ## Targets and artifacts
 
 | Target | What it builds | Artifact | Contents | Kept |
 | --- | --- | --- | --- | --- |
 | `iphone` | The unsigned iPhone device build | `tachiai-ios-unsigned-<commit>` | `Tachiai-iOS-unsigned.ipa` | 7 days |
+| `iphone-tests` | CI's **Apple / Device tests (phone)** job: the Simulator build, the unit and UI tests on an iPhone Simulator, and the unsigned iPhone device build | `tachiai-ios-unsigned-<commit>`; on failure also `apple-device-test-output-phone-<commit>` | `Tachiai-iOS-unsigned.ipa`; the tests' `.xcresult` bundle | 7 days |
 | `android` | The debug app for phones and TVs, signed with the shared development certificate and checked against it | `tachiai-prerelease-<commit>` | `tachiai.apk` | 30 days |
 
 `<commit>` is the full hash of the commit the run built: the branch's head when
@@ -24,8 +29,11 @@ the run was requested. The artifacts are named and built as CI's own: the build
 steps are composite actions under [`.github/actions/`](../../../.github/actions/)
 that CI's jobs also use, so the two cannot drift. Each target builds only its
 prerequisites; the iPhone build, for example, builds the core's device slice
-but not its Simulator slice. No test jobs run, though the build scripts' own
-checks do (the route library script also runs its Go tests). The runs restore
+but not its Simulator slice. Apart from `iphone-tests`, no test jobs run,
+though the build scripts' own checks do (the route library script also runs
+its Go tests). `iphone-tests` uses the same build and test actions as CI's
+iPhone test job; it uploads the unsigned iPhone build before the tests start,
+so naming `iphone` with it adds nothing. The runs restore
 the build caches CI saves on `main` and do not save them.
 
 Apple TV, desktop (Linux, macOS and Windows) and web targets are not offered
@@ -47,6 +55,7 @@ Name one or more targets, separated by spaces or commas:
 ```sh
 gh workflow run build.yml --ref <branch> -f targets=iphone
 gh workflow run build.yml --ref <branch> -f targets=android
+gh workflow run build.yml --ref <branch> -f targets=iphone-tests
 gh workflow run build.yml --ref <branch> -f targets='iphone android'
 ```
 
@@ -57,6 +66,7 @@ gh run list --workflow build.yml --branch <branch> --json databaseId,headSha,sta
 gh run watch <run-id>
 gh run download <run-id> --name tachiai-ios-unsigned-<commit>
 gh run download <run-id> --name tachiai-prerelease-<commit>
+gh run download <run-id> --name apple-device-test-output-phone-<commit>
 ```
 
 ## Working pattern
@@ -79,3 +89,21 @@ gh run download <run-id> --name tachiai-prerelease-<commit>
 A push to a branch without a pull request runs no CI, so scratch branches cost
 only the builds requested on them. Never open a pull request from a `try/`
 branch.
+
+## Testing iPhone changes
+
+Swift cannot be built or tested on the Linux development machine. Rather than
+pushing each attempt to a pull request and waiting for full CI, whose
+unrelated jobs can fail and need reruns, run only CI's iPhone tests:
+
+```sh
+gh workflow run build.yml --ref <branch> -f targets=iphone-tests
+```
+
+Iterate with it on the work branch, or on `try/<pull-request-branch>` once a
+pull request is open, as in the working pattern above. When it is green, push
+the commits to the pull request, unchanged, so full CI runs once on what was
+tested. A failed run uploads the tests' result bundle
+(`apple-device-test-output-phone-<commit>`); open it in Xcode or read it with
+`xcrun xcresulttool`. The run tests the iPhone only, not Apple TV or the other
+platforms, so it does not replace full CI.

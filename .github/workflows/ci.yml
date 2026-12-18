@@ -1118,9 +1118,6 @@ jobs:
             rust-target: aarch64-apple-tvos-sim
             rust-device-target: aarch64-apple-tvos
             simulator: Apple TV 4K (3rd generation) (at 1080p)
-    defaults:
-      run:
-        working-directory: apps/apple
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1136,41 +1133,13 @@ jobs:
 
       # A push to main only builds: its pull request or merge-queue run tested
       # the same commit (#1728).
-      # The newest installed runtime's device of that name.
-      - name: Boot the Simulator
+      - uses: ./.github/actions/test-apple-device
         if: github.event_name != 'push'
-        env:
-          RUNTIME: ${{ matrix.runtime }}
-          SIMULATOR: ${{ matrix.simulator }}
-        run: |
-          udid=$(xcrun simctl list devices available -j | jq -r --arg runtime "$RUNTIME" --arg name "$SIMULATOR" '
-            .devices | to_entries
-            | map(select(.key | test("SimRuntime\\." + $runtime + "-[0-9-]+$")))
-            | sort_by(.key | capture("-(?<v>[0-9-]+)$").v | split("-") | map(tonumber))
-            | map(.value[] | select(.name == $name)) | last | .udid // empty')
-          if [ -z "$udid" ]; then echo "No available $RUNTIME Simulator named $SIMULATOR" >&2; exit 1; fi
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid"
-          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-
-      - name: Run UI tests
-        if: github.event_name != 'push'
-        env:
-          SCHEME: ${{ matrix.scheme }}
-          RESULTS: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
-        run: |
-          xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
-            -destination "id=$SIMULATOR_UDID,arch=arm64" -resultBundlePath "$RESULTS" \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
-
-      - name: Upload device test output
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: apple-device-test-output-${{ matrix.device }}-${{ github.sha }}
-          path: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
-          if-no-files-found: ignore
-          retention-days: 7
+          device: ${{ matrix.device }}
+          scheme: ${{ matrix.scheme }}
+          runtime: ${{ matrix.runtime }}
+          simulator: ${{ matrix.simulator }}
 
   all:
     name: all

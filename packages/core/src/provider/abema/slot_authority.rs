@@ -4,8 +4,14 @@
 //! `AbemaSlotAuthorityReceipt.kt`, `AbemaSlotChaseAdmission.kt` and
 //! `AbemaSlotLinearAdmission.kt` held these rules; the host keeps the scope
 //! identity, the clocks and the lock.
+//!
+//! A run's whole authority from its account (#1813) composes these rules
+//! as Android's `CachedPrototypeAbemaSession` does: what the account's fresh
+//! subscription profile publishes, what its source binding selects, and
+//! what each later check finds.
 
-use crate::export;
+use super::{AbemaBootstrapSlotAccount, AbemaChaseField, AbemaSubscriptionProfile};
+use crate::{AbemaAccountFailure, AbemaBootstrapRefusal, export};
 
 /// JavaScript's largest safe integer: the latest expiry a receipt holds.
 const MAX_SAFE_MS: i64 = 9_007_199_254_740_991;
@@ -181,6 +187,227 @@ pub fn abema_slot_premium_current(mode: AbemaSlotMode, premium_current: bool) ->
     } else {
         AbemaSlotMode::Refused
     }
+}
+
+/// A broadcast slot run's authority from its saved account (#1813): the
+/// Premium and Chase receipts its subscription profile published, the
+/// source mode its binding selected, and whether the run is continuous
+/// (an airing slot plays its live channel). RAM only.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaSlotAuthority {
+    pub premium: Option<AbemaSlotReceipt>,
+    pub chase: Option<AbemaSlotReceipt>,
+    pub mode: AbemaSlotMode,
+    pub continuous: bool,
+}
+
+/// What a saved account's fresh subscription profile gives one slot run.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AbemaSlotAccountStart {
+    /// The account cannot play the slot: the feed fails with `failure`.
+    Failed { failure: AbemaAccountFailure },
+    /// The run's authority, and what the slot's read is given
+    /// ([`crate::abema_bootstrap_slot`]): the published receipts' expiries
+    /// and, with a Chase receipt, its authority IDs.
+    Granted {
+        authority: AbemaSlotAuthority,
+        account: AbemaBootstrapSlotAccount,
+    },
+}
+
+/// A slot run's authority from the account's subscription `profile`
+/// (`None`: the profile was refused or inconclusive) and its Chase
+/// authority IDs (parallel to the profile's Chase expiries), published for
+/// `run` at `wall` and `elapsed` by [`abema_slot_receipt`], as Android's
+/// account step does for a slot:
+///
+/// - No profile, or IDs that do not match its Chase claims: not verified.
+/// - A Premium subscription publishes its expiry. A receipt that cannot be
+///   published grants no Premium; outside a continuous run it fails the
+///   feed as expired.
+/// - A verified Chase field publishes its claims' earliest expiry, with
+///   their distinct IDs in claim order. One that cannot be published
+///   grants no Chase; an unused Chase never fails the feed.
+///
+/// The mode starts unselected.
+#[export]
+pub fn abema_slot_account_start(
+    profile: Option<AbemaSubscriptionProfile>,
+    chase_ids: Vec<String>,
+    run: AbemaSlotReceiptRun,
+    continuous: bool,
+    wall: i64,
+    elapsed: i64,
+) -> AbemaSlotAccountStart {
+    let failed = |failure| AbemaSlotAccountStart::Failed { failure };
+    let Some(profile) = profile else {
+        return failed(AbemaAccountFailure::NotVerified);
+    };
+    if chase_ids.len() != profile.chase_expires_at_ms.len() {
+        return failed(AbemaAccountFailure::NotVerified);
+    }
+    let premium = match profile.premium_expires_at_ms {
+        None => None,
+        Some(expiry) => {
+            let receipt = abema_slot_receipt(run, expiry, wall, elapsed);
+            if receipt.is_none() && !continuous {
+                return failed(AbemaAccountFailure::Expired);
+            }
+            receipt
+        }
+    };
+    let chase = if profile.chase == AbemaChaseField::Verified {
+        profile
+            .chase_expires_at_ms
+            .iter()
+            .copied()
+            .min()
+            .and_then(|expiry| abema_slot_receipt(run, expiry, wall, elapsed))
+    } else {
+        None
+    };
+    let mut ids: Vec<String> = Vec::new();
+    if chase.is_some() {
+        for id in chase_ids {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
+    AbemaSlotAccountStart::Granted {
+        authority: AbemaSlotAuthority {
+            premium,
+            chase,
+            mode: AbemaSlotMode::Unselected,
+            continuous,
+        },
+        account: AbemaBootstrapSlotAccount {
+            premium_expires_at_ms: premium.map(|receipt| receipt.expires_at_ms),
+            chase_expires_at_ms: chase.map(|receipt| receipt.expires_at_ms),
+            chase_authority_ids: ids,
+        },
+    }
+}
+
+/// An authority's check, and the authority after it: `refusal` names the
+/// first check that failed, or is `None` while it still grants the run.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaSlotAuthorityCheck {
+    pub authority: AbemaSlotAuthority,
+    pub refusal: Option<AbemaBootstrapRefusal>,
+}
+
+/// Whether `authority` still grants its run at `wall` and `elapsed`, for
+/// the run's own scope (`same_scope`), in the core's held-account order
+/// ([`crate::abema_admission_checks`]): Premium, then Chase. Premium fails
+/// for a refused mode, and for one that needs it
+/// ([`abema_slot_needs_premium`]) when its receipt is no longer current
+/// (no receipt needs none: Free playback). Chase fails for a Chase source
+/// without a current Chase receipt. A receipt is checked only while the
+/// run depends on it ([`abema_slot_receipt_check`]); a failure refuses the
+/// mode for good.
+#[export]
+pub fn abema_slot_authority_check(
+    authority: AbemaSlotAuthority,
+    same_scope: bool,
+    wall: i64,
+    elapsed: i64,
+) -> AbemaSlotAuthorityCheck {
+    let mut next = authority;
+    let refused = |authority: AbemaSlotAuthority, refusal| AbemaSlotAuthorityCheck {
+        authority,
+        refusal: Some(refusal),
+    };
+    if next.mode == AbemaSlotMode::Refused {
+        return refused(next, AbemaBootstrapRefusal::Premium);
+    }
+    if abema_slot_needs_premium(next.mode, next.continuous) {
+        let current = match next.premium {
+            None => true,
+            Some(receipt) => {
+                let check = abema_slot_receipt_check(receipt, same_scope, wall, elapsed);
+                next.premium = Some(check.receipt);
+                check.current
+            }
+        };
+        next.mode = abema_slot_premium_current(next.mode, current);
+        if next.mode == AbemaSlotMode::Refused {
+            return refused(next, AbemaBootstrapRefusal::Premium);
+        }
+    }
+    if next.mode == AbemaSlotMode::Chase {
+        let current = next.chase.is_some_and(|receipt| {
+            let check = abema_slot_receipt_check(receipt, same_scope, wall, elapsed);
+            next.chase = Some(check.receipt);
+            check.current
+        });
+        next.mode = abema_slot_chase_current(next.mode, current);
+        if next.mode == AbemaSlotMode::Refused {
+            return refused(next, AbemaBootstrapRefusal::Chase);
+        }
+    }
+    AbemaSlotAuthorityCheck {
+        authority: next,
+        refusal: None,
+    }
+}
+
+/// The run's source binding selects `selected` (`Ordinary` for a catch-up,
+/// `Chase`, or `Linear` for an airing slot's live channel) by
+/// [`abema_slot_mode_select`], then is checked as
+/// [`abema_slot_authority_check`]. Any refusal is the account's
+/// (`Account`): the slot's account requirement, as Android's source
+/// binding refuses it, and the mode is refused for good.
+#[export]
+pub fn abema_slot_authority_select(
+    authority: AbemaSlotAuthority,
+    selected: AbemaSlotMode,
+    same_scope: bool,
+    wall: i64,
+    elapsed: i64,
+) -> AbemaSlotAuthorityCheck {
+    let mode = abema_slot_mode_select(authority.mode, selected, authority.continuous);
+    let check = abema_slot_authority_check(
+        AbemaSlotAuthority { mode, ..authority },
+        same_scope,
+        wall,
+        elapsed,
+    );
+    match check.refusal {
+        None => check,
+        Some(_) => AbemaSlotAuthorityCheck {
+            authority: AbemaSlotAuthority {
+                mode: AbemaSlotMode::Refused,
+                ..check.authority
+            },
+            refusal: Some(AbemaBootstrapRefusal::Account),
+        },
+    }
+}
+
+/// Until when a slot run's selected source may play (Android's page
+/// `playbackAvailability`): the earliest of the source's own window, the
+/// Premium receipt's expiry for a source that needs it
+/// ([`abema_slot_needs_premium`]), and the Chase receipt's for a Chase
+/// source.
+#[export]
+pub fn abema_slot_available_until(authority: AbemaSlotAuthority, source_expires_at_ms: i64) -> i64 {
+    let premium = authority
+        .premium
+        .filter(|_| abema_slot_needs_premium(authority.mode, authority.continuous))
+        .map(|receipt| receipt.expires_at_ms);
+    let chase = authority
+        .chase
+        .filter(|_| authority.mode == AbemaSlotMode::Chase)
+        .map(|receipt| receipt.expires_at_ms);
+    [Some(source_expires_at_ms), premium, chase]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(source_expires_at_ms)
 }
 
 #[cfg(test)]

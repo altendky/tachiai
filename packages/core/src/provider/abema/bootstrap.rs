@@ -16,9 +16,12 @@ use super::reply::{self, Reach};
 use super::source::{
     self, ANSWER, AbemaSlotAccess, Owner, SlotRead, configured_channel, usable_playlist,
 };
-use super::{AbemaReplayDelivery, AbemaTimelineKind, abema_timeline_prefix};
+use super::{
+    AbemaReplayDelivery, AbemaTimelineKind, abema_modern_channels_url, abema_timeline_prefix,
+};
 use crate::export;
 use crate::provider::strict::Strict;
+use crate::provider::text;
 
 /// The media token answer, in bytes.
 const TOKEN_ANSWER: Reach = reply::reach(64 * 1024);
@@ -183,6 +186,36 @@ pub fn abema_bootstrap_region(
         cdn_url: region.cdn_url.to_owned(),
         object_json: region.object.to_owned(),
     })
+}
+
+/// The modern channel context's answer from the page (`context`, #1813),
+/// as Android's driver reads it: at most 1,024 UTF-16 units of bounded
+/// JSON, an object of exactly `division` (`null`, or `1` for the region's
+/// division) and `dtid` (`null`, or the device type ID ABEMA returned).
+/// Gives the modern channel list for them ([`abema_modern_channels_url`]);
+/// `None` for any other answer.
+#[export]
+pub fn abema_bootstrap_context_channels_url(answer_text: String) -> Option<String> {
+    if text::utf16_len(&answer_text) > CONTEXT_UNITS {
+        return None;
+    }
+    let root = reply::parse(&answer_text, reply::reach(CONTEXT_UNITS * 3)).ok()?;
+    let mut keys = root.keys();
+    keys.sort_unstable();
+    if !root.is_object() || keys != ["division", "dtid"] {
+        return None;
+    }
+    let division = match root.get("division")? {
+        Strict::Null => false,
+        value if value.as_i64() == Some(1) => true,
+        _ => return None,
+    };
+    let device_type_id = match root.get("dtid")? {
+        Strict::Null => None,
+        Strict::String(id) => Some(id.clone()),
+        _ => return None,
+    };
+    abema_modern_channels_url(division, device_type_id)
 }
 
 /// `GET /v1/channels`, returning the selected channel's object for the

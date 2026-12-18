@@ -709,6 +709,14 @@ owned object. Diagnostic channel modes still pass the account at start. New
 markers: `startup=HOST_BEGIN`, `startup=HOST_READY`,
 `startup=ACCOUNT_OFFERED` and `startup=ACCOUNT_DELIVERED`.
 
+A continuous slot's page is the exception (#1816): its content security
+policy names ABEMA's modern channel context only with the account, and a
+page's policy is fixed when it opens. Its bundles still prepare beside the
+account check, but the page opens only once the account or `GUEST` is
+decided, marked `startup=PAGE_AWAITS_ACCOUNT` when the host was ready first.
+Before this, the host was ready first (as measured below), so an account's
+airing slot opened with the guest policy.
+
 Measured on the SHIELD in one session, alternating builds, each a cold app
 start, timed from the feed's `PREPARING` event:
 

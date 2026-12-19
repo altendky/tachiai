@@ -128,6 +128,31 @@ runs:
         fi
         diff -r ../../build/core/apple/licenses/tachiai-core-licenses "$app/tachiai-core-licenses"
 
+    # THROWAWAY spike for #1841 (try/spike-ios-share-extension only): ad-hoc
+    # sign the Share extension, then the app, with entitlements, so that
+    # plumesign finds the App Group and keychain group in their signatures.
+    - name: Ad-hoc sign the spike with entitlements
+      if: inputs.device == 'phone'
+      shell: bash -e {0}
+      working-directory: apps/apple
+      env:
+        SCHEME: ${{ inputs.scheme }}
+      run: |
+        app="$(find "$RUNNER_TEMP/apple-device-build/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
+        appex="$app/PlugIns/TachiaiShareSpike.appex"
+        test -d "$appex"
+        if [ -d "$app/Frameworks" ]; then
+          find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
+        fi
+        codesign -f -s - --entitlements ShareSpikeSigning/Share.entitlements "$appex"
+        codesign -f -s - --entitlements ShareSpikeSigning/App.entitlements "$app"
+        codesign --verify --deep --strict "$app"
+        for bundle in "$appex" "$app"; do
+          echo "== $bundle"
+          codesign -d --entitlements - --xml "$bundle" | plutil -p - || echo "(entitlements display failed)"
+          plutil -p "$bundle/Info.plist" | grep -E 'CFBundleIdentifier|NSExtension|CFBundleDisplayName' || true
+        done
+
     # The iPhone build, kept unsigned for sideloading: it is re-signed and
     # installed off CI with the user's own Apple ID (#1538).
     - name: Package the unsigned iPhone build

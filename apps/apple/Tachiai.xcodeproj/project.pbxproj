@@ -30,6 +30,7 @@
 		1751A0B1C2D3E4F506172805 /* frame-text-readings.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172806 /* frame-text-readings.jpg */; };
 		1751A0B1C2D3E4F506172807 /* frame-text-name-plate.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172808 /* frame-text-name-plate.jpg */; };
 		1751A0B1C2D3E4F506172809 /* frame-text-headline.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172810 /* frame-text-headline.jpg */; };
+		1841A0B1C2D3E4F506172811 /* TachiaiShareSpike.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1841A0B1C2D3E4F506172801 /* TachiaiShareSpike.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,7 +48,27 @@
 			remoteGlobalIDString = 1E121AE806D256DA5D096993;
 			remoteInfo = "Tachiai-tvOS";
 		};
+		1841A0B1C2D3E4F506172813 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C2761A7907358F673B44ADCA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1841A0B1C2D3E4F506172804;
+			remoteInfo = TachiaiShareSpike;
+		};
 /* End PBXContainerItemProxy section */
+/* Begin PBXCopyFilesBuildPhase section */
+		1841A0B1C2D3E4F506172812 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1841A0B1C2D3E4F506172811 /* TachiaiShareSpike.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		35D604EBCF642BAFF5F89D2A /* Tachiai-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Tachiai-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -69,6 +90,7 @@
 		1751A0B1C2D3E4F506172806 /* frame-text-readings.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-readings.jpg; path = TestMedia/frame-text-readings.jpg; sourceTree = "<group>"; };
 		1751A0B1C2D3E4F506172808 /* frame-text-name-plate.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-name-plate.jpg; path = TestMedia/frame-text-name-plate.jpg; sourceTree = "<group>"; };
 		1751A0B1C2D3E4F506172810 /* frame-text-headline.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-headline.jpg; path = TestMedia/frame-text-headline.jpg; sourceTree = "<group>"; };
+		1841A0B1C2D3E4F506172801 /* TachiaiShareSpike.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TachiaiShareSpike.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -96,6 +118,16 @@
 		7A1C5E0940D3B82F96E4B007 /* RouteBridge */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = RouteBridge;
+			sourceTree = "<group>";
+		};
+		1841A0B1C2D3E4F506172802 /* ShareSpike */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ShareSpike;
+			sourceTree = "<group>";
+		};
+		1841A0B1C2D3E4F506172803 /* ShareSpikeShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ShareSpikeShared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -131,6 +163,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1841A0B1C2D3E4F506172806 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -142,6 +181,7 @@
 				EC1E7330DD6E45C68CA9B847 /* Tachiai-iOS-UITests.xctest */,
 				FA3E97F8404C3275F4AADF37 /* Tachiai-tvOS-UITests.xctest */,
 				7A1C5E0940D3B82F96E4A711 /* TachiaiHostTests.xctest */,
+				1841A0B1C2D3E4F506172801 /* TachiaiShareSpike.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -151,6 +191,8 @@
 			children = (
 				C22650AEF625CD09B84F6178 /* Sources */,
 				5B0D9E7A41C62F83D7A1E094 /* Phone */,
+				1841A0B1C2D3E4F506172802 /* ShareSpike */,
+				1841A0B1C2D3E4F506172803 /* ShareSpikeShared */,
 				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 				C6DB1B1DC596061DE1DE693B /* Core */,
 				7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */,
@@ -224,15 +266,18 @@
 				BA48C8BCBC896AF3B2BC31F8 /* Sources */,
 				95931B005E1317A48BF0B873 /* Frameworks */,
 				67EC7B6B8280F085A1858D9B /* Resources */,
+				1841A0B1C2D3E4F506172812 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				1841A0B1C2D3E4F506172814 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C22650AEF625CD09B84F6178 /* Sources */,
 				5B0D9E7A41C62F83D7A1E094 /* Phone */,
 				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
+				1841A0B1C2D3E4F506172803 /* ShareSpikeShared */,
 			);
 			name = "Tachiai-iOS";
 			packageProductDependencies = (
@@ -310,6 +355,29 @@
 			productReference = 7A1C5E0940D3B82F96E4A711 /* TachiaiHostTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		1841A0B1C2D3E4F506172804 /* TachiaiShareSpike */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1841A0B1C2D3E4F506172808 /* Build configuration list for PBXNativeTarget "TachiaiShareSpike" */;
+			buildPhases = (
+				1841A0B1C2D3E4F506172805 /* Sources */,
+				1841A0B1C2D3E4F506172806 /* Frameworks */,
+				1841A0B1C2D3E4F506172807 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1841A0B1C2D3E4F506172802 /* ShareSpike */,
+				1841A0B1C2D3E4F506172803 /* ShareSpikeShared */,
+			);
+			name = TachiaiShareSpike;
+			packageProductDependencies = (
+			);
+			productName = TachiaiShareSpike;
+			productReference = 1841A0B1C2D3E4F506172801 /* TachiaiShareSpike.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -350,6 +418,7 @@
 				42B6D0B98EA89002C49022CF /* Tachiai-iOS-UITests */,
 				40D59CC50207AAB36E37BEB4 /* Tachiai-tvOS-UITests */,
 				7A1C5E0940D3B82F96E4A710 /* TachiaiHostTests */,
+				1841A0B1C2D3E4F506172804 /* TachiaiShareSpike */,
 			);
 		};
 /* End PBXProject section */
@@ -380,6 +449,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				D66C2900D2E110F64F53D3E9 /* tachiai-core-licenses in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1841A0B1C2D3E4F506172807 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -421,6 +497,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1841A0B1C2D3E4F506172805 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -433,6 +516,11 @@
 			isa = PBXTargetDependency;
 			target = 1E121AE806D256DA5D096993 /* Tachiai-tvOS */;
 			targetProxy = 150D59E63CD5C0E4E21614E4 /* PBXContainerItemProxy */;
+		};
+		1841A0B1C2D3E4F506172814 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1841A0B1C2D3E4F506172804 /* TachiaiShareSpike */;
+			targetProxy = 1841A0B1C2D3E4F506172813 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -518,7 +606,8 @@
 					"-framework",
 					Security,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios;
+				INFOPLIST_KEY_CFBundleDisplayName = "Tachiai Spike";
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.sharespike;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -546,7 +635,8 @@
 					"-framework",
 					Security,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios;
+				INFOPLIST_KEY_CFBundleDisplayName = "Tachiai Spike";
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.sharespike;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -763,6 +853,44 @@
 			};
 			name = Release;
 		};
+		1841A0B1C2D3E4F506172809 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = "ShareSpike-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Tachiai Spike";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.sharespike.share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1841A0B1C2D3E4F506172810 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = "ShareSpike-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Tachiai Spike";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.sharespike.share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -816,6 +944,15 @@
 			buildConfigurations = (
 				7A1C5E0940D3B82F96E4A716 /* Debug */,
 				7A1C5E0940D3B82F96E4A717 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1841A0B1C2D3E4F506172808 /* Build configuration list for PBXNativeTarget "TachiaiShareSpike" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1841A0B1C2D3E4F506172809 /* Debug */,
+				1841A0B1C2D3E4F506172810 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

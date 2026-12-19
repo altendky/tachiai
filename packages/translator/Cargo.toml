@@ -19,7 +19,7 @@ uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 
 [build-dependencies]
 # Compiles Bergamot's C++ sources and the shim for the host and Apple targets.
-cc = { version = "=1.12.0", features = ["parallel"] }
+cc = { version = "=1.15.0", features = ["parallel"] }
 
 # The workspace forbids unsafe code; this crate's C calls are confined to its
 # `ffi` module, which allows it.

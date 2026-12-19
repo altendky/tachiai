@@ -1,0 +1,32 @@
+[package]
+name = "tachiai-ocr"
+description = "On-device text recognition for Tachiai with PaddleOCR's PP-OCRv5 models through ONNX Runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+# The prebuilt ONNX Runtime it links is fetched by scripts/fetch-onnxruntime.py.
+links = "tachiai_onnxruntime"
+
+[features]
+# Generated Swift (and Kotlin) bindings, in their own UniFFI namespace.
+uniffi = ["dep:uniffi"]
+
+[dependencies]
+uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
+
+# ONNX Runtime 1.31 through `ort`, without its download: build.rs links the
+# pinned static library (onnxruntime-binaries.json). tvOS has no prebuilt
+# library, so there the recognizer reports itself unsupported.
+[target.'cfg(not(target_os = "tvos"))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-17"] }
+ort-sys = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-17", "disable-linking"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# Decodes the speed check's JPEG frames in tests/model.rs.
+zune-jpeg = { version = "=0.5.17", default-features = false, features = ["std"] }

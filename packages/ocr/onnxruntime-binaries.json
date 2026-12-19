@@ -1,0 +1,52 @@
+{
+  "comment": [
+    "The prebuilt ONNX Runtime the text recognizer links (#1751), and the license texts",
+    "its notices retain. scripts/fetch-onnxruntime.py downloads each file, checks its",
+    "SHA-256 and unpacks the static library at build/onnxruntime/<target>/libonnxruntime.a;",
+    "packages/ocr/build.rs links it from there. The libraries are ONNX Runtime 1.31.0 as",
+    "pyke builds it for the `ort` crate (2.0.0-rc.15), the same URLs and SHA-256 that",
+    "ort-sys's own dist.tsv pins: one static archive per target, raw LZMA2-compressed tar.",
+    "tvOS has none, so the Apple TV library is built without ONNX Runtime. The texts are",
+    "ONNX Runtime's and the models' license files at their release commits."
+  ],
+  "version": "1.31.0",
+  "libraries": [
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "url": "https://cdn.pyke.io/0/pyke:ort-rs/ms@1.31.0/x86_64-unknown-linux-gnu.tar.lzma2",
+      "sha256": "02aac0d3b4927026292088986d7a377c657c88761b1c068be217a67b35447678"
+    },
+    {
+      "target": "aarch64-apple-ios",
+      "url": "https://cdn.pyke.io/0/pyke:ort-rs/ms@1.31.0/aarch64-apple-ios+coreml.tar.lzma2",
+      "sha256": "fa5242714c3d26d06ba8f2b92a4d75943dd580f8c78a1f0252498155a1630d31"
+    },
+    {
+      "target": "aarch64-apple-ios-sim",
+      "url": "https://cdn.pyke.io/0/pyke:ort-rs/ms@1.31.0/aarch64-apple-ios-sim+coreml.tar.lzma2",
+      "sha256": "b16714ab5dd8e39e09677b14d4badcb90388e12d036349cd813f885cabfb8736"
+    }
+  ],
+  "texts": [
+    {
+      "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/LICENSE",
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "path": "onnxruntime/LICENSE"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/ThirdPartyNotices.txt",
+      "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3",
+      "path": "onnxruntime/ThirdPartyNotices.txt"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/a8474288ad53c0f439c272b786c5fa6240f0cf27/LICENSE",
+      "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+      "path": "paddleocr/LICENSE"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/RapidAI/RapidOCR/bb071364a4eaed904dc09c5e50fbcbcfc28bd7a3/LICENSE",
+      "sha256": "3e0af25fdd06aa9586ae97adb00ea927ebe5a3805ac77d2d3a81ce5f55693333",
+      "path": "rapidocr/LICENSE"
+    }
+  ]
+}

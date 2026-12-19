@@ -439,6 +439,13 @@ fn marian_definitions(build: &mut cc::Build, arch: Arch) {
         .define("WASM_COMPATIBLE_SOURCE", None)
         .define("_USE_INTERNAL_STRING_VIEW", None)
         .define("USE_RUY_SGEMM", "1")
+        // SentencePiece's bundled protobuf-lite in a namespace of its own,
+        // so that it neither clashes with nor merges into the different
+        // protobuf ONNX Runtime links into the same library (the text
+        // recognizer, #1751). `google` appears in these sources only as
+        // that namespace, besides comments and include paths, which the
+        // preprocessor does not replace.
+        .define("google", "tachiai_bergamot_google")
         .flag_if_supported("-fno-strict-aliasing");
     match arch {
         Arch::Arm => {

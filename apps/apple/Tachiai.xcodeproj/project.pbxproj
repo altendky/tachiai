@@ -25,6 +25,11 @@
 		1637A0B1C2D3E4F506172801 /* replay.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172802 /* replay.mp4 */; };
 		1637A0B1C2D3E4F506172803 /* live.m3u8 in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172804 /* live.m3u8 */; };
 		1637A0B1C2D3E4F506172805 /* live.mpegts in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172806 /* live.mpegts */; };
+		1751A0B1C2D3E4F506172801 /* frame-text.json in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172802 /* frame-text.json */; };
+		1751A0B1C2D3E4F506172803 /* frame-text-bout-bar.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172804 /* frame-text-bout-bar.jpg */; };
+		1751A0B1C2D3E4F506172805 /* frame-text-readings.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172806 /* frame-text-readings.jpg */; };
+		1751A0B1C2D3E4F506172807 /* frame-text-name-plate.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172808 /* frame-text-name-plate.jpg */; };
+		1751A0B1C2D3E4F506172809 /* frame-text-headline.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172810 /* frame-text-headline.jpg */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +64,11 @@
 		1637A0B1C2D3E4F506172802 /* replay.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; name = replay.mp4; path = TestMedia/replay.mp4; sourceTree = "<group>"; };
 		1637A0B1C2D3E4F506172804 /* live.m3u8 */ = {isa = PBXFileReference; lastKnownFileType = text; name = live.m3u8; path = TestMedia/live.m3u8; sourceTree = "<group>"; };
 		1637A0B1C2D3E4F506172806 /* live.mpegts */ = {isa = PBXFileReference; lastKnownFileType = file; name = live.mpegts; path = TestMedia/live.mpegts; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172802 /* frame-text.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = frame-text.json; path = TestMedia/frame-text.json; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172804 /* frame-text-bout-bar.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-bout-bar.jpg; path = TestMedia/frame-text-bout-bar.jpg; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172806 /* frame-text-readings.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-readings.jpg; path = TestMedia/frame-text-readings.jpg; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172808 /* frame-text-name-plate.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-name-plate.jpg; path = TestMedia/frame-text-name-plate.jpg; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172810 /* frame-text-headline.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-headline.jpg; path = TestMedia/frame-text-headline.jpg; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -151,6 +161,11 @@
 				1637A0B1C2D3E4F506172802 /* replay.mp4 */,
 				1637A0B1C2D3E4F506172804 /* live.m3u8 */,
 				1637A0B1C2D3E4F506172806 /* live.mpegts */,
+				1751A0B1C2D3E4F506172802 /* frame-text.json */,
+				1751A0B1C2D3E4F506172804 /* frame-text-bout-bar.jpg */,
+				1751A0B1C2D3E4F506172806 /* frame-text-readings.jpg */,
+				1751A0B1C2D3E4F506172808 /* frame-text-name-plate.jpg */,
+				1751A0B1C2D3E4F506172810 /* frame-text-headline.jpg */,
 				7A1C5E0940D3B82F96E4A712 /* TachiaiHostTests */,
 				0911AA6C4707E2A8EBE2B06F /* Products */,
 			);
@@ -352,6 +367,11 @@
 				1637A0B1C2D3E4F506172801 /* replay.mp4 in Resources */,
 				1637A0B1C2D3E4F506172803 /* live.m3u8 in Resources */,
 				1637A0B1C2D3E4F506172805 /* live.mpegts in Resources */,
+				1751A0B1C2D3E4F506172801 /* frame-text.json in Resources */,
+				1751A0B1C2D3E4F506172803 /* frame-text-bout-bar.jpg in Resources */,
+				1751A0B1C2D3E4F506172805 /* frame-text-readings.jpg in Resources */,
+				1751A0B1C2D3E4F506172807 /* frame-text-name-plate.jpg in Resources */,
+				1751A0B1C2D3E4F506172809 /* frame-text-headline.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -480,7 +500,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				EXCLUDED_SOURCE_FILE_NAMES = "live.m3u8 live.mpegts replay.mp4";
+				EXCLUDED_SOURCE_FILE_NAMES = "live.m3u8 live.mpegts replay.mp4 frame-text.json frame-text-bout-bar.jpg frame-text-readings.jpg frame-text-name-plate.jpg frame-text-headline.jpg";
 				INFOPLIST_FILE = "Phone-Info.plist";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

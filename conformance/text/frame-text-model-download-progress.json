@@ -1,0 +1,28 @@
+{
+  "function": "frame_text_model_download_progress",
+  "description": "A model download's progress (#1751): the bytes received and the file's size.",
+  "cases": [
+    {
+      "name": "a new download",
+      "input": {
+        "download": {
+          "$call": "frame_text_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "detection",
+              "name": "test.onnx",
+              "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/test.onnx",
+              "size": 41,
+              "sha256": "0fc287f46a3cd14e53d1f42c6eab5054e9134d5dbad02f101984a24cf554a126",
+              "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/test.onnx"
+            }
+          }
+        }
+      },
+      "expected": {
+        "received": 0,
+        "size": 41
+      }
+    }
+  ]
+}

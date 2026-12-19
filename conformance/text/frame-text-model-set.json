@@ -1,0 +1,31 @@
+{
+  "function": "frame_text_model_set",
+  "description": "The text recognizer's model files (#1751): PP-OCRv5 mobile detection and recognition as RapidOCR's ONNX conversions at tag v3.4.0, about 21 MB in all.",
+  "cases": [
+    {
+      "name": "the set",
+      "input": {},
+      "expected": {
+        "directory": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0",
+        "files": [
+          {
+            "fileType": "detection",
+            "name": "ch_PP-OCRv5_mobile_det.onnx",
+            "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_mobile_det.onnx",
+            "size": 4819576,
+            "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+            "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/ch_PP-OCRv5_mobile_det.onnx"
+          },
+          {
+            "fileType": "recognition",
+            "name": "ch_PP-OCRv5_rec_mobile_infer.onnx",
+            "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile_infer.onnx",
+            "size": 16631306,
+            "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+            "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/ch_PP-OCRv5_rec_mobile_infer.onnx"
+          }
+        ]
+      }
+    }
+  ]
+}

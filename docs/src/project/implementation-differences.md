@@ -199,7 +199,8 @@ which Android now uses too. Its mechanisms differ:
   `timeJumpedNotification` counts as a seek and drops held text, logged as
   `RESET cause=DISCONTINUITY` without Android's Media3 `DISCONTINUITY` line.
   The position check reads the item's own clock, which a sliding live window
-  does not move.
+  does not move. No position is read until the item is ready to play, nor
+  while it waits to play before it first plays.
 - **Logs.** Debug builds only, through `os.Logger` (subsystem
   `net.fstab.tachiai`, category `translation`); release builds log nothing.
 - **Airing programme.** A live ABEMA channel's schedule is read as a guest

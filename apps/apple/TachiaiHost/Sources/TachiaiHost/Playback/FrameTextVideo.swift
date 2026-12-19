@@ -51,6 +51,8 @@ final class AVFrameTextVideo: FrameTextVideo {
     private var output: AVPlayerItemVideoOutput?
     private var last: CVPixelBuffer?
     private var observer: (any NSObjectProtocol)?
+    /// The item that has played.
+    private var played: ObjectIdentifier?
     var jumped: (() -> Void)?
 
     init(_ player: AVPlayer) {
@@ -59,8 +61,16 @@ final class AVFrameTextVideo: FrameTextVideo {
 
     var item: ObjectIdentifier? { player.currentItem.map(ObjectIdentifier.init) }
 
+    /// Until it is ready the item reports zero, and until it first plays it
+    /// may still move to where it starts, such as a live edge.
     var position: FrameTextPosition? {
-        guard let item = player.currentItem else { return nil }
+        guard let item = player.currentItem, item.status == .readyToPlay else { return nil }
+        let identity = ObjectIdentifier(item)
+        switch player.timeControlStatus {
+        case .playing: played = identity
+        case .waitingToPlayAtSpecifiedRate where played != identity: return nil
+        default: break
+        }
         let time = item.currentTime()
         guard time.isNumeric else { return nil }
         return FrameTextPosition(

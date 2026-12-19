@@ -596,6 +596,25 @@ Android decides it once the account step has given the account. If Forget
 removes the saved account before it is validated, the slot is prepared again
 in a guest's page, so it plays as a guest's, as on Android.
 
+The ABEMA provider page's **My List** and **History** in Find streams there
+([#1838](https://github.com/altendky/tachiai/issues/1838)) are the saved
+account's, as Android's read-only collection adapter gives them
+(`AbemaCollectionAccountBinding`, `AbemaAccountCollectionsCatalog`), with the
+shared core's rules for their access, requests, pages and failures
+(`abema_catalog_access`, `abema_collection_first_page_access`,
+`abema_collection_plan`). Behind the scenes, the page's lists validate the
+saved account once for both with a feed's validation (`AbemaAccountAccess`:
+the profile, the email registration and the bearer's device), where Android's
+shared account owner reads the profile and email registration. An expired
+saved grant waits for the renewal's readiness (`AbemaRenewals`) up to the
+renewal's own time limit, where Android's wait ends shortly before its
+validation deadline. Each list's first page is read with the grant over the
+instance's route (the account-collection route purpose, as Android's
+`OwnedAbemaMyListTransport`), kept in memory for the first browse, and its
+continuation kept with the page's other continuations. Leaving the page does
+not stop a list's first read already sent; its answer is not shown. Only a
+Debug build logs each list request's step and HTTP status.
+
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,
 SOCKS5 and HTTP CONNECT; OpenVPN and OpenConnect need native libraries that are

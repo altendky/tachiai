@@ -8,6 +8,9 @@ enum AbemaAccountLog {
     enum Phase: String {
         case profile = "PROFILE"
         case email = "EMAIL"
+        /// A page of the account's lists (#1838), in Debug builds only.
+        case myList = "MY_LIST"
+        case history = "HISTORY"
     }
 
     static func request(_ phase: Phase, http: Int32) -> String {

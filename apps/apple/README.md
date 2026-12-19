@@ -151,6 +151,7 @@ flow is desktop's port of Android's (`apps/desktop/src/abema-account.ts`),
 including automatic renewal while the app is open (#1777). Episodes, live
 channels and broadcast slots play with the saved account; a slot with its
 Premium and Chase and, on air, its channel in ABEMA's modern context (#1813).
+The provider page's My List and History are the account's own (#1838).
 
 | Type | What it does |
 | --- | --- |
@@ -159,6 +160,7 @@ Premium and Chase and, on air, its channel in ABEMA's modern context (#1813).
 | `AbemaGrantStore` | The shared model's grant record (`model-abema-grant-<instance>`, as on Android) |
 | `RoutedAbemaAccount` | The profile and email checks over the instance's route, as Android's `AbemaAccountTransport` |
 | `AbemaAccountAccess` | The viewer's account, as Android's `AbemaViewerStartup` and `AbemaAccountAccessOwner`: its read on each route before playback, each feed's validation, a broadcast slot's subscription read, and the re-check while a feed plays |
+| `AbemaAccountLists`, `RoutedAbemaCollections` | The account's My List and History in Find streams, as Android's `AbemaCollectionAccountBinding` and `AbemaAccountCollectionsCatalog`: the account validated once for both, each list proven by its first page, and their pages over the instance's route |
 | `AbemaPageAccount` | A feed's account, given to its page once both are ready (the page script's deferred account) |
 | `AbemaRenewals` | Automatic renewal, as Android's timer, job, readiness and renewal operation: the hidden account page's grant, verified and saved in place of the saved one |
 | `AbemaRenewalLedger` | The renewal plans in an encrypted record (`model-abema-renewal-jobs`, the core's ledger document) |

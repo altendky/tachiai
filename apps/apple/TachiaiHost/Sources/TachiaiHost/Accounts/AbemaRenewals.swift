@@ -327,6 +327,18 @@ public final class AbemaRenewals {
         }
     }
 
+    /// Android's wait of an account access for its expired saved grant's
+    /// renewal (`AbemaAccountAccessRefresh`), for the account's lists
+    /// (#1838): a renewal is started or joined, within the renewal's time.
+    /// Whether it renewed the grant.
+    func renewsExpired(_ instance: String) async -> Bool {
+        let deadline = clock.monotonicMs() + limits.renewalMs
+        let result = await ready(
+            instance, deadline: deadline, current: { [clock] in !Task.isCancelled && clock.monotonicMs() < deadline },
+            renewing: {})
+        return result == .result(.success)
+    }
+
     /// Android's readiness before the viewer opens, for each ABEMA instance
     /// whose startup kept a route: an expired saved account is renewed first,
     /// and `show` gets the renewing line once while one runs or waits. Nil

@@ -120,7 +120,9 @@ final class FrameTextReader {
         state.video.stop()
         state.requests = frameTextRequestsStart()
         show(state.side, nil)
-        Task { await state.sampling.clear() }
+        state.generation += 1
+        let generation = state.generation
+        Task { await state.sampling.clear(generation: generation) }
         log(frameTextStateLine(run: .off, sampleWidth: 0, sampleHeight: 0))
     }
 
@@ -168,12 +170,13 @@ final class FrameTextReader {
             let generation = state.generation
             let romanize = state.translator.romanizes
             do {
-                let sampled = try await state.sampling.sample(frame, detail: detail, romanize: romanize)
+                let sampled = try await state.sampling.sample(
+                    frame, detail: detail, romanize: romanize, generation: generation)
                 guard attached === state else { return }
-                state.wantsDetail = sampled.wantsDetail
                 // A reset during the sample means this frame may predate the
                 // jump.
                 let current = sampled.current && state.generation == generation
+                if current { state.wantsDetail = sampled.wantsDetail }
                 hold(state, sampled, romanize: romanize, current: current, size: size, timing: (intervalMs, captureMs),
                     highRes: detail != nil)
             } catch is CancellationError {
@@ -248,8 +251,11 @@ final class FrameTextReader {
         guard attached === state else { return }
         state.generation += 1
         state.requests = frameTextRequestsStart()
+        state.wantsDetail = false
         show(state.side, nil)
-        Task { await state.sampling.clear() }
+        // The next sample clears first if this has not run by then.
+        let generation = state.generation
+        Task { await state.sampling.clear(generation: generation) }
         log(frameTextResetLine(cause: cause))
     }
 

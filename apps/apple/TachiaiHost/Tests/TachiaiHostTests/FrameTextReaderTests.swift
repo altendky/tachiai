@@ -38,18 +38,42 @@ final class FrameTextReaderTests: XCTestCase {
         let recognizer = FakeRecognizer(lines: [Self.line("横綱", left: 100, top: 100)])
         let sampling = FrameTextSampling(recognizer: recognizer, clock: { 0 })
         let frame = Self.frame(level: 40)
-        let first = try await sampling.sample(frame, detail: nil, romanize: true)
+        let first = try await sampling.sample(frame, detail: nil, romanize: true, generation: 0)
         XCTAssertEqual(first.held, [])
         XCTAssertNotNil(first.ocrMs)
-        let second = try await sampling.sample(frame, detail: nil, romanize: true)
+        let second = try await sampling.sample(frame, detail: nil, romanize: true, generation: 0)
         XCTAssertEqual(second.held.map(\.text), ["横綱"])
         XCTAssertNil(second.ocrMs)
         let read = await recognizer.reads
         XCTAssertEqual(read, 1)
 
-        await sampling.clear()
-        let cleared = try await sampling.sample(frame, detail: nil, romanize: true)
+        await sampling.clear(generation: 1)
+        let cleared = try await sampling.sample(frame, detail: nil, romanize: true, generation: 1)
         XCTAssertEqual(cleared.held, [])
+    }
+
+    func testAfterAResetTheNextSampleStartsFresh() async throws {
+        let recognizer = FakeRecognizer(lines: [Self.line("横綱", left: 100, top: 100)])
+        let sampling = FrameTextSampling(recognizer: recognizer, clock: { 0 })
+        let frame = Self.frame(level: 40)
+        _ = try await sampling.sample(frame, detail: nil, romanize: true, generation: 0)
+        let held = try await sampling.sample(frame, detail: nil, romanize: true, generation: 0)
+        XCTAssertEqual(held.held.map(\.text), ["横綱"])
+
+        // The reset's own clear has not arrived: the sample clears first, so
+        // the same picture is read again and its text must settle again.
+        let fresh = try await sampling.sample(frame, detail: nil, romanize: true, generation: 1)
+        XCTAssertTrue(fresh.current)
+        XCTAssertEqual(fresh.held, [])
+        XCTAssertNotNil(fresh.ocrMs)
+        let reads = await recognizer.reads
+        XCTAssertEqual(reads, 2)
+
+        // Arriving late, it clears nothing more.
+        await sampling.clear(generation: 1)
+        let settled = try await sampling.sample(frame, detail: nil, romanize: true, generation: 1)
+        XCTAssertEqual(settled.held.map(\.text), ["横綱"])
+        XCTAssertNil(settled.ocrMs)
     }
 
     func testCharactersBecomeWordsSoANameMeetsItsReading() {

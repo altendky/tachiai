@@ -148,7 +148,7 @@ actor FrameTextSampling {
     private let recognizer: any FrameTextRecognizing
     private let clock: @Sendable () -> Int64
     private var sampler = frameTextSamplerStart()
-    /// Counts the clears.
+    /// The last reset cleared for.
     private var generation = 0
 
     init(recognizer: any FrameTextRecognizing, clock: @escaping @Sendable () -> Int64) {
@@ -157,8 +157,13 @@ actor FrameTextSampling {
     }
 
     /// Samples `frame`; `detail` is the same picture at a higher resolution,
-    /// when the last sample asked for it.
-    func sample(_ frame: FrameTextPixels, detail: FrameTextPixels?, romanize: Bool) async throws -> Sampled {
+    /// when the last sample asked for it. `generation` counts the resets
+    /// before the frame was taken: one not cleared yet is cleared first, so
+    /// the frame starts fresh.
+    func sample(
+        _ frame: FrameTextPixels, detail: FrameTextPixels?, romanize: Bool, generation reset: Int
+    ) async throws -> Sampled {
+        clear(generation: reset)
         guard let signature = frameTextSignature(
             pixels: frame.data, width: Int32(frame.width), height: Int32(frame.height),
             bytesPerRow: Int32(frame.bytesPerRow), format: .bgra)
@@ -192,9 +197,11 @@ actor FrameTextSampling {
         }
     }
 
-    /// Forgets every frame-derived value; text must settle again.
-    func clear() {
-        generation += 1
+    /// Forgets every frame-derived value for reset `generation`, unless
+    /// that reset or a later one was already cleared; text must settle again.
+    func clear(generation reset: Int) {
+        guard reset > generation else { return }
+        generation = reset
         sampler = frameTextSamplerClear(state: sampler)
     }
 

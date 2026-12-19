@@ -2,9 +2,10 @@ import Foundation
 import TachiaiCore
 
 /// What a guest finds on ABEMA: its channels, their programs, the schedule, a
-/// search and a series' episodes (Android's ABEMA catalogs). The core builds
-/// every request, reads every answer and says when a list goes on; this keeps
-/// the shown list's continuation in memory.
+/// search and a series' episodes (Android's ABEMA catalogs), and the saved
+/// account's My List and History (#1838). The core builds every request,
+/// reads every answer and says when a list goes on; this keeps the shown
+/// list's continuation in memory.
 actor AbemaListings: StreamCatalog {
     private enum Step {
         /// A list that was read whole, and where its next page begins.
@@ -12,6 +13,8 @@ actor AbemaListings: StreamCatalog {
         case schedule([FindStreamsEntry], from: Int32)
         case search(AbemaSearchPosition)
         case series(AbemaSeriesRequest, seen: [CatalogResourceKey], groups: [FindStreamsGroup])
+        /// ABEMA's own continuation of the account's list.
+        case account(AbemaCollection, next: String)
     }
 
     /// Used once, by the list it continues. Another list replaces it, as the
@@ -31,23 +34,32 @@ actor AbemaListings: StreamCatalog {
     private let channels: AbemaChannels
     /// No route of the provider works.
     private let refused: Bool
+    /// The account's own lists; without them they are not verified.
+    private let lists: AbemaAccountLists?
     private var continuation: Continuation?
 
-    init(guests: AbemaGuests, channels: AbemaChannels, refused: Bool) {
+    init(guests: AbemaGuests, channels: AbemaChannels, refused: Bool, lists: AbemaAccountLists? = nil) {
         self.guests = guests
         self.channels = channels
         self.refused = refused
+        self.lists = lists
     }
 
-    /// Everything but the account's own lists, which need a sign-in. Nothing
-    /// while no route works.
-    func capabilities() -> FindStreamsCapabilities {
+    /// Everything, and the account's own lists as far as the saved account
+    /// allows them (#1838). Nothing while no route works.
+    func capabilities() async -> FindStreamsCapabilities {
         let access = refused ? CatalogAccess.notVerified : .available
+        var collections: [FindStreamsCollection] = []
+        for tab in labels.collections {
+            var listed = tab.id == Self.schedule ? access : .notVerified
+            if !refused, let lists, let collection = abemaCollectionOf(collectionId: tab.id) {
+                listed = await lists.access(collection)
+            }
+            collections.append(FindStreamsCollection(id: tab.id, title: tab.title, access: listed))
+        }
         return FindStreamsCapabilities(
             browse: access, search: access, lookup: access, refresh: access,
-            collections: labels.collections.map {
-                FindStreamsCollection(id: $0.id, title: $0.title, access: $0.id == Self.schedule ? access : .notVerified)
-            },
+            collections: collections,
             children: labels.children.map {
                 FindStreamsChildren(kind: $0.kind, intent: $0.intent.key, access: access, headingPrefix: $0.headingPrefix)
             },
@@ -63,6 +75,10 @@ actor AbemaListings: StreamCatalog {
         if let cursor {
             guard let previous, previous.handle == cursor, previous.query == query else { throw CatalogRefusal(failure: .invalidInput) }
             step = previous.step
+        }
+        if let collection = query.collection.flatMap({ abemaCollectionOf(collectionId: $0) }) {
+            try allowed(.accessRequired)
+            return try await accountList(collection, query, step)
         }
         let started = await channels.take()
         try allowed(.accessRequired)
@@ -101,6 +117,24 @@ actor AbemaListings: StreamCatalog {
         }
         guard let page = abemaChannelPage(offset: from, total: Int32(all.count)) else { throw CatalogRefusal(failure: .temporary) }
         return self.page(Array(all[Int(from)..<Int(page.end)]), query, next: page.more ? .channels(all, from: page.end) : nil)
+    }
+
+    /// The account's My List or History, a page at a time (#1838).
+    private func accountList(
+        _ collection: AbemaCollection, _ query: FindStreamsQuery, _ step: Step?
+    ) async throws(CatalogRefusal) -> ListingPage {
+        if let refusal = abemaCollectionBrowseRefusal(search: query.search != nil, parent: query.parent != nil) {
+            throw CatalogRefusal(failure: refusal)
+        }
+        guard let lists else { throw CatalogRefusal(failure: .notVerified) }
+        var next: String?
+        if let step {
+            guard case .account(collection, let saved) = step else { throw CatalogRefusal(failure: .invalidInput) }
+            next = saved
+        }
+        let read = try await lists.page(collection, next: next)
+        let entries = read.entries.map { Self.entry($0.kind, $0.identity, CatalogEntryIntent($0.intent), title: $0.title) }
+        return page(entries, query, next: read.next.map { .account(collection, next: $0) })
     }
 
     /// Every channel's programs, or one channel's.

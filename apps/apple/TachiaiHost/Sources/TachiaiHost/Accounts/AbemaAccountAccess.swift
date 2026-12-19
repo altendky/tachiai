@@ -289,6 +289,13 @@ public actor AbemaAccountAccess {
         }
     }
 
+    /// Whether the instance's saved grant has passed its expiry (Android's
+    /// `savedGrantExpired`): an account access may then wait for its renewal.
+    func savedExpired(_ instance: String) async -> Bool {
+        guard case .some(.some(let account)) = await read(instance) else { return false }
+        return clock.wallMs() >= account.expiresAtMs
+    }
+
     // MARK: The saved account
 
     /// The instance's saved account: nil when it cannot be read.

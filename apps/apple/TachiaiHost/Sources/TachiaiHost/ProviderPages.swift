@@ -141,7 +141,19 @@ public final class ProviderPages {
                 exchange: RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) }, clock: clock,
                 available: abemaSignIn, signInStart: abemaSignInStart, renewals: abemaRenewals)
             attempt = { _ in await channels.attempt() }
-            catalog = { [abema, clock] in abema.listings(instance, paths, channels, refused: $0 == .refused, clock) }
+            let lists = { [records, clock, renewals = abemaRenewals] in
+                // The account's My List and History (#1838), with the account
+                // validated as a feed's is, over the page's routes.
+                AbemaAccountLists(
+                    instance: instance,
+                    accounts: AbemaAccountAccess(
+                        records: records, exchange: RoutedAbemaAccount(routes: paths), clock: clock, log: AbemaAccountLists.debugLog),
+                    exchange: RoutedAbemaCollections(routes: paths), clock: clock,
+                    renew: { await renewals.renewsExpired($0) })
+            }
+            catalog = { [abema, clock] in
+                abema.listings(instance, paths, channels, refused: $0 == .refused, clock, lists: $0 == .checked ? lists() : nil)
+            }
         } else {
             account = TwitchAccountModel(instance: instance, accounts: accounts, failures: paths.failures)
             attempt = { [accounts] in await accounts.startup($0) }
@@ -190,12 +202,15 @@ public struct AbemaParts: Sendable {
             })
     }
 
+    /// `lists`: the account's My List and History, when the page checks the
+    /// account.
     func listings(
-        _ instance: String, _ routes: ProviderRoutes, _ channels: AbemaChannels, refused: Bool, _ clock: AccountClock
+        _ instance: String, _ routes: ProviderRoutes, _ channels: AbemaChannels, refused: Bool, _ clock: AccountClock,
+        lists: AbemaAccountLists? = nil
     ) -> AbemaListings {
         AbemaListings(
             guests: AbemaGuests(instance: instance, routes: routes, helper: helper, code: code, pages: pages, clock: clock),
-            channels: channels, refused: refused)
+            channels: channels, refused: refused, lists: lists)
     }
 }
 

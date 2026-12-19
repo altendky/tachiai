@@ -1059,6 +1059,9 @@ functions! {
     abema_collection_proof_access(response);
     abema_collection_first_page_access(status, page_valid);
     abema_catalog_access(checking, saved, expired, status, list);
+    abema_collection_of(collection_id);
+    abema_collection_browse_refusal(search, parent);
+    abema_collection_plan(status, retry_at_ms, now_wall_ms);
     // ABEMA account, admission, catalog and CDN rules (#1553).
     abema_viewer_checks();
     abema_viewer_check_rejection(failure);

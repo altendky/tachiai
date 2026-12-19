@@ -3,9 +3,10 @@ package net.fstab.tachiai.provider.abema
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
-import net.fstab.tachiai.core.AbemaCollectionResponse
-import net.fstab.tachiai.core.abemaCollectionResponse
-import net.fstab.tachiai.core.catalogRetryAtMs
+import net.fstab.tachiai.core.AbemaCollectionPlan
+import net.fstab.tachiai.core.CatalogPageFailure
+import net.fstab.tachiai.core.abemaCollectionBrowseRefusal
+import net.fstab.tachiai.core.abemaCollectionPlan
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
@@ -94,7 +95,8 @@ internal class AbemaAccountCollectionsCatalog(
             val local = revision.get()
             var capturedLease: AbemaCollectionLease? = null
             try {
-                if (query.search != null || query.parent != null) { clear(); throw Abort(CatalogFailure.UNSUPPORTED) }
+                // The shared core's refusal: a list has no search or children (#1838).
+                abemaCollectionBrowseRefusal(query.search != null, query.parent != null)?.let { clear(); throw Abort(it.catalog()) }
                 val lease = lease(kind).also { capturedLease = it }
                 requireCurrent(local, lease)
                 val providerNext = synchronized(state) {
@@ -119,9 +121,9 @@ internal class AbemaAccountCollectionsCatalog(
                 val response = request(local, lease, providerNext)
                 requireCurrent(local, lease)
                 if (response.kind != kind) throw Abort(CatalogFailure.TEMPORARY)
-                // The shared core reads the status and checks the page (#1494).
-                when (abemaCollectionResponse(response.status)) {
-                    AbemaCollectionResponse.PAGE -> {
+                // The shared core reads the status (#1494, #1838) and checks the page.
+                when (val plan = abemaCollectionPlan(response.status, response.retryAtEpochMs, wallMs())) {
+                    is AbemaCollectionPlan.Read -> {
                         val page = response.page ?: throw Abort(CatalogFailure.TEMPORARY)
                         if (page.kind != kind || !validAbemaCollectionPage(kind, page.entries))
                             throw Abort(CatalogFailure.TEMPORARY)
@@ -137,9 +139,10 @@ internal class AbemaAccountCollectionsCatalog(
                         requireCurrent(local, lease)
                         CatalogResult.Value(CatalogPage(page.entries, next))
                     }
-                    AbemaCollectionResponse.ACCESS_REQUIRED -> { clear(); CatalogResult.Failure(CatalogFailure.ACCESS_REQUIRED) }
-                    AbemaCollectionResponse.RATE_LIMITED -> CatalogResult.Failure(CatalogFailure.RATE_LIMITED, boundedRetry(response.retryAtEpochMs))
-                    AbemaCollectionResponse.TEMPORARY -> CatalogResult.Failure(CatalogFailure.TEMPORARY)
+                    is AbemaCollectionPlan.Failed -> {
+                        if (plan.failure == CatalogPageFailure.ACCESS_REQUIRED) clear()
+                        CatalogResult.Failure(plan.failure.catalog(), plan.retryAtMs)
+                    }
                 }
             } catch (error: Abort) {
                 if (error.failure == CatalogFailure.ACCESS_REQUIRED) clear()
@@ -181,9 +184,6 @@ internal class AbemaAccountCollectionsCatalog(
             } else CollectionRetention.release(this)
         }
     }
-
-    // The shared core's bound on a provider retry time (#991).
-    private fun boundedRetry(supplied: Long?): Long = catalogRetryAtMs(supplied, wallMs())
 
     override fun lookup(input: String): CatalogResult<CatalogEntry> { clear(); return delegate.lookup(input) }
     override fun refresh(resource: CatalogResource): CatalogResult<CatalogEntry> { clear(); return delegate.refresh(resource) }

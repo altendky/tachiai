@@ -183,6 +183,10 @@ public final class ViewerModel {
     @ObservationIgnored var frameTextVideoSizes: [FeedSide: (width: Int32, height: Int32)] = [:]
     /// Makes the text recognizer when text in the video is first read.
     @ObservationIgnored var makeFrameTextRecognizer: () -> any FrameTextRecognizing = { FrameTextOcr() }
+    /// Reads a live channel's airing programmes, whose titles may choose the
+    /// glossary of text in its video (#1752); nil where none can be read.
+    @ObservationIgnored public var frameTextAiring: (@Sendable (ChosenStream, Int64) async -> [GlossaryProgram]?)?
+    @ObservationIgnored var frameTextAirings: [FeedSide: FrameTextAiringLookup] = [:]
     // ViewerTiming.swift
     @ObservationIgnored var marks: EventMarksState?
     /// The pair they were made in.

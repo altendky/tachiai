@@ -82,6 +82,25 @@ final class FrameTextReaderTests: XCTestCase {
         XCTAssertTrue(video.stopped)
     }
 
+    /// A channel whose names lack the glossary's words uses it while it airs
+    /// a programme that has them, and looks again when that one ends.
+    func testALiveChannelsAiringProgrammeChoosesItsGlossary() {
+        let lookup = FrameTextAiringLookup(streamNames: ["Channel"], nowEpochMs: 1_000)
+        XCTAssertEqual(lookup.names, ["Channel"])
+        XCTAssertTrue(lookup.begin(nowEpochMs: 1_000))
+        XCTAssertFalse(lookup.begin(nowEpochMs: 1_000))
+        lookup.complete(
+            [GlossaryProgram(title: "大相撲 九州場所", startEpochMs: 0, endEpochMs: 5_000)], nowEpochMs: 1_000)
+        XCTAssertEqual(lookup.names, ["Channel", "大相撲 九州場所"])
+        XCTAssertNotNil(SumoGlossary.shared.selected(lookup.names))
+        XCTAssertFalse(lookup.begin(nowEpochMs: 4_999))
+        XCTAssertTrue(lookup.begin(nowEpochMs: 5_000))
+        // A failed lookup keeps what was known.
+        lookup.complete(nil, nowEpochMs: 5_000)
+        XCTAssertEqual(lookup.names, ["Channel"])
+        XCTAssertFalse(lookup.begin(nowEpochMs: 6_000))
+    }
+
     // MARK: The viewer
 
     func testMoreTurnsTheMainFeedsTextOverForThisViewer() async throws {

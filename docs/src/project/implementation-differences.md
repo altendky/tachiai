@@ -202,9 +202,10 @@ which Android now uses too. Its mechanisms differ:
   does not move.
 - **Logs.** Debug builds only, through `os.Logger` (subsystem
   `net.fstab.tachiai`, category `translation`); release builds log nothing.
-- **Gap.** A live ABEMA channel's airing programme does not yet choose its
-  glossary on the iPhone: only the stream's own names do. This is a temporary
-  gap of the unfinished app, not an approved difference.
+- **Airing programme.** A live ABEMA channel's schedule is read as a guest
+  from ABEMA's timetable of that channel on the instance's route, as Android's
+  schedule catalog does; the core chooses the programme and when to look
+  again.
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).

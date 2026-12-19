@@ -34,16 +34,46 @@ public actor AbemaPlayback {
     private var prepared: [String: Prepared] = [:]
     /// The account each stream's newest preparation plays with.
     private var holders: [String: AbemaFeedGrant] = [:]
+    /// Reads an instance's lists as a guest, for a live channel's schedule.
+    private let guests: (@Sendable (String) -> AbemaGuests)?
 
     init(
         episodes: AbemaEpisodes, channels: AbemaLiveChannels? = nil, routes: ProviderRoutes, clock: AccountClock,
-        accounts: AbemaAccountAccess? = nil
+        accounts: AbemaAccountAccess? = nil, guests: (@Sendable (String) -> AbemaGuests)? = nil
     ) {
         self.episodes = episodes
         self.channels = channels
         self.routes = routes
         self.clock = clock
         self.accounts = accounts
+        self.guests = guests
+    }
+
+    /// A live channel's programme airing at `nowEpochMs` and the next one
+    /// (Android's `AbemaScheduleCatalog.airing`, #1752), from a guest's
+    /// timetable of that channel, as the core reads and chooses them; nil
+    /// for another stream or when the timetable could not be read. Their
+    /// titles choose the glossary of text in the video and are never logged.
+    public func airing(_ stream: ChosenStream, nowEpochMs: Int64) async -> [GlossaryProgram]? {
+        let channel = stream.feed.resource.identity
+        guard stream.feed.playback == .abemaChannel, stream.feed.resource.intent == CatalogEntryIntent.channel.key,
+              abemaIdentityValid(kind: .channel, id: channel), nowEpochMs >= 0, let guests
+        else { return nil }
+        let scope = AbemaMetadataScope(
+            operation: .fetchSchedule, episodeId: nil, series: nil, slot: nil, search: nil, replay: nil, accountBound: false)
+        guard let read = try? await guests(stream.instance).read(scope, { run in
+            try await run.get(.timetable) { try abemaTimetable(bodyText: $0, channelId: channel) }
+        }) else { return nil }
+        let slots = read.slots
+        let spans = slots.map { slot in
+            slot.startAt.flatMap { start in slot.endAt.map { AbemaSlotSpan(startEpochSeconds: start, endEpochSeconds: $0) } }
+        }
+        let airing = abemaChannelAiring(slots: spans, nowEpochMs: nowEpochMs)
+        return [airing.current, airing.next].compactMap { at in
+            guard let at, let span = spans[Int(at)] else { return nil }
+            return GlossaryProgram(
+                title: slots[Int(at)].title, startEpochMs: span.startEpochSeconds * 1000, endEpochMs: span.endEpochSeconds * 1000)
+        }
     }
 
     /// Whether the instance's account answers on the route the viewer tries

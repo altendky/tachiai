@@ -9,6 +9,8 @@ import XCTest
 /// its rules.
 @MainActor
 final class FrameTextReaderTests: XCTestCase {
+    /// Twitch's default instance: the text settings keep only real instances.
+    private let instance = providerRegistryUncommittedDefault().instances[1].id
     private let notices = (
         choice: frameTextNoticeText(notice: .choice).render(),
         unavailableChoice: frameTextNoticeText(notice: .choiceUnavailable).render(),
@@ -131,7 +133,7 @@ final class FrameTextReaderTests: XCTestCase {
         XCTAssertEqual(viewer.model.notice, notices.off)
         XCTAssertNil(viewer.model.frameTextReader?.side)
         // The provider's default is unchanged.
-        XCTAssertFalse(translation.frameText("instance"))
+        XCTAssertFalse(translation.frameText(instance))
     }
 
     func testAFeedWhosePicturesCannotBeReadSaysSoOnce() async throws {
@@ -141,11 +143,12 @@ final class FrameTextReaderTests: XCTestCase {
         XCTAssertEqual(item.title, notices.unavailableChoice)
         XCTAssertFalse(item.enabled)
         XCTAssertEqual(item.checked, false)
-        XCTAssertEqual(viewer.model.notice, notices.unavailable)
+        // Held first, with the feed's own notice after it.
+        XCTAssertEqual(viewer.model.notice?.components(separatedBy: "\n").first, notices.unavailable)
         viewer.tick(after: Int64(viewerNoticeTiming().shownMs) + 1)
-        XCTAssertNotEqual(viewer.model.notice, notices.unavailable)
+        XCTAssertNotEqual(viewer.model.notice?.components(separatedBy: "\n").first, notices.unavailable)
         viewer.tick()
-        XCTAssertNotEqual(viewer.model.notice, notices.unavailable)
+        XCTAssertNotEqual(viewer.model.notice?.components(separatedBy: "\n").first, notices.unavailable)
     }
 
     func testThereIsNoItemWithoutTheTextSettings() {
@@ -165,13 +168,13 @@ final class FrameTextReaderTests: XCTestCase {
         translation.refresh()
         await translation.settled()
         if on {
-            translation.setFrameText(true, instance: "instance", existing: ["instance"])
+            translation.setFrameText(true, instance: instance, existing: [instance])
             await translation.settled()
         }
         var stream = ChosenStream.twitch(title: "One", replay: true)
         stream = ChosenStream(
-            instance: stream.instance, provider: stream.provider, title: stream.title, feed: stream.feed, id: "stream",
-            textSource: ProviderTextSource(service: .twitch, instance: "instance").forStream("One"))
+            instance: instance, provider: stream.provider, title: stream.title, feed: stream.feed, id: "stream",
+            textSource: ProviderTextSource(service: .twitch, instance: instance).forStream("One"))
         let viewer = FakeViewer(a: stream, b: nil)
         viewer.model.watch.translation = translation
         viewer.session("One").player = FakePlayer()

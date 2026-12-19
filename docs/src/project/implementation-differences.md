@@ -125,7 +125,7 @@ Norwegian) and a provider text's language to theirs
 (`translation_model_language`). Chinese provider text is translated with the
 Simplified Chinese models. Its sumo glossary has the names the app ships and
 those its daily check of the Japan Sumo Association's list stored
-([#1796](https://github.com/altendky/tachiai/issues/1796)), as Android's. It has no Translate text in video (#664). The iPhone translates its
+([#1796](https://github.com/altendky/tachiai/issues/1796)), as Android's. The iPhone translates its
 Find streams, configured streams, episodes and viewer labels as Android does;
 it has no waiting pane with a schedule's airing title.
 
@@ -138,8 +138,8 @@ one worker thread and translating with the #643 engine. It works because the
 native viewer renders into a `TextureView` and its feeds are clear or ClearKey
 with a software CDM; a secure-decoder feed would be reported unavailable.
 Phone and TV share the code, setting and More item. The controlled browser
-fixture and the web client do not implement it, and no Apple implementation
-exists; a web version would need readable frames (for example a canvas copy of
+fixture and the web client do not implement it; the iPhone's is described
+below. A web version would need readable frames (for example a canvas copy of
 a non-protected video element) and its own recognizer. The shared core
 ([#1383](https://github.com/altendky/tachiai/issues/1383)) decides when it
 runs and what the viewer says about it, sizes the sample and maps its boxes,
@@ -163,6 +163,50 @@ the iPhone's Twitch requests. Its store is `jsa-names/jsa-names.json` in
 Application Support, excluded from backups, where Android's is in its
 no-backup storage; both replace it atomically under a lock file beside it,
 which on the iPhone guards against a second check in its one process.
+
+The iPhone translates text in the video
+([#1607](https://github.com/altendky/tachiai/issues/1607) slice 9) with the
+same rules from the core: since #1607 these also include the frame signature,
+grouping recognized lines into blocks and words, each sample's steps
+(`frame_text_sample`), which held texts wait for a translation, the chips, the
+⋯ More item and its notice, the chip style and every `TachiaiFrameText` line,
+which Android now uses too. Its mechanisms differ:
+
+- **Pictures.** An `AVPlayerItemVideoOutput` on the main feed's current item
+  copies the decoded picture as BGRA only while it runs; vImage scales it to
+  the core's sample size, from the displayed video's size in pixels as
+  Android's `TextureView` does. While a name's reading is sought the higher
+  resolution picture is scaled from the same decoded picture, where Android
+  draws the sample from its higher-resolution capture. Every feed reaches
+  AVPlayer readable: Twitch is clear, ABEMA's live channels and slots are
+  decrypted in memory by the app's gateway and its episodes use AES-128 HLS.
+  No feed uses FairPlay.
+- **Recognition.** The core's PaddleOCR (PP-OCRv5 mobile through ONNX Runtime,
+  [#1751](https://github.com/altendky/tachiai/issues/1751)) with two threads,
+  where Android uses ML Kit's bundled Japanese recognizer. Its models download
+  from ModelScope when Text in video is turned on in a provider's settings or
+  first runs, checked against hashes built into the app. PaddleOCR gives lines
+  only: each character's box comes from the recognizer's CTC steps, and the
+  core groups characters into words (runs of kanji, of kana with ー and ・,
+  and of anything else, split at spaces) and lines into blocks (horizontal
+  lines of similar height that continue one another), standing in for ML
+  Kit's elements and blocks. ML Kit's own grouping is not published, so
+  blocks may split or join differently, and PaddleOCR also reads vertical
+  lines, each a block of its own whose line height is the column's width.
+- **Translation.** The shared Bergamot engine, with a frame translator of its
+  own cache (`cacheEntries`, 128) as on Android.
+- **Jumps.** AVPlayer names no reason for a jump: its item's
+  `timeJumpedNotification` counts as a seek and drops held text, logged as
+  `RESET cause=DISCONTINUITY` without Android's Media3 `DISCONTINUITY` line.
+  The position check reads the item's own clock, which a sliding live window
+  does not move. No position is read until the item is ready to play, nor
+  while it waits to play before it first plays.
+- **Logs.** Debug builds only, through `os.Logger` (subsystem
+  `net.fstab.tachiai`, category `translation`); release builds log nothing.
+- **Airing programme.** A live ABEMA channel's schedule is read as a guest
+  from ABEMA's timetable of that channel on the instance's route, as Android's
+  schedule catalog does; the core chooses the programme and when to look
+  again.
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).
@@ -440,9 +484,7 @@ Its menu has no Screen sharing or Developer tools, because those pages do not
 exist there yet. ABEMA's account signs in, is checked and is forgotten as on
 Android, is renewed automatically while the app is open, and episodes, live
 channels and broadcast slots play with it, and the page lists what a guest
-finds. A provider's page has no text
-settings, because nothing there translates or reads text yet. Its viewer has
-no frame text or Setup pages. These are temporary gaps of
+finds. Its viewer has no Setup pages. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
 differences. Stored records follow

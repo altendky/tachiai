@@ -1,0 +1,224 @@
+{
+  "function": "frame_text_recognized_lines",
+  "description": "Lines from a line recognizer for a higher-resolution read, each with its words as elements; blank lines left out.",
+  "cases": [
+    {
+      "name": "reading and name",
+      "input": {
+        "lines": [
+          {
+            "text": "おおのさと",
+            "bounds": {
+              "left": 574,
+              "top": 100,
+              "width": 85,
+              "height": 17
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "お",
+                "bounds": {
+                  "left": 574,
+                  "top": 100,
+                  "width": 17,
+                  "height": 17
+                }
+              },
+              {
+                "text": "お",
+                "bounds": {
+                  "left": 591,
+                  "top": 100,
+                  "width": 17,
+                  "height": 17
+                }
+              },
+              {
+                "text": "の",
+                "bounds": {
+                  "left": 608,
+                  "top": 100,
+                  "width": 17,
+                  "height": 17
+                }
+              },
+              {
+                "text": "さ",
+                "bounds": {
+                  "left": 625,
+                  "top": 100,
+                  "width": 17,
+                  "height": 17
+                }
+              },
+              {
+                "text": "と",
+                "bounds": {
+                  "left": 642,
+                  "top": 100,
+                  "width": 17,
+                  "height": 17
+                }
+              }
+            ]
+          },
+          {
+            "text": "大の里 横綱",
+            "bounds": {
+              "left": 577,
+              "top": 124,
+              "width": 174,
+              "height": 56
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "大",
+                "bounds": {
+                  "left": 577,
+                  "top": 124,
+                  "width": 29,
+                  "height": 56
+                }
+              },
+              {
+                "text": "の",
+                "bounds": {
+                  "left": 606,
+                  "top": 124,
+                  "width": 29,
+                  "height": 56
+                }
+              },
+              {
+                "text": "里",
+                "bounds": {
+                  "left": 635,
+                  "top": 124,
+                  "width": 29,
+                  "height": 56
+                }
+              },
+              {
+                "text": " ",
+                "bounds": {
+                  "left": 664,
+                  "top": 124,
+                  "width": 29,
+                  "height": 56
+                }
+              },
+              {
+                "text": "横",
+                "bounds": {
+                  "left": 693,
+                  "top": 124,
+                  "width": 29,
+                  "height": 56
+                }
+              },
+              {
+                "text": "綱",
+                "bounds": {
+                  "left": 722,
+                  "top": 124,
+                  "width": 29,
+                  "height": 56
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 17,
+            "left": 574,
+            "top": 100,
+            "width": 85
+          },
+          "elements": [
+            {
+              "bounds": {
+                "height": 17,
+                "left": 574,
+                "top": 100,
+                "width": 85
+              },
+              "text": "おおのさと"
+            }
+          ],
+          "text": "おおのさと"
+        },
+        {
+          "bounds": {
+            "height": 56,
+            "left": 577,
+            "top": 124,
+            "width": 174
+          },
+          "elements": [
+            {
+              "bounds": {
+                "height": 56,
+                "left": 577,
+                "top": 124,
+                "width": 29
+              },
+              "text": "大"
+            },
+            {
+              "bounds": {
+                "height": 56,
+                "left": 606,
+                "top": 124,
+                "width": 29
+              },
+              "text": "の"
+            },
+            {
+              "bounds": {
+                "height": 56,
+                "left": 635,
+                "top": 124,
+                "width": 29
+              },
+              "text": "里"
+            },
+            {
+              "bounds": {
+                "height": 56,
+                "left": 693,
+                "top": 124,
+                "width": 58
+              },
+              "text": "横綱"
+            }
+          ],
+          "text": "大の里 横綱"
+        }
+      ]
+    },
+    {
+      "name": "blank",
+      "input": {
+        "lines": [
+          {
+            "text": "",
+            "bounds": {
+              "left": 0,
+              "top": 0,
+              "width": 10,
+              "height": 10
+            },
+            "vertical": false,
+            "characters": []
+          }
+        ]
+      },
+      "expected": []
+    }
+  ]
+}

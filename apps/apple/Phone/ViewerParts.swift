@@ -3,24 +3,63 @@ import SwiftUI
 import TachiaiCore
 import TachiaiHost
 
-/// A player's video, whole, within the pane.
+/// A player's video, whole, within the pane, with Translate text in
+/// video's chips over it (#664).
 struct PlayerPicture: UIViewRepresentable {
     let player: AVPlayer?
+    var text: FrameTextShown?
+    var insets = ViewerInsets(top: 0, right: 0, bottom: 0)
+    /// Told the displayed video's size in pixels, which sizes the sampled
+    /// pictures.
+    var shown: ((_ width: Int32, _ height: Int32) -> Void)?
 
     func makeUIView(context: Context) -> Picture { Picture() }
 
     func updateUIView(_ view: Picture, context: Context) {
+        view.shown = shown
+        view.chips.shown = text
+        view.chips.insets = insets
         guard view.picture.player !== player else { return }
         view.picture.player = player
     }
 
     static func dismantleUIView(_ view: Picture, coordinator: ()) {
         view.picture.player = nil
+        view.chips.shown = nil
     }
 
     final class Picture: UIView {
         override static var layerClass: AnyClass { AVPlayerLayer.self }
         var picture: AVPlayerLayer { layer as! AVPlayerLayer }
+        let chips = FrameTextChips()
+        var shown: ((Int32, Int32) -> Void)?
+        private var watching: NSKeyValueObservation?
+        private var reported: CGSize?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            addSubview(chips)
+            // The video's place changes once its size is known.
+            watching = picture.observe(\.videoRect) { [weak self] _, _ in
+                guard let self else { return }
+                Task { @MainActor [weak self] in self?.setNeedsLayout() }
+            }
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            chips.frame = bounds
+            let video = picture.videoRect
+            chips.video = video
+            let scale = window?.screen.scale ?? traitCollection.displayScale
+            let pixels = CGSize(width: (video.width * scale).rounded(), height: (video.height * scale).rounded())
+            if pixels != reported {
+                reported = pixels
+                shown?(Int32(pixels.width), Int32(pixels.height))
+            }
+        }
     }
 }
 
@@ -55,7 +94,10 @@ struct MoreButton: View {
             button.items = items
             button.menu = UIMenu(
                 children: items.map { item in
-                    UIAction(title: item.title, attributes: item.enabled ? [] : .disabled) { _ in model.choose(item.action) }
+                    UIAction(
+                        title: item.title, attributes: item.enabled ? [] : .disabled,
+                        state: item.checked == true ? .on : .off
+                    ) { _ in model.choose(item.action) }
                 })
         }
     }

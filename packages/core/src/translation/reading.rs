@@ -28,13 +28,13 @@ fn katakana(character: char) -> bool {
     ('ァ'..='ヺ').contains(&character)
 }
 
-fn kana(character: char) -> bool {
+pub(super) fn kana(character: char) -> bool {
     hiragana(character) || katakana(character)
 }
 
 /// The Han script, read as Android's `Character.UnicodeScript.of` reads one
 /// UTF-16 unit: a supplementary character is a surrogate pair, never Han.
-fn kanji(character: char) -> bool {
+pub(super) fn kanji(character: char) -> bool {
     u32::from(character) <= 0xFFFF && character.script() == Script::Han
 }
 

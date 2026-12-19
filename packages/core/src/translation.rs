@@ -6,6 +6,7 @@
 
 mod frame;
 mod frame_models;
+mod frame_sample;
 mod glossary;
 mod identify;
 mod letters;
@@ -19,6 +20,7 @@ mod sumo_terms;
 
 pub use frame::*;
 pub use frame_models::*;
+pub use frame_sample::*;
 pub use glossary::*;
 pub use identify::*;
 pub use models::*;

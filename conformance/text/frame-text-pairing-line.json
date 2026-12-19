@@ -1,0 +1,52 @@
+{
+  "function": "frame_text_pairing_line",
+  "description": "The pairing's line: counts and geometry only.",
+  "cases": [
+    {
+      "name": "with geometry",
+      "input": {
+        "stats": {
+          "lines": 4,
+          "kanaOnly": 1,
+          "shortKanji": 1,
+          "paired": 1,
+          "remembered": 0,
+          "unpaired": 0,
+          "detail": 1,
+          "detailFound": 1,
+          "detailMs": 31,
+          "sameBlock": 0,
+          "bestOverlapPermille": 1000,
+          "bestGapLinesPermille": 56,
+          "readingHeightPx": 12,
+          "nameHeightPx": 36
+        },
+        "filteredSmall": 2
+      },
+      "expected": "TachiaiFrameText PAIRING lines=4 kanaOnly=1 shortKanji=1 paired=1 remembered=0 unpaired=0 detailRegions=1 detailFound=1 detailMs=31 sameBlock=0 filteredSmall=2 bestOverlapPermille=1000 bestGapLinesPermille=56 readingHeightPx=12 nameHeightPx=36"
+    },
+    {
+      "name": "without geometry",
+      "input": {
+        "stats": {
+          "lines": 4,
+          "kanaOnly": 1,
+          "shortKanji": 1,
+          "paired": 1,
+          "remembered": 0,
+          "unpaired": 0,
+          "detail": 1,
+          "detailFound": 1,
+          "detailMs": 31,
+          "sameBlock": 0,
+          "bestOverlapPermille": null,
+          "bestGapLinesPermille": null,
+          "readingHeightPx": null,
+          "nameHeightPx": null
+        },
+        "filteredSmall": 0
+      },
+      "expected": "TachiaiFrameText PAIRING lines=4 kanaOnly=1 shortKanji=1 paired=1 remembered=0 unpaired=0 detailRegions=1 detailFound=1 detailMs=31 sameBlock=0 filteredSmall=0"
+    }
+  ]
+}

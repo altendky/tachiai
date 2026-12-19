@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
@@ -24,6 +23,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
@@ -38,6 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.frameTextChipStyle
 import net.fstab.tachiai.core.frameTextChipTextPx
 import net.fstab.tachiai.core.frameTextDetailBox
 import net.fstab.tachiai.core.frameTextDetailCrop
@@ -119,13 +120,16 @@ internal class FrameTextLayer(context: Context, private val player: PlayerView) 
         chips = emptyList(); targets.clear(); views.clear(); removeAllViews()
     }
 
+    // The core's chip style (#1607).
     private fun chipView() = TextView(context).apply {
-        setTextColor(Color.WHITE)
-        background = GradientDrawable().apply { setColor(CHIP_BACKGROUND); cornerRadius = dp(4) }
-        val horizontal = dp(6).toInt(); val vertical = dp(2).toInt()
+        setTextColor(CHIP_STYLE.textArgb.toInt())
+        background = GradientDrawable().apply {
+            setColor(CHIP_STYLE.backgroundArgb.toInt()); cornerRadius = dp(CHIP_STYLE.cornerRadiusDp)
+        }
+        val horizontal = dp(CHIP_STYLE.paddingHorizontalDp).toInt(); val vertical = dp(CHIP_STYLE.paddingVerticalDp).toInt()
         setPadding(horizontal, vertical, horizontal, vertical)
         gravity = Gravity.CENTER
-        maxLines = 4; ellipsize = TextUtils.TruncateAt.END
+        maxLines = CHIP_STYLE.maxLines; ellipsize = TextUtils.TruncateAt.END
         includeFontPadding = false
         isFocusable = false; isClickable = false
     }
@@ -178,7 +182,8 @@ internal class FrameTextLayer(context: Context, private val player: PlayerView) 
     }
 
     private companion object {
-        const val CHIP_BACKGROUND = 0xEB101418.toInt() // Near-opaque, so the source text is replaced.
+        // White on a near-opaque panel, so the source text is replaced.
+        val CHIP_STYLE = frameTextChipStyle()
     }
 }
 
@@ -199,7 +204,7 @@ internal class FrameTextRunner(context: Context) {
     private val workerDispatcher = worker.asCoroutineDispatcher()
     // Worker thread only.
     private var recognizer: MlKitFrameTextRecognizer? = null
-    private var pixels = IntArray(0)
+    private var pixels = ByteArray(0)
 
     private class Attached(val key: Any, val player: PlayerView, val layer: FrameTextLayer,
         val source: ProviderTextSource, val pipeline: FrameTextPipeline) {
@@ -300,6 +305,9 @@ internal class FrameTextRunner(context: Context) {
     // makes this the measurement the next check starts from.
     private fun measurePosition(state: Attached, commit: Boolean = true): FrameTextPositionCheck? {
         val player = state.watched ?: return null
+        // No position before the player has a timeline, so its 0 isn't taken
+        // for a jump once the live position arrives.
+        if (player.currentTimeline.isEmpty) return null
         val position = frameTextStreamPositionMs(player.currentTimeline, player.currentMediaItemIndex,
             player.currentPosition, window)
         val at = SystemClock.elapsedRealtime()
@@ -338,7 +346,7 @@ internal class FrameTextRunner(context: Context) {
         detach()
         closed = true
         main.cancel(); translations.cancel()
-        worker.execute { recognizer?.close(); recognizer = null; pixels = IntArray(0) }
+        worker.execute { recognizer?.close(); recognizer = null; pixels = ByteArray(0) }
         worker.shutdown()
     }
 
@@ -404,8 +412,9 @@ internal class FrameTextRunner(context: Context) {
         override fun signature(): ByteArray {
             if (detail != null) Canvas(frame).drawBitmap(detail, null, Rect(0, 0, width, height), scalePaint)
             val count = width * height
-            if (pixels.size < count) pixels = IntArray(count)
-            frame.getPixels(pixels, 0, width, 0, 0, width, height)
+            // ARGB_8888 is copied as RGBA bytes, which the core reads (#1607).
+            if (pixels.size != count * 4) pixels = ByteArray(count * 4)
+            frame.copyPixelsToBuffer(ByteBuffer.wrap(pixels))
             return frameSignature(pixels, width, height)
         }
         override fun recognize() = recognizer().recognize(frame)

@@ -457,6 +457,27 @@ functions! {
     frame_text_name_tuning();
     frame_text_names_start();
     frame_text_names_pair(state, blocks, romanize, frame_width, frame_height, detail_possible, detail_reads);
+    // One feed's sampling, shared by Android and the iPhone (#1607).
+    frame_text_signature(#[bytes] pixels, width, height, bytes_per_row, format);
+    frame_text_recognized_blocks(lines);
+    frame_text_recognized_lines(lines);
+    frame_text_sampler_start();
+    frame_text_sampler_clear(state);
+    frame_text_sample(state, input);
+    frame_text_requests_start();
+    frame_text_requests_hold(state, held, cached);
+    frame_text_requests_done(state, text, translated);
+    frame_text_chips(held, translations);
+    frame_text_choice(feed, override_on, surface_readable);
+    frame_text_toggle(feed, override_on);
+    frame_text_chip_style();
+    frame_text_sample_line(timing);
+    frame_text_sample_failed_line();
+    frame_text_translate_line(ms, translated);
+    frame_text_pairing_line(stats, filtered_small);
+    frame_text_state_line(run, sample_width, sample_height);
+    frame_text_reset_line(cause);
+    frame_text_position_jump_line(check, window_start_known);
     // The glossary of fixed English forms (#1752).
     glossary_mismatches(#[opaque] glossary);
     glossary_applies(#[opaque] glossary, names);

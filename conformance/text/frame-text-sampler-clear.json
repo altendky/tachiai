@@ -1,0 +1,93 @@
+{
+  "function": "frame_text_sampler_clear",
+  "description": "Forgets every frame-derived value; held ids keep counting.",
+  "cases": [
+    {
+      "name": "after a sample",
+      "input": {
+        "state": {
+          "signature": [
+            12,
+            40
+          ],
+          "blocks": [
+            {
+              "text": "初日",
+              "bounds": {
+                "left": 10,
+                "top": 10,
+                "width": 40,
+                "height": 20
+              },
+              "lineHeight": 20,
+              "lines": [],
+              "reading": null
+            }
+          ],
+          "stability": {
+            "previous": [
+              {
+                "text": "初日",
+                "bounds": {
+                  "left": 10,
+                  "top": 10,
+                  "width": 40,
+                  "height": 20
+                }
+              }
+            ],
+            "held": [
+              {
+                "id": 4,
+                "text": "初日",
+                "bounds": {
+                  "left": 10,
+                  "top": 10,
+                  "width": 40,
+                  "height": 20
+                },
+                "lineHeight": 20,
+                "literal": null,
+                "misses": 0
+              }
+            ],
+            "replaced": [],
+            "nextId": 5
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [
+              {
+                "name": "山川",
+                "bounds": {
+                  "left": 1,
+                  "top": 2,
+                  "width": 3,
+                  "height": 4
+                }
+              }
+            ],
+            "wantsDetail": true
+          }
+        }
+      },
+      "expected": {
+        "blocks": [],
+        "names": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "signature": null,
+        "stability": {
+          "held": [],
+          "nextId": 5,
+          "previous": [],
+          "replaced": []
+        }
+      }
+    }
+  ]
+}

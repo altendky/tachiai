@@ -1,0 +1,1577 @@
+{
+  "function": "frame_text_recognized_blocks",
+  "description": "Blocks from a line recognizer's lines (#1751, iPhone #1607): lines about as tall, directly under each other and overlapping make one block, a vertical line is its own block, and each line's words are its elements.",
+  "cases": [
+    {
+      "name": "caption and label",
+      "input": {
+        "lines": [
+          {
+            "text": "ロンドン",
+            "bounds": {
+              "left": 400,
+              "top": 300,
+              "width": 80,
+              "height": 20
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "ロ",
+                "bounds": {
+                  "left": 400,
+                  "top": 300,
+                  "width": 20,
+                  "height": 20
+                }
+              },
+              {
+                "text": "ン",
+                "bounds": {
+                  "left": 420,
+                  "top": 300,
+                  "width": 20,
+                  "height": 20
+                }
+              },
+              {
+                "text": "ド",
+                "bounds": {
+                  "left": 440,
+                  "top": 300,
+                  "width": 20,
+                  "height": 20
+                }
+              },
+              {
+                "text": "ン",
+                "bounds": {
+                  "left": 460,
+                  "top": 300,
+                  "width": 20,
+                  "height": 20
+                }
+              }
+            ]
+          },
+          {
+            "text": "34年ぶり 大相撲",
+            "bounds": {
+              "left": 100,
+              "top": 400,
+              "width": 300,
+              "height": 30
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "3",
+                "bounds": {
+                  "left": 100,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              },
+              {
+                "text": "4",
+                "bounds": {
+                  "left": 133,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              },
+              {
+                "text": "年",
+                "bounds": {
+                  "left": 166,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              },
+              {
+                "text": "ぶ",
+                "bounds": {
+                  "left": 199,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              },
+              {
+                "text": "り",
+                "bounds": {
+                  "left": 232,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              },
+              {
+                "text": " ",
+                "bounds": {
+                  "left": 265,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              },
+              {
+                "text": "大",
+                "bounds": {
+                  "left": 298,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              },
+              {
+                "text": "相",
+                "bounds": {
+                  "left": 331,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              },
+              {
+                "text": "撲",
+                "bounds": {
+                  "left": 364,
+                  "top": 400,
+                  "width": 33,
+                  "height": 30
+                }
+              }
+            ]
+          },
+          {
+            "text": "ロンドン公演が開幕",
+            "bounds": {
+              "left": 120,
+              "top": 436,
+              "width": 260,
+              "height": 30
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "ロ",
+                "bounds": {
+                  "left": 120,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              },
+              {
+                "text": "ン",
+                "bounds": {
+                  "left": 148,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              },
+              {
+                "text": "ド",
+                "bounds": {
+                  "left": 176,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              },
+              {
+                "text": "ン",
+                "bounds": {
+                  "left": 204,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              },
+              {
+                "text": "公",
+                "bounds": {
+                  "left": 232,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              },
+              {
+                "text": "演",
+                "bounds": {
+                  "left": 260,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              },
+              {
+                "text": "が",
+                "bounds": {
+                  "left": 288,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              },
+              {
+                "text": "開",
+                "bounds": {
+                  "left": 316,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              },
+              {
+                "text": "幕",
+                "bounds": {
+                  "left": 344,
+                  "top": 436,
+                  "width": 28,
+                  "height": 30
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 20,
+            "left": 400,
+            "top": 300,
+            "width": 80
+          },
+          "lineHeight": 20,
+          "lines": [
+            {
+              "bounds": {
+                "height": 20,
+                "left": 400,
+                "top": 300,
+                "width": 80
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 400,
+                    "top": 300,
+                    "width": 80
+                  },
+                  "text": "ロンドン"
+                }
+              ],
+              "text": "ロンドン"
+            }
+          ],
+          "reading": null,
+          "text": "ロンドン"
+        },
+        {
+          "bounds": {
+            "height": 66,
+            "left": 100,
+            "top": 400,
+            "width": 300
+          },
+          "lineHeight": 30,
+          "lines": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 100,
+                "top": 400,
+                "width": 300
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 100,
+                    "top": 400,
+                    "width": 66
+                  },
+                  "text": "34"
+                },
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 166,
+                    "top": 400,
+                    "width": 33
+                  },
+                  "text": "年"
+                },
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 199,
+                    "top": 400,
+                    "width": 66
+                  },
+                  "text": "ぶり"
+                },
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 298,
+                    "top": 400,
+                    "width": 99
+                  },
+                  "text": "大相撲"
+                }
+              ],
+              "text": "34年ぶり 大相撲"
+            },
+            {
+              "bounds": {
+                "height": 30,
+                "left": 120,
+                "top": 436,
+                "width": 260
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 120,
+                    "top": 436,
+                    "width": 112
+                  },
+                  "text": "ロンドン"
+                },
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 232,
+                    "top": 436,
+                    "width": 56
+                  },
+                  "text": "公演"
+                },
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 288,
+                    "top": 436,
+                    "width": 28
+                  },
+                  "text": "が"
+                },
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 316,
+                    "top": 436,
+                    "width": 56
+                  },
+                  "text": "開幕"
+                }
+              ],
+              "text": "ロンドン公演が開幕"
+            }
+          ],
+          "reading": null,
+          "text": "34年ぶり 大相撲\nロンドン公演が開幕"
+        }
+      ]
+    },
+    {
+      "name": "reading over a name stays apart",
+      "input": {
+        "lines": [
+          {
+            "text": "ほうしょうりゅう",
+            "bounds": {
+              "left": 99,
+              "top": 100,
+              "width": 136,
+              "height": 18
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "ほ",
+                "bounds": {
+                  "left": 99,
+                  "top": 100,
+                  "width": 17,
+                  "height": 18
+                }
+              },
+              {
+                "text": "う",
+                "bounds": {
+                  "left": 116,
+                  "top": 100,
+                  "width": 17,
+                  "height": 18
+                }
+              },
+              {
+                "text": "し",
+                "bounds": {
+                  "left": 133,
+                  "top": 100,
+                  "width": 17,
+                  "height": 18
+                }
+              },
+              {
+                "text": "ょ",
+                "bounds": {
+                  "left": 150,
+                  "top": 100,
+                  "width": 17,
+                  "height": 18
+                }
+              },
+              {
+                "text": "う",
+                "bounds": {
+                  "left": 167,
+                  "top": 100,
+                  "width": 17,
+                  "height": 18
+                }
+              },
+              {
+                "text": "り",
+                "bounds": {
+                  "left": 184,
+                  "top": 100,
+                  "width": 17,
+                  "height": 18
+                }
+              },
+              {
+                "text": "ゅ",
+                "bounds": {
+                  "left": 201,
+                  "top": 100,
+                  "width": 17,
+                  "height": 18
+                }
+              },
+              {
+                "text": "う",
+                "bounds": {
+                  "left": 218,
+                  "top": 100,
+                  "width": 17,
+                  "height": 18
+                }
+              }
+            ]
+          },
+          {
+            "text": "豊昇龍",
+            "bounds": {
+              "left": 103,
+              "top": 124,
+              "width": 166,
+              "height": 56
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "豊",
+                "bounds": {
+                  "left": 103,
+                  "top": 124,
+                  "width": 55,
+                  "height": 56
+                }
+              },
+              {
+                "text": "昇",
+                "bounds": {
+                  "left": 158,
+                  "top": 124,
+                  "width": 55,
+                  "height": 56
+                }
+              },
+              {
+                "text": "龍",
+                "bounds": {
+                  "left": 213,
+                  "top": 124,
+                  "width": 55,
+                  "height": 56
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 18,
+            "left": 99,
+            "top": 100,
+            "width": 136
+          },
+          "lineHeight": 18,
+          "lines": [
+            {
+              "bounds": {
+                "height": 18,
+                "left": 99,
+                "top": 100,
+                "width": 136
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 18,
+                    "left": 99,
+                    "top": 100,
+                    "width": 136
+                  },
+                  "text": "ほうしょうりゅう"
+                }
+              ],
+              "text": "ほうしょうりゅう"
+            }
+          ],
+          "reading": null,
+          "text": "ほうしょうりゅう"
+        },
+        {
+          "bounds": {
+            "height": 56,
+            "left": 103,
+            "top": 124,
+            "width": 166
+          },
+          "lineHeight": 56,
+          "lines": [
+            {
+              "bounds": {
+                "height": 56,
+                "left": 103,
+                "top": 124,
+                "width": 166
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 56,
+                    "left": 103,
+                    "top": 124,
+                    "width": 165
+                  },
+                  "text": "豊昇龍"
+                }
+              ],
+              "text": "豊昇龍"
+            }
+          ],
+          "reading": null,
+          "text": "豊昇龍"
+        }
+      ]
+    },
+    {
+      "name": "rank and name in one line",
+      "input": {
+        "lines": [
+          {
+            "text": "前頭七枚目 若元春8勝5敗",
+            "bounds": {
+              "left": 58,
+              "top": 400,
+              "width": 208,
+              "height": 20
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "前",
+                "bounds": {
+                  "left": 58,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "頭",
+                "bounds": {
+                  "left": 74,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "七",
+                "bounds": {
+                  "left": 90,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "枚",
+                "bounds": {
+                  "left": 106,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "目",
+                "bounds": {
+                  "left": 122,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": " ",
+                "bounds": {
+                  "left": 138,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "若",
+                "bounds": {
+                  "left": 154,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "元",
+                "bounds": {
+                  "left": 170,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "春",
+                "bounds": {
+                  "left": 186,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "8",
+                "bounds": {
+                  "left": 202,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "勝",
+                "bounds": {
+                  "left": 218,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "5",
+                "bounds": {
+                  "left": 234,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              },
+              {
+                "text": "敗",
+                "bounds": {
+                  "left": 250,
+                  "top": 400,
+                  "width": 16,
+                  "height": 20
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 20,
+            "left": 58,
+            "top": 400,
+            "width": 208
+          },
+          "lineHeight": 20,
+          "lines": [
+            {
+              "bounds": {
+                "height": 20,
+                "left": 58,
+                "top": 400,
+                "width": 208
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 58,
+                    "top": 400,
+                    "width": 80
+                  },
+                  "text": "前頭七枚目"
+                },
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 154,
+                    "top": 400,
+                    "width": 48
+                  },
+                  "text": "若元春"
+                },
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 202,
+                    "top": 400,
+                    "width": 16
+                  },
+                  "text": "8"
+                },
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 218,
+                    "top": 400,
+                    "width": 16
+                  },
+                  "text": "勝"
+                },
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 234,
+                    "top": 400,
+                    "width": 16
+                  },
+                  "text": "5"
+                },
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 250,
+                    "top": 400,
+                    "width": 16
+                  },
+                  "text": "敗"
+                }
+              ],
+              "text": "前頭七枚目 若元春8勝5敗"
+            }
+          ],
+          "reading": null,
+          "text": "前頭七枚目 若元春8勝5敗"
+        }
+      ]
+    },
+    {
+      "name": "vertical plate is its own block",
+      "input": {
+        "lines": [
+          {
+            "text": "横綱",
+            "bounds": {
+              "left": 800,
+              "top": 100,
+              "width": 40,
+              "height": 80
+            },
+            "vertical": true,
+            "characters": [
+              {
+                "text": "横",
+                "bounds": {
+                  "left": 800,
+                  "top": 100,
+                  "width": 20,
+                  "height": 80
+                }
+              },
+              {
+                "text": "綱",
+                "bounds": {
+                  "left": 820,
+                  "top": 100,
+                  "width": 20,
+                  "height": 80
+                }
+              }
+            ]
+          },
+          {
+            "text": "大の里",
+            "bounds": {
+              "left": 800,
+              "top": 184,
+              "width": 40,
+              "height": 120
+            },
+            "vertical": true,
+            "characters": [
+              {
+                "text": "大",
+                "bounds": {
+                  "left": 800,
+                  "top": 184,
+                  "width": 13,
+                  "height": 120
+                }
+              },
+              {
+                "text": "の",
+                "bounds": {
+                  "left": 813,
+                  "top": 184,
+                  "width": 13,
+                  "height": 120
+                }
+              },
+              {
+                "text": "里",
+                "bounds": {
+                  "left": 826,
+                  "top": 184,
+                  "width": 13,
+                  "height": 120
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 80,
+            "left": 800,
+            "top": 100,
+            "width": 40
+          },
+          "lineHeight": 80,
+          "lines": [
+            {
+              "bounds": {
+                "height": 80,
+                "left": 800,
+                "top": 100,
+                "width": 40
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 80,
+                    "left": 800,
+                    "top": 100,
+                    "width": 40
+                  },
+                  "text": "横綱"
+                }
+              ],
+              "text": "横綱"
+            }
+          ],
+          "reading": null,
+          "text": "横綱"
+        },
+        {
+          "bounds": {
+            "height": 120,
+            "left": 800,
+            "top": 184,
+            "width": 40
+          },
+          "lineHeight": 120,
+          "lines": [
+            {
+              "bounds": {
+                "height": 120,
+                "left": 800,
+                "top": 184,
+                "width": 40
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 120,
+                    "left": 800,
+                    "top": 184,
+                    "width": 13
+                  },
+                  "text": "大"
+                },
+                {
+                  "bounds": {
+                    "height": 120,
+                    "left": 813,
+                    "top": 184,
+                    "width": 13
+                  },
+                  "text": "の"
+                },
+                {
+                  "bounds": {
+                    "height": 120,
+                    "left": 826,
+                    "top": 184,
+                    "width": 13
+                  },
+                  "text": "里"
+                }
+              ],
+              "text": "大の里"
+            }
+          ],
+          "reading": null,
+          "text": "大の里"
+        }
+      ]
+    },
+    {
+      "name": "too far apart",
+      "input": {
+        "lines": [
+          {
+            "text": "一行目",
+            "bounds": {
+              "left": 100,
+              "top": 100,
+              "width": 120,
+              "height": 30
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "一",
+                "bounds": {
+                  "left": 100,
+                  "top": 100,
+                  "width": 40,
+                  "height": 30
+                }
+              },
+              {
+                "text": "行",
+                "bounds": {
+                  "left": 140,
+                  "top": 100,
+                  "width": 40,
+                  "height": 30
+                }
+              },
+              {
+                "text": "目",
+                "bounds": {
+                  "left": 180,
+                  "top": 100,
+                  "width": 40,
+                  "height": 30
+                }
+              }
+            ]
+          },
+          {
+            "text": "二行目",
+            "bounds": {
+              "left": 100,
+              "top": 160,
+              "width": 120,
+              "height": 30
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "二",
+                "bounds": {
+                  "left": 100,
+                  "top": 160,
+                  "width": 40,
+                  "height": 30
+                }
+              },
+              {
+                "text": "行",
+                "bounds": {
+                  "left": 140,
+                  "top": 160,
+                  "width": 40,
+                  "height": 30
+                }
+              },
+              {
+                "text": "目",
+                "bounds": {
+                  "left": 180,
+                  "top": 160,
+                  "width": 40,
+                  "height": 30
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 30,
+            "left": 100,
+            "top": 100,
+            "width": 120
+          },
+          "lineHeight": 30,
+          "lines": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 100,
+                "top": 100,
+                "width": 120
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 100,
+                    "top": 100,
+                    "width": 120
+                  },
+                  "text": "一行目"
+                }
+              ],
+              "text": "一行目"
+            }
+          ],
+          "reading": null,
+          "text": "一行目"
+        },
+        {
+          "bounds": {
+            "height": 30,
+            "left": 100,
+            "top": 160,
+            "width": 120
+          },
+          "lineHeight": 30,
+          "lines": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 100,
+                "top": 160,
+                "width": 120
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 100,
+                    "top": 160,
+                    "width": 120
+                  },
+                  "text": "二行目"
+                }
+              ],
+              "text": "二行目"
+            }
+          ],
+          "reading": null,
+          "text": "二行目"
+        }
+      ]
+    },
+    {
+      "name": "different heights",
+      "input": {
+        "lines": [
+          {
+            "text": "見出し",
+            "bounds": {
+              "left": 100,
+              "top": 100,
+              "width": 120,
+              "height": 40
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "見",
+                "bounds": {
+                  "left": 100,
+                  "top": 100,
+                  "width": 40,
+                  "height": 40
+                }
+              },
+              {
+                "text": "出",
+                "bounds": {
+                  "left": 140,
+                  "top": 100,
+                  "width": 40,
+                  "height": 40
+                }
+              },
+              {
+                "text": "し",
+                "bounds": {
+                  "left": 180,
+                  "top": 100,
+                  "width": 40,
+                  "height": 40
+                }
+              }
+            ]
+          },
+          {
+            "text": "小さい字",
+            "bounds": {
+              "left": 100,
+              "top": 142,
+              "width": 120,
+              "height": 20
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "小",
+                "bounds": {
+                  "left": 100,
+                  "top": 142,
+                  "width": 30,
+                  "height": 20
+                }
+              },
+              {
+                "text": "さ",
+                "bounds": {
+                  "left": 130,
+                  "top": 142,
+                  "width": 30,
+                  "height": 20
+                }
+              },
+              {
+                "text": "い",
+                "bounds": {
+                  "left": 160,
+                  "top": 142,
+                  "width": 30,
+                  "height": 20
+                }
+              },
+              {
+                "text": "字",
+                "bounds": {
+                  "left": 190,
+                  "top": 142,
+                  "width": 30,
+                  "height": 20
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 40,
+            "left": 100,
+            "top": 100,
+            "width": 120
+          },
+          "lineHeight": 40,
+          "lines": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 100,
+                "width": 120
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 40,
+                    "left": 100,
+                    "top": 100,
+                    "width": 80
+                  },
+                  "text": "見出"
+                },
+                {
+                  "bounds": {
+                    "height": 40,
+                    "left": 180,
+                    "top": 100,
+                    "width": 40
+                  },
+                  "text": "し"
+                }
+              ],
+              "text": "見出し"
+            }
+          ],
+          "reading": null,
+          "text": "見出し"
+        },
+        {
+          "bounds": {
+            "height": 20,
+            "left": 100,
+            "top": 142,
+            "width": 120
+          },
+          "lineHeight": 20,
+          "lines": [
+            {
+              "bounds": {
+                "height": 20,
+                "left": 100,
+                "top": 142,
+                "width": 120
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 100,
+                    "top": 142,
+                    "width": 30
+                  },
+                  "text": "小"
+                },
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 130,
+                    "top": 142,
+                    "width": 60
+                  },
+                  "text": "さい"
+                },
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 190,
+                    "top": 142,
+                    "width": 30
+                  },
+                  "text": "字"
+                }
+              ],
+              "text": "小さい字"
+            }
+          ],
+          "reading": null,
+          "text": "小さい字"
+        }
+      ]
+    },
+    {
+      "name": "side by side",
+      "input": {
+        "lines": [
+          {
+            "text": "左",
+            "bounds": {
+              "left": 100,
+              "top": 100,
+              "width": 40,
+              "height": 30
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "左",
+                "bounds": {
+                  "left": 100,
+                  "top": 100,
+                  "width": 40,
+                  "height": 30
+                }
+              }
+            ]
+          },
+          {
+            "text": "右",
+            "bounds": {
+              "left": 400,
+              "top": 120,
+              "width": 40,
+              "height": 30
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "右",
+                "bounds": {
+                  "left": 400,
+                  "top": 120,
+                  "width": 40,
+                  "height": 30
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 30,
+            "left": 100,
+            "top": 100,
+            "width": 40
+          },
+          "lineHeight": 30,
+          "lines": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 100,
+                "top": 100,
+                "width": 40
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 100,
+                    "top": 100,
+                    "width": 40
+                  },
+                  "text": "左"
+                }
+              ],
+              "text": "左"
+            }
+          ],
+          "reading": null,
+          "text": "左"
+        },
+        {
+          "bounds": {
+            "height": 30,
+            "left": 400,
+            "top": 120,
+            "width": 40
+          },
+          "lineHeight": 30,
+          "lines": [
+            {
+              "bounds": {
+                "height": 30,
+                "left": 400,
+                "top": 120,
+                "width": 40
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 30,
+                    "left": 400,
+                    "top": 120,
+                    "width": 40
+                  },
+                  "text": "右"
+                }
+              ],
+              "text": "右"
+            }
+          ],
+          "reading": null,
+          "text": "右"
+        }
+      ]
+    },
+    {
+      "name": "characters that do not spell the line",
+      "input": {
+        "lines": [
+          {
+            "text": "大相撲",
+            "bounds": {
+              "left": 10,
+              "top": 10,
+              "width": 60,
+              "height": 20
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "大",
+                "bounds": {
+                  "left": 10,
+                  "top": 10,
+                  "width": 20,
+                  "height": 20
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 20,
+            "left": 10,
+            "top": 10,
+            "width": 60
+          },
+          "lineHeight": 20,
+          "lines": [
+            {
+              "bounds": {
+                "height": 20,
+                "left": 10,
+                "top": 10,
+                "width": 60
+              },
+              "elements": [],
+              "text": "大相撲"
+            }
+          ],
+          "reading": null,
+          "text": "大相撲"
+        }
+      ]
+    },
+    {
+      "name": "blank line left out",
+      "input": {
+        "lines": [
+          {
+            "text": " ",
+            "bounds": {
+              "left": 10,
+              "top": 10,
+              "width": 60,
+              "height": 20
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": " ",
+                "bounds": {
+                  "left": 10,
+                  "top": 10,
+                  "width": 60,
+                  "height": 20
+                }
+              }
+            ]
+          },
+          {
+            "text": "初日",
+            "bounds": {
+              "left": 10,
+              "top": 40,
+              "width": 40,
+              "height": 20
+            },
+            "vertical": false,
+            "characters": [
+              {
+                "text": "初",
+                "bounds": {
+                  "left": 10,
+                  "top": 40,
+                  "width": 20,
+                  "height": 20
+                }
+              },
+              {
+                "text": "日",
+                "bounds": {
+                  "left": 30,
+                  "top": 40,
+                  "width": 20,
+                  "height": 20
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "bounds": {
+            "height": 20,
+            "left": 10,
+            "top": 40,
+            "width": 40
+          },
+          "lineHeight": 20,
+          "lines": [
+            {
+              "bounds": {
+                "height": 20,
+                "left": 10,
+                "top": 40,
+                "width": 40
+              },
+              "elements": [
+                {
+                  "bounds": {
+                    "height": 20,
+                    "left": 10,
+                    "top": 40,
+                    "width": 40
+                  },
+                  "text": "初日"
+                }
+              ],
+              "text": "初日"
+            }
+          ],
+          "reading": null,
+          "text": "初日"
+        }
+      ]
+    },
+    {
+      "name": "no lines",
+      "input": {
+        "lines": []
+      },
+      "expected": []
+    }
+  ]
+}

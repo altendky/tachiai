@@ -1,0 +1,27 @@
+{
+  "function": "frame_text_reset_line",
+  "description": "Why held text was dropped.",
+  "cases": [
+    {
+      "name": "discontinuity",
+      "input": {
+        "cause": "discontinuity"
+      },
+      "expected": "TachiaiFrameText RESET cause=DISCONTINUITY"
+    },
+    {
+      "name": "positionJump",
+      "input": {
+        "cause": "positionJump"
+      },
+      "expected": "TachiaiFrameText RESET cause=POSITION_JUMP"
+    },
+    {
+      "name": "playerChanged",
+      "input": {
+        "cause": "playerChanged"
+      },
+      "expected": "TachiaiFrameText RESET cause=PLAYER_CHANGED"
+    }
+  ]
+}

@@ -1,17 +1,17 @@
 package net.fstab.tachiai.presentation
 
-import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.FrameTextDetailRead
 import net.fstab.tachiai.core.FrameTextNamesStep
 import net.fstab.tachiai.core.FrameTextPairingStats as CoreFrameTextPairingStats
 import net.fstab.tachiai.core.frameTextNameTuning
 import net.fstab.tachiai.core.frameTextNamesPair
+import net.fstab.tachiai.core.frameTextPairingLine
 import net.fstab.tachiai.core.frameTextNamesStart
 import net.fstab.tachiai.core.japaneseKanaOnly
 import net.fstab.tachiai.core.japaneseShortKanjiOnly
 import net.fstab.tachiai.core.romanizeKana as coreRomanizeKana
-import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
+import net.fstab.tachiai.platform.diagnostics.logTag
 
 // Readings of Japanese text in the video (#664, user decision 2026-11-25).
 // The offline translator mistranslates proper names (王鵬 → "Rang"), while
@@ -70,19 +70,15 @@ internal data class FrameTextPairingStats(
     val relevant get() = kanaOnly > 0 || shortKanji > 0
 }
 
-private fun CoreFrameTextPairingStats.android() = FrameTextPairingStats(lines, kanaOnly, shortKanji, paired, remembered,
+internal fun CoreFrameTextPairingStats.android() = FrameTextPairingStats(lines, kanaOnly, shortKanji, paired, remembered,
     unpaired, detail, detailFound, detailMs, sameBlock, 0, bestOverlapPermille, bestGapLinesPermille, readingHeightPx,
     nameHeightPx)
 
-// Counts and geometry only; an unknown best pairing is left out.
+// Counts and geometry only; an unknown best pairing is left out. The core writes the line (#1607).
 internal fun frameTextPairingLog(stats: FrameTextPairingStats): String = with(stats) {
-    diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "PAIRING", DiagnosticKey.LINES to lines,
-        DiagnosticKey.KANA_ONLY to kanaOnly, DiagnosticKey.SHORT_KANJI to shortKanji, DiagnosticKey.PAIRED to paired,
-        DiagnosticKey.REMEMBERED to remembered, DiagnosticKey.UNPAIRED to unpaired, DiagnosticKey.DETAIL_REGIONS to detail,
-        DiagnosticKey.DETAIL_FOUND to detailFound, DiagnosticKey.DETAIL_MS to detailMs, DiagnosticKey.SAME_BLOCK to sameBlock,
-        DiagnosticKey.FILTERED_SMALL to filteredSmall, DiagnosticKey.BEST_OVERLAP_PERMILLE to bestOverlapPermille,
-        DiagnosticKey.BEST_GAP_LINES_PERMILLE to bestGapLinesPermille,
-        DiagnosticKey.READING_HEIGHT_PX to readingHeightPx, DiagnosticKey.NAME_HEIGHT_PX to nameHeightPx)
+    frameTextPairingLine(CoreFrameTextPairingStats(lines, kanaOnly, shortKanji, paired, remembered, unpaired, detail,
+        detailFound, detailMs, sameBlock, bestOverlapPermille, bestGapLinesPermille, readingHeightPx, nameHeightPx),
+        filteredSmall).removePrefix(DiagnosticTag.FRAME_TEXT.logTag).removePrefix(" ")
 }
 
 internal class FrameTextPairing(val blocks: List<FrameTextBlock>, val stats: FrameTextPairingStats)

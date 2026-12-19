@@ -68,7 +68,12 @@ final class FrameTextReaderTests: XCTestCase {
         reader.attach(
             .a, video: video, source: ProviderTextSource(service: .abema, instance: "abema"), glossary: nil,
             translator: translator, displayed: { (1920, 1080) })
-        try await eventually("a chip", within: 20) { shown[.a]?.chips.isEmpty == false }
+        // Text must be read in two samples about 2 s apart before it shows.
+        var waited = 0
+        while shown[.a]?.chips.isEmpty != false, waited < 200 {
+            try await Task.sleep(for: .milliseconds(100))
+            waited += 1
+        }
         XCTAssertEqual(shown[.a]?.chips.map(\.text), ["Yokozuna"])
         XCTAssertEqual(shown[.a].map { [$0.width, $0.height] }, [960, 540])
         XCTAssertEqual(translator.asked, ["横綱"])

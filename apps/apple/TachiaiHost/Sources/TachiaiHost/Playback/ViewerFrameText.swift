@@ -72,8 +72,9 @@ extension ViewerModel {
         } else {
             frameTextReader?.detach()
         }
+        // Held, so a feed's own notice that follows doesn't cover it.
         if run == .unavailable, let side, frameTextUnavailableShown.insert(side).inserted {
-            show(frameTextNoticeText(notice: .unavailable).render())
+            announce(frameTextNoticeText(notice: .unavailable).render())
         }
     }
 

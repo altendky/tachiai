@@ -500,7 +500,7 @@ public final class ViewerModel {
     }
 
     /// Shows `message`, which what changes meanwhile follows.
-    private func announce(_ message: String) {
+    func announce(_ message: String) {
         let update = viewerNoticesNext(state: notices, event: .hold(message: message, nowMs: nowMs()))
         notices = update.state
         if let notice = update.notice { show(viewerNoticeText(notice: notice).render()) }

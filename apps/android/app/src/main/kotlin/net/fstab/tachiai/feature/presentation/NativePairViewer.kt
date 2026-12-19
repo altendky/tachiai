@@ -1432,8 +1432,9 @@ internal class NativePairViewer(
                 .attach(side, frameTextPlayer(side), stage.textLayer(side), feed.source, feed.streamNames)
         } else frameTextRunner?.detach()
         frameTextRunning(side.takeIf { run == FrameTextRun.RUNNING })
+        // Held, so a feed's own notice that follows doesn't cover it.
         if (run == FrameTextRun.UNAVAILABLE && side != null && frameTextUnavailableShown.add(side))
-            showNotice(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())
+            announce(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())
     }
 
     private fun closeFrameText() {

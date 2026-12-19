@@ -1,0 +1,11 @@
+{
+  "function": "frame_text_sample_failed_line",
+  "description": "A failed sample's line, without error text.",
+  "cases": [
+    {
+      "name": "failed",
+      "input": {},
+      "expected": "TachiaiFrameText SAMPLE result=FAILED"
+    }
+  ]
+}

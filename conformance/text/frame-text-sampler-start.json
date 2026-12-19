@@ -1,0 +1,26 @@
+{
+  "function": "frame_text_sampler_start",
+  "description": "Nothing sampled yet.",
+  "cases": [
+    {
+      "name": "start",
+      "input": {},
+      "expected": {
+        "blocks": [],
+        "names": {
+          "known": [],
+          "noReading": [],
+          "previous": [],
+          "wantsDetail": false
+        },
+        "signature": null,
+        "stability": {
+          "held": [],
+          "nextId": 1,
+          "previous": [],
+          "replaced": []
+        }
+      }
+    }
+  ]
+}

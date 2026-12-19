@@ -1,0 +1,1179 @@
+{
+  "function": "frame_text_sample",
+  "description": "One sample (Android's FrameTextPipeline.process): recognition skipped for an unchanged frame, names paired with higher-resolution reads of a changed frame, then only stable text held.",
+  "cases": [
+    {
+      "name": "a changed frame asks to be recognized",
+      "input": {
+        "state": {
+          "signature": null,
+          "blocks": [],
+          "stability": {
+            "previous": [],
+            "held": [],
+            "replaced": [],
+            "nextId": 1
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [],
+            "wantsDetail": false
+          }
+        },
+        "input": {
+          "signature": [
+            10,
+            10
+          ],
+          "recognized": null,
+          "romanize": true,
+          "frameWidth": 960,
+          "frameHeight": 540,
+          "detailReads": []
+        }
+      },
+      "expected": {
+        "kind": "recognize"
+      }
+    },
+    {
+      "name": "first reading holds nothing yet",
+      "input": {
+        "state": {
+          "signature": null,
+          "blocks": [],
+          "stability": {
+            "previous": [],
+            "held": [],
+            "replaced": [],
+            "nextId": 1
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [],
+            "wantsDetail": false
+          }
+        },
+        "input": {
+          "signature": [
+            10,
+            10
+          ],
+          "recognized": [
+            {
+              "text": "十四日目",
+              "bounds": {
+                "left": 100,
+                "top": 100,
+                "width": 160,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "十四日目",
+                  "bounds": {
+                    "left": 100,
+                    "top": 100,
+                    "width": 160,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "romanize": true,
+          "frameWidth": 960,
+          "frameHeight": 540,
+          "detailReads": []
+        }
+      },
+      "expected": {
+        "blocks": 1,
+        "filteredSmall": 0,
+        "held": [],
+        "kind": "sampled",
+        "pairing": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        },
+        "state": {
+          "blocks": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 100,
+                "width": 160
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "bounds": {
+                    "height": 40,
+                    "left": 100,
+                    "top": 100,
+                    "width": 160
+                  },
+                  "elements": [],
+                  "text": "十四日目"
+                }
+              ],
+              "reading": null,
+              "text": "十四日目"
+            }
+          ],
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 100,
+                  "width": 160
+                },
+                "name": "十四日目"
+              }
+            ],
+            "wantsDetail": false
+          },
+          "signature": [
+            10,
+            10
+          ],
+          "stability": {
+            "held": [],
+            "nextId": 1,
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 100,
+                  "width": 160
+                },
+                "text": "十四日目"
+              }
+            ],
+            "replaced": []
+          }
+        },
+        "unchanged": false,
+        "wantsDetail": false
+      }
+    },
+    {
+      "name": "seen twice is held",
+      "input": {
+        "state": {
+          "signature": [
+            10,
+            10
+          ],
+          "blocks": [
+            {
+              "text": "十四日目",
+              "bounds": {
+                "left": 100,
+                "top": 100,
+                "width": 160,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "十四日目",
+                  "bounds": {
+                    "left": 100,
+                    "top": 100,
+                    "width": 160,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "stability": {
+            "previous": [
+              {
+                "text": "十四日目",
+                "bounds": {
+                  "left": 100,
+                  "top": 100,
+                  "width": 160,
+                  "height": 40
+                }
+              }
+            ],
+            "held": [],
+            "replaced": [],
+            "nextId": 1
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [],
+            "wantsDetail": false
+          }
+        },
+        "input": {
+          "signature": [
+            90,
+            90
+          ],
+          "recognized": [
+            {
+              "text": "十四日目",
+              "bounds": {
+                "left": 100,
+                "top": 100,
+                "width": 160,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "十四日目",
+                  "bounds": {
+                    "left": 100,
+                    "top": 100,
+                    "width": 160,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "romanize": true,
+          "frameWidth": 960,
+          "frameHeight": 540,
+          "detailReads": []
+        }
+      },
+      "expected": {
+        "blocks": 1,
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 100,
+              "width": 160
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "十四日目"
+          }
+        ],
+        "kind": "sampled",
+        "pairing": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        },
+        "state": {
+          "blocks": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 100,
+                "width": 160
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "bounds": {
+                    "height": 40,
+                    "left": 100,
+                    "top": 100,
+                    "width": 160
+                  },
+                  "elements": [],
+                  "text": "十四日目"
+                }
+              ],
+              "reading": null,
+              "text": "十四日目"
+            }
+          ],
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 100,
+                  "width": 160
+                },
+                "name": "十四日目"
+              }
+            ],
+            "wantsDetail": false
+          },
+          "signature": [
+            90,
+            90
+          ],
+          "stability": {
+            "held": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 100,
+                  "width": 160
+                },
+                "id": 1,
+                "lineHeight": 40,
+                "literal": null,
+                "misses": 0,
+                "text": "十四日目"
+              }
+            ],
+            "nextId": 2,
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 100,
+                  "width": 160
+                },
+                "text": "十四日目"
+              }
+            ],
+            "replaced": []
+          }
+        },
+        "unchanged": false,
+        "wantsDetail": false
+      }
+    },
+    {
+      "name": "an unchanged frame reuses its reading",
+      "input": {
+        "state": {
+          "signature": [
+            10,
+            10
+          ],
+          "blocks": [
+            {
+              "text": "十四日目",
+              "bounds": {
+                "left": 100,
+                "top": 100,
+                "width": 160,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "十四日目",
+                  "bounds": {
+                    "left": 100,
+                    "top": 100,
+                    "width": 160,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "stability": {
+            "previous": [
+              {
+                "text": "十四日目",
+                "bounds": {
+                  "left": 100,
+                  "top": 100,
+                  "width": 160,
+                  "height": 40
+                }
+              }
+            ],
+            "held": [],
+            "replaced": [],
+            "nextId": 1
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [],
+            "wantsDetail": false
+          }
+        },
+        "input": {
+          "signature": [
+            11,
+            9
+          ],
+          "recognized": null,
+          "romanize": true,
+          "frameWidth": 960,
+          "frameHeight": 540,
+          "detailReads": []
+        }
+      },
+      "expected": {
+        "blocks": 1,
+        "filteredSmall": 0,
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 100,
+              "width": 160
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "十四日目"
+          }
+        ],
+        "kind": "sampled",
+        "pairing": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 0,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        },
+        "state": {
+          "blocks": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 100,
+                "width": 160
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "bounds": {
+                    "height": 40,
+                    "left": 100,
+                    "top": 100,
+                    "width": 160
+                  },
+                  "elements": [],
+                  "text": "十四日目"
+                }
+              ],
+              "reading": null,
+              "text": "十四日目"
+            }
+          ],
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 100,
+                  "width": 160
+                },
+                "name": "十四日目"
+              }
+            ],
+            "wantsDetail": false
+          },
+          "signature": [
+            11,
+            9
+          ],
+          "stability": {
+            "held": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 100,
+                  "width": 160
+                },
+                "id": 1,
+                "lineHeight": 40,
+                "literal": null,
+                "misses": 0,
+                "text": "十四日目"
+              }
+            ],
+            "nextId": 2,
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 100,
+                  "top": 100,
+                  "width": 160
+                },
+                "text": "十四日目"
+              }
+            ],
+            "replaced": []
+          }
+        },
+        "unchanged": true,
+        "wantsDetail": false
+      }
+    },
+    {
+      "name": "small text is dropped",
+      "input": {
+        "state": {
+          "signature": null,
+          "blocks": [],
+          "stability": {
+            "previous": [],
+            "held": [],
+            "replaced": [],
+            "nextId": 1
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [],
+            "wantsDetail": false
+          }
+        },
+        "input": {
+          "signature": [
+            10,
+            10
+          ],
+          "recognized": [
+            {
+              "text": "小さい",
+              "bounds": {
+                "left": 10,
+                "top": 10,
+                "width": 30,
+                "height": 8
+              },
+              "lineHeight": 8,
+              "lines": [
+                {
+                  "text": "小さい",
+                  "bounds": {
+                    "left": 10,
+                    "top": 10,
+                    "width": 30,
+                    "height": 8
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "romanize": true,
+          "frameWidth": 960,
+          "frameHeight": 540,
+          "detailReads": []
+        }
+      },
+      "expected": {
+        "blocks": 1,
+        "filteredSmall": 1,
+        "held": [],
+        "kind": "sampled",
+        "pairing": null,
+        "state": {
+          "blocks": [
+            {
+              "bounds": {
+                "height": 8,
+                "left": 10,
+                "top": 10,
+                "width": 30
+              },
+              "lineHeight": 8,
+              "lines": [
+                {
+                  "bounds": {
+                    "height": 8,
+                    "left": 10,
+                    "top": 10,
+                    "width": 30
+                  },
+                  "elements": [],
+                  "text": "小さい"
+                }
+              ],
+              "reading": null,
+              "text": "小さい"
+            }
+          ],
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [],
+            "wantsDetail": false
+          },
+          "signature": [
+            10,
+            10
+          ],
+          "stability": {
+            "held": [],
+            "nextId": 1,
+            "previous": [],
+            "replaced": []
+          }
+        },
+        "unchanged": false,
+        "wantsDetail": false
+      }
+    },
+    {
+      "name": "a steady name asks for a closer read",
+      "input": {
+        "state": {
+          "signature": [
+            10,
+            10
+          ],
+          "blocks": [
+            {
+              "text": "王鵬",
+              "bounds": {
+                "left": 300,
+                "top": 300,
+                "width": 80,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "王鵬",
+                  "bounds": {
+                    "left": 300,
+                    "top": 300,
+                    "width": 80,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "stability": {
+            "previous": [],
+            "held": [],
+            "replaced": [],
+            "nextId": 1
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [
+              {
+                "name": "王鵬",
+                "bounds": {
+                  "left": 300,
+                  "top": 300,
+                  "width": 80,
+                  "height": 40
+                }
+              }
+            ],
+            "wantsDetail": false
+          }
+        },
+        "input": {
+          "signature": [
+            50,
+            50
+          ],
+          "recognized": [
+            {
+              "text": "王鵬",
+              "bounds": {
+                "left": 300,
+                "top": 300,
+                "width": 80,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "王鵬",
+                  "bounds": {
+                    "left": 300,
+                    "top": 300,
+                    "width": 80,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "romanize": true,
+          "frameWidth": 960,
+          "frameHeight": 540,
+          "detailReads": []
+        }
+      },
+      "expected": {
+        "kind": "readDetail",
+        "region": {
+          "height": 74,
+          "left": 260,
+          "top": 236,
+          "width": 160
+        }
+      }
+    },
+    {
+      "name": "without a closer frame the name waits for one",
+      "input": {
+        "state": {
+          "signature": [
+            10,
+            10
+          ],
+          "blocks": [
+            {
+              "text": "王鵬",
+              "bounds": {
+                "left": 300,
+                "top": 300,
+                "width": 80,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "王鵬",
+                  "bounds": {
+                    "left": 300,
+                    "top": 300,
+                    "width": 80,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "stability": {
+            "previous": [],
+            "held": [],
+            "replaced": [],
+            "nextId": 1
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [
+              {
+                "name": "王鵬",
+                "bounds": {
+                  "left": 300,
+                  "top": 300,
+                  "width": 80,
+                  "height": 40
+                }
+              }
+            ],
+            "wantsDetail": false
+          }
+        },
+        "input": {
+          "signature": [
+            50,
+            50
+          ],
+          "recognized": [
+            {
+              "text": "王鵬",
+              "bounds": {
+                "left": 300,
+                "top": 300,
+                "width": 80,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "王鵬",
+                  "bounds": {
+                    "left": 300,
+                    "top": 300,
+                    "width": 80,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "romanize": true,
+          "frameWidth": 960,
+          "frameHeight": 540,
+          "detailReads": [
+            {
+              "lines": null,
+              "ms": 0
+            }
+          ]
+        }
+      },
+      "expected": {
+        "blocks": 1,
+        "filteredSmall": 0,
+        "held": [],
+        "kind": "sampled",
+        "pairing": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 1,
+          "detailFound": 0,
+          "detailMs": 0,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 0,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 1
+        },
+        "state": {
+          "blocks": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 300,
+                "width": 80
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "bounds": {
+                    "height": 40,
+                    "left": 300,
+                    "top": 300,
+                    "width": 80
+                  },
+                  "elements": [],
+                  "text": "王鵬"
+                }
+              ],
+              "reading": null,
+              "text": "王鵬"
+            }
+          ],
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 300,
+                  "top": 300,
+                  "width": 80
+                },
+                "name": "王鵬"
+              }
+            ],
+            "wantsDetail": false
+          },
+          "signature": [
+            50,
+            50
+          ],
+          "stability": {
+            "held": [],
+            "nextId": 1,
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 300,
+                  "top": 300,
+                  "width": 80
+                },
+                "text": "王鵬"
+              }
+            ],
+            "replaced": []
+          }
+        },
+        "unchanged": false,
+        "wantsDetail": false
+      }
+    },
+    {
+      "name": "a closer read finds the reading",
+      "input": {
+        "state": {
+          "signature": [
+            10,
+            10
+          ],
+          "blocks": [
+            {
+              "text": "王鵬",
+              "bounds": {
+                "left": 300,
+                "top": 300,
+                "width": 80,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "王鵬",
+                  "bounds": {
+                    "left": 300,
+                    "top": 300,
+                    "width": 80,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "stability": {
+            "previous": [],
+            "held": [],
+            "replaced": [],
+            "nextId": 1
+          },
+          "names": {
+            "known": [],
+            "noReading": [],
+            "previous": [
+              {
+                "name": "王鵬",
+                "bounds": {
+                  "left": 300,
+                  "top": 300,
+                  "width": 80,
+                  "height": 40
+                }
+              }
+            ],
+            "wantsDetail": false
+          }
+        },
+        "input": {
+          "signature": [
+            50,
+            50
+          ],
+          "recognized": [
+            {
+              "text": "王鵬",
+              "bounds": {
+                "left": 300,
+                "top": 300,
+                "width": 80,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "text": "王鵬",
+                  "bounds": {
+                    "left": 300,
+                    "top": 300,
+                    "width": 80,
+                    "height": 40
+                  },
+                  "elements": []
+                }
+              ],
+              "reading": null
+            }
+          ],
+          "romanize": true,
+          "frameWidth": 960,
+          "frameHeight": 540,
+          "detailReads": [
+            {
+              "lines": [
+                {
+                  "text": "おうほう",
+                  "bounds": {
+                    "left": 305,
+                    "top": 284,
+                    "width": 70,
+                    "height": 12
+                  },
+                  "elements": []
+                }
+              ],
+              "ms": 31
+            }
+          ]
+        }
+      },
+      "expected": {
+        "blocks": 1,
+        "filteredSmall": 0,
+        "held": [],
+        "kind": "sampled",
+        "pairing": {
+          "bestGapLinesPermille": null,
+          "bestOverlapPermille": null,
+          "detail": 1,
+          "detailFound": 1,
+          "detailMs": 31,
+          "kanaOnly": 0,
+          "lines": 1,
+          "nameHeightPx": null,
+          "paired": 1,
+          "readingHeightPx": null,
+          "remembered": 0,
+          "sameBlock": 0,
+          "shortKanji": 1,
+          "unpaired": 0
+        },
+        "state": {
+          "blocks": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 300,
+                "width": 80
+              },
+              "lineHeight": 40,
+              "lines": [
+                {
+                  "bounds": {
+                    "height": 40,
+                    "left": 300,
+                    "top": 300,
+                    "width": 80
+                  },
+                  "elements": [],
+                  "text": "王鵬"
+                }
+              ],
+              "reading": null,
+              "text": "王鵬"
+            }
+          ],
+          "names": {
+            "known": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 300,
+                  "top": 300,
+                  "width": 80
+                },
+                "misses": 0,
+                "name": "王鵬",
+                "romaji": "Ōhō"
+              }
+            ],
+            "noReading": [],
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 300,
+                  "top": 300,
+                  "width": 80
+                },
+                "name": "王鵬"
+              }
+            ],
+            "wantsDetail": false
+          },
+          "signature": [
+            50,
+            50
+          ],
+          "stability": {
+            "held": [],
+            "nextId": 1,
+            "previous": [
+              {
+                "bounds": {
+                  "height": 40,
+                  "left": 300,
+                  "top": 300,
+                  "width": 80
+                },
+                "text": "王鵬"
+              }
+            ],
+            "replaced": []
+          }
+        },
+        "unchanged": false,
+        "wantsDetail": false
+      }
+    }
+  ]
+}

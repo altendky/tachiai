@@ -1,0 +1,48 @@
+{
+  "function": "frame_text_toggle",
+  "description": "Choosing the item turns the feed's current state over and says which way.",
+  "cases": [
+    {
+      "name": "default on",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": null
+      },
+      "expected": {
+        "notice": "turnedOff",
+        "overrideOn": false
+      }
+    },
+    {
+      "name": "default off",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": null
+      },
+      "expected": {
+        "notice": "turnedOn",
+        "overrideOn": true
+      }
+    },
+    {
+      "name": "turned off before",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": false
+      },
+      "expected": {
+        "notice": "turnedOn",
+        "overrideOn": true
+      }
+    }
+  ]
+}

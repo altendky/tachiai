@@ -151,6 +151,33 @@ switches, defaults and stored record:
   release builds log nothing about translation. No build logs a text, a
   translation, a language pair or an address.
 
+For text in video, the iPhone is to use the core's PaddleOCR recognizer
+([#1751](https://github.com/altendky/tachiai/issues/1751)); so far only a
+Debug-only speed check on synthetic captions uses it:
+
+- Its two models, the text finder and the reader, about 21 MB together and
+  the same for every user, are downloaded once from ModelScope
+  (`www.modelscope.cn`, RapidAI's RapidOCR repository at the pinned tag
+  `v3.4.0`) over the system network, only while Translate text in video is
+  on (or when the Debug speed check is launched), with no cookie sent or
+  kept. ModelScope answers with one redirect to a signed, time-limited
+  address on its download CDN (`cdn-lfs-cn-1.modelscope.cn`); the core allows
+  exactly that redirect, from a model's own address to an `https` address on
+  a `cdn-<name>.modelscope.cn` host, and refuses every other one. Only the
+  model downloader's own session follows it: the translator and every other
+  download, the app's shared no-redirect delegate and its transport settings
+  are unchanged and keep refusing redirects. The redirect address carries a
+  key and is never logged or kept. The core checks each file's size and
+  SHA-256, built into the app, before it is used, so a model changes only
+  with an app update. The user approved this origin and its CDN, with the
+  checksums built in, on [2026-12-18](https://github.com/altendky/tachiai/issues/1751#issuecomment-7852852373).
+- The models are stored in Application Support, outside backups. Recognition
+  runs in the app's process on frames in memory; frames, crops and recognized
+  text are not stored, logged or sent. ONNX Runtime's own logging and
+  telemetry are off.
+- Debug builds log bare model states and the speed check's numbers, never a
+  text or an address.
+
 ML Kit's usage terms limit TV use and ask for attribution. See
 [open questions](open-questions.md#product).
 

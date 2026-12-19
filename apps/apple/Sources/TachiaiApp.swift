@@ -17,6 +17,8 @@ struct TachiaiApp: App {
             #if DEBUG
             if PairStartTrialScreen.asked {
                 PairStartTrialScreen()
+            } else if FrameTextSpeedScreen.asked {
+                FrameTextSpeedScreen()
             } else {
                 StreamsScreen().preferredColorScheme(Self.testAppearance)
             }

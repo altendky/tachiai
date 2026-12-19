@@ -1132,6 +1132,7 @@ functions! {
     abema_identity_valid(kind, id);
     abema_title_valid(text, kind);
     abema_bootstrap_csp(run);
+    abema_bootstrap_context_channels_url(answer_text);
     abema_bootstrap_page_url();
     abema_free_window_open(expires_at_ms, prepared_at_ms, now_ms);
     abema_device_type_id_valid(value);
@@ -1147,6 +1148,10 @@ functions! {
     abema_slot_chase_current(mode, candidate_current);
     abema_slot_needs_premium(mode, continuous);
     abema_slot_premium_current(mode, premium_current);
+    abema_slot_account_start(profile, chase_ids, run, continuous, wall, elapsed);
+    abema_slot_authority_check(authority, same_scope, wall, elapsed);
+    abema_slot_authority_select(authority, selected, same_scope, wall, elapsed);
+    abema_slot_available_until(authority, source_expires_at_ms);
     abema_program_title(body_text, episode_id) -> Result;
     abema_slot_title(body_text, channel_id, slot_id) -> Result;
     abema_request_limits();

@@ -263,6 +263,27 @@ final class AbemaRenewalsTests: XCTestCase {
         #endif
     }
 
+    /// The timer's own renewal replaces the grant it fired for; its result is
+    /// still the renewal's, as Android's timer reports it (#1813).
+    func testTheTimersOwnRenewalIsReady() async throws {
+        try await save(lifetimeMs: 7_200_000)
+        let renewed = Self.bearer("user_1-A", exp: seconds(after: 14_400_000))
+        // Past the timer's due time, 15 minutes before expiry.
+        clock.advance(6_400_000)
+        let renewals = make(page: Self.deliver("user_1-A", renewed))
+        await renewals.start([instance])
+        var tries = 0
+        while !lines.contains(where: { $0.contains("TIMER_RESULT") }), tries < 300 {
+            tries += 1
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let saved = try await store.read()
+        XCTAssertEqual(saved?.bearer, renewed)
+        let result = try XCTUnwrap(lines.first { $0.contains("TIMER_RESULT") })
+        XCTAssertTrue(result.lowercased().hasSuffix("result=ready"), result)
+        assertNothingRevealed()
+    }
+
     func testAPlanThatGotNoGrantLeavesTheAccount() async throws {
         let first = try await save(lifetimeMs: 7_200_000)
         let renewals = make { _, page in page.refused() }

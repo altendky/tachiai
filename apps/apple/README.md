@@ -148,8 +148,9 @@ An ABEMA instance's page has Android's account section: its status, Connect by
 email (Open account once connected), and Sign in again, Check connection and
 Forget account… in its menu. The rules and texts are the shared core's; the
 flow is desktop's port of Android's (`apps/desktop/src/abema-account.ts`),
-including automatic renewal while the app is open (#1777). Episodes and live
-channels play with the saved account; broadcast slots still play as a guest.
+including automatic renewal while the app is open (#1777). Episodes, live
+channels and broadcast slots play with the saved account; a slot with its
+Premium and Chase and, on air, its channel in ABEMA's modern context (#1813).
 
 | Type | What it does |
 | --- | --- |
@@ -157,7 +158,7 @@ channels play with the saved account; broadcast slots still play as a guest.
 | `AbemaSignIn` | One sign-in page: its route, status line and what its extension observed |
 | `AbemaGrantStore` | The shared model's grant record (`model-abema-grant-<instance>`, as on Android) |
 | `RoutedAbemaAccount` | The profile and email checks over the instance's route, as Android's `AbemaAccountTransport` |
-| `AbemaAccountAccess` | The viewer's account, as Android's `AbemaViewerStartup` and `AbemaAccountAccessOwner`: its read on each route before playback, each feed's validation, and the re-check while a feed plays |
+| `AbemaAccountAccess` | The viewer's account, as Android's `AbemaViewerStartup` and `AbemaAccountAccessOwner`: its read on each route before playback, each feed's validation, a broadcast slot's subscription read, and the re-check while a feed plays |
 | `AbemaPageAccount` | A feed's account, given to its page once both are ready (the page script's deferred account) |
 | `AbemaRenewals` | Automatic renewal, as Android's timer, job, readiness and renewal operation: the hidden account page's grant, verified and saved in place of the saved one |
 | `AbemaRenewalLedger` | The renewal plans in an encrypted record (`model-abema-renewal-jobs`, the core's ledger document) |

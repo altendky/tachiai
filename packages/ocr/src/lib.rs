@@ -110,6 +110,23 @@ pub struct TextRecognizerLine {
     pub height: i32,
     /// Read top to bottom: the region was much taller than wide.
     pub vertical: bool,
+    /// Each character of `text`, in reading order, with the part of the line
+    /// it covers. Places come from where the recognizer read each character,
+    /// so they are close but not glyph-exact: the line's height (or width,
+    /// read vertically) and the stretch from halfway after the character
+    /// before to halfway before the next.
+    pub characters: Vec<TextRecognizerCharacter>,
+}
+
+/// One character of a line and its upright box in whole pixels.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextRecognizerCharacter {
+    pub text: String,
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 /// What one frame held, in reading order, and the time each stage took.
@@ -252,12 +269,23 @@ fn read(
         .lines
         .into_iter()
         .map(|line| {
-            let xs = line.quad.map(|point| point[0]);
-            let ys = line.quad.map(|point| point[1]);
-            let left = xs.iter().copied().fold(f32::MAX, f32::min).floor() as i32;
-            let top = ys.iter().copied().fold(f32::MAX, f32::min).floor() as i32;
-            let right = xs.iter().copied().fold(f32::MIN, f32::max).ceil() as i32;
-            let bottom = ys.iter().copied().fold(f32::MIN, f32::max).ceil() as i32;
+            let (left, top, right, bottom) = bounds(&line.quad);
+            let characters = line
+                .characters
+                .iter()
+                .map(|character| {
+                    let quad =
+                        character_quad(&line.quad, line.vertical, character.start, character.end);
+                    let (left, top, right, bottom) = bounds(&quad);
+                    TextRecognizerCharacter {
+                        text: character.text.clone(),
+                        left,
+                        top,
+                        width: right - left,
+                        height: bottom - top,
+                    }
+                })
+                .collect();
             TextRecognizerLine {
                 text: line.text,
                 confidence: line.confidence,
@@ -274,6 +302,7 @@ fn read(
                 width: right - left,
                 height: bottom - top,
                 vertical: line.vertical,
+                characters,
             }
         })
         .collect();
@@ -282,6 +311,42 @@ fn read(
         detection_ms: reading.detection_ms,
         recognition_ms: reading.recognition_ms,
     })
+}
+
+/// A quadrilateral's upright bounding box in whole pixels: left, top, right
+/// and bottom.
+#[cfg(not(target_os = "tvos"))]
+fn bounds(quad: &[[f32; 2]; 4]) -> (i32, i32, i32, i32) {
+    let xs = quad.map(|point| point[0]);
+    let ys = quad.map(|point| point[1]);
+    (
+        xs.iter().copied().fold(f32::MAX, f32::min).floor() as i32,
+        ys.iter().copied().fold(f32::MAX, f32::min).floor() as i32,
+        xs.iter().copied().fold(f32::MIN, f32::max).ceil() as i32,
+        ys.iter().copied().fold(f32::MIN, f32::max).ceil() as i32,
+    )
+}
+
+/// The part of a line's region from `start` to `end` along its reading
+/// direction, as the crop sampled it: across from its top edge for a
+/// horizontal line, down from it for a vertical one (turned a quarter
+/// anticlockwise to be read).
+#[cfg(not(target_os = "tvos"))]
+fn character_quad(quad: &[[f32; 2]; 4], vertical: bool, start: f32, end: f32) -> [[f32; 2]; 4] {
+    let origin = quad[0];
+    let along = [quad[1][0] - origin[0], quad[1][1] - origin[1]];
+    let down = [quad[3][0] - origin[0], quad[3][1] - origin[1]];
+    let at = |s: f32, t: f32| {
+        [
+            origin[0] + along[0] * s + down[0] * t,
+            origin[1] + along[1] * s + down[1] * t,
+        ]
+    };
+    if vertical {
+        [at(0.0, start), at(1.0, start), at(1.0, end), at(0.0, end)]
+    } else {
+        [at(start, 0.0), at(end, 0.0), at(end, 1.0), at(start, 1.0)]
+    }
 }
 
 #[cfg(target_os = "tvos")]
@@ -327,6 +392,20 @@ mod tests {
         assert_eq!(
             picture(&frame(16, 1, 1, 16)).map(|picture| picture.width),
             Ok(1)
+        );
+    }
+
+    #[test]
+    fn characters_lie_along_the_reading_direction() {
+        let quad = [[10.0, 20.0], [110.0, 20.0], [110.0, 40.0], [10.0, 40.0]];
+        assert_eq!(
+            bounds(&character_quad(&quad, false, 0.25, 0.5)),
+            (35, 20, 60, 40)
+        );
+        let tall = [[10.0, 20.0], [30.0, 20.0], [30.0, 120.0], [10.0, 120.0]];
+        assert_eq!(
+            bounds(&character_quad(&tall, true, 0.5, 0.75)),
+            (10, 70, 30, 95)
         );
     }
 

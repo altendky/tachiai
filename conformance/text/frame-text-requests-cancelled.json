@@ -1,0 +1,77 @@
+{
+  "function": "frame_text_requests_cancelled",
+  "description": "A translation that stopped before it answered: the text is no longer pending and keeps no original, so it is asked again while held.",
+  "cases": [
+    {
+      "name": "held text is asked again",
+      "input": {
+        "state": {
+          "held": [
+            {
+              "id": 1,
+              "text": "十四日目",
+              "bounds": {
+                "left": 100,
+                "top": 100,
+                "width": 160,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "pending": [
+            "十四日目",
+            "東前頭"
+          ],
+          "originals": [
+            "序ノ口"
+          ]
+        },
+        "text": "十四日目"
+      },
+      "expected": {
+        "held": [
+          {
+            "bounds": {
+              "height": 40,
+              "left": 100,
+              "top": 100,
+              "width": 160
+            },
+            "id": 1,
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0,
+            "text": "十四日目"
+          }
+        ],
+        "originals": [
+          "序ノ口"
+        ],
+        "pending": [
+          "東前頭"
+        ]
+      }
+    },
+    {
+      "name": "no longer held",
+      "input": {
+        "state": {
+          "held": [],
+          "pending": [
+            "十四日目"
+          ],
+          "originals": []
+        },
+        "text": "十四日目"
+      },
+      "expected": {
+        "held": [],
+        "originals": [],
+        "pending": []
+      }
+    }
+  ]
+}

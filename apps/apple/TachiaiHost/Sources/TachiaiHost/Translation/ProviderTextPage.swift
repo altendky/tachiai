@@ -1,9 +1,9 @@
 import Foundation
 import TachiaiCore
 
-/// A provider instance's Provider text and Source language sections (Android's
-/// `ProviderTextSettings` and `ProviderSourceLanguageSettings`), in the core's
-/// words. Text in video (#664) is Android's only.
+/// A provider instance's Provider text, Source language and Text in video
+/// sections (Android's `ProviderTextSettings`, `ProviderSourceLanguageSettings`
+/// and `ProviderFrameTextSettings`), in the core's words.
 @MainActor
 public final class ProviderTextPage {
     public let translation: ProviderTextTranslation
@@ -51,13 +51,29 @@ public final class ProviderTextPage {
 
     public func set(_ on: Bool) { translation.setProviderText(on, instance: instance, existing: existing) }
 
+    /// Translate text in video's default for this provider is on (#664).
+    public var frameText: Bool { translation.frameText(instance) }
+
+    /// Its status line, from the shared translator's availability.
+    public var frameTextStatus: String {
+        text(
+            .textInVideoStatus(
+                on: frameText, targetKnown: translation.target != nil,
+                availability: frameText ? translation.availability : .idle))
+    }
+
+    public func setFrameText(_ on: Bool) { translation.setFrameText(on, instance: instance, existing: existing) }
+
     public func choose(_ tag: String) {
         translation.setSourceLanguage(tag, instance: instance, service: service, existing: existing)
     }
 
-    /// While the switch is on with a fixed language, its model is fetched.
+    /// While either switch is on with a fixed language, its model is
+    /// fetched.
     public func prepare() {
-        if on { translation.prepare(language) }
+        if on || frameText { translation.prepare(language) }
+        // The text recognizer's models too, so the first chips need not wait.
+        if frameText { Task { try? await FrameTextModels.shared.install(enabled: true) } }
     }
 
     public func text(_ line: TranslationSettingsLine) -> String { translationSettingsText(line: line).render() }

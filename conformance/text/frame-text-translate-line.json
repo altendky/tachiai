@@ -1,0 +1,22 @@
+{
+  "function": "frame_text_translate_line",
+  "description": "A translation's line.",
+  "cases": [
+    {
+      "name": "translated",
+      "input": {
+        "ms": 45,
+        "translated": true
+      },
+      "expected": "TachiaiFrameText TRANSLATE ms=45 result=TRANSLATED"
+    },
+    {
+      "name": "original",
+      "input": {
+        "ms": 3,
+        "translated": false
+      },
+      "expected": "TachiaiFrameText TRANSLATE ms=3 result=ORIGINAL"
+    }
+  ]
+}

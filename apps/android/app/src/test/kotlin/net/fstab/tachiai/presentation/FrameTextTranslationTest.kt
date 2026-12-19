@@ -4,11 +4,13 @@ import androidx.media3.common.AdPlaybackState
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import net.fstab.tachiai.core.frameTextTuning
@@ -202,10 +204,13 @@ class FrameTextTranslationTest {
         val cache = mutableMapOf<String, String>()
         val requests = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
+        // How many translations stop before they answer.
+        @Volatile var cancels = 0
         override fun cached(text: String) = synchronized(cache) { cache[text] }
         override suspend fun translate(text: String): String? {
             synchronized(requests) { requests += text }
             gate?.await()
+            if (cancels > 0) { cancels--; throw CancellationException("stopped") }
             return translations[text]?.also { synchronized(cache) { cache[text] = it } }
         }
     }
@@ -450,6 +455,25 @@ class FrameTextTranslationTest {
         assertTrue(pipeline.process(sample, 1, 2_000).isEmpty())
         assertEquals(2, sample.recognitions)
         assertEquals(listOf("Caption EN"), pipeline.process(sample, 1, 2_000).map { it.text })
+    }
+
+    @Test fun aCancelledTranslationIsAskedAgainWhileHeld() = runBlocking {
+        val translator = FakeTranslator(mapOf("横綱" to "Grand champion")).also { it.cancels = 1 }
+        val ready = CompletableDeferred<Unit>()
+        val pipeline = FrameTextPipeline(translator, scope, {}, { 0L }) { ready.complete(Unit) }
+        val sample = FakeSample(listOf(block("横綱")))
+        pipeline.process(sample, 1, 0)
+        pipeline.process(sample, 1, 2_000)
+        // The stopped translation is neither pending nor kept as the original.
+        withTimeout(5_000) {
+            while (synchronized(translator.requests) { translator.requests.size } < 2) {
+                pipeline.process(sample, 1, 2_000)
+                delay(5)
+            }
+            ready.await()
+        }
+        assertEquals(listOf("横綱", "横綱"), synchronized(translator.requests) { translator.requests.toList() })
+        assertEquals(listOf("Grand champion"), pipeline.chips().map { it.text })
     }
 
     @Test fun theGlossaryAppliesOnlyToSumoStreams() {

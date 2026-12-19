@@ -62,6 +62,24 @@ pub(crate) struct Line {
     pub vertical: bool,
     pub text: String,
     pub confidence: f32,
+    /// Each character of `text` with the stretch of the line it covers.
+    pub characters: Vec<Character>,
+}
+
+/// One character read and where along its line it is: fractions of the
+/// line's length in reading order, from where its reading starts to where
+/// the next character's starts.
+pub(crate) struct Character {
+    pub text: String,
+    pub start: f32,
+    pub end: f32,
+}
+
+/// One crop's reading: its text, mean confidence and characters.
+struct Read {
+    text: String,
+    confidence: f32,
+    characters: Vec<Character>,
 }
 
 pub(crate) struct Reading {
@@ -138,12 +156,13 @@ impl Engine {
             .into_iter()
             .zip(crops)
             .zip(texts)
-            .filter(|(_, (text, confidence))| *confidence >= TEXT_SCORE && !text.trim().is_empty())
-            .map(|((quad, (_, vertical)), (text, confidence))| Line {
+            .filter(|(_, read)| read.confidence >= TEXT_SCORE && !read.text.trim().is_empty())
+            .map(|((quad, (_, vertical)), read)| Line {
                 quad,
                 vertical,
-                text,
-                confidence,
+                text: read.text,
+                confidence: read.confidence,
+                characters: read.characters,
             })
             .collect();
         Ok(Reading {
@@ -190,15 +209,19 @@ impl Engine {
         ))
     }
 
-    /// Each crop's text and mean confidence, in batches of similar shape.
-    fn recognize(
-        &mut self,
-        crops: &[(Rgb, bool)],
-    ) -> Result<Vec<(String, f32)>, TextRecognizerError> {
+    /// Each crop's text, mean confidence and characters, in batches of
+    /// similar shape.
+    fn recognize(&mut self, crops: &[(Rgb, bool)]) -> Result<Vec<Read>, TextRecognizerError> {
         let ratio = |crop: &Rgb| crop.width as f32 / crop.height.max(1) as f32;
         let mut order: Vec<usize> = (0..crops.len()).collect();
         order.sort_by(|a, b| ratio(&crops[*a].0).total_cmp(&ratio(&crops[*b].0)));
-        let mut results = vec![(String::new(), 0.0); crops.len()];
+        let mut results: Vec<Read> = (0..crops.len())
+            .map(|_| Read {
+                text: String::new(),
+                confidence: 0.0,
+                characters: Vec::new(),
+            })
+            .collect();
         for chunk in order.chunks(RECOGNITION_BATCH) {
             let widest = chunk
                 .iter()
@@ -241,9 +264,16 @@ impl Engine {
             }
             let (steps, classes) = (shape[1] as usize, shape[2] as usize);
             for (slot, index) in chunk.iter().enumerate() {
+                // Each step reads `batch_width / steps` columns; this crop
+                // fills `width` of them, the rest is padding.
+                let width = ((RECOGNITION_HEIGHT as f32 * ratio(&crops[*index].0)).ceil() as usize)
+                    .clamp(1, batch_width);
+                let columns = batch_width as f32 / steps.max(1) as f32 / width as f32;
                 let mut text = String::new();
                 let (mut total, mut count) = (0f32, 0usize);
                 let mut previous = 0usize;
+                // Each character's class and the steps its reading spans.
+                let mut runs: Vec<(usize, usize, usize)> = Vec::new();
                 for step in 0..steps {
                     let row = &probabilities[(slot * steps + step) * classes..][..classes];
                     let allowed = self.allowed.as_deref();
@@ -263,6 +293,11 @@ impl Engine {
                         text.push_str(&self.characters[best]);
                         total += probability;
                         count += 1;
+                        runs.push((best, step, step));
+                    } else if best != 0
+                        && let Some(run) = runs.last_mut()
+                    {
+                        run.2 = step;
                     }
                     previous = best;
                 }
@@ -271,9 +306,72 @@ impl Engine {
                 } else {
                     total / count as f32
                 };
-                results[*index] = (text, confidence);
+                let centres: Vec<f32> = runs
+                    .iter()
+                    .map(|(_, first, last)| (*first + *last + 1) as f32 / 2.0 * columns)
+                    .collect();
+                results[*index] = Read {
+                    text,
+                    confidence,
+                    characters: runs
+                        .iter()
+                        .zip(character_spans(&centres))
+                        .map(|((class, _, _), (start, end))| Character {
+                            text: self.characters[*class].clone(),
+                            start,
+                            end,
+                        })
+                        .collect(),
+                };
             }
         }
         Ok(results)
+    }
+}
+
+/// Where each character lies along its line, as fractions from 0 to 1, from
+/// the centres of the steps that read them: each one reaches halfway to its
+/// neighbours, and the first and last as far beyond their centres, within
+/// the line. A lone character takes the whole line.
+pub(crate) fn character_spans(centres: &[f32]) -> Vec<(f32, f32)> {
+    match centres {
+        [] => Vec::new(),
+        [_] => vec![(0.0, 1.0)],
+        _ => {
+            let last = centres.len() - 1;
+            let half = (centres[last] - centres[0]) / last as f32 / 2.0;
+            (0..=last)
+                .map(|index| {
+                    let start = if index == 0 {
+                        centres[0] - half
+                    } else {
+                        (centres[index - 1] + centres[index]) / 2.0
+                    };
+                    let end = if index == last {
+                        centres[last] + half
+                    } else {
+                        (centres[index] + centres[index + 1]) / 2.0
+                    };
+                    (start.clamp(0.0, 1.0), end.clamp(0.0, 1.0))
+                })
+                .collect()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::character_spans;
+
+    #[test]
+    fn characters_reach_halfway_to_their_neighbours() {
+        assert!(character_spans(&[]).is_empty());
+        assert_eq!(character_spans(&[0.3]), vec![(0.0, 1.0)]);
+        assert_eq!(
+            character_spans(&[0.25, 0.5, 0.75]),
+            vec![(0.125, 0.375), (0.375, 0.625), (0.625, 0.875)]
+        );
+        // The ends stay within the line.
+        assert_eq!(character_spans(&[0.0, 1.0]), vec![(0.0, 0.5), (0.5, 1.0)]);
     }
 }

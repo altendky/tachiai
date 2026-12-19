@@ -184,7 +184,10 @@ public struct AbemaParts: Sendable {
         AbemaPlayback(
             episodes: AbemaEpisodes(helper: helper, code: code, pages: pages, clock: clock),
             channels: AbemaLiveChannels(helper: helper, code: code, pages: pages, connection: connection, clock: clock),
-            routes: routes, clock: clock, accounts: accounts)
+            routes: routes, clock: clock, accounts: accounts,
+            guests: { [helper, code, pages] instance in
+                AbemaGuests(instance: instance, routes: routes, helper: helper, code: code, pages: pages, clock: clock)
+            })
     }
 
     func listings(

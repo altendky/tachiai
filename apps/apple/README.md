@@ -245,13 +245,31 @@ Support outside backups; the core identifies the language for **Auto**
 ([#1751](https://github.com/altendky/tachiai/issues/1751)). Tests use a
 stand-in translator: the models are tens of MB.
 
+## Text in video
+
+Each provider's page also has Android's **Text in video** section with its
+**Translate text in video** default (#664), and the viewer's ⋯ More has the
+item after Quality that turns it over for the main feed until the viewer
+ends. While it runs, `FrameTextReader` copies the main feed's picture about
+every 2 s with an `AVPlayerItemVideoOutput` (`AVFrameTextVideo`), scales it
+with vImage to the core's sample size, reads it on `FrameTextSampling` with
+the core's PaddleOCR recognizer (`FrameTextOcr`, two threads) and translates
+held text with the shared translator; `FrameTextChips` draws the chips over
+the video. The core decides every step, as on Android: when it runs, what is
+read, held, paired, glossed and shown, and every log line. Pictures, text
+read from them and translations stay in memory: nothing logs, stores or
+sends them. Debug builds log only the core's `TachiaiFrameText` lines
+(timings, counts and fixed states) in the device's log, category
+`translation`. Tests use synthetic pictures and a stand-in recognizer; never
+a provider's video.
+
 ### Text recognizer speed check
 
-Text in video is to be read by the core's PaddleOCR recognizer (#1751), whose
+Text in video is read by the core's PaddleOCR recognizer (#1751), whose
 models `FrameTextModels` fetches from ModelScope (about 21 MB) only while
 Translate text in video is on, as the core decides, following only the one
-redirect the core allows (to ModelScope's download CDN) in its own session. Nothing in the app uses
-it yet except this Debug-only check. Launched with
+redirect the core allows (to ModelScope's download CDN) in its own session.
+Launched with
 `-frame-text-speed-check <rounds>`, a Debug build fetches the models if they
 are missing, then reads the four synthetic sumo captions it carries
 (`TestMedia/frame-text-*.jpg`, 960×540, from

@@ -13,6 +13,9 @@ import TachiaiCore
 /// the size and SHA-256 built into the core. Frames and text never pass
 /// through here.
 public actor FrameTextModels {
+    /// The app's, so a download is made once.
+    public static let shared = FrameTextModels()
+
     private let root: URL
     private let session: URLSession
     private let limits = frameTextModelLimits()

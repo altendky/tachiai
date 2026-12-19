@@ -61,6 +61,31 @@ fn reads_the_speed_check_frames() {
         for line in &result.lines {
             assert!(line.confidence >= 0.5 && line.width > 0 && line.height > 0);
             assert_eq!(line.corners.len(), 4);
+            // Each character of the line, in order, inside its box and
+            // following the reading direction.
+            let joined: String = line.characters.iter().map(|c| c.text.as_str()).collect();
+            assert_eq!(joined, line.text);
+            let mut previous = i32::MIN;
+            for character in &line.characters {
+                assert!(character.left >= line.left - 1 && character.top >= line.top - 1);
+                assert!(character.left + character.width <= line.left + line.width + 1);
+                assert!(character.top + character.height <= line.top + line.height + 1);
+                let along = if line.vertical {
+                    character.top
+                } else {
+                    character.left
+                };
+                assert!(along >= previous, "characters out of order");
+                previous = along;
+            }
+            if std::env::var_os("TACHIAI_OCR_CHARACTERS").is_some() {
+                let boxes: Vec<String> = line
+                    .characters
+                    .iter()
+                    .map(|c| format!("{}@{}+{}", c.text, c.left, c.width))
+                    .collect();
+                println!("  {} [{}]", line.text, boxes.join(" "));
+            }
         }
         let score = text_lines_accuracy(
             lines.clone(),

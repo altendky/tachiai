@@ -1,0 +1,41 @@
+{
+  "function": "abema_collection_of",
+  "description": "The account's list a catalog tab shows (Android's AbemaCollectionKind, #1838).",
+  "cases": [
+    {
+      "name": "My List",
+      "input": {
+        "collectionId": "my_list"
+      },
+      "expected": "myList"
+    },
+    {
+      "name": "History",
+      "input": {
+        "collectionId": "history"
+      },
+      "expected": "history"
+    },
+    {
+      "name": "the schedule is public",
+      "input": {
+        "collectionId": "schedule"
+      },
+      "expected": null
+    },
+    {
+      "name": "no other spelling",
+      "input": {
+        "collectionId": "My List"
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing",
+      "input": {
+        "collectionId": ""
+      },
+      "expected": null
+    }
+  ]
+}

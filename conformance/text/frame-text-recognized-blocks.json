@@ -1,6 +1,6 @@
 {
   "function": "frame_text_recognized_blocks",
-  "description": "Blocks from a line recognizer's lines (#1751, iPhone #1607): lines about as tall, directly under each other and overlapping make one block, a vertical line is its own block, and each line's words are its elements.",
+  "description": "Blocks from a line recognizer's lines (#1751, iPhone #1607): lines about as tall, directly under each other and overlapping make one block, a vertical line is its own block whose line height is the column's width, and each line's words are its elements.",
   "cases": [
     {
       "name": "caption and label",
@@ -882,7 +882,7 @@
             "top": 100,
             "width": 40
           },
-          "lineHeight": 80,
+          "lineHeight": 40,
           "lines": [
             {
               "bounds": {
@@ -915,7 +915,7 @@
             "top": 184,
             "width": 40
           },
-          "lineHeight": 120,
+          "lineHeight": 40,
           "lines": [
             {
               "bounds": {

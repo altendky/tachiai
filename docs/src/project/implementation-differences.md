@@ -192,7 +192,7 @@ which Android now uses too. Its mechanisms differ:
   lines of similar height that continue one another), standing in for ML
   Kit's elements and blocks. ML Kit's own grouping is not published, so
   blocks may split or join differently, and PaddleOCR also reads vertical
-  lines, each a block of its own.
+  lines, each a block of its own whose line height is the column's width.
 - **Translation.** The shared Bergamot engine, with a frame translator of its
   own cache (`cacheEntries`, 128) as on Android.
 - **Jumps.** AVPlayer names no reason for a jump: its item's

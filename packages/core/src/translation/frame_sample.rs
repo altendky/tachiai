@@ -257,9 +257,10 @@ fn continues(above: &FrameTextRecognizedLine, next: &FrameTextRecognizedLine) ->
 /// lines into blocks: taken from the top, a horizontal line joins the
 /// earliest block whose last line is about as tall, directly above it and
 /// overlapping it; otherwise it starts a block. A vertical line is a block
-/// of its own. Each line carries its words as elements, for pairing names
-/// with their readings, and blocks keep the order of their first lines.
-/// Blank lines are left out.
+/// of its own, whose line height is the column's width, the size of its
+/// characters, rather than its length. Each line carries its words as
+/// elements, for pairing names with their readings, and blocks keep the
+/// order of their first lines. Blank lines are left out.
 #[export]
 pub fn frame_text_recognized_blocks(lines: Vec<FrameTextRecognizedLine>) -> Vec<FrameTextBlock> {
     let mut sorted: Vec<&FrameTextRecognizedLine> = lines
@@ -281,11 +282,18 @@ pub fn frame_text_recognized_blocks(lines: Vec<FrameTextRecognizedLine>) -> Vec<
         .iter()
         .filter_map(|group| {
             let bounds = union(group.iter().map(|line| line.bounds))?;
-            frame_text_block(
+            let block = frame_text_block(
                 group.iter().map(|line| line.text.clone()).collect(),
                 bounds,
                 group.iter().map(|line| line_of(line)).collect(),
-            )
+            )?;
+            match group.as_slice() {
+                [line] if line.vertical => Some(FrameTextBlock {
+                    line_height: line.bounds.width,
+                    ..block
+                }),
+                _ => Some(block),
+            }
         })
         .collect()
 }

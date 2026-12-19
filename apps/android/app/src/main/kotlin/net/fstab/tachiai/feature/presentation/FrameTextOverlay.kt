@@ -305,6 +305,9 @@ internal class FrameTextRunner(context: Context) {
     // makes this the measurement the next check starts from.
     private fun measurePosition(state: Attached, commit: Boolean = true): FrameTextPositionCheck? {
         val player = state.watched ?: return null
+        // No position before the player has a timeline, so its 0 isn't taken
+        // for a jump once the live position arrives.
+        if (player.currentTimeline.isEmpty) return null
         val position = frameTextStreamPositionMs(player.currentTimeline, player.currentMediaItemIndex,
             player.currentPosition, window)
         val at = SystemClock.elapsedRealtime()

@@ -556,6 +556,23 @@ pub fn frame_text_requests_done(
     }
 }
 
+/// An asked text whose translation stopped before it answered: it is no
+/// longer pending, and is asked again while it is held.
+#[export]
+pub fn frame_text_requests_cancelled(state: FrameTextRequests, text: String) -> FrameTextRequests {
+    let FrameTextRequests {
+        held,
+        mut pending,
+        originals,
+    } = state;
+    pending.retain(|asked| *asked != text);
+    FrameTextRequests {
+        held,
+        pending,
+        originals,
+    }
+}
+
 /// A translation from the host's cache.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]

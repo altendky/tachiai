@@ -28,6 +28,7 @@ import net.fstab.tachiai.core.frameTextBoxesOverlap as coreFrameTextBoxesOverlap
 import net.fstab.tachiai.core.frameTextChips
 import net.fstab.tachiai.core.frameTextChoice as coreFrameTextChoice
 import net.fstab.tachiai.core.frameTextPositionJumpLine
+import net.fstab.tachiai.core.frameTextRequestsCancelled
 import net.fstab.tachiai.core.frameTextRequestsDone
 import net.fstab.tachiai.core.frameTextRequestsHold
 import net.fstab.tachiai.core.frameTextRequestsStart
@@ -566,7 +567,11 @@ internal class FrameTextPipeline(
             val started = clock()
             var result: String? = null
             try { result = translator.translate(text) }
-            catch (error: CancellationException) { throw error }
+            catch (error: CancellationException) {
+                // Asked again at the next sample while it is held.
+                synchronized(lock) { requests = frameTextRequestsCancelled(requests, text) }
+                throw error
+            }
             catch (_: Exception) { }
             log(frameTextTranslateLog(clock() - started, result != null))
             val done = synchronized(lock) { frameTextRequestsDone(requests, text, result != null).also { requests = it.state } }

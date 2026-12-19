@@ -480,14 +480,16 @@ page with its account, Add link and Find streams, an ABEMA provider's page with
 its account, Add link and Find streams, the viewer, and the Open-source licenses pages. There,
 a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
-Its menu has no Screen sharing or Developer tools, because those pages do not
-exist there yet. ABEMA's account signs in, is checked and is forgotten as on
+Its menu has no Developer tools, because those pages do not exist there yet.
+ABEMA's account signs in, is checked and is forgotten as on
 Android, is renewed automatically while the app is open, and episodes, live
 channels and broadcast slots play with it, and the page lists what a guest
 finds. Its viewer has no Setup pages. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
-differences. Stored records follow
+differences. Its menu also has no Screen sharing: the user chose to leave it
+out on iPhone and iPad (UX-041,
+[#1840](https://github.com/altendky/tachiai/issues/1840)). Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
 of an Android Keystore key: the app itself can read it, where Android's never
 leaves the Keystore. A write also refuses to replace a record whose key is gone.

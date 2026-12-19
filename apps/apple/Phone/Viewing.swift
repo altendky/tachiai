@@ -80,6 +80,8 @@ struct Viewing {
             streams, audio: DeviceAudio(), memory: memory, routes: routes, recovery: recovery,
             diagnostics: WatchDiagnostics(Self.journals), nowMs: clock, open: open)
         watch.translation = translation
+        // Translate text in video's defaults as last saved (#664).
+        translation?.refresh()
         let model = ViewerModel(
             watch, turns: Orientation.turns,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)

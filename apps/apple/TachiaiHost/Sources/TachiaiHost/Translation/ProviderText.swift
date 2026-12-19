@@ -92,6 +92,12 @@ public final class ProviderTextTranslation {
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var instance: ProviderTextTranslator?
+    /// Text in the video's translator (#664): the same engine and models,
+    /// with a small cache of its own so frequent on-screen text never evicts
+    /// titles.
+    @ObservationIgnored private var frameInstance: ProviderTextTranslator?
+    /// The one engine both translators share.
+    @ObservationIgnored private var madeEngine: (any TextTranslationEngine)?
     /// Requests waiting for the translator, so a redraw asks only once.
     @ObservationIgnored private var asked: Set<TranslationRequest> = []
 
@@ -118,7 +124,8 @@ public final class ProviderTextTranslation {
         instance.map { settings.providerText.contains($0) } ?? false
     }
 
-    /// Whether this instance translates text in its video; only Android does.
+    /// Whether this instance's Translate text in video default is on; off
+    /// unless chosen. While watching, ⋯ More turns it over for one stream.
     public func frameText(_ instance: String?) -> Bool {
         instance.map { settings.frameText.contains($0) } ?? false
     }
@@ -160,6 +167,10 @@ public final class ProviderTextTranslation {
 
     public func setProviderText(_ on: Bool, instance: String, existing: [String]) {
         update { try textSettingsSetProviderText(settings: $0, instance: instance, on: on, existing: existing) }
+    }
+
+    public func setFrameText(_ on: Bool, instance: String, existing: [String]) {
+        update { try textSettingsSetFrameText(settings: $0, instance: instance, on: on, existing: existing) }
     }
 
     public func setSourceLanguage(_ tag: String, instance: String, service: Service, existing: [String]) {
@@ -236,12 +247,8 @@ public final class ProviderTextTranslation {
     /// provider's switch is off. On a sumo programme the glossary applies
     /// first (#1771).
     func request(_ text: String, _ source: ProviderTextSource) -> TranslationRequest? {
-        guard providerText(source.instance), let target, let modelTarget = translationModelTarget(localeTag: locale()) else {
-            return nil
-        }
-        let language = sourceLanguage(source.service, source.instance)
-        guard translationWanted(text: text, sourceLanguage: language, targetLanguage: target) else { return nil }
-        let request = TranslationRequest(text: text, source: language, target: target, modelTarget: modelTarget)
+        guard providerText(source.instance), let request = languageRequest(text, source) else { return nil }
+        let (language, target, modelTarget) = (request.source, request.target, request.modelTarget)
         switch providerTextGlossary(
             glossary: SumoGlossary.shared.current, text: text, names: source.streamNames,
             romanize: frameTextRomanizes(targetLanguage: target))
@@ -255,6 +262,17 @@ public final class ProviderTextTranslation {
         }
     }
 
+    /// The same language rules without the Translate provider text switch
+    /// (Android's `languageRequest`). Text recognized in the video (#664)
+    /// has its own switch and in-stream override, and uses this provider's
+    /// Source language; its glossary applied before.
+    func languageRequest(_ text: String, _ source: ProviderTextSource) -> TranslationRequest? {
+        guard let target, let modelTarget = translationModelTarget(localeTag: locale()) else { return nil }
+        let language = sourceLanguage(source.service, source.instance)
+        guard translationWanted(text: text, sourceLanguage: language, targetLanguage: target) else { return nil }
+        return TranslationRequest(text: text, source: language, target: target, modelTarget: modelTarget)
+    }
+
     /// Starts the model download for a fixed Source language while the
     /// instance's switch is on.
     public func prepare(_ language: String) {
@@ -262,15 +280,61 @@ public final class ProviderTextTranslation {
         translator().prepare([language], target: target, modelTarget: modelTarget)
     }
 
-    /// The translator, made on first use.
+    /// The translator, made on first use. Models download while a switch of
+    /// either kind is on.
     func translator() -> ProviderTextTranslator {
         if let instance { return instance }
         let made = ProviderTextTranslator(
-            engine: engine(), enabled: { [weak self] in self.map { !$0.settings.providerText.isEmpty } ?? false },
+            engine: sharedEngine(),
+            enabled: { [weak self] in self.map { !$0.settings.providerText.isEmpty || !$0.settings.frameText.isEmpty } ?? false },
             publish: { [weak self] availability in
                 if self?.availability != availability { self?.availability = availability }
             })
         instance = made
         return made
     }
+
+    /// Text in a feed's video translated for that feed (Android's
+    /// `FrameTextRunner.translator`), with its own cache; the Translate
+    /// provider text switch does not apply. It runs only while Translate
+    /// text in video does, for this feed or by ⋯ More, which allows its
+    /// models to download.
+    func frameTextTranslator(_ source: ProviderTextSource) -> any FrameTextTranslating {
+        let translator = frameInstance ?? ProviderTextTranslator(
+            engine: sharedEngine(), enabled: { true }, cacheEntries: Int(frameTextTuning().cacheEntries), publish: { _ in })
+        frameInstance = translator
+        return FrameTextTranslation(translation: self, translator: translator, source: source)
+    }
+
+    private func sharedEngine() -> any TextTranslationEngine {
+        if let madeEngine { return madeEngine }
+        let made = engine()
+        madeEngine = made
+        return made
+    }
+}
+
+/// A feed's frame text translations through the shared frame translator.
+@MainActor
+private final class FrameTextTranslation: FrameTextTranslating {
+    private let translation: ProviderTextTranslation
+    private let translator: ProviderTextTranslator
+    private let source: ProviderTextSource
+
+    init(translation: ProviderTextTranslation, translator: ProviderTextTranslator, source: ProviderTextSource) {
+        self.translation = translation
+        self.translator = translator
+        self.source = source
+    }
+
+    func cached(_ text: String) -> String? {
+        translation.languageRequest(text, source).flatMap { translator.cached($0) }
+    }
+
+    func translate(_ text: String) async -> String? {
+        guard let request = translation.languageRequest(text, source) else { return nil }
+        return await translator.translate(request)
+    }
+
+    var romanizes: Bool { frameTextRomanizes(targetLanguage: translation.target) }
 }

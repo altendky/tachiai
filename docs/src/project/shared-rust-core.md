@@ -1248,7 +1248,7 @@ those tests assert:
 | Seek-preview tiles (#673, #1383) | `scrub_sheet_geometry_valid`, `scrub_tile_at`, `scrub_tile_bounds`, `scrub_sheets_to_fetch`, `scrub_preview_limits` | `ScrubPreviews.kt`, `ScrubPreviewLoader.kt` |
 | Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_scrub_assistive_step_ms` (the iPhone app; Android's `SeekBar` steps itself), `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes) |
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `replay_resume_seek_ms` (#1495), `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
-| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms`, `pair_offset_restore_step` (#1308), `pair_offset_timeline_check` (#1377) | `PairOffsetPreference.kt`, `PairOffsetTimeline.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt`, `PrototypeActivity.processPairOffset` |
+| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms`, `timing_step_withdraws_play` (#1612), `pair_offset_restore_step` (#1308), `pair_offset_timeline_check` (#1377) | `PairOffsetPreference.kt`, `PairOffsetTimeline.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt`, `PrototypeActivity.processPairOffset` |
 | Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
 | A player's rate (#1558) | `playback_speed` | `TimingCore.kt`; the web's `viewer-transport.ts` |
 | Constants | `timing_constants` | Android's constants, each read from the core (#1377) |
@@ -1327,9 +1327,13 @@ retire a feed outside its live window and starts again for the other, requests
 audio focus, checks admission again right before the players, and pauses every
 feed if one refuses. Play during a Timing step, marked alignment or move
 first cancels it and pauses both feeds on both hosts (#1599); a feed still
-seeking then refuses the Play as not ready. The web reports the cancellation
-to `timing_step_next` (`Canceled`), which says whether a marked alignment's
-requested total still stands. The web has no audio focus to request and answers that
+seeking then refuses the Play as not ready. Pause cancels it too (#1612). Both
+hosts report the cancellation to `timing_step_next` (`Canceled`), which says
+whether a marked alignment's requested total still stands. A Timing step the
+viewer asked for (Advance, Mark, the Offset control) withdraws the play request
+while it holds both feeds, even one that resumes once it settles
+(`timing_step_withdraws_play`), so the system's Play/Pause key plays then, on
+Android TV's media session and the web's `navigator.mediaSession` alike. The web has no audio focus to request and answers that
 step at once; it asks both browser players together, inside the user's
 gesture. Play's checks are `play_plan` (#1377): every
 feed the transport controls must be ready, so a pair does not play one feed

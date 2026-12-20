@@ -212,6 +212,7 @@ import net.fstab.tachiai.core.feedPrepareSeekFailure
 import net.fstab.tachiai.core.feedPrepareStep
 import net.fstab.tachiai.core.feedSessionEventFailure
 import net.fstab.tachiai.core.timingFailureJournalLimits
+import net.fstab.tachiai.core.timingStepWithdrawsPlay
 import net.fstab.tachiai.core.PairOffsetRunAction
 import net.fstab.tachiai.core.PairOffsetRunEvent
 import net.fstab.tachiai.core.ViewerRetryIntentDecision as CoreRetryIntentDecision
@@ -1645,7 +1646,10 @@ open class PrototypeActivity : ComponentActivity() {
         if (pair != null && pairOffsetSession != null && command == null) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         val beforeAttempt = pair?.lastTimingAttempt
         val beforeRevision = pair?.lastTimingSettlement?.revision ?: 0L
-        if (delta != 0L) { setPlaybackIntent(false, PlaybackHealthIntent.TIMING); invalidatePlay() }
+        // A step the viewer asked for withdraws the play request (the shared core's rule, #1612).
+        if (delta != 0L && (command?.withdrawsPlay ?: timingStepWithdrawsPlay(null))) {
+            setPlaybackIntent(false, PlaybackHealthIntent.TIMING); invalidatePlay()
+        }
         logTimingSnapshots("BEFORE")
         val result = (if (marked) playback?.alignRelative(delta) else playback?.shiftRelative(delta))
             ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
@@ -1871,7 +1875,7 @@ open class PrototypeActivity : ComponentActivity() {
         state.planToggle(pair, enabled, pair.lastTimingSettlement?.revision ?: 0L,
             if (enabled) currentPairTimelineCheck().correctionMs else null)?.let {
             retryIntentPolicy.offsetToggleRequested(enabled)
-            setPlaybackIntent(false, PlaybackHealthIntent.OFFSET)
+            if (it.withdrawsPlay) setPlaybackIntent(false, PlaybackHealthIntent.OFFSET)
             dispatchPairOffset(it)
         }
         viewer?.refresh()

@@ -168,8 +168,8 @@ pub enum TimingStepEvent {
     /// The step lost its authority over the feeds (another command, a
     /// replaced feed, the pair no longer admitted).
     Lost,
-    /// Play took over the held feeds before the step ended: it ends with no
-    /// status of its own (Android's `NativeMixedPair.pause`).
+    /// Play or Pause took over the held feeds before the step ended: it ends
+    /// with no status of its own (Android's `NativeMixedPair.pause`, #1612).
     Canceled,
     /// A settle poll begins; `check` as of now, its time since `Settle`.
     SettlePoll { check: TransportCheck },

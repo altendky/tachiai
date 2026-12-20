@@ -66,6 +66,41 @@ test('ending the automatic retry bursts drops a pending attempt; the next failur
   runs.stopAll(); host.close();
 });
 
+// #722: a live feed's unspecified I/O failure of its media source soon
+// after a period boundary schedules an automatic attempt, as on Android: the
+// page sends its player's evidence with the failure, and the core's rule
+// decides. Without the evidence, long after the boundary, or for a replay,
+// the failure is not retried.
+test('a live feed\'s I/O failure near a period boundary is retried by the core\'s rule, with the player\'s evidence (#722)', () => {
+  const failure = coreFailure(feedFailureOf(core, { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' }), true);
+  expect(failure.player).toEqual({ category: 'ioUnspecified', code: null });
+  const playerFailure = core.shakaPlayerFailureEvidence(1, 1001);
+  expect(playerFailure).toEqual({ category: 'ioUnspecified', sourceError: true, manifestStale: false });
+  const cases: [string, Partial<Extract<Parameters<RouteRuns['event']>[1], { kind: 'feedFailed' }>>, boolean][] = [
+    ['soon after a boundary', { playerFailure, periodBoundaryAgeMs: 1500, live: true }, true],
+    ['without the evidence', { live: true }, false],
+    ['with no boundary', { playerFailure, periodBoundaryAgeMs: null, live: true }, false],
+    ['long after a boundary', { playerFailure, periodBoundaryAgeMs: 61_000, live: true }, false],
+    ['of a replay', { playerFailure, periodBoundaryAgeMs: 1500, live: false }, false],
+  ];
+  for (const [name, fields, pending] of cases) {
+    const views = new Map<number, RunFeedView>();
+    let runs: RouteRuns | undefined;
+    const host = new RouteEngineHost(core, PER_INSTANCE, effect => { runs?.handle(effect); }, () => runs?.settled());
+    runs = new RouteRuns(() => host, core);
+    runs.start(1, [{ feed: 0, instanceId: '00000000-0000-4000-8000-00000000000a', service: 'abema' }], [],
+      { effects: () => {}, feeds: value => { for (const view of value) views.set(view.feed, view); } });
+    runs.event(1, { kind: 'feedObserved', feed: 0, blocked: false,
+      sample: { activity: 'ready', playing: true, playWhenReady: true, error: false, clockMs: 1000, liveClock: true } });
+    const event = { kind: 'feedFailed' as const, feed: 0, failure, waiting: false, retryable: true, live: true, ...fields };
+    // The desktop's main process reads the page's event with the core.
+    expect(core.pageRunEvent(JSON.stringify(event)), name).not.toBeNull();
+    runs.event(1, event);
+    expect(views.get(0)?.recovery, name).toEqual({ attempt: null, pending, exhausted: false });
+    runs.stopAll(); host.close();
+  }
+});
+
 // The burst judges sustained playback from the feed's observations, as on
 // Android (#1381): a minute of advancing clock resets its count, ends the
 // route recovery pass and drops a pending attempt; a clock that stands
@@ -645,6 +680,8 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
         if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
           signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
         if (url.pathname === '/helix/streams') return Response.json({ data: own.live ? [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }] : [], pagination: {} });
+        // No published schedule.
+        if (url.pathname === '/helix/schedule') return new Response(null, { status: 404 });
         return Response.json({ data: own.users ? [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] : [] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
@@ -657,7 +694,8 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
   await expect(page.locator('#message-A span')).toContainText('Waiting for this channel to go live.\nLast checked ', { useInnerText: true });
   const check = page.getByRole('button', { name: 'A · Twitch · Virtual Japan · Live · Check now', exact: true });
   await expect(check).toBeEnabled();
-  expect(await page.evaluate(() => (window as any).twitchOffline.requests)).toEqual(['/helix/users', '/helix/streams']);
+  // The waiting period's first check also asked for a published schedule.
+  expect(await page.evaluate(() => (window as any).twitchOffline.requests)).toEqual(['/helix/users', '/helix/streams', '/helix/schedule']);
   await page.evaluate(() => { (window as any).twitchOffline.live = true; });
   await check.click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 1 && videos[0].currentTime > .2 && !videos[0].paused; }), { timeout: 15000 }).toBe(true);
@@ -669,6 +707,60 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
   await page.locator('#watch').click();
   await expect(page.locator('#message-A span')).toHaveText('The stream could not be found. A live channel may be offline.');
   await expect(page.getByRole('button', { name: 'A · Twitch · Virtual Japan · Live · Retry', exact: true })).toBeEnabled();
+});
+
+// #587: as Android's twitchNotLiveFailure, a waiting period's first check of
+// an offline channel reads its published schedule once, over the account's
+// own requests, and the pane counts down to the earliest start. Later checks
+// in the same period don't read it again, and a new period does.
+test('an offline Twitch channel shows its scheduled start, read once per waiting period', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const start = Date.now() + 30 * 60_000 + 30_000;
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const own = window.twitchSchedule = { requests: [], schedules: [] };
+    const iso = ms => new Date(ms).toISOString().replace(/\\.\\d{3}Z$/, 'Z');
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw); own.requests.push(url.pathname);
+        if (url.pathname === '/helix/streams') return Response.json({ data: [], pagination: {} });
+        if (url.pathname === '/helix/schedule') {
+          own.schedules.push(url.searchParams.get('broadcaster_id'));
+          // A cancelled earlier segment and one on vacation are passed over.
+          return Response.json({ data: { broadcaster_id: '123', broadcaster_name: 'Virtual Japan', broadcaster_login: 'virtualjapan',
+            segments: [
+              { start_time: iso(${start} - 600000), end_time: iso(${start} - 300000), canceled_until: iso(${start} - 300000) },
+              { start_time: iso(${start}), end_time: iso(${start} + 3600000), canceled_until: null },
+            ], vacation: null }, pagination: {} });
+        }
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    await new AppConfigStore().changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+      config.assignments.A = { instanceId: provider.id, itemId: provider.streams[2].id }; config.assignments.B = null; return config; });
+    void bootApp(new BrowserAppPlayback(accounts));
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect(page.locator('#message-A span')).toContainText(`Not live yet. Starts at ${await pageClock(page, start)} (in 3`);
+  await expect(page.locator('#message-A span')).toContainText(' min).\nLast checked ', { useInnerText: true });
+  expect(await page.evaluate(() => (window as any).twitchSchedule)).toEqual({ requests: ['/helix/users', '/helix/streams', '/helix/schedule'], schedules: ['123'] });
+  // Check now checks again without another schedule read; the start stays.
+  const check = page.getByRole('button', { name: 'A · Twitch · Virtual Japan · Live · Check now', exact: true });
+  await expect(check).toBeEnabled(); await check.click();
+  await expect.poll(() => page.evaluate(() => (window as any).twitchSchedule.requests.length)).toBe(5);
+  await expect(check).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).twitchSchedule.requests.slice(3))).toEqual(['/helix/users', '/helix/streams']);
+  await expect(page.locator('#message-A span')).toContainText(`Not live yet. Starts at ${await pageClock(page, start)} (in 3`);
+  // Watching again is a new waiting period, which reads the schedule again.
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
+  await page.locator('#watch').click();
+  await expect.poll(() => page.evaluate(() => (window as any).twitchSchedule.schedules)).toEqual(['123', '123']);
+  await expect(page.locator('#message-A span')).toContainText(`Not live yet. Starts at ${await pageClock(page, start)}`);
 });
 
 // #553: a feed whose own player reaches the end of its media has ended, as

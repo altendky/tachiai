@@ -196,7 +196,9 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       sessionClosed: value?.cdm.sessionClosed ?? false, mediaKeysDetached: owner?.providerMediaKeysDetached() ?? false,
       violation: value?.cdm.violation ?? false, license: owner?.licenseOutcome() ?? { failure: 'NONE', http: 0 },
       media: owner?.mediaOutcome() ?? { failure: 'NONE', http: 0 }, mediaApproval: owner?.mediaApprovalNeeded() ?? false,
-      decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0 });
+      decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0,
+      // #722: the player's error as plain numbers, never its message or data.
+      playerError: owner?.playerFailure() ?? null });
   },
   play: () => !retired && session ? session.play() : Promise.resolve('unavailable'),
   pause: () => { if (!retired) session?.pause(); },

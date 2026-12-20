@@ -87,6 +87,9 @@ class RoutedSession implements PlayerSession {
     return this.imposed || this.ended ? { ...value, state: 'failed' as const } : value;
   }
   failure() { return this.imposed ?? this.ended ?? this.inner.failure?.(); }
+  // The player's evidence for its own failure; an engine failure or the
+  // feed's end has none.
+  failureEvidence() { return this.imposed || this.ended ? undefined : this.inner.failureEvidence?.(); }
   // The engine's failure, or the feed's end, is the feed's one observation;
   // otherwise the player's own, in order, for the core's failure latch.
   failureObservations() {
@@ -267,7 +270,7 @@ export class BrowserAppPlayback implements AppPlayback {
     const engineView = (id: string | undefined) => { const entry = id === undefined ? undefined : routed.get(id); return entry && run.view(entry.feed); };
     const header = document.querySelector<HTMLElement>('.app-header')!;
     const viewer = this.viewer = createAppViewer({
-      sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL',
+      sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL', provider: source.service,
         // Android's label: the model's display names, then the title, joined
         // by the core (#1381).
         label: ((names) => core.viewerSourceLabel(names.primary, names.type ?? null, streamTitle(core, source, source.service)))(
@@ -370,8 +373,10 @@ export class BrowserAppPlayback implements AppPlayback {
           // invalidation retires the presentation. No diagnostic viewing cutoff.
           remainingMs: () => owned() ? core.playbackLimits().preparationMs : 0,
           // A live channel's check also updates its status in the picker (#1223).
+          // A waiting period's first check may also read an offline
+          // channel's scheduled start (#587), as the pair's attempt allows.
           freshSource: (requestSignal, progress) => prepareTwitchAppSource(account!, source.resource, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), progress,
-            live => { if (current()) startup?.liveChecked?.(source.instanceId, source.resource, live); }),
+            live => { if (current()) startup?.liveChecked?.(source.instanceId, source.resource, live); }, publicSource.startLookup === true),
         }));
       },
       onEnter: () => { entered = true; header.hidden = true; startup?.entered(); },
@@ -449,13 +454,16 @@ export class BrowserAppPlayback implements AppPlayback {
         } else if ((feed?.state === 'failed' || !feed && failure) && failure && entry.imposed !== entry.attempt &&
             !(entry.reported?.attempt === entry.attempt && entry.reported.state === 'failed')) {
           entry.reported = { attempt: entry.attempt, state: 'failed' };
-          const reported = coreFailure(failure);
+          // The player's evidence for its retry burst (#722), when it has any.
+          const evidence = entry.session?.failureEvidence();
+          const reported = coreFailure(failure, evidence !== undefined);
           // Android's slot=A failure=… http=… line.
           diagnostic('viewer', [['slot', entry.side], ['provider', entry.source.service], ['failure', reported.reason],
             ['http', reported.httpStatus ?? 0], ['attempt', entry.attempt]]);
           run.event({ kind: 'feedFailed', feed: entry.feed, failure: reported,
             waiting: timing?.feedWaitingSignal(failure, entry.source.resource.intent === 'CHANNEL') != null,
-            retryable: current(), live: pickerPlaybackKind(core, entry.source.service, entry.source.resource) === 'live' });
+            retryable: current(), live: pickerPlaybackKind(core, entry.source.service, entry.source.resource) === 'live',
+            ...(evidence ? { playerFailure: evidence.playerFailure, periodBoundaryAgeMs: evidence.periodBoundaryAgeMs } : {}) });
         }
       }
       checkAuthorization(now);

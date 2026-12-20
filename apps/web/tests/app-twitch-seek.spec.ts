@@ -20,7 +20,7 @@ const MEDIA = /^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stre
 const LIVE_MEDIA = /^live-media\.m3u8$|^segment-[0-9]{5}\.ts$/;
 // The live window: this many 2 s segments, the newest added every 2 s.
 const LIVE_WINDOW = 4, LIVE_SEGMENTS = 30;
-interface LiveChannel { newest?: number; held?: number }
+interface LiveChannel { newest?: number; held?: number; frozen?: number }
 const positionKey = core.replayPositionKey({ providerId: 'twitch', kind: 'video', identity: VIDEO, intent: 'VIDEO' });
 
 // storage: where the video's master puts its media playlists, instead of beside it.
@@ -28,7 +28,9 @@ const positionKey = core.replayPositionKey({ providerId: 'twitch', kind: 'video'
 // live: the live channel is a sliding live window of MPEG-TS segments, as
 // Twitch's, from its first playlist request, instead of the video's media.
 // channel: the live channel's newest listed segment, and while `held` is set,
-// its segments after that one are not answered until it is cleared.
+// its segments after that one are not answered until it is cleared. While
+// `frozen` is set, its playlist stays at that newest segment, as a stalled
+// provider's.
 // unrecorded: the live channel's rewind buffer has no room for any segment.
 async function openViewer(page: Page, { storage, refuse = () => undefined, live = false, channel = {}, unrecorded = false }:
   { storage?: string; refuse?: (name: string, asked: number) => number | undefined; live?: boolean; channel?: LiveChannel;
@@ -56,7 +58,7 @@ async function openViewer(page: Page, { storage, refuse = () => undefined, live 
       }
       // The newest segment is the one whose end the channel has reached.
       liveStarted ||= Date.now();
-      const newest = channel.newest = Math.min(LIVE_SEGMENTS - 1, LIVE_WINDOW - 1 + Math.floor((Date.now() - liveStarted) / 2000));
+      const newest = channel.newest = channel.frozen ?? Math.min(LIVE_SEGMENTS - 1, LIVE_WINDOW - 1 + Math.floor((Date.now() - liveStarted) / 2000));
       const first = newest - LIVE_WINDOW + 1;
       const lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:2', `#EXT-X-MEDIA-SEQUENCE:${first}`];
       for (let sequence = first; sequence <= newest; sequence++) lines.push('#EXTINF:2.000,', `segment-${String(sequence).padStart(5, '0')}.ts`);
@@ -316,6 +318,40 @@ test('a playing live Twitch channel that its window passes resumes where the cor
   await expect.poll(media, { timeout: 10000 }).toBeGreaterThan(resumed + 1500);
   expect(await page.evaluate(() => (window as any).twitchSeek.failure())).toBeUndefined();
   expect((await page.evaluate(() => (window as any).twitchSeek.rewind())).bodies).toBe(0);
+  await stop(page);
+  expect(requests.refused).toEqual([]);
+  expect(logged.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|usher|segment-/);
+});
+
+// #1874: a playing live channel whose playlist stalls, then jumps ahead with
+// no overlap, has lost the segments it would go on with: the recorder kept
+// none of them. Its player falls behind the live window, as Media3's does on
+// Android (1002), instead of stalling where Shaka would place the new
+// segments, and Go live reopens it playing.
+test('a live Twitch channel whose playlist jumps past where it plays falls behind live, and Go live resumes it', async ({ page }) => {
+  test.setTimeout(90000);
+  const logged: string[] = [];
+  page.on('console', message => logged.push(message.text()));
+  const channel: LiveChannel = {};
+  const requests = await openViewer(page, { live: true, channel });
+  await watch(page, LIVE, true);
+  await page.waitForTimeout(4000);
+  // The provider stalls for 12 s, longer than its 8 s window, then lists its
+  // newest segments again.
+  const frozen = channel.frozen = channel.newest!;
+  await page.waitForTimeout(12000);
+  channel.frozen = undefined;
+  await expect.poll(() => page.evaluate(() => (window as any).twitchSeek.failure()), { timeout: 8000 })
+    .toMatchObject({ stage: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' });
+  expect(channel.newest! - LIVE_WINDOW + 1).toBeGreaterThan(frozen + 1);
+  await expect(page.locator('#message-A span')).toHaveText('Playback fell behind live.');
+  // Go live reopens it at live, and it plays on.
+  await page.getByRole('button', { name: 'A · Virtual Japan · Live · Go live', exact: true }).click();
+  await expect.poll(async () => (await observe(page)).feeds.A?.state, { timeout: 15000 }).toBe('ready');
+  const media = async () => { const { positionMs, windowStartMs } = (await observe(page)).feeds.A; return positionMs + windowStartMs; };
+  const resumed = await media();
+  await expect.poll(media, { timeout: 10000 }).toBeGreaterThan(resumed + 1500);
+  expect(await page.evaluate(() => (window as any).twitchSeek.failure())).toBeUndefined();
   await stop(page);
   expect(requests.refused).toEqual([]);
   expect(logged.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|usher|segment-/);

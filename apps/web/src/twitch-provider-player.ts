@@ -165,7 +165,13 @@ export class TwitchProviderPlayer implements PlayerSession {
         // has its history, and the diagnostic entries stay as they were.
         const rewind = this.rewind = this.source.kind === 'provider' && !replay ? (() => {
           const cache = new LiveSegmentCache(this.core);
-          return { cache, recorder: new HlsLiveRecorder(this.core, cache) };
+          // #1874: a playlist that jumped past where the player goes on
+          // leaves it behind the live window. Media3 fails such a feed on
+          // Android (1002), and the core's recovery reopens it; Shaka would
+          // place the new segments elsewhere on its timeline and stall.
+          return { cache, recorder: new HlsLiveRecorder(this.core, cache, () => queueMicrotask(() => {
+            if (this.ready() && this.player === player) this.fail(this.mediaFailure(true));
+          })) };
         })() : undefined;
         const route = this.route = new TwitchMediaRoute(current, coreMediaTiming(this.core, this.options.routed?.() === true), this.core,
           mediaRules(this.core), replay, rewind && {

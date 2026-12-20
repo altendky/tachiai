@@ -433,6 +433,7 @@ functions! {
     // What a DASH manifest's model may hold (#1375).
     dash_timeline_element(prior, duration);
     dash_segment_timeline(input);
+    dash_duration_ms(text);
     dash_base_url_element(prior, inherited, resolved);
     dash_manifest_shape_allowed(periods, representations);
     dash_representation_base_urls_allowed(count);

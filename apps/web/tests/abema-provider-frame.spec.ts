@@ -323,6 +323,99 @@ test('a live channel frame stays unseekable until it has a window (#974)', async
   expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
 });
 
+// #974: an owned ClearKey live window for a live channel's rewind buffer: the
+// encrypted fixture's six 2 s segments served as a dynamic manifest that
+// lists only the newest four available, from its first request on. A
+// segment the manifest no longer lists is refused, as a provider's CDN may.
+const LIVE_KID = '00112233-4455-6677-8899-aabbccddeeff';
+const audioEnd = (segment: number) => (95232 + (segment - 1) * 96256) / 48000;
+async function liveWindow(page: Page, listed = 4, aheadMs = 8100) {
+  const network = { requests: new Map<string, number>(), refused: [] as string[], manifests: 0 };
+  let astMs: number | undefined;
+  const available = () => {
+    const elapsed = (Date.now() - astMs!) / 1000;
+    const segments = [1, 2, 3, 4, 5, 6].filter(segment => segment * 2 <= elapsed && audioEnd(segment) <= elapsed);
+    return segments.slice(-listed);
+  };
+  await page.route('**/harness/media/encrypted/manifest.mpd', route => {
+    astMs ??= Date.now() - aheadMs; network.manifests++;
+    const segments = available(), first = segments[0] ?? 1;
+    const video = segments.length ? `<S t="${(first - 1) * 24576}" d="24576" r="${segments.length - 1}"/>` : '';
+    const audio = segments.map(segment => `<S t="${segment === 1 ? 0 : 95232 + (segment - 2) * 96256}" d="${segment === 1 ? 95232 : 96256}"/>`).join('');
+    const protection = `<ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc" cenc:default_KID="${LIVE_KID}"/>`;
+    const template = (timescale: number, timeline: string) => `<SegmentTemplate timescale="${timescale}" initialization="init-stream$RepresentationID$.m4s" ` +
+      `media="chunk-stream$RepresentationID$-$Number%05d$.m4s" startNumber="${first}"><SegmentTimeline>${timeline}</SegmentTimeline></SegmentTemplate>`;
+    const body = '<?xml version="1.0" encoding="utf-8"?>' +
+      '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:cenc="urn:mpeg:cenc:2013" profiles="urn:mpeg:dash:profile:isoff-live:2011" type="dynamic" ' +
+      `availabilityStartTime="${new Date(astMs).toISOString()}" publishTime="${new Date().toISOString()}" minimumUpdatePeriod="PT1S" ` +
+      `timeShiftBufferDepth="PT${listed * 2}S" maxSegmentDuration="PT2.1S" minBufferTime="PT2S" suggestedPresentationDelay="PT3S">` +
+      '<Period id="p0" start="PT0S">' +
+      `<AdaptationSet id="0" contentType="video" segmentAlignment="true" maxWidth="640" maxHeight="360">${protection}` +
+      `<Representation id="0" mimeType="video/mp4" codecs="avc1.42c01e" bandwidth="358514" width="640" height="360">${template(12288, video)}</Representation></AdaptationSet>` +
+      `<AdaptationSet id="1" contentType="audio" segmentAlignment="true">${protection}` +
+      `<Representation id="1" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="20196" audioSamplingRate="48000">${template(48000, audio)}</Representation></AdaptationSet>` +
+      '</Period></MPD>';
+    return route.fulfill({ status: 200, contentType: 'application/dash+xml', headers: { 'Cache-Control': 'no-store' }, body });
+  });
+  await page.route('**/harness/media/encrypted/chunk-stream*', route => {
+    const name = new URL(route.request().url()).pathname.split('/').pop()!, segment = Number(name.slice(-9, -4));
+    network.requests.set(name, (network.requests.get(name) ?? 0) + 1);
+    if (astMs === undefined || !available().includes(segment)) { network.refused.push(name); return route.fulfill({ status: 404 }); }
+    return route.continue();
+  });
+  return { network, elapsedMs: () => astMs === undefined ? 0 : Date.now() - astMs };
+}
+
+test('a live channel keeps its rewind buffer and seeks into media its window dropped (#974)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page);
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  const start = await observation(page);
+  expect(start).toMatchObject({ live: true, seekable: true });
+  // The player started near live, after the first two segments; the buffer
+  // recorded the first while the manifest listed it.
+  expect(start.windowStartMs).toBeLessThan(100);
+  expect(start.positionMs).toBeGreaterThan(4000);
+  // Once the provider's window has passed it, the window still starts there.
+  // The first segment leaves the manifest at 10 s; a refresh follows.
+  await expect.poll(() => live.elapsedMs(), { timeout: 15000 }).toBeGreaterThan(11200);
+  const passed = await observation(page);
+  expect(passed).toMatchObject({ live: true, seekable: true, state: 'ready' });
+  expect(passed.windowStartMs).toBeLessThan(100);
+  expect(passed.durationMs).toBeGreaterThan(6000);
+  const frame = await child(page);
+  const held = await frame.evaluate(() => (window as any).abemaLiveRewind());
+  expect(held.bodies).toBeGreaterThanOrEqual(8);
+  expect(held.recorded).toBeGreaterThanOrEqual(1);
+  // A step back past the window is clamped to its start, and plays from the
+  // held media alone.
+  const back = await page.evaluate(async () => {
+    const own = (window as any).providerFrame; let accepted = 0;
+    return { plan: own.relativePlan(-60000n).outcome, result: await own.seekRelative(-60000n, false, () => { accepted++; }), accepted };
+  });
+  expect(back).toEqual({ plan: 'clamped', result: 'completed', accepted: 1 });
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 10000 }).toBeGreaterThan(1000);
+  const after = await observation(page);
+  expect(after.state).toBe('ready');
+  expect(after.positionMs).toBeLessThan(5000);
+  // Segments crossed the network only while the manifest listed them; the
+  // first, which the player only asked for once it had left the manifest,
+  // only once, to be recorded.
+  expect(live.network.refused).toEqual([]);
+  expect(live.network.requests.get('chunk-stream0-00001.m4s')).toBe(1);
+  // Back to live returns to the window's end.
+  expect(await page.evaluate(() => (window as any).providerFrame.seekLiveDefault())).toBe('completed');
+  await expect.poll(async () => { const value = await observation(page); return value.defaultPositionMs! - value.positionMs!; }).toBeLessThan(1500);
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
 test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {
   await create(page, { app: configured('394-72_s10_p8530'), packetEpisode: '394-72_s10_p8529', expiryMs: 600000 });
   expect(await ready(page)).toBe('failed');

@@ -52,15 +52,24 @@ paused past its oldest recorded point are the common UX the user approved on
 2026-11-25. The iPhone/iPad app has the same buffer for Twitch and ABEMA, with
 the same limits ([below](#other-implementations)). The web and desktop viewer
 has it for live Twitch channels since
-[#974](https://github.com/altendky/tachiai/issues/974); live ABEMA there has
-none yet (#974's next step), so ABEMA's live feeds still do not seek on the
-web. The mechanisms differ:
+[#974](https://github.com/altendky/tachiai/issues/974), and for ABEMA's live
+channels and broadcast slots, in ABEMA's provider frame, since #974's second
+step. The mechanisms differ:
 
 - **Where the bytes live.** Android keeps bodies in shared memory outside the
   Java heap; the web keeps them as byte arrays in the viewer page's memory
   (`live-rewind.ts`), never in IndexedDB, Cache Storage or a file. Both are
   bounded by the core's index (`live_cache_index_*`), which counts each
-  body's bytes against the 256 MB cap.
+  body's bytes against the 256 MB cap. A live ABEMA feed's buffer is in its
+  provider frame's memory, beside its player, and holds the segments as
+  fetched, still encrypted; it goes with the frame's player.
+- **The core in ABEMA's live frame.** Android's DASH normalizer runs on the
+  core, and so does the web's (`dash-live-recorder.ts`): ABEMA's provider
+  frame for a live channel or slot loads the core from its own origin, before
+  any provider code runs, so its page allows WebAssembly
+  (`'wasm-unsafe-eval'`) and the desktop serves that origin the core's
+  files. The replay frame and the computation host still do not load it, and
+  the rules the frames copy from the core stay copies.
 - **Recorder and transport.** Android's HLS recorder rewrites the playlist in
   its data source and serves held bodies from its bounded data source; the
   web's (`hls-live-recorder.ts`) rewrites each admitted media playlist in the
@@ -68,14 +77,32 @@ web. The mechanisms differ:
   memory, marked as cached so Shaka leaves them out of its bandwidth
   estimate. Recordings go through the route's own admission, limits and
   retries, two at a time, as Android's recording queue. Both use the core's
-  `hls_recorder_rewrite` and `live_cache_index_apply`.
+  `hls_recorder_rewrite` and `live_cache_index_apply`. For ABEMA, the
+  frame's DASH media plugin serves held segments from memory and records
+  through the same admission, limits and retries as its player's requests;
+  the license path and its one exchange are unchanged. Android's DASH
+  normalizer and the web's both use the core's `dash_timeline_retention`
+  and `dash_live_window_extension_ms`: they prepend the retained timeline
+  entries and widen `timeShiftBufferDepth`.
+- **The recorded rendition.** Android pins its adaptive selection to the
+  rendition the buffer recorded (#711). The provider frame's player has
+  adaptive selection off, so it never changes rendition and needs no pin.
+- **Retained periods.** Android's normalizer keeps a period ABEMA's manifest
+  dropped while the buffer holds all of it (#722); the web's does not yet, so
+  a live ABEMA feed cannot rewind past a period the provider dropped, such as
+  an advertisement break the window has passed. Android also refuses a
+  refresh whose periods are out of step with Media3's; Shaka has no such
+  failure, so the web does not.
 - **Distance behind live.** Android samples Media3's live offset on its poll;
   the web gives the core's `behind_live_ms` the feed's distance behind its
   seek range end, on each media event and each playlist refresh, so a paused
   feed's buffer grows with every refresh.
 - **The window the player sees.** Shaka's live seek range for HLS is the
   listed segments' span, so the retained segments widen it as Media3's
-  window widens.
+  window widens. For DASH, Shaka keeps every segment reference it has seen
+  until the widened window drops it, whether or not the buffer holds it, so
+  the ABEMA frame starts the window at the later of Shaka's seek range start
+  and the retained timelines' first entry, as Media3's window starts there.
 - **A playing feed its window passes.** Both resume it where the core's
   `stale_live_resume` says (#895): once its position and loaded media both
   lie before the window, 5 s inside the oldest listed point (at most half the
@@ -85,7 +112,8 @@ web. The mechanisms differ:
   offsets, with no setting to leave it, so the web's Twitch player refuses
   media position changes it did not ask for while its playhead is behind the
   window (`stale-live-resume.ts`), asks the core on the core's player tick
-  (`native_player_tuning`) and seeks itself. A feed has played since its seek
+  (`native_player_tuning`) and seeks itself; ABEMA's live frame does the
+  same. A feed has played since its seek
   when a time update finds it playing, not seeking, with media to play, as
   Media3's `isPlaying`. Its live default is its Live action's, Shaka's live
   edge.
@@ -358,9 +386,9 @@ differ:
   [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)), and so
   do the app's ABEMA episode replays across their whole length, as Android's
   do ([#1855](https://github.com/altendky/tachiai/issues/1855)), and live
-  Twitch channels, over their window and rewind buffer (#974), as on Android.
-  ABEMA's live channels and broadcast slots do not seek on the web yet, so
-  they show no transport.
+  Twitch channels and ABEMA's live channels and broadcast slots, over their
+  window and rewind buffer (#974), as on Android. ABEMA's frame performs the
+  seek the app plans with the core, as for a replay.
 - **Readiness.** A browser feed is ready to hold, skip or save once its media
   can play and is not seeking, as for pair offsets. The web has no
   advertisement signal (#973), so it never holds or refuses a skip, scrub,

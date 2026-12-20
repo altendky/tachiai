@@ -282,8 +282,11 @@ run against real providers yet.
   (`apps/web/src/live-rewind.ts`, `hls-live-recorder.ts`), as in the browser:
   the bodies are byte arrays in the renderer's memory, never written to the
   profile or anywhere else, and dropped with the feed's player. Its
-  recordings are ordinary Twitch media requests under the rule above. Live
-  ABEMA has no buffer yet.
+  recordings are ordinary Twitch media requests under the rule above. A
+  live ABEMA channel or broadcast slot keeps the same buffer in its provider
+  frame (`dash-live-recorder.ts`), its segments still encrypted as fetched;
+  so the frame can run the core, `tachiai://abema` serves the core's files
+  and its player page allows WebAssembly.
 - **Lockdown.** No page gets Node access; context isolation and the
   renderer sandbox are on. The app window's top frame gets one preload, the
   routes bridge, and only when it shows the app page

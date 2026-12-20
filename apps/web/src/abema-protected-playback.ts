@@ -17,6 +17,14 @@ import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { protectedAppBinding } from './abema-protected-binding';
 import { ABEMA_UNBOUNDED_MS, abemaAppScope, abemaAppTimer, type AbemaAppScope } from './abema-app-scope';
 import { PROVIDER_FRAME_STARTING_VOLUME, startingVolume } from './starting-volume';
+import { LiveSegmentCache, type LiveRewindCore, type LiveRewindDiagnostics } from './live-rewind';
+import { DashLiveRecorder, type DashRecorderCore } from './dash-live-recorder';
+import { bufferedEnd, holdPlayhead, type PlayheadHold } from './stale-live-resume';
+
+// The shared core a live channel's or slot's frame loads for its rewind
+// buffer (#974).
+export type AbemaLiveCore = LiveRewindCore & DashRecorderCore &
+  Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'behindLiveMs' | 'staleLiveResume' | 'nativePlayerTuning'>;
 
 export type AbemaProtectedPlaybackOptions = {
   fetch: typeof fetch;
@@ -31,6 +39,9 @@ export type AbemaProtectedPlaybackOptions = {
   retry?: MediaRetryTable;
   // The shared core's buffer policy, sent by the app (#1497).
   buffer?: PlayerBufferPolicy;
+  // A live channel's or slot's frame's own shared core, for its rewind
+  // buffer (#974).
+  live?: AbemaLiveCore;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
 };
@@ -65,6 +76,13 @@ export class AbemaProtectedPlayback {
     lifetime: AbortController; disposed: boolean; disposal?: Promise<void>; playIntent: number; wantsPlaying: boolean };
   private provider?: { source: ConfiguredProviderSource | DiagnosticProviderSource; changed: () => void; quality: ProviderDefaultQuality; formats: PlayheadFormats;
     lifetime: AbortController; disposed: boolean; disposal?: Promise<void>; playIntent: number; wantsPlaying: boolean };
+  // #974: a live channel's or slot's in-memory rewind buffer, as Android's
+  // (#568, #618): encrypted segments exactly as fetched, in this frame's
+  // memory only, dropped with the player. Once playing, such a feed is moved
+  // back into its window by the core's rule, not by Shaka (#895): whether it
+  // has played since its last seek, as Android's player.
+  private rewind?: { core: AbemaLiveCore; cache: LiveSegmentCache; recorder: DashLiveRecorder; hold?: PlayheadHold;
+    started: boolean; playedSinceSeek: boolean; tick?: ReturnType<typeof setInterval> };
 
   constructor(private readonly mount: HTMLElement, private readonly binding: AbemaProtectedBinding, private readonly options: AbemaProtectedPlaybackOptions) {
     this.binding = Object.freeze({ ...binding, ...(binding.scope ? { scope: abemaAppScope(binding.scope) } : {}) });
@@ -97,6 +115,22 @@ export class AbemaProtectedPlayback {
         if (!this.ended) void this.close();
       });
       const policy = this.policy = new AbemaProtectedDashPolicy(this.binding, { ...this.options, cdm });
+      // A configured live channel or slot keeps a rewind buffer (#974); its
+      // license path and one exchange are unchanged.
+      const core = this.options.live;
+      if (core && this.binding.live && this.options.scope?.mode === 'live') {
+        const cache = new LiveSegmentCache(core), recorder = new DashLiveRecorder(core, cache);
+        const rewind = this.rewind = { core, cache, recorder, started: false, playedSinceSeek: true };
+        policy.attachRewind({
+          // Each refresh is sized to how far behind live the feed is now.
+          normalize: root => { this.followLive(); rewind.recorder.normalize(root); },
+          declare: model => rewind.recorder.declare(model),
+          serve: uri => rewind.cache.lease(uri, true),
+          fetched: (uri, body) => rewind.cache.put(uri, body),
+        });
+        // The cache records through this player's own media transport.
+        cache.attach((uri, signal) => policy.record(uri, signal));
+      }
       if (typeof MediaSource === 'undefined' || typeof HTMLVideoElement.prototype.requestVideoFrameCallback !== 'function') policy.fail('RESOURCE');
       const permissions = document as Document & { featurePolicy?: { allowsFeature(name: string): boolean }; permissionsPolicy?: { allowsFeature(name: string): boolean } };
       if ((permissions.permissionsPolicy ?? permissions.featurePolicy)?.allowsFeature('encrypted-media') !== true) policy.fail('PROTECTION');
@@ -112,7 +146,16 @@ export class AbemaProtectedPlayback {
       this.mount.append(video);
       const observer = this.viewer ?? this.provider;
       if (observer) for (const event of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize'])
-        video.addEventListener(event, () => { if (!this.ended && !observer.disposed) observer.changed(); }, { signal: observer.lifetime.signal });
+        video.addEventListener(event, () => { if (!this.ended && !observer.disposed) { this.followLive(); observer.changed(); } }, { signal: observer.lifetime.signal });
+      const rewind = this.rewind;
+      if (rewind) {
+        rewind.hold = holdPlayhead(video, () => this.behindWindow());
+        // Any seek, the player's own included, as Media3's seek discontinuity.
+        video.addEventListener('seeking', () => { rewind.playedSinceSeek = false; });
+        video.addEventListener('timeupdate', () => {
+          if (!video.paused && !video.seeking && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) rewind.started = rewind.playedSinceSeek = true;
+        });
+      }
       const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
         if (this.ended || policy.lifetime.signal.aborted) return;
         try { this.active(); } catch { void this.close(); return; }
@@ -175,6 +218,7 @@ export class AbemaProtectedPlayback {
       const evidence = cdm.evidence();
       if (player.getLoadMode() !== shaka.Player.LoadMode.MEDIA_SOURCE || evidence.sessions !== 1 || evidence.messages !== 1 ||
         evidence.initialRequests !== 1 || evidence.responses !== 1 || evidence.updates !== 1 || !evidence.updateAccepted || evidence.violation) policy.fail('PROTECTION');
+      if (this.rewind) this.rewind.tick = setInterval(() => this.resumeStale(), this.rewind.core.nativePlayerTuning().tickMs);
       this.stage = 'ready'; return 'ready';
     } catch { if (!this.policy) this.refusedBoundary = 'RESOURCE'; await this.close(); return 'refused'; }
   }
@@ -285,12 +329,13 @@ export class AbemaProtectedPlayback {
       try { this.active(); return true; } catch { return false; }
     };
     const observe = (): Observation => {
-      const loaded = ready(), video = this.video, range = loaded ? this.player!.seekRange() : undefined;
+      const loaded = ready(), video = this.video, range = loaded ? this.liveWindow() : undefined;
       const live = loaded ? this.player!.isLive() : undefined, origin = live ? range!.start : 0;
       const evidence = this.evidence();
-      // Only a configured replay's static presentation; live channels and
-      // slots have no window here yet (#974).
-      const seekable = this.options.scope?.mode === 'app' && live === false && !!range && Number.isFinite(range.end) && range.end > range.start;
+      // A configured replay's static presentation, and a configured live
+      // channel's or slot's window, which its rewind buffer widens (#974).
+      const seekable = !!range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end > range.start &&
+        (this.options.scope?.mode === 'app' && live === false || this.options.scope?.mode === 'live' && !!this.rewind && live === true);
       return { id: provider.source.id, state: provider.disposed ? 'disposed' : this.ended ? 'failed' : loaded ? 'ready' : 'loading', live,
         positionMs: loaded ? milliseconds(video!.currentTime - origin) : undefined,
         durationMs: range ? milliseconds(range.end - origin) : undefined, windowStartMs: loaded ? milliseconds(origin) : undefined,
@@ -329,15 +374,15 @@ export class AbemaProtectedPlayback {
       seekTo: (seconds, toleranceMs, rule, dispatched) => {
         if (!ready()) return Promise.resolve('unavailable');
         if (!observe().seekable) return Promise.resolve('unsupported');
-        const range = this.player!.seekRange();
+        const range = this.liveWindow()!;
         if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0 || seconds > range.end ||
           !Number.isSafeInteger(toleranceMs) || toleranceMs < 0) return Promise.resolve('invalid');
-        return seekTo(rule, this.video!, this.player!, provider.lifetime.signal, ready, seconds, toleranceMs, dispatched);
+        return this.ownSeek(() => seekTo(rule, this.video!, this.player!, provider.lifetime.signal, ready, seconds, toleranceMs, dispatched));
       },
       seekLiveDefault: async () => {
         if (!ready()) return 'unavailable';
         if (!this.player!.isLive()) return 'unsupported';
-        this.player!.goToLive(); return 'completed';
+        this.ownSeek(() => this.player!.goToLive()); return 'completed';
       },
       setGain: (volume, muted) => { if (ready() && Number.isFinite(volume) && volume >= 0 && volume <= 1 && typeof muted === 'boolean') {
         this.video!.volume = volume; this.video!.muted = muted;
@@ -353,6 +398,65 @@ export class AbemaProtectedPlayback {
       })(),
     };
   }
+
+  // The window the player may seek in: its seek range, except that a live
+  // feed with a rewind buffer starts where its timelines' retained media
+  // starts (#974). Shaka keeps references the provider dropped for as long
+  // as the widened window lasts, whether or not their media is held, and
+  // its seek range runs back that far.
+  private liveWindow(): { start: number; end: number } | undefined {
+    const player = this.player;
+    if (!player) return undefined;
+    const range = player.seekRange(), retained = this.rewind && player.isLive() ? this.rewind.recorder.retainedStart() : undefined;
+    return { start: retained === undefined ? range.start : Math.max(range.start, retained), end: range.end };
+  }
+
+  // #618: the rewind buffer follows how far this feed is behind live,
+  // including while it is paused (each manifest refresh asks).
+  private followLive(): void {
+    const rewind = this.rewind, player = this.player, video = this.video;
+    if (!rewind || this.ended || !video || !player?.isLive() || !['ready', 'play'].includes(this.stage)) return;
+    try {
+      const range = this.liveWindow()!;
+      const position = milliseconds(video.currentTime - range.start), duration = milliseconds(range.end - range.start);
+      const behind = position === undefined || duration === undefined ? null : rewind.core.behindLiveMs(null, duration, position);
+      if (behind !== null) rewind.cache.setBehindLiveMs(behind);
+    } catch { /* The next refresh or event asks again. */ }
+  }
+
+  // A playing live feed whose playhead its window has passed; Shaka would
+  // move it.
+  private behindWindow(): boolean {
+    const rewind = this.rewind, player = this.player, video = this.video;
+    if (!rewind?.hold || !rewind.started || this.ended || !video || !player?.isLive()) return false;
+    const start = this.liveWindow()?.start;
+    return start !== undefined && Number.isFinite(start) && video.currentTime < start;
+  }
+
+  // #895: a playing live feed whose position and loaded media both lie
+  // before its window resumes inside the oldest retained point, or at live
+  // if it fell behind again before it played since its last seek, as the
+  // core says and Android does. The web has no advertisement signal.
+  private resumeStale(): void {
+    const rewind = this.rewind, hold = rewind?.hold, player = this.player, video = this.video;
+    if (!rewind || !hold || !rewind.started || this.ended || !video || !player?.isLive() || !['ready', 'play'].includes(this.stage)) return;
+    try {
+      const range = this.liveWindow()!, time = video.currentTime;
+      const position = milliseconds(time - range.start), duration = milliseconds(range.end - range.start);
+      const buffered = milliseconds(bufferedEnd(video.buffered, time) - range.start);
+      if (position === undefined) return;
+      const resume = rewind.core.staleLiveResume(position, buffered, duration, !video.paused, false, rewind.playedSinceSeek);
+      if (resume?.kind === 'oldest') hold.own(() => { video.currentTime = range.start + resume.targetMs / 1000; });
+      else if (resume?.kind === 'liveDefault') hold.own(() => player.goToLive());
+    } catch { /* The next tick asks again. */ }
+  }
+
+  // A seek this player's owner asked for, which a live feed's hold admits.
+  private ownSeek<T>(seek: () => T): T { const hold = this.rewind?.hold; return hold ? hold.own(seek) : seek(); }
+
+  // Counts and sizes of a live feed's rewind buffer, for closed diagnostics
+  // and tests; none without one.
+  liveRewind(): LiveRewindDiagnostics | undefined { return this.rewind?.cache.diagnostics(); }
 
   async play(): Promise<'playing' | 'refused'> {
     if (this.ended || !this.video || this.stage !== 'ready') return 'refused';
@@ -397,6 +501,8 @@ export class AbemaProtectedPlayback {
         this.provider.formats = { basis: 'last-sdk-buffered-playhead' };
       }
       if (this.frameHandle !== undefined) this.video?.cancelVideoFrameCallback(this.frameHandle);
+      // The rewind buffer's bodies go with the player.
+      clearInterval(this.rewind?.tick); this.rewind?.cache.close();
       this.policy?.close(); this.video?.pause();
       const explicitCdmClose = this.cdm?.close() ?? Promise.resolve('confirmed' as const);
       this.closure = this.ownership.stop(async () => {

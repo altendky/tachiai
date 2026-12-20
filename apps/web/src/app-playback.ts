@@ -1,5 +1,5 @@
 import type { AppPlayback, AppWatchStartup } from './app-main';
-import { displayNames, sameResource, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
+import { displayNames, sameResource, streamTitle, type AppChoice, type AppConfiguredSource, type AppResource, type AppService, type AppSide } from './app-config';
 import { createAppViewer, type AppViewer } from './app-viewer';
 import { loadPickerCore, pickerPlayable, pickerPlaybackKind } from './app-picker';
 import { appSourceId, AppQualityStore } from './app-quality-store';
@@ -12,13 +12,16 @@ import { abemaAppResourceScope } from './abema-app-scope';
 import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
 import { AbemaProviderFrame } from './abema-provider-frame';
 import { failureObservation, PlaybackFailureError, type FailureObservationCore, type PlaybackFailure } from './playback-failure';
+import { webFeedReason } from './feed-failure';
 import { coreFailure, engineFailure, type AppRouteRun, type AppRoutes } from './app-route-run';
 import { PageAppRoutes } from './app-route-page';
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
 import type { Observation, PlayerSession, TimingCore } from './player';
 import type { RunFeedSample } from './route-engine-host';
-import type { Side } from './pair';
+import type { FeedAiringLookup, Side } from './pair';
+import type { AppChannelAiring } from './abema-app-discovery';
+import { AppCatalogError } from './app-services';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
 import type { QualityDefaults, QualityStore } from './quality-store';
 import type { ReplayPositionStore } from './replay-position-record';
@@ -41,6 +44,8 @@ export interface AppPlaybackAccounts {
   get(instanceId: string): AppPlaybackAccount | undefined;
   subscribe(changed: () => void): () => void;
   retain?(instanceId: string): () => void;
+  // A waiting ABEMA channel's scheduled program now and next (#560).
+  airing?(instanceId: string, resource: AppResource, signal: AbortSignal): Promise<AppChannelAiring>;
 }
 
 // A playing feed's player, through which the route engine can stop it: a
@@ -49,11 +54,20 @@ export interface AppPlaybackAccounts {
 // ends its requests. Each attempt first waits until its provider's route
 // carries its traffic. `lease`: whether the viewer still holds the feed and
 // the engine's route lease for it (no failure the engine put on it).
+// A prepared feed whose player reached the end of its media fails as the
+// core's ended reason for its playback kind (#553), as Android's
+// endedFeedFailure: "This replay has ended." with Play again, or "This
+// broadcast has ended.". The web has no advertisement signal, so no end is
+// an advertisement's.
+type RoutedSessionCore = FailureObservationCore & Pick<TimingCore, 'feedEndedReason'>;
+type PickerPlaybackKind = NonNullable<ReturnType<typeof pickerPlaybackKind>>;
 class RoutedSession implements PlayerSession {
   private imposed?: PlaybackFailure;
+  private ended?: PlaybackFailure;
   private routed = false;
-  constructor(private readonly core: FailureObservationCore, private readonly inner: PlayerSession, private readonly ready: () => Promise<boolean>,
-    private readonly changed: () => void, private readonly abort: () => void, private readonly lease: () => boolean) {}
+  constructor(private readonly core: RoutedSessionCore, private readonly inner: PlayerSession, private readonly ready: () => Promise<boolean>,
+    private readonly changed: () => void, private readonly abort: () => void, private readonly lease: () => boolean,
+    private readonly kind: PickerPlaybackKind | undefined) {}
   get surface() { return this.inner.surface; }
   async load() { await this.ready(); this.routed = true; return this.imposed ? 'failed' : this.inner.load(); }
   // Waiting for its route is admission too.
@@ -64,12 +78,20 @@ class RoutedSession implements PlayerSession {
   admitted() {
     try { return !this.imposed && this.lease() && this.inner.admitted?.() !== false; } catch { return false; }
   }
-  observe() { const value = this.inner.observe(); return this.imposed ? { ...value, state: 'failed' as const } : value; }
-  failure() { return this.imposed ?? this.inner.failure?.(); }
-  // The engine's failure is the feed's one observation; otherwise the
-  // player's own, in order, for the core's failure latch.
+  observe() {
+    const value = this.inner.observe();
+    // Its end closes its player, as Android closes an ended feed's session.
+    const reason = !this.imposed && !this.ended && value.state === 'ready' && value.ended === true ?
+      this.core.feedEndedReason(true, false, this.kind ?? null) : undefined;
+    if (reason) { this.ended = { stage: 'media', phase: 'media', reason: webFeedReason(reason) }; this.abort(); this.changed(); }
+    return this.imposed || this.ended ? { ...value, state: 'failed' as const } : value;
+  }
+  failure() { return this.imposed ?? this.ended ?? this.inner.failure?.(); }
+  // The engine's failure, or the feed's end, is the feed's one observation;
+  // otherwise the player's own, in order, for the core's failure latch.
   failureObservations() {
-    if (this.imposed) return [failureObservation(this.core, this.imposed)];
+    const own = this.imposed ?? this.ended;
+    if (own) return [failureObservation(this.core, own)];
     const observed = this.inner.failureObservations?.();
     if (observed) return observed;
     const failure = this.inner.failure?.();
@@ -92,6 +114,8 @@ class RoutedSession implements PlayerSession {
 // One selected feed's route bookkeeping: A is the engine's feed 0 and B feed 1.
 interface FeedRoute {
   side: Side; feed: number; feedId: string; source: AppConfiguredSource;
+  // Live or a replay, by the core's picker kind (#1497), as Android's slot kind.
+  kind: PickerPlaybackKind | undefined;
   attempt: number; imposed?: number; reported?: { attempt: number; state: 'ready' | 'failed' };
   // The next attempt only shows the engine's failure, or carries the user's
   // Retry after every route failed (the core's retry plan) to the engine.
@@ -204,7 +228,7 @@ export class BrowserAppPlayback implements AppPlayback {
     for (const feed of feeds) catalogue.set(feed.id, structuredClone(feed.source));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
     const routed = new Map<string, FeedRoute>(slots.map(slot => [slot.id, { side: slot.side, feed: slot.feed, feedId: slot.id, source: slot.source,
-      attempt: 0, controller: new AbortController() }]));
+      kind: pickerPlaybackKind(core, slot.source.service, slot.source.resource), attempt: 0, controller: new AbortController() }]));
     const byFeed = (feed: number) => [...routed.values()].find(entry => entry.feed === feed);
     const retiredByAccount = new Set<string>();
     // An episode keeps its collection item's quality defaults.
@@ -284,7 +308,17 @@ export class BrowserAppPlayback implements AppPlayback {
           const entry = routed.get(id), view = engineView(id);
           return entry && { moving: view?.moving === true, exhausted: run.failure(entry.feed)?.reason === 'routesExhausted' };
         },
-        routeRetry: id => { const entry = routed.get(id); if (entry) entry.routeRetry = true; } },
+        routeRetry: id => { const entry = routed.get(id); if (entry) entry.routeRetry = true; },
+        // A waiting ABEMA channel's schedule (#560), as Android's lookup, over
+        // the instance's route. A failure is the catalog's, as the core reads it.
+        airing: id => {
+          const source = catalogue.get(id), accounts = this.accounts;
+          if (!source || source.service !== 'abema' || source.resource.intent !== 'CHANNEL' || !accounts.airing) return undefined;
+          return signal => accounts.airing!(source.instanceId, source.resource, AbortSignal.any([signal, lifetime.signal])).then(
+            (airing): FeedAiringLookup => ({ kind: 'found', current: airing.current, next: airing.next }),
+            (error): FeedAiringLookup => error instanceof AppCatalogError && error.failure === 'UNSUPPORTED' ? { kind: 'unsupported' } :
+              { kind: 'failed', retryAtEpochMs: error instanceof AppCatalogError ? error.retryAtMs ?? null : null });
+        } },
       // Each feed's route run for its pane: a switch's notice and move, and
       // its automatic retry burst.
       routes: { pane: id => { const view = engineView(id); return view && { notice: view.pane, moving: view.moving, recovery: view.recovery }; } },
@@ -315,7 +349,7 @@ export class BrowserAppPlayback implements AppPlayback {
         // put no failure on it (a failed or switching route, a removed stream).
         const lease = () => owned() && !run.ended && run.failure(entry.feed) === undefined;
         const routedSession = (inner: PlayerSession) => entry.session = new RoutedSession(core, inner, () => this.routes.ready(source.service), changed,
-          () => feedOwner.abort(), lease);
+          () => feedOwner.abort(), lease, entry.kind);
         if (source.service === 'abema') {
           const scope = abemaAppResourceScope(publicSource.id, source.resource);
           return routedSession(new AbemaProviderFrame(publicSource, core, changed, requestSignal => {

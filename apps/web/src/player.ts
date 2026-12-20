@@ -56,6 +56,9 @@ export interface Observation {
   // Optional bounded native frame-callback evidence, never pixel/media data.
   decodedFrames?: number;
   mediaAdvanceMs?: number;
+  // Its player reached the end of its media (#553): a replay's last segment,
+  // or a live stream the provider closed. A player fact, never elapsed time.
+  ended?: boolean;
 }
 
 export interface PlayerAdapter {

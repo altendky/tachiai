@@ -51,7 +51,9 @@
             typeof input.appVersion !== 'string' || !/^v[0-9]{1,4}\.[0-9]{1,8}\.[0-9]{1,4}$/.test(input.appVersion) ||
             typeof input.gatewayUri !== 'string' || !/^https:\/\/[a-z0-9.-]{1,253}(\/[A-Za-z0-9_-]{1,64}){1,8}\/[A-Za-z0-9_:.~-]{1,256}$/.test(input.gatewayUri) ||
             typeof input.episodeId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(input.episodeId) || !exact(input.context, ['deviceId', 'userId', 'mediaToken']) ||
-            !uuid(input.context.deviceId) || !bounded(input.context.mediaToken) ||
+            // A guest's device is the UUID it generated; a desktop account's is
+            // its bearer's device, as the shared core reads it (#1856).
+            typeof input.context.deviceId !== 'string' || !/^[\x21-\x7e]{1,256}$/.test(input.context.deviceId) || !bounded(input.context.mediaToken) ||
             !/^[A-Za-z0-9_-]{1,256}$/.test(input.context.userId) || !/^[a-f0-9]{32}$/.test(input.nonce) ||
             !Number.isSafeInteger(input.expiresAtMs) || input.expiresAtMs <= Date.now()) throw Error();
         const actual = input.navigator;

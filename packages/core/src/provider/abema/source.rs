@@ -525,7 +525,12 @@ pub fn abema_slot_plan(
         now_ms,
     )
     .map_err(|refusal| refusal.coarse)?;
-    Ok(match read {
+    Ok(slot_plan_answer(read))
+}
+
+/// A slot read as [`abema_slot_plan`] answers it.
+pub(super) fn slot_plan_answer(read: SlotRead) -> AbemaSlotPlan {
+    match read {
         SlotRead::NotStarted { start_ms } => AbemaSlotPlan::NotStarted { start_ms },
         SlotRead::Linear => AbemaSlotPlan::Linear,
         SlotRead::CatchUp {
@@ -544,7 +549,7 @@ pub fn abema_slot_plan(
             playlists,
             expires_at_ms,
         },
-    })
+    }
 }
 
 /// [`abema_slot_plan`] on a parsed answer, with the slot object and the

@@ -12,7 +12,7 @@ import type {
   AbemaGrantGeneration, AbemaRenewalPolicy, AbemaRenewalAdmissionAnswer, AbemaRenewalAdmissionConfig, AbemaRenewalAdmissionEvent,
   AbemaRenewalAdmissionState, AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult, AbemaAccountStatus as CoreAccountStatus,
   AbemaAccountFailure as CoreAccountFailure, AbemaAccountGrantTimes, AbemaAccountSessionEvent, AbemaAccountSessionState,
-  AbemaReadinessStatus, AbemaAccountAction, AbemaAccountActivity,
+  AbemaReadinessStatus, AbemaAccountAction, AbemaAccountActivity, AbemaAccountReadiness,
   AbemaAccountProgress as CoreAccountProgress, AbemaCollectionState, AbemaRenewalCandidateStep, CatalogAccess,
 } from '../../../build/core/node/tachiai_core_web.js';
 import { abemaCollectionUrl, abemaMyListResponse, abemaMyListRetryAt, parseAbemaCollection, type AbemaCollectionKind, type AbemaMyListCore, type AbemaMyListEntry,
@@ -141,7 +141,7 @@ export interface AbemaAccountClock {
 export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | 'abemaRenewalConsume' | 'abemaRenewalDefer' | 'abemaRenewalDueWallMs' |
   'abemaRenewalLeadReached' | 'abemaRenewalLedgerLimits' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalRecovered' | 'abemaRenewalRetryReason' |
   'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict' | 'abemaRenewalReadinessStatus' | 'abemaRenewalRetired' |
-  'abemaRenewalTimerResult' | AbemaSessionCoreFunction>;
+  'abemaRenewalTimerResult' | 'abemaReadinessScreen' | AbemaSessionCoreFunction>;
 // The core's account session (Android's AbemaAccountSession) and the
 // renewal admission (its AbemaRenewalReadinessCoordinator and retry loop).
 type AbemaSessionCoreFunction = 'abemaAccountSessionStart' | 'abemaAccountSessionStep' | 'abemaAccountLimits' | 'abemaAccountExpiryWaitMs' |
@@ -209,6 +209,8 @@ const timesOf = (record: StoredAbemaAccount): AbemaAccountGrantTimes => ({ accep
 // 16): entries busy or keeping a saved account are never evicted, and those of
 // removed instances stay until evicted, so it leaves room for twice as many.
 const MAXIMUM_INSTANCES = 32;
+// How many of an instance's renewals a playing feed's account may follow.
+const RENEWALS_KEPT = 16;
 
 interface Pending {
   nonce: string;
@@ -294,6 +296,10 @@ interface Entry {
   // The renewal job's next run, and whether it is running.
   job?: unknown;
   jobRunning: boolean;
+  // The grants renewals replaced in this run of the app, each with its
+  // same-account successor: a feed playing with one keeps playing with the
+  // next (#1856), as Android's account lease follows a renewal.
+  renewed: { from: StoredAbemaAccount; to: StoredAbemaAccount }[];
 }
 
 export class AbemaAccounts {
@@ -360,7 +366,7 @@ export class AbemaAccounts {
     }
     if (!entry) {
       entry = { id: instanceId, session: this.core.abemaAccountSessionStart(), progress: 'READING', busy: true, forgetting: false, record: null, loaded: false,
-        run: 0, epoch: 0, flow: false, lists: Promise.resolve(), timing: false, jobRunning: false };
+        run: 0, epoch: 0, flow: false, lists: Promise.resolve(), timing: false, jobRunning: false, renewed: [] };
       this.entries.set(instanceId, entry);
       entry.loading = this.load(instanceId, entry);
     }
@@ -780,6 +786,7 @@ export class AbemaAccounts {
   private adoptRenewed(entry: Entry, stored: StoredAbemaAccount) {
     const previous = entry.record, lists = [entry.list, entry.history], route = this.host.route();
     entry.record = stored;
+    if (previous) entry.renewed = [...entry.renewed, { from: previous, to: stored }].slice(-RENEWALS_KEPT);
     // Usable now, it is connected; otherwise it needs reconnection.
     if (this.step(entry, { kind: 'used', grant: timesOf(stored), nowWallMs: this.clock.now(), admitted: true })) this.step(entry, { kind: 'validated' });
     if (lists.every(list => list && sameRecord(list.record, previous) && list.route === route)) for (const list of lists) list!.record = stored;
@@ -1297,13 +1304,41 @@ export class AbemaAccounts {
     this.idle(entry, run);
   }
 
+  // Playback with the saved account (#1856, abema-playback-account.ts).
+  // The saved record, as storage has it; throws when it cannot be read.
+  async saved(instanceId: string): Promise<StoredAbemaAccount | null> {
+    if (!validAbemaInstanceId(instanceId)) throw new AbemaAccountError('REFUSED');
+    return this.store.read(instanceId);
+  }
+  // Whether `saved` is the grant a feed holds, or a successor this run's
+  // renewals verified for the same account (Android's lease follows a
+  // renewal); another sign-in or Forget is neither.
+  follows(instanceId: string, held: StoredAbemaAccount, saved: StoredAbemaAccount): boolean {
+    if (sameRecord(held, saved)) return true;
+    const entry = this.entries.get(instanceId);
+    let current: StoredAbemaAccount | undefined = held;
+    for (const step of entry?.renewed ?? []) if (current && sameRecord(step.from, current)) current = step.to;
+    return !!current && current !== held && sameRecord(current, saved);
+  }
+  // Android's readiness before Watch, an Episodes page or a feed's retry
+  // (AbemaAccountReadiness): an expired saved grant is renewed first, joining
+  // any renewal in flight, with the readiness retry loop; ready without a
+  // saved account or before expiry. The answer is what the screen shows (the
+  // core's).
+  async readiness(instanceId: string, deadline: number, current: () => boolean, renewing: () => void): Promise<AbemaAccountReadiness> {
+    const entry = this.entry(instanceId);
+    if (!entry.loaded) await entry.loading;
+    const result = await this.ready(entry, 0, deadline, current, renewing);
+    return this.core.abemaReadinessScreen(readinessOf(this.core, result));
+  }
+
   // Forget deletes this instance's saved grant only. The sign-in browser's
   // login, routes and streams are kept.
   async forget(instanceId: string): Promise<boolean> {
     const entry = this.entry(instanceId);
     if (entry.forgetting) return false;
     const run = ++entry.run;
-    entry.epoch++;
+    entry.epoch++; entry.renewed = [];
     entry.abort?.abort();
     if (entry.pending) this.end(entry, entry.pending);
     entry.flow = false; entry.forgetting = true; entry.busy = false;

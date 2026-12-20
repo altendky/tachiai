@@ -68,6 +68,9 @@ export interface PlaybackFailure {
   // The route engine's: the routes a route failure names, and the closed
   // reason a provider startup selected no route.
   routes?: FailureRoute[];
+  // A provider's temporary failure while the feed prepared (its account
+  // check), which may continue an active recovery (the core's record).
+  transientPreparation?: boolean;
   startup?: ProviderStartupFailure;
 }
 
@@ -148,6 +151,7 @@ export function playbackFailureView(core: FailureLimitsCore | undefined, value: 
     }
     const startup = member(PROVIDER_STARTUP_FAILURES, field(value, 'startup'));
     if (startup) result.startup = startup;
+    if (field(value, 'transientPreparation') === true) result.transientPreparation = true;
     return result;
   } catch { return { stage: 'unknown' }; }
 }
@@ -175,7 +179,7 @@ export function feedFailureOf(core: FailureStatusCore, failure: PlaybackFailure 
     player: reason === 'player-failed' && failure.playerCategory ? { category: failure.playerCategory, code: null } : null,
     scheduledStartEpochMs: reason === 'not-live-yet' ? failure.scheduledStartMs ?? null : null,
     routes: reason === 'route-failed' && routes.length === 1 || reason === 'routes-exhausted' && distinct ? [...routes] : [],
-    startup: failure.startup ?? null });
+    startup: failure.startup ?? null, transientPreparation: failure.transientPreparation === true });
 }
 
 // A session's single failure as Android's fail(value) records it: the core's

@@ -306,9 +306,10 @@ export class AbemaProviderFrame implements PlayerSession {
     if (this.active() && this.initialized && this.observation !== undefined) {
       try {
         const value = JSON.parse(this.observation) as Observation;
-        // Only a configured replay seeks (#1855), with its position in its length.
+        // Only a configured replay (#1855) or live channel or slot (#974) seeks,
+        // with its position in its window.
         if (value.id !== this.source.id || !['ready', 'loading', 'failed', 'disposed'].includes(value.state) || !value.quality ||
-          typeof value.seekable !== 'boolean' || value.seekable && !this.replaySeekable(value) ||
+          typeof value.seekable !== 'boolean' || value.seekable && !this.windowSeekable(value) ||
           !Array.isArray(value.qualities) || value.qualities.length) throw refused();
         this.last = { ...value, ...structuredClone(this.pending) };
         if (value.state === 'failed' || value.state === 'disposed') this.fail(this.mediaFailure());
@@ -356,7 +357,7 @@ export class AbemaProviderFrame implements PlayerSession {
     }).catch(() => { this.fail(this.mediaFailure()); return 'failed'; });
   }
   // The frame's player returns to its own live default position, as
-  // Android's ABEMA player does; it has no other seeking.
+  // Android's ABEMA player does.
   seekLiveDefault(): Promise<CommandResult> {
     if (!this.active() || this.state !== 'ready' || !this.port) return Promise.resolve('unavailable');
     return this.port.call('seekLiveDefault').then(value => {
@@ -370,15 +371,19 @@ export class AbemaProviderFrame implements PlayerSession {
     this.port.send(method, { sequence: ++this.sent, value });
   }
   pause() { if (this.active() && this.state === 'ready') this.command('pause', null, { paused: true }); }
-  // A configured replay's frame reports its whole presentation as seekable.
-  private replaySeekable(value: Observation): boolean {
+  // A configured replay's frame reports its whole presentation as seekable,
+  // and a configured live channel's or slot's its window, which its rewind
+  // buffer widens (#974). A live position can lie before its window.
+  private windowSeekable(value: Observation): boolean {
     const ms = (item: unknown) => Number.isSafeInteger(item) && (item as number) >= 0;
-    return this.scope?.mode === 'app' && value.live === false && ms(value.positionMs) && ms(value.durationMs) &&
+    if (this.scope?.mode === 'app') return value.live === false && ms(value.positionMs) && ms(value.durationMs) &&
       (value.durationMs as number) > 0 && value.windowStartMs === 0;
+    return this.scope?.mode === 'live' && value.live === true && Number.isSafeInteger(value.positionMs) && ms(value.durationMs) &&
+      (value.durationMs as number) > 0 && ms(value.windowStartMs) && ms(value.defaultPositionMs);
   }
-  // A configured replay seeks with the shared core's plans (#1855), as
-  // Android's replays do; the frame performs the planned seek. Live channels
-  // and slots have no window yet (#974).
+  // A configured replay (#1855) or live channel or slot (#974) seeks with
+  // the shared core's plans, as Android's do; the frame performs the planned
+  // seek.
   relativePlan(delta: bigint): RelativePlan {
     if (!this.active() || this.state !== 'ready') return { outcome: 'unavailable' };
     const value = this.observe();

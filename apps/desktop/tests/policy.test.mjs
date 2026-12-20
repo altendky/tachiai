@@ -47,7 +47,9 @@ test('a provider frame origin serves only its frame pages and their files', () =
   assert.equal(resolveAppAsset(root, `${abema}/harness/abema-app-worker-host.html`), join(root, 'abema-app-worker-host.html'));
   assert.equal(resolveAppAsset(root, `${abema}/harness/assets/app-1.js`), join(root, 'assets', 'app-1.js'));
   assert.equal(resolveAppAsset(root, `${abema}/harness/abema-app-runtime/application.js`), join(root, 'abema-app-runtime', 'application.js'));
-  for (const url of [`${abema}/harness/app.html`, `${abema}/harness/`, `${abema}/harness/index.html`, `${abema}/harness/core/core.wasm`,
+  // The live player's rewind buffer runs on the shared core (#974).
+  assert.equal(resolveAppAsset(root, `${abema}/harness/core/core.wasm`), join(root, 'core', 'core.wasm'));
+  for (const url of [`${abema}/harness/app.html`, `${abema}/harness/`, `${abema}/harness/index.html`, `${abema}/harness/media/a/manifest.mpd`,
     `${abema}/harness/abema-provider-frame.html`, `${abema}/harness/assets`, `${abema}/harness/%2e%2e/secret`, `${abema}/harness/assets/%2e%2e/app.html`,
     'tachiai://abema:1/harness/abema-app-player.html', 'tachiai://u@abema/harness/abema-app-player.html', 'tachiai://twitch/harness/assets/app-1.js'])
     assert.equal(resolveAppAsset(root, url), undefined, url);

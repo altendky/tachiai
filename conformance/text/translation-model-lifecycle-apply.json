@@ -1,0 +1,787 @@
+{
+  "function": "translation_model_lifecycle_apply",
+  "description": "The shared translator's models on a device (the iPhone's BergamotEngine; #950, #991): the records list is fetched once at a time while a switch is on, used for a week and tried again five minutes after a failure; a set is downloaded once at a time while a switch is on, and a pair whose last preparation failed downloads nothing for five minutes; at most two sets stay loaded, the least recently used unloaded first, and a set removed from storage is unloaded.",
+  "cases": [
+    {
+      "name": "no stored list: fetched once while a switch is on, a second caller waits, then kept for a week",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "recordsStored",
+            "fetchedAtMs": null
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 1500
+          },
+          {
+            "kind": "recordsDone",
+            "fetched": true,
+            "nowMs": 2000
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 604801999
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 604802000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "records",
+          "step": "fetch"
+        },
+        {
+          "kind": "records",
+          "step": "wait"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "records",
+          "step": "keep"
+        },
+        {
+          "kind": "records",
+          "step": "fetch"
+        }
+      ]
+    },
+    {
+      "name": "nothing is fetched while every switch is off",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "recordsStored",
+            "fetchedAtMs": null
+          },
+          {
+            "kind": "records",
+            "enabled": false,
+            "nowMs": 1000
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 1000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "records",
+          "step": "keep"
+        },
+        {
+          "kind": "records",
+          "step": "fetch"
+        }
+      ]
+    },
+    {
+      "name": "a stored list is used until it is a week old",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "recordsStored",
+            "fetchedAtMs": 10000
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 604809999
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 604810000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "records",
+          "step": "keep"
+        },
+        {
+          "kind": "records",
+          "step": "fetch"
+        }
+      ]
+    },
+    {
+      "name": "a stored list from the future (the clock moved back) is fetched again",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "recordsStored",
+            "fetchedAtMs": 10000
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 9999
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "records",
+          "step": "fetch"
+        }
+      ]
+    },
+    {
+      "name": "a failed fetch is tried again five minutes later; the list it had is kept meanwhile",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "recordsStored",
+            "fetchedAtMs": 0
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 604800000
+          },
+          {
+            "kind": "recordsDone",
+            "fetched": false,
+            "nowMs": 604800000
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 605099999
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 605100000
+          },
+          {
+            "kind": "recordsDone",
+            "fetched": true,
+            "nowMs": 605100000
+          },
+          {
+            "kind": "records",
+            "enabled": true,
+            "nowMs": 605100001
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "records",
+          "step": "fetch"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "records",
+          "step": "keep"
+        },
+        {
+          "kind": "records",
+          "step": "fetch"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "records",
+          "step": "keep"
+        }
+      ]
+    },
+    {
+      "name": "an installed set is ready, even while every switch is off or after a failure",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "prepareDone",
+            "source": "ja",
+            "target": "en",
+            "ready": false,
+            "nowMs": 1000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": true,
+            "enabled": false,
+            "nowMs": 1000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "ready"
+        }
+      ]
+    },
+    {
+      "name": "nothing is downloaded while every switch is off",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": false,
+            "nowMs": 1000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "install",
+          "step": "notDue"
+        }
+      ]
+    },
+    {
+      "name": "a set is downloaded once at a time: another pair through English waits for it",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "de",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "install",
+            "source": "fr",
+            "target": "de",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1100
+          },
+          {
+            "kind": "installDone",
+            "directory": "translation-models/en-de/3.0-base-memory"
+          },
+          {
+            "kind": "install",
+            "source": "fr",
+            "target": "de",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1200
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "install",
+          "step": "download"
+        },
+        {
+          "kind": "install",
+          "step": "wait"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        }
+      ]
+    },
+    {
+      "name": "a pair's failure holds its downloads for five minutes; other pairs are not held",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "installDone",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          },
+          {
+            "kind": "prepareDone",
+            "source": "ja",
+            "target": "en",
+            "ready": false,
+            "nowMs": 1000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 300999
+          },
+          {
+            "kind": "install",
+            "source": "ko",
+            "target": "en",
+            "directory": "translation-models/ko-en/1.0-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 300999
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 301000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "install",
+          "step": "download"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "notDue"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        }
+      ]
+    },
+    {
+      "name": "any failed preparation holds the pair again, so the five minutes start over",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "prepareDone",
+            "source": "ja",
+            "target": "en",
+            "ready": false,
+            "nowMs": 1000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 2000
+          },
+          {
+            "kind": "prepareDone",
+            "source": "ja",
+            "target": "en",
+            "ready": false,
+            "nowMs": 2000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 301000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 302000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "notDue"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "notDue"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        }
+      ]
+    },
+    {
+      "name": "a ready pair forgets its failure",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "prepareDone",
+            "source": "ja",
+            "target": "en",
+            "ready": false,
+            "nowMs": 1000
+          },
+          {
+            "kind": "prepareDone",
+            "source": "ja",
+            "target": "en",
+            "ready": true,
+            "nowMs": 2000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 2000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        }
+      ]
+    },
+    {
+      "name": "failures are held by pair as the host names it, not by set",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "prepareDone",
+            "source": "ja",
+            "target": "en",
+            "ready": false,
+            "nowMs": 1000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "zh-Hant",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 2000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        }
+      ]
+    },
+    {
+      "name": "two sets stay loaded: the least recently used is unloaded",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "load",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          },
+          {
+            "kind": "loaded",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          },
+          {
+            "kind": "load",
+            "directory": "translation-models/en-de/3.0-base-memory"
+          },
+          {
+            "kind": "loaded",
+            "directory": "translation-models/en-de/3.0-base-memory"
+          },
+          {
+            "kind": "load",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          },
+          {
+            "kind": "load",
+            "directory": "translation-models/en-ja/3.0-base-memory"
+          },
+          {
+            "kind": "loaded",
+            "directory": "translation-models/en-ja/3.0-base-memory"
+          },
+          {
+            "kind": "load",
+            "directory": "translation-models/en-de/3.0-base-memory"
+          },
+          {
+            "kind": "loaded",
+            "directory": "translation-models/en-de/3.0-base-memory"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "load",
+          "step": "load"
+        },
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "load",
+          "step": "load"
+        },
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "load",
+          "step": "loaded"
+        },
+        {
+          "kind": "load",
+          "step": "load"
+        },
+        {
+          "kind": "unload",
+          "directories": [
+            "translation-models/en-de/3.0-base-memory"
+          ]
+        },
+        {
+          "kind": "load",
+          "step": "load"
+        },
+        {
+          "kind": "unload",
+          "directories": [
+            "translation-models/ja-en/3.1-base-memory"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a set loaded again is kept once",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "loaded",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          },
+          {
+            "kind": "loaded",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          },
+          {
+            "kind": "loaded",
+            "directory": "translation-models/en-de/3.0-base-memory"
+          },
+          {
+            "kind": "loaded",
+            "directory": "translation-models/en-ja/3.0-base-memory"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "unload",
+          "directories": [
+            "translation-models/ja-en/3.1-base-memory"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a removed set is unloaded; one not loaded needs nothing",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "loaded",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          },
+          {
+            "kind": "removed",
+            "directory": "translation-models/en-de/3.0-base-memory"
+          },
+          {
+            "kind": "removed",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          },
+          {
+            "kind": "load",
+            "directory": "translation-models/ja-en/3.1-base-memory"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "unload",
+          "directories": [
+            "translation-models/ja-en/3.1-base-memory"
+          ]
+        },
+        {
+          "kind": "load",
+          "step": "load"
+        }
+      ]
+    }
+  ]
+}

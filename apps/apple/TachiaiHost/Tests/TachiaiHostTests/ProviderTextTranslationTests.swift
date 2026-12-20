@@ -189,6 +189,20 @@ final class ProviderTextTranslationTests: XCTestCase {
         XCTAssertEqual(translation.display("Bonjour", source(twitch)), "Bonjour")
     }
 
+    /// The shared translator fetches nothing, not even the models list,
+    /// while every switch is off (the core's model lifecycle).
+    func testTheSharedTranslatorFetchesNothingWhileOff() async throws {
+        let root = directory.appending(path: "models")
+        let engine = BergamotEngine(root: root)
+        let target = await engine.supports(target: "en", enabled: false)
+        XCTAssertNil(target)
+        do {
+            try await engine.prepare(source: "ja", target: "en", enabled: false)
+            XCTFail("prepared while off")
+        } catch {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+    }
+
     /// A configured stream's title on the streams screen.
     func testAConfiguredStreamIsShownTranslated() async throws {
         _ = try await ConfiguredStreamStore(twitch, records: records).write(.add(entry: FindStreamsEntry(

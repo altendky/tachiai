@@ -135,6 +135,8 @@ fn opaque_call(
         "translation_model_download_new" => translation_model_download_new(call.arg("file")?),
         "translator_state_new" => translator_state_new(call.arg("cache_entries")?),
         "frame_text_model_download_new" => frame_text_model_download_new(call.arg("file")?),
+        "translation_model_lifecycle_new" => translation_model_lifecycle_new(),
+        "frame_text_model_lifecycle_new" => frame_text_model_lifecycle_new(),
         other => return Err(format!("`{other}` returns no handle")),
     };
     call.finish()?;
@@ -155,6 +157,12 @@ fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, Str
         "frame_text_model_download_progress" => {
             output(frame_text_model_download_progress(opaque_ref(handle)?))
         }
+        "translation_model_lifecycle_loaded" => {
+            output(translation_model_lifecycle_loaded(opaque_ref(handle)?))
+        }
+        "frame_text_model_lifecycle_failed_at" => {
+            output(frame_text_model_lifecycle_failed_at(opaque_ref(handle)?))
+        }
         other => Err(format!("`{other}` is not a view")),
     }
 }
@@ -169,6 +177,8 @@ const OPAQUE_FUNCTIONS: &[&str] = &[
     "translation_model_download_new",
     "translator_state_new",
     "frame_text_model_download_new",
+    "translation_model_lifecycle_new",
+    "frame_text_model_lifecycle_new",
 ];
 
 fn output<T: Serialize>(value: T) -> Result<Value, String> {
@@ -546,6 +556,10 @@ functions! {
     translation_model_installed_text(set);
     translation_model_installed(set, marker);
     translation_model_stale(sets, directories);
+    translation_model_records_accepted(#[bytes] body);
+    translation_model_fetch_allowed(file);
+    translation_model_fetched_accepted(file, size);
+    translation_model_engine_files(set);
     translation_model_download_push(#[opaque] download, #[bytes] bytes, last) -> Result bytes;
     translation_model_download_progress(#[opaque] download);
     // The shared text recognizer's models (#1751).
@@ -558,6 +572,13 @@ functions! {
     frame_text_model_redirect_allowed(set, from, to);
     frame_text_model_download_push(#[opaque] download, #[bytes] bytes, last) -> Result;
     frame_text_model_download_progress(#[opaque] download);
+    frame_text_model_fetch_allowed(file);
+    frame_text_model_engine_files(set);
+    // The models' lifecycle on a device (#950, #991).
+    translation_model_lifecycle_apply(#[opaque] state, operations);
+    translation_model_lifecycle_loaded(#[opaque] state);
+    frame_text_model_lifecycle_apply(#[opaque] state, operations);
+    frame_text_model_lifecycle_failed_at(#[opaque] state);
     // Seek-preview tiles (#1383).
     scrub_sheet_geometry_valid(geometry);
     scrub_tile_at(geometry, position_ms, duration_ms);

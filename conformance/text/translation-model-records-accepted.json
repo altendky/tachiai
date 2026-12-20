@@ -1,0 +1,60 @@
+{
+  "function": "translation_model_records_accepted",
+  "description": "The records list a host keeps from a fetch that answered 200 (#1751; #950, #991): the body as text when it is at most records_max_bytes, UTF-8 and a list the rules read; null refuses it and the host keeps the list it had.",
+  "cases": [
+    {
+      "name": "the list as fetched",
+      "input": {
+        "body": {
+          "utf8": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261},{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910177831,\"version\":\"3.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"c0c9f2e48979f022e16271049d96dbef9aa28f8fddc2d1db8fa0c399dec903f7\",\"size\":41929252,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/53a52e41-5abb-4705-9ba8-8dbc07614bdc.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"a9bf800679bba570520e1161d7b4fbfcb957add32ca35812134add85689752ad\",\"decompressedSize\":59504955,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"52665517-29d7-49db-a6e8-6f2229802a9c\",\"last_modified\":1758912286258},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910176241,\"version\":\"3.0\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/2566c4c6-4b9f-4d94-8898-38dbda231813.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"0c260b40-456f-4af1-9155-1f1854d20dc8\",\"last_modified\":1758912286255},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910174244,\"version\":\"3.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"e6715f3e8a9d2ff08004b8185305de73906d7c31352f99a7f0424b4bf96a9422\",\"size\":3358329,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/3fe6eec6-c9fa-4262-85d1-a773ece70b6c.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"8f858a72fcbaa476c582577b04d6f5f89d645d2335b0b4a794c2706d4b1f75ff\",\"decompressedSize\":9346816,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"380243ef-c378-4af2-a8ec-75bda5ff0afd\",\"last_modified\":1758912286252}]}"
+        }
+      },
+      "expected": "{\"data\":[{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910216835,\"version\":\"3.1\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91\",\"size\":31973916,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302\",\"decompressedSize\":43977787,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"cfa3fd50-8bd4-4770-bae4-8e7e640aa9e3\",\"last_modified\":1758912286268},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910215162,\"version\":\"3.1\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"f921a605-3891-4f85-abad-0fda6863ced9\",\"last_modified\":1758912286265},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910212981,\"version\":\"3.1\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e\",\"size\":3359102,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base-memory\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4\",\"decompressedSize\":9348172,\"filter_expression\":\"env.appinfo.OS == 'Android'\",\"id\":\"bc580bcb-264f-42cb-940e-4ace66b320c7\",\"last_modified\":1758912286261},{\"name\":\"model.jaen.intgemm.alphas.bin\",\"schema\":1758910177831,\"version\":\"3.0\",\"fileType\":\"model\",\"attachment\":{\"hash\":\"c0c9f2e48979f022e16271049d96dbef9aa28f8fddc2d1db8fa0c399dec903f7\",\"size\":41929252,\"filename\":\"model.jaen.intgemm.alphas.bin.zst\",\"location\":\"main-workspace/translations-models-v2/53a52e41-5abb-4705-9ba8-8dbc07614bdc.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"a9bf800679bba570520e1161d7b4fbfcb957add32ca35812134add85689752ad\",\"decompressedSize\":59504955,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"52665517-29d7-49db-a6e8-6f2229802a9c\",\"last_modified\":1758912286258},{\"name\":\"vocab.jaen.spm\",\"schema\":1758910176241,\"version\":\"3.0\",\"fileType\":\"vocab\",\"attachment\":{\"hash\":\"f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc\",\"size\":617539,\"filename\":\"vocab.jaen.spm.zst\",\"location\":\"main-workspace/translations-models-v2/2566c4c6-4b9f-4d94-8898-38dbda231813.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919\",\"decompressedSize\":1443222,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"0c260b40-456f-4af1-9155-1f1854d20dc8\",\"last_modified\":1758912286255},{\"name\":\"lex.50.50.jaen.s2t.bin\",\"schema\":1758910174244,\"version\":\"3.0\",\"fileType\":\"lex\",\"attachment\":{\"hash\":\"e6715f3e8a9d2ff08004b8185305de73906d7c31352f99a7f0424b4bf96a9422\",\"size\":3358329,\"filename\":\"lex.50.50.jaen.s2t.bin.zst\",\"location\":\"main-workspace/translations-models-v2/3fe6eec6-c9fa-4262-85d1-a773ece70b6c.zst\",\"mimetype\":\"application/zstd\"},\"architecture\":\"base\",\"sourceLanguage\":\"ja\",\"targetLanguage\":\"en\",\"decompressedHash\":\"8f858a72fcbaa476c582577b04d6f5f89d645d2335b0b4a794c2706d4b1f75ff\",\"decompressedSize\":9346816,\"filter_expression\":\"env.appinfo.OS != 'Android'\",\"id\":\"380243ef-c378-4af2-a8ec-75bda5ff0afd\",\"last_modified\":1758912286252}]}"
+    },
+    {
+      "name": "an empty list",
+      "input": {
+        "body": {
+          "utf8": "{\"data\":[]}"
+        }
+      },
+      "expected": "{\"data\":[]}"
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "body": {
+          "utf8": "<html></html>"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "no data list",
+      "input": {
+        "body": {
+          "utf8": "{\"records\":[]}"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "not UTF-8",
+      "input": {
+        "body": {
+          "hex": "7b2264617461223a5bff5d7d"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "body": {
+          "hex": ""
+        }
+      },
+      "expected": null
+    }
+  ]
+}

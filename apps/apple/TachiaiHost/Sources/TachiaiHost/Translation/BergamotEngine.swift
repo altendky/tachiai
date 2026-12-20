@@ -5,30 +5,31 @@ import TachiaiCore
 /// The shared translator (#1751): Firefox's models, chosen, fetched, checked
 /// and named by the core's rules (`translation_model_*`), translated with
 /// the core's Bergamot (`TextTranslator`) and identified with the core's
-/// language identification. Models are fetched only while a translation
-/// switch is on, from Mozilla's servers the core names, over the system
-/// network, never a provider's route, as Android's ML Kit models are. Text
-/// and translations stay in memory; nothing here logs them.
+/// language identification. The core's lifecycle
+/// (`translation_model_lifecycle_*`) decides when the models list is
+/// fetched, when a pair's sets are downloaded or tried again and which sets
+/// stay loaded; this actor does the requests, the files and the engine
+/// calls. Models are fetched only while a translation switch is on, from
+/// Mozilla's servers the core names, over the system network, never a
+/// provider's route, as Android's ML Kit models are. Text and translations
+/// stay in memory; nothing here logs them.
 public actor BergamotEngine: TextTranslationEngine {
     private let root: URL
     private let session: URLSession
     private let limits = translationModelLimits()
     private let clock: @Sendable () -> Int64
 
-    /// The models list as fetched, and when.
+    /// The models list as fetched.
     private var records: String?
-    private var recordsFetchedMs: Int64?
-    private var recordsFailedMs: Int64?
     private var recordsRead = false
     private var fetching: Task<Void, Never>?
-    /// A pair's last failed download.
-    private var failedMs: [String: Int64] = [:]
+    /// When to fetch the list, each pair's last failure, the downloads under
+    /// way and which sets stay loaded.
+    private let lifecycle = translationModelLifecycleNew()
     /// Each set's installation under way, by directory.
     private var installing: [String: Task<Void, any Error>] = [:]
-    /// Loaded models, most recently used last; a pair through English needs
-    /// two.
-    private var loaded: [(directory: String, translator: TextTranslator)] = []
-    private static let loadedLimit = 2
+    /// Loaded models by directory; the lifecycle names those to unload.
+    private var translators: [String: TextTranslator] = [:]
 
     /// Models are kept under `root` (the app's Application Support), outside
     /// backups.
@@ -65,14 +66,13 @@ public actor BergamotEngine: TextTranslationEngine {
     }
 
     public func prepare(source: String, target: String, enabled: Bool) async throws {
-        let pair = "\(source)>\(target)"
         do {
             for set in try await sets(source, target, enabled: enabled) {
-                try await install(set, pair: pair, enabled: enabled)
+                try await install(set, source: source, target: target, enabled: enabled)
             }
-            failedMs[pair] = nil
+            step(.prepareDone(source: source, target: target, ready: true, nowMs: clock()))
         } catch {
-            failedMs[pair] = clock()
+            step(.prepareDone(source: source, target: target, ready: false, nowMs: clock()))
             log("MODEL_FAILED")
             throw error
         }
@@ -90,45 +90,48 @@ public actor BergamotEngine: TextTranslationEngine {
 
     // MARK: The models list
 
-    /// The list as stored, fetched again once a week while a switch is on.
+    /// The list as stored, fetched again when the lifecycle says so (once a
+    /// week while a switch is on).
     private func recordsList(enabled: Bool) async -> String? {
         if !recordsRead {
             recordsRead = true
+            var fetchedMs: Int64?
             let file = url(limits.recordsPath)
             if let data = try? Data(contentsOf: file), let text = String(data: data, encoding: .utf8) {
                 records = text
-                recordsFetchedMs = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                fetchedMs = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
                     .map { Int64($0.timeIntervalSince1970 * 1000) }
             }
+            step(.recordsStored(fetchedAtMs: fetchedMs))
         }
-        let now = clock()
-        if translationModelRecordsDue(fetchedAtMs: recordsFetchedMs, nowMs: now),
-           translationModelDownloadDue(enabled: enabled, failedAtMs: recordsFailedMs, nowMs: now)
-        {
-            if fetching == nil { fetching = Task { await fetchRecords() } }
-            await fetching?.value
+        guard case .records(let next) = step(.records(enabled: enabled, nowMs: clock())) else { return records }
+        switch next {
+        case .keep: break
+        case .wait: await fetching?.value
+        case .fetch:
+            let work = Task { await fetchRecords() }
+            fetching = work
+            await work.value
             fetching = nil
         }
         return records
     }
 
+    /// Fetches the list, keeps it only when the core accepts it, then tells
+    /// the lifecycle.
     private func fetchRecords() async {
         do {
             guard let address = URL(string: limits.recordsUrl) else { throw Failure.address }
             let (data, response) = try await session.data(from: address)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= Int(limits.recordsMaxBytes),
-                  let text = String(data: data, encoding: .utf8)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, let text = translationModelRecordsAccepted(body: data)
             else { throw Failure.answer }
-            // Refuses a list the rules cannot read.
-            _ = try translationModelTargetSupported(records: text, target: "en", lowMemory: true)
             try directory(url(limits.directory))
             try data.write(to: url(limits.recordsPath), options: .atomic)
             records = text
-            recordsFetchedMs = clock()
-            recordsFailedMs = nil
+            step(.recordsDone(fetched: true, nowMs: clock()))
             log("RECORDS_READY")
         } catch {
-            recordsFailedMs = clock()
+            step(.recordsDone(fetched: false, nowMs: clock()))
             log("RECORDS_FAILED")
         }
     }
@@ -147,16 +150,28 @@ public actor BergamotEngine: TextTranslationEngine {
     // MARK: The files
 
     /// Downloads and checks a set's files unless its marker says they are in
-    /// place, then removes the pair's other versions.
-    private func install(_ set: TranslationModelSet, pair: String, enabled: Bool) async throws {
-        if installed(set) { return }
-        guard translationModelDownloadDue(enabled: enabled, failedAtMs: failedMs[pair], nowMs: clock()) else {
-            throw Failure.notDue
+    /// place, when the lifecycle allows, then removes the pair's other
+    /// versions.
+    private func install(_ set: TranslationModelSet, source: String, target: String, enabled: Bool) async throws {
+        let outcome = step(
+            .install(
+                source: source, target: target, directory: set.directory, installed: installed(set), enabled: enabled,
+                nowMs: clock()))
+        guard case .install(let next) = outcome else { throw Failure.notDue }
+        switch next {
+        case .ready: return
+        case .notDue: throw Failure.notDue
+        case .wait:
+            guard let running = installing[set.directory] else { throw Failure.notDue }
+            return try await running.value
+        case .download: break
         }
-        if let running = installing[set.directory] { return try await running.value }
         let work = Task { try await download(set) }
         installing[set.directory] = work
-        defer { installing[set.directory] = nil }
+        defer {
+            installing[set.directory] = nil
+            step(.installDone(directory: set.directory))
+        }
         try await work.value
         removeStale(set)
         log("MODEL_READY")
@@ -183,12 +198,12 @@ public actor BergamotEngine: TextTranslationEngine {
     /// Fetches one file compressed to a temporary file, then decompresses it
     /// through the core, which checks both forms' sizes and SHA-256.
     private func download(_ file: TranslationModelFile) async throws {
-        guard file.url.hasPrefix(limits.attachmentsUrl), let address = URL(string: file.url) else { throw Failure.address }
+        guard translationModelFetchAllowed(file: file), let address = URL(string: file.url) else { throw Failure.address }
         let (fetched, response) = try await session.download(from: address)
         defer { try? FileManager.default.removeItem(at: fetched) }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.answer }
-        let size = (try? fetched.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1
-        guard size >= 0, Int64(size) <= file.size, file.size <= limits.fileMaxBytes else { throw Failure.answer }
+        let size = (try? fetched.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+        guard translationModelFetchedAccepted(file: file, size: size) else { throw Failure.answer }
         let target = url(file.path)
         let partial = target.appendingPathExtension("part")
         FileManager.default.createFile(atPath: partial.path, contents: nil)
@@ -224,7 +239,7 @@ public actor BergamotEngine: TextTranslationEngine {
             }
         }
         for stale in translationModelStale(sets: [set], directories: found) {
-            unload(stale)
+            unload(step(.removed(directory: stale)))
             try? FileManager.default.removeItem(at: url(stale))
         }
     }
@@ -232,31 +247,29 @@ public actor BergamotEngine: TextTranslationEngine {
     // MARK: Loaded models
 
     private func load(_ set: TranslationModelSet) throws -> TextTranslator {
-        if let index = loaded.firstIndex(where: { $0.directory == set.directory }) {
-            let entry = loaded.remove(at: index)
-            loaded.append(entry)
-            return entry.translator
+        if case .load(.loaded) = step(.load(directory: set.directory)), let translator = translators[set.directory] {
+            return translator
         }
-        guard installed(set) else { throw Failure.notInstalled }
-        func path(_ type: TranslationModelFileType) -> String? {
-            set.files.first { $0.fileType == type }.map { url($0.path).path }
-        }
-        guard let model = path(.model), let shortlist = path(.shortlist),
-              let source = path(.vocabulary) ?? path(.sourceVocabulary), let target = path(.vocabulary) ?? path(.targetVocabulary)
-        else { throw Failure.notInstalled }
+        guard installed(set), let files = translationModelEngineFiles(set: set) else { throw Failure.notInstalled }
         let translator = try TextTranslator(
-            files: TextTranslatorFiles(model: model, shortlist: shortlist, sourceVocabulary: source, targetVocabulary: target))
-        loaded.append((set.directory, translator))
-        while loaded.count > Self.loadedLimit { loaded.removeFirst().translator.unload() }
+            files: TextTranslatorFiles(
+                model: url(files.model).path, shortlist: url(files.shortlist).path,
+                sourceVocabulary: url(files.sourceVocabulary).path, targetVocabulary: url(files.targetVocabulary).path))
+        translators[set.directory] = translator
+        unload(step(.loaded(directory: set.directory)))
         return translator
     }
 
-    private func unload(_ directory: String) {
-        loaded.removeAll { entry in
-            guard entry.directory == directory else { return false }
-            entry.translator.unload()
-            return true
-        }
+    /// Unloads the sets the lifecycle names.
+    private func unload(_ outcome: TranslationModelLifecycleOutcome) {
+        guard case .unload(let directories) = outcome else { return }
+        for directory in directories { translators.removeValue(forKey: directory)?.unload() }
+    }
+
+    /// Applies one operation to the lifecycle.
+    @discardableResult
+    private func step(_ operation: TranslationModelLifecycleOperation) -> TranslationModelLifecycleOutcome {
+        translationModelLifecycleApply(state: lifecycle, operations: [operation])[0]
     }
 
     // MARK: Storage

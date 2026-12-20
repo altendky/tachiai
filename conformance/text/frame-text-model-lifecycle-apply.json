@@ -1,0 +1,172 @@
+{
+  "function": "frame_text_model_lifecycle_apply",
+  "description": "The text recognizer's models on a device (the iPhone's FrameTextModels; #950, #991): installed models are ready; otherwise they are downloaded once at a time while Translate text in video is on, and not for five minutes after a failed download.",
+  "cases": [
+    {
+      "name": "installed models are ready, even while off",
+      "input": {
+        "state": {
+          "$call": "frame_text_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "install",
+            "installed": true,
+            "enabled": false,
+            "nowMs": 1000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "install",
+          "step": "ready"
+        }
+      ]
+    },
+    {
+      "name": "nothing is downloaded while off",
+      "input": {
+        "state": {
+          "$call": "frame_text_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "install",
+            "installed": false,
+            "enabled": false,
+            "nowMs": 1000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "install",
+          "step": "notDue"
+        }
+      ]
+    },
+    {
+      "name": "downloaded once at a time; a second caller waits",
+      "input": {
+        "state": {
+          "$call": "frame_text_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "install",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "install",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1100
+          },
+          {
+            "kind": "installDone",
+            "ready": true,
+            "nowMs": 2000
+          },
+          {
+            "kind": "install",
+            "installed": true,
+            "enabled": true,
+            "nowMs": 2000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "install",
+          "step": "download"
+        },
+        {
+          "kind": "install",
+          "step": "wait"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "ready"
+        }
+      ]
+    },
+    {
+      "name": "a failed download holds the next for five minutes; success forgets it",
+      "input": {
+        "state": {
+          "$call": "frame_text_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "install",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "installDone",
+            "ready": false,
+            "nowMs": 1000
+          },
+          {
+            "kind": "install",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 300999
+          },
+          {
+            "kind": "install",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 301000
+          },
+          {
+            "kind": "installDone",
+            "ready": true,
+            "nowMs": 301000
+          },
+          {
+            "kind": "install",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 301001
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "install",
+          "step": "download"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "notDue"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        }
+      ]
+    }
+  ]
+}

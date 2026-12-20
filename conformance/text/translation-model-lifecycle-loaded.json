@@ -1,0 +1,16 @@
+{
+  "function": "translation_model_lifecycle_loaded",
+  "description": "The loaded sets' directories, least recently used first (#950, #991).",
+  "cases": [
+    {
+      "name": "nothing loaded yet",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        }
+      },
+      "expected": []
+    }
+  ]
+}

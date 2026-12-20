@@ -1,6 +1,6 @@
 {
   "function": "translation_model_lifecycle_apply",
-  "description": "The shared translator's models on a device (the iPhone's BergamotEngine; #950, #991): the records list is fetched once at a time while a switch is on, used for a week and tried again five minutes after a failure; a set is downloaded once at a time while a switch is on, and a pair whose last preparation failed downloads nothing for five minutes; at most two sets stay loaded, the least recently used unloaded first, and a set removed from storage is unloaded.",
+  "description": "The shared translator's models on a device (the iPhone's BergamotEngine; #950, #991): the records list is fetched once at a time while a switch is on, used for a week and tried again five minutes after a failure; a set is downloaded once at a time while a switch is on, and a pair whose download failed (it started it or waited for it) downloads nothing for five minutes, a preparation refused meanwhile not holding it again (#1872); at most two sets stay loaded, the least recently used unloaded first, and a set removed from storage is unloaded.",
   "cases": [
     {
       "name": "no stored list: fetched once while a switch is on, a second caller waits, then kept for a week",
@@ -252,10 +252,18 @@
         },
         "operations": [
           {
-            "kind": "prepareDone",
+            "kind": "install",
             "source": "ja",
             "target": "en",
-            "ready": false,
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "installDone",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
             "nowMs": 1000
           },
           {
@@ -271,6 +279,10 @@
       },
       "expected": [
         {
+          "kind": "install",
+          "step": "download"
+        },
+        {
           "kind": "done"
         },
         {
@@ -280,7 +292,7 @@
       ]
     },
     {
-      "name": "nothing is downloaded while every switch is off",
+      "name": "nothing is downloaded while every switch is off, and that holds nothing",
       "input": {
         "state": {
           "$call": "translation_model_lifecycle_new",
@@ -295,6 +307,15 @@
             "installed": false,
             "enabled": false,
             "nowMs": 1000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
           }
         ]
       },
@@ -302,6 +323,10 @@
         {
           "kind": "install",
           "step": "notDue"
+        },
+        {
+          "kind": "install",
+          "step": "download"
         }
       ]
     },
@@ -333,14 +358,16 @@
           },
           {
             "kind": "installDone",
-            "directory": "translation-models/en-de/3.0-base-memory"
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": true,
+            "nowMs": 1200
           },
           {
             "kind": "install",
             "source": "fr",
             "target": "de",
             "directory": "translation-models/en-de/3.0-base-memory",
-            "installed": false,
+            "installed": true,
             "enabled": true,
             "nowMs": 1200
           }
@@ -360,7 +387,7 @@
         },
         {
           "kind": "install",
-          "step": "download"
+          "step": "ready"
         }
       ]
     },
@@ -383,13 +410,8 @@
           },
           {
             "kind": "installDone",
-            "directory": "translation-models/ja-en/3.1-base-memory"
-          },
-          {
-            "kind": "prepareDone",
-            "source": "ja",
-            "target": "en",
-            "ready": false,
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
             "nowMs": 1000
           },
           {
@@ -430,9 +452,6 @@
           "kind": "done"
         },
         {
-          "kind": "done"
-        },
-        {
           "kind": "install",
           "step": "notDue"
         },
@@ -447,7 +466,7 @@
       ]
     },
     {
-      "name": "any failed preparation holds the pair again, so the five minutes start over",
+      "name": "a preparation refused while the pair is held does not hold it again: the download is tried five minutes after the failure",
       "input": {
         "state": {
           "$call": "translation_model_lifecycle_new",
@@ -455,10 +474,18 @@
         },
         "operations": [
           {
-            "kind": "prepareDone",
+            "kind": "install",
             "source": "ja",
             "target": "en",
-            "ready": false,
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "installDone",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
             "nowMs": 1000
           },
           {
@@ -471,11 +498,22 @@
             "nowMs": 2000
           },
           {
-            "kind": "prepareDone",
+            "kind": "install",
             "source": "ja",
             "target": "en",
-            "ready": false,
-            "nowMs": 2000
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 150000
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "en",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 300999
           },
           {
             "kind": "install",
@@ -485,19 +523,14 @@
             "installed": false,
             "enabled": true,
             "nowMs": 301000
-          },
-          {
-            "kind": "install",
-            "source": "ja",
-            "target": "en",
-            "directory": "translation-models/ja-en/3.1-base-memory",
-            "installed": false,
-            "enabled": true,
-            "nowMs": 302000
           }
         ]
       },
       "expected": [
+        {
+          "kind": "install",
+          "step": "download"
+        },
         {
           "kind": "done"
         },
@@ -506,7 +539,8 @@
           "step": "notDue"
         },
         {
-          "kind": "done"
+          "kind": "install",
+          "step": "notDue"
         },
         {
           "kind": "install",
@@ -519,7 +553,7 @@
       ]
     },
     {
-      "name": "a ready pair forgets its failure",
+      "name": "a pair that waited for a failed download is held too",
       "input": {
         "state": {
           "$call": "translation_model_lifecycle_new",
@@ -527,17 +561,105 @@
         },
         "operations": [
           {
-            "kind": "prepareDone",
+            "kind": "install",
             "source": "ja",
-            "target": "en",
-            "ready": false,
+            "target": "de",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "enabled": true,
             "nowMs": 1000
           },
           {
-            "kind": "prepareDone",
+            "kind": "install",
+            "source": "fr",
+            "target": "de",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1100
+          },
+          {
+            "kind": "installDone",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "nowMs": 1200
+          },
+          {
+            "kind": "install",
+            "source": "ja",
+            "target": "de",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 2000
+          },
+          {
+            "kind": "install",
+            "source": "fr",
+            "target": "de",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 301199
+          },
+          {
+            "kind": "install",
+            "source": "fr",
+            "target": "de",
+            "directory": "translation-models/en-de/3.0-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 301200
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "install",
+          "step": "download"
+        },
+        {
+          "kind": "install",
+          "step": "wait"
+        },
+        {
+          "kind": "done"
+        },
+        {
+          "kind": "install",
+          "step": "notDue"
+        },
+        {
+          "kind": "install",
+          "step": "notDue"
+        },
+        {
+          "kind": "install",
+          "step": "download"
+        }
+      ]
+    },
+    {
+      "name": "a set installed holds nothing",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "install",
             "source": "ja",
             "target": "en",
-            "ready": true,
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "installDone",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": true,
             "nowMs": 2000
           },
           {
@@ -553,7 +675,8 @@
       },
       "expected": [
         {
-          "kind": "done"
+          "kind": "install",
+          "step": "download"
         },
         {
           "kind": "done"
@@ -573,10 +696,18 @@
         },
         "operations": [
           {
-            "kind": "prepareDone",
+            "kind": "install",
             "source": "ja",
             "target": "en",
-            "ready": false,
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
+            "enabled": true,
+            "nowMs": 1000
+          },
+          {
+            "kind": "installDone",
+            "directory": "translation-models/ja-en/3.1-base-memory",
+            "installed": false,
             "nowMs": 1000
           },
           {
@@ -591,6 +722,10 @@
         ]
       },
       "expected": [
+        {
+          "kind": "install",
+          "step": "download"
+        },
         {
           "kind": "done"
         },

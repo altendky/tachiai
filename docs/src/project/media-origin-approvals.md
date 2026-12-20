@@ -407,9 +407,11 @@ admits for the slot or program it names (`abema_timeline_sprite_possible`),
 and Twitch's with the Twitch media rule that already admits replay
 storage's hosts. The page's `connect-src` adds
 `https://image.p-c2-x.abema-tv.com`; its existing `https://*.cloudfront.net`
-entry is wider than the storyboard rule, which the viewer's own check
-(`twitch_storyboard_sprite_allowed`) keeps. The plain browser build fetches
-no previews.
+entry, approved on 2026-12-13 for Twitch replay video, also covers the
+storyboard JSON and sheets by the user's decision of 2026-12-20
+([#956](https://github.com/altendky/tachiai/issues/956#issuecomment-7894297233)). It is wider than the storyboard rule, which the viewer's own
+check (`twitch_storyboard_sprite_allowed`) keeps. The plain browser build
+fetches no previews.
 
 ### Twitch storyboard hosts on imported routes — 2026-11-24
 

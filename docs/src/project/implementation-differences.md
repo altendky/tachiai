@@ -471,9 +471,8 @@ ABEMA's sprites with a rule of their own (`abema-timeline-sprite`, by
 its Twitch media rule, and the page's content security policy lists
 ABEMA's image host ([approval](media-origin-approvals.md#scrub-preview-image-hosts--2026-11-24)).
 The plain browser build cannot read either host, so it shows no scrub
-previews. That difference has no user approval yet and is not in the
-[UX variation register](ux-variations.md); it waits for the user's
-decision on #956.
+previews (UX-045, approved on 2026-12-20 on [#956](https://github.com/altendky/tachiai/issues/956#issuecomment-7894297233); the plain browser
+build is deferred as a whole, [#1907](https://github.com/altendky/tachiai/issues/1907)).
 
 Android keeps its provider registry, each instance's stream list, the viewer
 selection, the provider text settings and the saved route profiles as the

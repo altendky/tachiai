@@ -47,10 +47,17 @@ export class DesktopAbemaPlayback {
   async readiness(instanceId: string, signal: AbortSignal, renewing: () => void): Promise<AbemaAccountReadiness> {
     const token = crypto.randomUUID();
     this.renewing.set(token, () => { if (!signal.aborted) renewing(); });
-    const stop = () => { void this.bridge.cancel(token).catch(() => {}); };
+    // A stop ends the wait at once, as Android drops its pending check; main
+    // is told to stop waiting too.
+    let stop = () => {};
+    const stopped = new Promise<undefined>(resolve => {
+      stop = () => { void this.bridge.cancel(token).catch(() => {}); resolve(undefined); };
+    });
     signal.addEventListener('abort', stop, { once: true });
     try {
-      const answer = record(await this.bridge.readiness(instanceId, token))?.readiness;
+      if (signal.aborted) return 'temporaryFailure';
+      const answer = record(await Promise.race([this.bridge.readiness(instanceId, token), stopped]))?.readiness;
+      if (signal.aborted) return 'temporaryFailure';
       return (READINESS as readonly unknown[]).includes(answer) ? answer as AbemaAccountReadiness : 'failure';
     } catch { return 'failure'; }
     finally { this.renewing.delete(token); signal.removeEventListener('abort', stop); }

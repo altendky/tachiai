@@ -236,6 +236,10 @@ export class BrowserAppPlayback implements AppPlayback {
     // its message. Desktop only: a browser has no saved ABEMA account.
     const abemaPlayback = desktopAbemaPlayback();
     for (const { instanceId } of abemaPlayback ? instances.filter(instance => instance.service === 'abema') : []) {
+      // Only an instance whose walk chose a route, as Android's targets: a
+      // failed ABEMA startup fails its own feed in the viewer.
+      const walked = this.routes.walk?.('abema');
+      if (walked?.instanceId === instanceId && walked.status.kind !== 'using' && walked.status.kind !== 'usingSignIn') continue;
       const readiness = await abemaPlayback!.readiness(instanceId, startup?.signal ?? this.page.signal,
         () => startup?.notice?.(renderText(core.abemaAccountReadinessText('handoff')!)));
       if (startup?.signal.aborted) { begun.cancel(); throw Error('Playback stopped.'); }
@@ -393,7 +397,7 @@ export class BrowserAppPlayback implements AppPlayback {
               readiness = await abemaPlayback.readiness(source.instanceId, signal,
                 () => { if (entry.accountCheck?.attempt === attempt) { entry.accountCheck.renewing = true; changed(); } });
             } finally { if (entry.accountCheck?.attempt === attempt) entry.accountCheck = undefined; changed(); }
-            if (readiness !== 'ready' && !signal.aborted) {
+            if (readiness !== 'ready' && !signal.aborted && entry.attempt === attempt) {
               entry.accountMessage = { attempt, text: renderText(core.abemaAccountReadinessText(readiness)!) };
               entry.session?.impose({ stage: 'account', phase: 'setup', reason: 'abema-account-unavailable',
                 ...(readiness === 'temporaryFailure' ? { transientPreparation: true } : {}) });
@@ -401,10 +405,11 @@ export class BrowserAppPlayback implements AppPlayback {
             return routedReady;
           };
           return routedSession(new AbemaProviderFrame(publicSource, core, changed, requestSignal => {
-            // The saved account's lease ends when the feed's attempt does;
-            // main ending it (Forget, another sign-in, its expiry, a lapsed
-            // Premium) fails the feed, as Android's account monitor does.
-            const account = abemaPlayback?.link(source.instanceId, signal, () => {
+            // The saved account's lease ends with the feed's player (its
+            // lifetime, `requestSignal`) or attempt; main ending it (Forget,
+            // another sign-in, its expiry, a lapsed Premium) fails the feed,
+            // as Android's account monitor does.
+            const account = abemaPlayback?.link(source.instanceId, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), () => {
               if (entry.attempt === attempt) entry.session?.impose({ stage: 'account', phase: 'media', reason: 'abema-account-unavailable' });
             });
             const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), outcomes: core,

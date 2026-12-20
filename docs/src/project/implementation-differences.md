@@ -2854,7 +2854,7 @@ playback requests, as it passes a guest's.
 
 The rules are the shared core's, run in main through its Node build. Before
 the viewer opens, Watch runs Android's readiness for each selected ABEMA
-instance after its routes are chosen: an expired account is renewed first,
+instance whose route walk chose a route: an expired account is renewed first,
 with **Renewing the remembered ABEMA account…** on the picker, and one that is
 not ready stops Watch with the core's readiness message
 (`abema_account_readiness_text`, through `abema_readiness_screen`). A feed's

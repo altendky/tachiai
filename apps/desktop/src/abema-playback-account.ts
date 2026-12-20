@@ -60,8 +60,8 @@ export interface AbemaPlaybackClock {
 interface Lease {
   id: string;
   instanceId: string;
-  // The saved account the feed plays with: its grant until it ends, or a
-  // renewal's same-account successor of it.
+  // The saved account the feed plays with: its grant, then each renewal's
+  // same-account successor of it as main's checks find it.
   record: StoredAbemaAccount;
   mediaToken: string;
   // A broadcast slot's authority from the account's subscription (#1813).
@@ -107,8 +107,12 @@ export class AbemaPlaybackAccounts {
     if (!validAbemaInstanceId(instanceId)) throw new AbemaAccountError('REFUSED');
     let shown = false;
     const deadline = this.clock.now() + this.limits.renewalMs;
-    return this.host.readiness(instanceId, deadline, () => !signal.aborted && !this.closed && this.clock.now() < deadline,
+    const ready = this.host.readiness(instanceId, deadline, () => !signal.aborted && !this.closed && this.clock.now() < deadline,
       () => { if (!shown && !signal.aborted) { shown = true; renewing(); } });
+    // A stop answers at once; a renewal in flight goes on for its other callers.
+    if (signal.aborted) return 'temporaryFailure';
+    return Promise.race([ready, new Promise<AbemaAccountReadiness>(resolve =>
+      signal.addEventListener('abort', () => resolve('temporaryFailure'), { once: true }))]);
   }
 
   // The saved account as the core reads it: its times, and whether its bearer still gives them.
@@ -271,8 +275,9 @@ export class AbemaPlaybackAccounts {
       return { ok: false, refusal: { kind: typeof kind === 'string' ? kind : 'invalidResponse' } };
     }
     if (plan.kind === 'notStarted') return { ok: false, refusal: { kind: 'notStarted', startMs: plan.startMs } };
-    // Continuous playback never selects Chase.
-    if (plan.kind === 'chase') return { ok: false, refusal: { kind: 'notFree' } };
+    // Continuous playback never selects Chase; the guest's rule refuses one
+    // without a notice.
+    if (plan.kind === 'chase') return { ok: false, refusal: { kind: 'chase' } };
     const mode: AbemaSlotMode = plan.kind === 'linear' ? 'linear' : 'ordinary';
     const selected = this.core.abemaSlotAuthoritySelect(start.authority, mode, true, this.clock.now(), Math.floor(this.clock.elapsed()));
     if (selected.refusal !== null && selected.refusal !== undefined) return { ok: false, failure: 'notVerified' };
@@ -293,6 +298,7 @@ export class AbemaPlaybackAccounts {
     if (lease.ended || !saved || !this.host.follows(lease.instanceId, lease.record, saved)) return false;
     const now = this.clock.now();
     if (!this.usable(lease.instanceId, saved, now)) return false;
+    lease.record = saved;
     this.last.set(lease.instanceId, Math.max(this.last.get(lease.instanceId) ?? 0, now));
     if (lease.slot) {
       const check = this.core.abemaSlotAuthorityCheck(lease.slot.authority, true, now, Math.floor(this.clock.elapsed()));
@@ -310,7 +316,8 @@ export class AbemaPlaybackAccounts {
     await Promise.all([...this.leases.values()].map(async lease => {
       if (lease.checking || lease.ended) return;
       lease.checking = true;
-      try { if (!await this.held(lease)) this.end(lease, true); } finally { lease.checking = false; }
+      // A check that cannot decide ends the lease.
+      try { if (!await this.held(lease)) this.end(lease, true); } catch { this.end(lease, true); } finally { lease.checking = false; }
     }));
   }
   // Whether the lease is still held, for the page.

@@ -145,10 +145,10 @@ test('the bridge answers only the app page with exactly its arguments, and never
   const app = { sender, senderFrame: { url: APP_ENTRY, origin: 'tachiai://app', parent: null, processId: 1, routingId: 1 } };
   const provider = { sender, senderFrame: { url: 'tachiai://abema/abema-app-player.html', origin: 'tachiai://abema', parent: {}, processId: 1, routingId: 2 } };
   const acquire = handlers.get(ABEMA_PLAYBACK_CHANNELS.acquire);
-  assert.throws(() => acquire(provider, INSTANCE, 'en', 'Asia/Tokyo'));
-  assert.throws(() => acquire(app, INSTANCE, 'en'));
-  assert.throws(() => acquire(app, 'not-an-instance', 'en', 'Asia/Tokyo'));
-  assert.throws(() => acquire(app, INSTANCE, 'en us', 'Asia/Tokyo'));
+  await assert.rejects(acquire(provider, INSTANCE, 'en', 'Asia/Tokyo'));
+  await assert.rejects(acquire(app, INSTANCE, 'en'));
+  await assert.rejects(acquire(app, 'not-an-instance', 'en', 'Asia/Tokyo'));
+  await assert.rejects(acquire(app, INSTANCE, 'en us', 'Asia/Tokyo'));
   const answer = await acquire(app, INSTANCE, 'en', 'Asia/Tokyo');
   assert.equal(answer.kind, 'account');
   assert.ok(!JSON.stringify(answer).includes(state.saved.bearer));
@@ -163,8 +163,31 @@ test('the bridge answers only the app page with exactly its arguments, and never
   const second = await acquire(app, INSTANCE, 'en', 'Asia/Tokyo');
   listeners.get('did-navigate')();
   assert.equal(accounts.current(second.lease), false);
+  // A lease still being made when the page went away is released, never handed over.
+  listeners.clear();
+  const pending = acquire(app, INSTANCE, 'en', 'Asia/Tokyo');
+  listeners.get('did-navigate')();
+  await assert.rejects(pending);
+  assert.deepEqual(accounts['leases'].size, 0);
   // Readiness takes the page's token; a renewal sends only that token.
   const check = randomUUID();
   assert.deepEqual(await handlers.get(ABEMA_PLAYBACK_CHANNELS.readiness)(app, INSTANCE, check), { readiness: 'ready' });
   await assert.rejects(handlers.get(ABEMA_PLAYBACK_CHANNELS.readiness)(provider, INSTANCE, check));
+});
+
+test('a stopped readiness check answers at once while a renewal goes on', async () => {
+  const { accounts } = fixture();
+  accounts['host'].readiness = () => new Promise(() => {});
+  const stop = new AbortController();
+  const answer = accounts.readiness(INSTANCE, stop.signal, () => {});
+  stop.abort();
+  assert.equal(await answer, 'temporaryFailure');
+});
+
+test('a lease check that cannot decide ends the lease', async () => {
+  const { accounts, state, acquire } = fixture();
+  const { lease } = await acquire();
+  accounts['host'].follows = () => { throw Error('broken'); };
+  await accounts.checkAll();
+  assert.deepEqual(state.ended, [lease]);
 });

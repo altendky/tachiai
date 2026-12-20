@@ -30,22 +30,27 @@ const IDENTITY = /^[A-Za-z0-9_-]{1,64}$/, EPISODE = /^[A-Za-z0-9][A-Za-z0-9_-]{0
 export function installAbemaPlaybackIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, accounts: AbemaPlaybackAccounts): void {
   // A readiness check in progress, by the page's token, so the page can end it.
   const checks = new Map<string, AbortController>();
-  const owners = new Map<WebContents, (lease: string) => void>();
+  // Each page's lease owner: how it is told a lease ended, and the signal a
+  // reload or close aborts, which drops its leases and any still being made.
+  const owners = new Map<WebContents, { told: (lease: string) => void; gone: AbortController }>();
   const owner = (sender: WebContents) => {
-    let tell = owners.get(sender);
-    if (!tell) {
+    let current = owners.get(sender);
+    if (!current) {
       const told = (lease: string) => { if (!sender.isDestroyed()) sender.send(ABEMA_PLAYBACK_CHANNELS.ended, lease); };
-      owners.set(sender, tell = told);
-      // A reloaded or closed page drops its leases.
-      const drop = () => { accounts.releaseAll(told); owners.delete(sender); };
+      const made = current = { told, gone: new AbortController() };
+      owners.set(sender, made);
+      const drop = () => { made.gone.abort(); accounts.releaseAll(told); if (owners.get(sender) === made) owners.delete(sender); };
       sender.once('destroyed', drop);
       sender.once('did-navigate', drop);
     }
-    return tell;
+    return current;
   };
+  // At most this many readiness checks wait at once.
+  const MAXIMUM_CHECKS = 8;
   ipc.handle(ABEMA_PLAYBACK_CHANNELS.readiness, async (event, ...args: unknown[]) => {
     const [instanceId, token] = args;
-    if (!fromAppFrame(event, appWindows) || args.length !== 2 || !validAbemaInstanceId(instanceId) || !canonicalId(token) || checks.has(token))
+    if (!fromAppFrame(event, appWindows) || args.length !== 2 || !validAbemaInstanceId(instanceId) || !canonicalId(token) || checks.has(token) ||
+      checks.size >= MAXIMUM_CHECKS)
       throw Error('Refused');
     const controller = new AbortController(), sender = event.sender;
     checks.set(token, controller);
@@ -59,13 +64,16 @@ export function installAbemaPlaybackIpc(ipc: IpcMain, appWindows: ReadonlySet<We
     if (!fromAppFrame(event, appWindows) || args.length !== 1 || !canonicalId(args[0])) throw Error('Refused');
     checks.get(args[0])?.abort(); return { ok: true };
   });
-  ipc.handle(ABEMA_PLAYBACK_CHANNELS.acquire, (event, ...args: unknown[]) => {
+  ipc.handle(ABEMA_PLAYBACK_CHANNELS.acquire, async (event, ...args: unknown[]) => {
     const [instanceId, language, timeZone] = args;
     if (!fromAppFrame(event, appWindows) || args.length !== 3 || !validAbemaInstanceId(instanceId) ||
       typeof language !== 'string' || !LANGUAGE.test(language) || typeof timeZone !== 'string' || !TIME_ZONE.test(timeZone)) throw Error('Refused');
-    // The page's own abort ends the request through release; a page that
-    // goes away drops its leases.
-    return accounts.acquire(instanceId, language, timeZone, new AbortController().signal, owner(event.sender));
+    // The page's own abort ends the lease through release; a page that goes
+    // away drops its leases, and a lease made after that is released at once.
+    const { told, gone } = owner(event.sender);
+    const answer = await accounts.acquire(instanceId, language, timeZone, gone.signal, told);
+    if (gone.signal.aborted) { if (answer.kind === 'account') accounts.release(answer.lease); throw Error('Refused'); }
+    return answer;
   });
   ipc.handle(ABEMA_PLAYBACK_CHANNELS.program, (event, ...args: unknown[]) => {
     const [lease, episodeId] = args;

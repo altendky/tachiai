@@ -1206,8 +1206,8 @@ differ:
 - Waiting checks run on a one-second ticker in the pair controller, with the
   core's state as a plain record. The viewer requests a screen wake lock while
   open, as Android's keep-screen-on flag does, where the browser grants one.
-  The desktop app's permission handler lists no wake-lock permission, so the
-  desktop app may not hold one; this is unverified.
+  The desktop app refuses the page's wake lock and holds an Electron
+  `powerSaveBlocker` instead ([desktop application](#desktop-application)).
 - The web refuses a provider whose route is not ready before the viewer opens,
   so no feed carries a provider startup failure.
 - A retried feed rejoins a partner requested playing by Android's rules
@@ -2005,10 +2005,13 @@ through its transport by `navigator.mediaSession` handlers in the app page, as
 Android TV's foreground media session routes them to the pair; Stop does
 nothing on either, seek forward and backward skip 10 s through the viewer's
 skip ([#956](https://github.com/altendky/tachiai/issues/956)), and a seek to a
-position does nothing, since a pair has no shared timeline. Chromium routes a key to the topmost frame that has both
-playing media and handlers, so by that rule, while only ABEMA's frames play,
-Chromium pauses or resumes their videos itself; this has not been tried with
-hardware keys.
+position does nothing, since a pair has no shared timeline. While only ABEMA's
+frames play, the key still reaches the app page's handlers, since those frames
+set none, and the pair pauses and plays through its transport. Chromium also
+pauses the frames' videos itself as the pair pauses them, and never resumes
+them itself, so the pair's state and the videos stay together. This was checked
+on Linux with the system's Play/Pause (MPRIS) on an owned ABEMA and ABEMA pair
+in Chrome ([#975](https://github.com/altendky/tachiai/issues/975)).
 
 Leaving the foreground ends Watch as Android's does
 ([#1249](https://github.com/altendky/tachiai/issues/1249), the user's decision

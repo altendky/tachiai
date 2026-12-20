@@ -17,9 +17,10 @@ const sameAppOrigin = (url: URL) => schemeHost(url, 'app');
 // app's, so it cannot reach the app window or anything the app exposes. Each
 // provider host of the app scheme serves only its frame pages and the files
 // they load. The web app picks the same origins (provider-frame-channel.ts).
+// ABEMA's live player loads the shared core for its rewind buffer (#974).
 export interface ProviderFrameHost { pages: readonly string[]; directories: readonly string[] }
 export const PROVIDER_FRAME_HOSTS: Readonly<Record<string, ProviderFrameHost>> = {
-  abema: { pages: ['abema-app-worker-host.html', 'abema-app-player.html'], directories: ['assets', 'abema-app-runtime'] },
+  abema: { pages: ['abema-app-worker-host.html', 'abema-app-player.html'], directories: ['assets', 'abema-app-runtime', 'core'] },
 };
 export const providerFrameOrigin = (provider: string) => `${APP_SCHEME}://${provider}`;
 const providerFrameHost = (url: URL) => Object.keys(PROVIDER_FRAME_HOSTS).find(name => schemeHost(url, name));

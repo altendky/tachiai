@@ -1,4 +1,4 @@
-import { AbemaProtectedPlayback, type ProviderViewer } from './abema-protected-playback';
+import { AbemaProtectedPlayback, type AbemaLiveCore, type ProviderViewer } from './abema-protected-playback';
 import { abemaCdnHost, protectedAppBinding } from './abema-protected-binding';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { ProviderDefaultQuality } from './provider-quality';
@@ -141,6 +141,16 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       const arm = () => { timer = abemaAppTimer(Math.min(binding.deadlineMs - performance.now(), binding.expiresAtMs - Date.now()), () => {
         if (current()) arm();
       }); }; arm();
+      // A live channel's or slot's rewind buffer runs on the shared core
+      // (#974), loaded from this document's own origin before any provider
+      // code runs.
+      let live: AbemaLiveCore | undefined;
+      if (scope?.mode === 'live') {
+        const core = await import(/* @vite-ignore */ `${base}core/tachiai_core_web.js`) as AbemaLiveCore & { default(): Promise<unknown> };
+        await core.default();
+        if (!current()) return 'cancelled';
+        live = core;
+      }
       let options: { fetch: typeof fetch; transform: (value: unknown, user: string) => ArrayBuffer };
       if (owned) {
         const directory = new URL(binding.uri); directory.search = ''; directory.pathname = directory.pathname.slice(0, directory.pathname.lastIndexOf('/') + 1);
@@ -159,12 +169,17 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
           } };
       } else options = app ? await loadAbemaAppOpaqueRuntime(current, lifetime.signal) : await runtime(current);
       if (!current()) return 'cancelled';
-      // A live source's refused first manifest goes to the app, which asks
-      // the shared core whether it shows the channel not airing (#1553). It
-      // is sent before the failure it causes, and never kept.
-      const refusedLiveStart = (text: string) => { if (!retired) service?.emit('liveStart', text); };
+      // A live source's refused first manifest: whether it shows the channel
+      // not airing is the shared core's rule (#1553), run here on the core this
+      // frame loads for its live scope. Only the answer goes to the app; the
+      // manifest stays in this frame and is never kept.
+      const notAiring = live && ((text: string) => {
+        let answer = false;
+        try { answer = live.abemaChannelNotAiring(text) === true; } catch {}
+        if (!retired) service?.emit('notAiring', answer);
+      });
       owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, admission, retry, buffer,
-        ...(scope ? { scope } : {}), ...(scope?.mode === 'live' ? { refusedLiveStart } : {}) });
+        ...(scope ? { scope } : {}), ...(live ? { live } : {}), ...(notAiring ? { refusedLiveStart: notAiring } : {}) });
       seekRule = rule;
       session = owner.providerViewer(scope ? { id: scope.sourceId, kind: 'provider' } : { id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
       const result = await session.load();
@@ -213,6 +228,9 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
   })(),
 });
 Object.defineProperty(window, 'abemaProviderFrame', { value: api });
+// Counts and sizes of a live feed's rewind buffer (#974), for tests in this
+// document only; never sent to the app.
+Object.defineProperty(window, 'abemaLiveRewind', { value: () => owner?.liveRewind() });
 let service: ProviderFrameService | undefined, snapshots: ReturnType<typeof setInterval> | undefined, acknowledged = 0;
 // Snapshots begin once initialize has named the source; every one is the app's.
 const publish = (changed: boolean) => {

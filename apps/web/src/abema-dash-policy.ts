@@ -134,6 +134,17 @@ const declares = (snapshot: Snapshot, uri: string, use: string) => {
   return uses === use || typeof uses === 'object' && uses.has(use);
 };
 
+// A live feed's rewind buffer (#974), as the policy sees it: each audited
+// live manifest before the player reads it, each publication it admitted, a
+// held body for one of the player's own whole-segment requests (noting the
+// request either way), and each whole body the player fetched.
+export interface DashLiveRewind {
+  normalize(root: Element): void;
+  declare(model: shaka.extern.Manifest): void;
+  serve(uri: string): Uint8Array | undefined;
+  fetched(uri: string, body: Uint8Array): void;
+}
+
 export function abemaMediaUri(raw: string): boolean {
   try {
     const uri = new URL(raw);
@@ -179,6 +190,9 @@ export class AbemaDashPolicy {
   private approvalNeeded = false;
   private readonly mediaTiming?: MediaRequestTiming;
   protected readonly admission?: DashAdmission;
+  // A live source's rewind buffer (#974), and the media transport it records through.
+  private rewind?: DashLiveRewind;
+  private mediaFetch?: (url: string, init: RequestInit) => Promise<Response>;
 
   // mediaLimits: the shared core's media request limits (#1263); a policy
   // without them dispatches no media request. admission: the core's limits
@@ -198,6 +212,12 @@ export class AbemaDashPolicy {
   }
 
   mediaOutcome(): AbemaMediaOutcome { return { ...this.mediaEnd }; }
+
+  // A live source's rewind buffer (#974), before the player loads.
+  attachRewind(rewind: DashLiveRewind): void {
+    if (!this.dynamicSource || this.rewind) throw new Error('Rewind refused');
+    this.rewind = rewind;
+  }
   mediaApprovalNeeded(): boolean { return this.approvalNeeded; }
 
   // A declared file, by the declared-media rule; one it refuses on an
@@ -356,6 +376,12 @@ export class AbemaDashPolicy {
     const audited = this.audited;
     this.audited = undefined;
     if (audited?.bytes !== bytes) this.fail('MANIFEST');
+    // A live source's rewind buffer keeps the entries the provider dropped
+    // while it holds their media (#974); a timeline the core refuses refuses
+    // the manifest, as on Android.
+    if (this.rewind) {
+      try { this.rewind.normalize(audited.document.documentElement); } catch { this.fail('MANIFEST'); }
+    }
     return new TextEncoder().encode(shakaManifest(audited.document.documentElement) ?? this.fail('MANIFEST'));
   }
   // `known` holds files an earlier snapshot already admitted: admitMedia
@@ -443,6 +469,9 @@ export class AbemaDashPolicy {
       this.previous = this.current;
       this.current = candidate;
       this.publicationStage = 'PUBLISH';
+      // What the rewind buffer may hold and record. A declaration it could
+      // not read only narrows its window.
+      try { this.rewind?.declare(model); } catch { /* The next publication declares again. */ }
     }).catch(() => {
       if (this.boundary === 'NONE') this.fail('MANIFEST');
       throw new Error('Publication refused');
@@ -557,6 +586,7 @@ export class AbemaDashPolicy {
 
   protected createMediaPlugin(fetcher = createClosedBrowserFetch((url, method) =>
     method === 'GET' && (url.href === this.manifest || this.admitMedia(url.href)))): shaka.extern.SchemePlugin {
+    this.mediaFetch = fetcher;
     const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
       const cancel = new AbortController();
       let owned = false, unanswered = false, answered: number | undefined, bodyArrived = false;
@@ -646,6 +676,18 @@ export class AbemaDashPolicy {
           if (receipt.kind !== 'manifest' && receipt.kind !== 'index') await this.settled();
           this.unchanged(request, receipt, uri);
           if (_type !== (receipt.kind === 'manifest' ? shaka.net.NetworkingEngine.RequestType.MANIFEST : shaka.net.NetworkingEngine.RequestType.SEGMENT)) this.auxiliary('DISPATCH_TYPE');
+          // A whole segment the rewind buffer holds is served from memory,
+          // exactly as it was fetched, without a request (#974).
+          const whole = this.rewind && (receipt.kind === 'media' || receipt.kind === 'init') && !receipt.range;
+          const held = whole ? this.rewind!.serve(uri) : undefined;
+          if (held) {
+            await this.settled();
+            this.unchanged(request, receipt, uri);
+            this.counts[receipt.kind === 'init' ? 'initialization' : 'segment']++;
+            if (request.streamDataCallback) await request.streamDataCallback(held);
+            this.unchanged(request, receipt, uri);
+            return { data: held, headers: {}, uri, originalUri: uri, originalRequest: request, status: 200, fromCache: true };
+          }
           if (!this.providerLifetime && ++this.requests > 64) this.fail('LIMIT');
           owned = true;
           if (++this.activeRequests > 4) this.fail('LIMIT');
@@ -655,7 +697,12 @@ export class AbemaDashPolicy {
           // when the rule gives up.
           for (let failed = 1; ; failed++) {
             unanswered = false; answered = undefined; bodyArrived = false;
-            try { return await attempt(receipt); } catch (error) {
+            try {
+              const response = await attempt(receipt);
+              // Only a complete, unranged body enters the rewind buffer.
+              if (whole && response.status === 200 && response.data instanceof Uint8Array) this.rewind!.fetched(uri, response.data);
+              return response;
+            } catch (error) {
               timer?.stop();
               const stopped = cancel.signal.aborted || this.lifetime.signal.aborted;
               const outcome: MediaAttemptOutcome = this.boundary !== 'NONE' ? { kind: 'refused' } : stopped ? { kind: 'cancelled' } :
@@ -686,6 +733,58 @@ export class AbemaDashPolicy {
       return new shaka.util.AbortableOperation(task, () => { cancel.abort(); return Promise.resolve(); });
     };
     return plugin;
+  }
+
+  // Fetches a declared segment for the rewind buffer (#974) through the
+  // player's own media transport, admission, limits and retry rule, as
+  // Android records through its player's data source. Undefined when it was
+  // not completed; a recording never fails the feed or counts as its failure.
+  async record(uri: string, signal: AbortSignal): Promise<Uint8Array | undefined> {
+    const fetcher = this.mediaFetch, timing = this.mediaTiming;
+    const stopped = () => signal.aborted || this.lifetime.signal.aborted;
+    try {
+      this.active();
+      if (!fetcher || !timing || !this.rewind || stopped() || ![this.current, this.previous].some(snapshot => snapshot.files.has(uri)) ||
+        !this.admitMedia(uri)) return undefined;
+      for (let failed = 1; ; failed++) {
+        let outcome: MediaAttemptOutcome = { kind: 'noAnswer' }, arrived = false, response: Response | undefined;
+        const timer = new MediaRequestTimer(timing, true);
+        try {
+          response = await fetcher(uri, { method: 'GET', headers: {}, signal: AbortSignal.any([signal, this.lifetime.signal, timer.signal]) });
+          timer.progressed();
+          if (response.status !== 200) {
+            outcome = { kind: 'answered', httpStatus: Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : 0 };
+            throw new Error('Recording answered');
+          }
+          const declared = response.headers.get('content-length');
+          if (declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > timing.responseBytes) return undefined;
+          const reader = response.body?.getReader();
+          if (!reader) return undefined;
+          const chunks: Uint8Array[] = [];
+          let size = 0;
+          try {
+            for (;;) {
+              const next = await reader.read();
+              if (next.done) break;
+              arrived = true; timer.progressed();
+              size += next.value.byteLength;
+              if (size > timing.responseBytes || chunks.length >= 4096) return undefined;
+              chunks.push(next.value);
+            }
+          } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+          const body = new Uint8Array(size);
+          let offset = 0;
+          for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
+          return stopped() || !size ? undefined : body;
+        } catch {
+          if (stopped()) return undefined;
+          if (outcome.kind === 'noAnswer' && arrived) outcome = { kind: 'partialBody' };
+        } finally { timer.stop(); try { await response?.body?.cancel(); } catch {} }
+        const wait = mediaRetryDelay(this.retry, 'media', outcome, failed);
+        if (wait === undefined || !await retryWait(wait, AbortSignal.any([signal, this.lifetime.signal]))) return undefined;
+        this.active();
+      }
+    } catch { return undefined; }
   }
 
   protected installNetworkPlugin(plugin: shaka.extern.SchemePlugin): void {

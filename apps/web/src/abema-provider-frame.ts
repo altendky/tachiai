@@ -140,7 +140,7 @@ export class AbemaProviderFrame implements PlayerSession {
   private snapshot = (name: string, value: unknown) => {
     if (this.state === 'disposed' || this.lost) return;
     if (name === 'gone') { this.lost = true; this.fail(this.mediaFailure()); return; }
-    if (name === 'liveStart') { this.liveStart(value); return; }
+    if (name === 'notAiring') { this.liveStart(value); return; }
     if (name !== 'snapshot' || !exact(value, ['observation', 'diagnostic', 'changed', 'acknowledged']) || typeof value.observation !== 'string' ||
       value.observation.length > 16384 || typeof value.diagnostic !== 'string' || typeof value.changed !== 'boolean' ||
       !Number.isSafeInteger(value.acknowledged) || (value.acknowledged as number) < 0 || (value.acknowledged as number) > this.sent) { this.fail(this.mediaFailure()); return; }
@@ -169,13 +169,13 @@ export class AbemaProviderFrame implements PlayerSession {
     if (this.port && !this.connected()) { this.lost = true; this.fail(this.mediaFailure()); return false; }
     return true;
   }
-  // The frame refused its live source's first manifest (#1553): whether it
-  // shows the channel not airing is the shared core's rule, which the frame
-  // cannot run. Read once, as untrusted data, and never kept.
+  // The frame refused its live source's first manifest (#1553) and asked
+  // its shared core whether that shows the channel not airing. Only the
+  // answer crosses the port, once, before the failure it explains.
   private liveStart(value: unknown) {
     if (this.scope?.mode !== 'live' || this.state !== 'loading' || this.phase !== 'media' || this.notAiring !== undefined ||
-      typeof value !== 'string' || value.length > this.core.dashManifestLimits().bytes) { this.fail(this.mediaFailure()); return; }
-    try { this.notAiring = this.core.abemaChannelNotAiring(value); } catch { this.notAiring = false; }
+      typeof value !== 'boolean') { this.fail(this.mediaFailure()); return; }
+    this.notAiring = value;
   }
   failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
   // Android's reasons for its helper's license step (CachedPrototypeAbemaSession):
@@ -320,9 +320,10 @@ export class AbemaProviderFrame implements PlayerSession {
     if (this.active() && this.initialized && this.observation !== undefined) {
       try {
         const value = JSON.parse(this.observation) as Observation;
-        // Only a configured replay seeks (#1855), with its position in its length.
+        // Only a configured replay (#1855) or live channel or slot (#974) seeks,
+        // with its position in its window.
         if (value.id !== this.source.id || !['ready', 'loading', 'failed', 'disposed'].includes(value.state) || !value.quality ||
-          typeof value.seekable !== 'boolean' || value.seekable && !this.replaySeekable(value) ||
+          typeof value.seekable !== 'boolean' || value.seekable && !this.windowSeekable(value) ||
           value.ended !== undefined && typeof value.ended !== 'boolean' ||
           !Array.isArray(value.qualities) || value.qualities.length) throw refused();
         this.last = { ...value, ...structuredClone(this.pending) };
@@ -371,7 +372,7 @@ export class AbemaProviderFrame implements PlayerSession {
     }).catch(() => { this.fail(this.mediaFailure()); return 'failed'; });
   }
   // The frame's player returns to its own live default position, as
-  // Android's ABEMA player does; it has no other seeking.
+  // Android's ABEMA player does.
   seekLiveDefault(): Promise<CommandResult> {
     if (!this.active() || this.state !== 'ready' || !this.port) return Promise.resolve('unavailable');
     return this.port.call('seekLiveDefault').then(value => {
@@ -385,15 +386,19 @@ export class AbemaProviderFrame implements PlayerSession {
     this.port.send(method, { sequence: ++this.sent, value });
   }
   pause() { if (this.active() && this.state === 'ready') this.command('pause', null, { paused: true }); }
-  // A configured replay's frame reports its whole presentation as seekable.
-  private replaySeekable(value: Observation): boolean {
+  // A configured replay's frame reports its whole presentation as seekable,
+  // and a configured live channel's or slot's its window, which its rewind
+  // buffer widens (#974). A live position can lie before its window.
+  private windowSeekable(value: Observation): boolean {
     const ms = (item: unknown) => Number.isSafeInteger(item) && (item as number) >= 0;
-    return this.scope?.mode === 'app' && value.live === false && ms(value.positionMs) && ms(value.durationMs) &&
+    if (this.scope?.mode === 'app') return value.live === false && ms(value.positionMs) && ms(value.durationMs) &&
       (value.durationMs as number) > 0 && value.windowStartMs === 0;
+    return this.scope?.mode === 'live' && value.live === true && Number.isSafeInteger(value.positionMs) && ms(value.durationMs) &&
+      (value.durationMs as number) > 0 && ms(value.windowStartMs) && ms(value.defaultPositionMs);
   }
-  // A configured replay seeks with the shared core's plans (#1855), as
-  // Android's replays do; the frame performs the planned seek. Live channels
-  // and slots have no window yet (#974).
+  // A configured replay (#1855) or live channel or slot (#974) seeks with
+  // the shared core's plans, as Android's do; the frame performs the planned
+  // seek.
   relativePlan(delta: bigint): RelativePlan {
     if (!this.active() || this.state !== 'ready') return { outcome: 'unavailable' };
     const value = this.observe();

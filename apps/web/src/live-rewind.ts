@@ -16,12 +16,12 @@ import type { LiveCacheIndex, LiveCacheOperation, LiveCacheOutcome, LiveCacheWor
 //   This holds the bodies and the recording queue, and tells the index, by
 //   an id per address, only what changed.
 // - It is provider-general. A format-specific recorder (HlsLiveRecorder for
-//   Twitch) declares the segments.
+//   Twitch, DashLiveRecorder for ABEMA's live DASH) declares the segments.
 //
 // Addresses can carry tokens: they stay in memory and are never logged.
 
 export type LiveRewindCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'liveCacheIndexNew' | 'liveCacheIndexApply' | 'liveCacheLimits' | 'liveRewindSpanMs'>;
+  'liveCacheIndexNew' | 'liveCacheIndexApply' | 'liveCacheLimits' | 'liveRewindSpanMs' | 'dashLiveWindowExtensionMs'>;
 
 // What the manifest or playlist declared an address to be, as Android's
 // NativeLiveSegmentCache.Segment: the core's declaration without its id.
@@ -97,6 +97,19 @@ export class LiveSegmentCache {
 
   // How much history to keep behind the newest declared media.
   retentionSpanMs(): number { return this.core.liveRewindSpanMs(this.providerWindowMs, this.behindLive); }
+
+  // How far a live DASH manifest's window of this size is widened (the
+  // core's dash_live_window_extension_ms): the retention beyond it and slack.
+  windowExtensionMs(windowMs: number): number { return this.core.dashLiveWindowExtensionMs(windowMs, this.behindLive); }
+
+  // Start times (µs within the period) of cached segments of the rendition in
+  // use for this adaptation set. A DASH manifest keeps only these past the
+  // provider's window.
+  cachedStartsUs(periodKey: string, adaptationIndex: number): number[] {
+    if (this.closed) return [];
+    const outcome = this.apply({ kind: 'cachedStarts', periodKey, adaptationIndex });
+    return outcome.kind === 'starts' ? outcome.startsUs : [];
+  }
 
   // Called by the recorder with every address it declared this refresh. A
   // recorder that declares one rendition per refresh (HLS) names it, so other

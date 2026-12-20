@@ -359,7 +359,17 @@ What is retained:
   admitted, bounded Twitch media requests as the player's own; no new host is
   contacted. Nothing of it is written to storage (no IndexedDB, Cache Storage
   or file), exported, shared or logged, and it is dropped with the feed's
-  player. Live ABEMA there has no buffer yet.
+  player. A live ABEMA channel's or broadcast slot's buffer, since #974's
+  second step, is in its provider frame's memory, beside its player: its
+  segments as fetched and still encrypted, served to that player and
+  recorded through the same admitted, bounded ABEMA media requests as its
+  own, with the license path and its one exchange unchanged. Tachiai's code
+  never decrypts them; only the frame's own CDM does, in playback. To run
+  the buffer's rules on the core, and its channel-not-airing check (#1553),
+  whose answer alone goes to the app, that frame's page allows WebAssembly
+  (`'wasm-unsafe-eval'` in its content security policy) and loads the core
+  from its own origin before any provider code runs; the desktop app serves
+  that origin the core's files.
 - **iPhone and iPad.** The buffer of a live Twitch feed, and since
   [#1745](https://github.com/altendky/tachiai/issues/1745) of a live ABEMA
   channel, is in the app's own memory, with the same limits or a quarter of the memory iOS still grants the

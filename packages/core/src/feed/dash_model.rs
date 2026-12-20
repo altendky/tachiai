@@ -215,6 +215,15 @@ pub(crate) fn xs_duration_ms(text: &str) -> Option<i64> {
     })
 }
 
+/// An `xs:duration` attribute of a manifest, such as a live manifest's
+/// `timeShiftBufferDepth` or a period's `start`, in milliseconds as Media3's
+/// `parseXsDuration` reads it ([`xs_duration_ms`]), for a host whose player
+/// parses the manifest itself (#974). `None` where Media3's parse throws.
+#[export]
+pub fn dash_duration_ms(text: String) -> Option<i64> {
+    xs_duration_ms(&text)
+}
+
 /// The groups of Media3's duration pattern, each present one as written.
 struct XsDuration<'a> {
     negative: bool,

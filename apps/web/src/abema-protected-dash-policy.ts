@@ -33,8 +33,8 @@ type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, us
   cdm: AbemaProtectedCdmGate; requestMs: number; media: MediaRequestTiming; admission: DashAdmission; retry?: MediaRetryTable;
   fixture?: AbemaProtectedFixture;
   scope?: Readonly<AbemaAppScope>;
-  // A live source's refused first manifest, for the app to ask the shared
-  // core whether it shows the channel not airing (#1553); this frame has no core.
+  // A live source's refused first manifest, for the frame's not-airing check
+  // on its shared core (#1553). The manifest stays in the frame.
   refusedLiveStart?: (document: string) => void };
 // How the license request ended, as Android's helper reports its license
 // step (#1258): no failure, no HTTP answer, its timeout, or a failure after an

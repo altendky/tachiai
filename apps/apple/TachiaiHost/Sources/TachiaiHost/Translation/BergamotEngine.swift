@@ -70,9 +70,7 @@ public actor BergamotEngine: TextTranslationEngine {
             for set in try await sets(source, target, enabled: enabled) {
                 try await install(set, source: source, target: target, enabled: enabled)
             }
-            step(.prepareDone(source: source, target: target, ready: true, nowMs: clock()))
         } catch {
-            step(.prepareDone(source: source, target: target, ready: false, nowMs: clock()))
             log("MODEL_FAILED")
             throw error
         }
@@ -168,11 +166,13 @@ public actor BergamotEngine: TextTranslationEngine {
         }
         let work = Task { try await download(set) }
         installing[set.directory] = work
+        var ready = false
         defer {
             installing[set.directory] = nil
-            step(.installDone(directory: set.directory))
+            step(.installDone(directory: set.directory, installed: ready, nowMs: clock()))
         }
         try await work.value
+        ready = true
         removeStale(set)
         log("MODEL_READY")
     }

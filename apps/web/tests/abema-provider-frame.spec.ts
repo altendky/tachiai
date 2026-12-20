@@ -7,7 +7,7 @@ import type { TimingCore } from '../src/player';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number; readinessMs?: number;
-  app?: { episodeId: string; sourceId: string }; live?: { channelId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number;
+  app?: { episodeId: string; sourceId: string }; live?: { channelId: string; sourceId: string; slotId?: string }; packetEpisode?: string; expiryMs?: number;
   ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean; watch?: boolean; routed?: boolean } = {}) {
   if (options.navigate !== false) await page.goto('./');
   await page.evaluate(async options => {
@@ -20,7 +20,19 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
       (window as any).freshCalls++; signal?.addEventListener('abort', () => { (window as any).freshAborted = true; });
       const started = performance.now(), start = BigInt(Math.floor(started * 1000000)), wall = Date.now(), budget = options.hostBudgetMs ?? 120000;
       if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
-      // A live channel's selected clear MPD and its ct=channel license (#885).
+      // A live channel's selected clear MPD and its ct=channel license (#885),
+      // or an ended broadcast slot's catch-up MPD and its ct=slot license.
+      if (options.live?.slotId) {
+        const slot = options.live.slotId, token = 'PUBLIC_SYNTHETIC_TOKEN';
+        const live = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
+          licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + token + '&cid=' + slot + '&ct=slot',
+          request: { contentType: 'slot', contentId: slot, nonce: crypto.randomUUID().replaceAll('-', ''),
+            uri: 'https://vod-abematv.akamaized.net/slot/' + slot + '/playlist.mpd?t=' + token + '&enc=clear&dt=pc_chrome&ut=1&ccf=0',
+            mediaToken: token, clockSampleNs: (start + BigInt(Math.floor((performance.now() - started) * 1000000))).toString(),
+            deadlineNs: (start + BigInt(budget) * 1000000n).toString(), expiresAtMs: wall + (options.expiryMs ?? budget) } };
+        (window as any).lastSyntheticFresh = live;
+        return live;
+      }
       if (options.live) {
         const channel = options.live.channelId, token = 'PUBLIC_SYNTHETIC_TOKEN';
         const live = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
@@ -321,6 +333,29 @@ test('a live channel frame stays unseekable until it has a window (#974)', async
   expect(result).toEqual({ seekable: false, plan: 'unsupported', seek: 'unsupported' });
   await page.evaluate(() => (window as any).providerFrame.dispose());
   expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
+});
+
+// #1855: an ended broadcast slot plays its static catch-up, which seeks like
+// a replay, as on Android.
+test('an ended slot\'s static catch-up seeks like a replay (#1855)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530');
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId, slotId: 'PUBLIC_SYNTHETIC_SLOT' }, expiryMs: 600000 });
+  expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  expect(await observation(page)).toMatchObject({ state: 'ready', live: false, seekable: true, windowStartMs: 0 });
+  const result = await page.evaluate(async () => {
+    const own = (window as any).providerFrame;
+    let accepted = 0;
+    const plan = own.relativePlan(2000n).outcome, seek = await own.seekRelative(2000n, false, () => { accepted++; });
+    return { plan, seek, accepted };
+  });
+  expect(result).toEqual({ plan: 'requested', seek: 'completed', accepted: 1 });
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
 });
 
 // #974: an owned ClearKey live window for a live channel's rewind buffer: the

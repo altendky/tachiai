@@ -430,12 +430,76 @@ test('a live channel keeps its rewind buffer and seeks into media its window dro
   await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
 });
 
+// #1891: a refresh first lists a new encrypted period, as a provider's next
+// programme after the one playing. It joins the playing one with the same
+// ClearKey entry and plays on with the one licence exchange.
+test('a live channel plays into an encrypted period a refresh first lists (#1891)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page, 4, 8100, 5);
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  // The first manifest lists only the first period; the fifth segment, the
+  // second's first, is listed from 10 s on.
+  expect(live.network.periods).toEqual(['p0']);
+  await expect.poll(() => live.network.periods, { timeout: 15000 }).toEqual(['p0', 'p1']);
+  const listed = live.network.manifests;
+  await expect.poll(() => live.network.manifests, { timeout: 10000 }).toBeGreaterThan(listed);
+  // The player crosses into the new period and plays on in it.
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 15000 }).toBeGreaterThan(10500);
+  expect((await observation(page)).state).toBe('ready');
+  expect(live.network.refused).toEqual([]);
+  for (const track of [0, 1]) expect(live.network.requests.get(`chunk-stream${track}-00005.m4s`)).toBe(1);
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// #1891: a replay's encrypted periods, all listed by its one manifest, as a
+// programme with an advertisement break: the encrypted fixture's segments
+// from `split` on are a second period, each in its own time.
+test('a replay plays across its encrypted periods with its one license exchange (#1891)', async ({ page }) => {
+  const split = 4;
+  await page.route('**/harness/media/encrypted/manifest.mpd', route => {
+    const protection = `<ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc" cenc:default_KID="${LIVE_KID}"/>`;
+    const periods = [[1, split - 1], [split, 6]].map(([from, to], index) => {
+      const video = `<S t="${(from - 1) * 24576}" d="24576" r="${to - from}"/>`;
+      const audio = Array.from({ length: to - from + 1 }, (_, offset) => from + offset)
+        .map(segment => `<S t="${audioStart(segment)}" d="${segment === 1 ? 95232 : 96256}"/>`).join('');
+      const template = (timescale: number, timeline: string, offset: number) => `<SegmentTemplate timescale="${timescale}" initialization="init-stream$RepresentationID$.m4s" ` +
+        `media="chunk-stream$RepresentationID$-$Number%05d$.m4s" startNumber="${from}"${offset ? ` presentationTimeOffset="${offset}"` : ''}>` +
+        `<SegmentTimeline>${timeline}</SegmentTimeline></SegmentTemplate>`;
+      return `<Period id="p${index}" start="PT${(from - 1) * 2}S">` +
+        `<AdaptationSet id="0" contentType="video" segmentAlignment="true" maxWidth="640" maxHeight="360">${protection}` +
+        `<Representation id="0" mimeType="video/mp4" codecs="avc1.42c01e" bandwidth="358514" width="640" height="360">${template(12288, video, (from - 1) * 24576)}</Representation></AdaptationSet>` +
+        `<AdaptationSet id="1" contentType="audio" segmentAlignment="true">${protection}` +
+        `<Representation id="1" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="20196" audioSamplingRate="48000">${template(48000, audio, audioStart(from))}</Representation></AdaptationSet>` +
+        '</Period>';
+    });
+    const body = '<?xml version="1.0" encoding="utf-8"?>' +
+      '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:cenc="urn:mpeg:cenc:2013" profiles="urn:mpeg:dash:profile:isoff-live:2011" type="static" ' +
+      'mediaPresentationDuration="PT12S" maxSegmentDuration="PT2.1S" minBufferTime="PT2S">' + periods.join('') + '</MPD>';
+    return route.fulfill({ status: 200, contentType: 'application/dash+xml', headers: { 'Cache-Control': 'no-store' }, body });
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 15000 }).toBeGreaterThan((split - 1) * 2000 + 1000);
+  expect(await observation(page)).toMatchObject({ state: 'ready', live: false, seekable: true });
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
 // #1885: the provider drops a period once the window has passed it, as ABEMA
 // drops a passed advertisement break; the buffer keeps it while it holds all
 // of its media, as Android does (#722), and the feed rewinds across it. Both
-// periods are listed from the first manifest on: Shaka refuses an encrypted
-// period first listed by a refresh of this protected frame (4038), whether or
-// not anything is retained.
+// periods are listed from the first manifest on.
 test('a live channel keeps a period its manifest dropped and rewinds across it (#1885)', async ({ page }) => {
   const app = configured('394-72_s10_p8530'), live = await liveWindow(page, 3, 8100, 4);
   await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });

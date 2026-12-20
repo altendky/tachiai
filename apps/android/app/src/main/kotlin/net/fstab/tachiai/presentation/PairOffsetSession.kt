@@ -11,6 +11,7 @@ import net.fstab.tachiai.core.pairOffsetSessionApply
 import net.fstab.tachiai.core.pairOffsetSessionIsCurrent
 import net.fstab.tachiai.core.pairOffsetSessionStart
 import net.fstab.tachiai.core.pairOffsetSessionView
+import net.fstab.tachiai.core.timingStepWithdrawsPlay
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.NativeTimelineEvidence
 import net.fstab.tachiai.platform.media.core
@@ -25,6 +26,9 @@ internal data class PairOffsetCommand internal constructor(val id: Long, val ori
     // What dispatching it adds to the requested total ("Requested A relative
     // to B"); a recovery adds nothing (the shared core's rule).
     val requestedDeltaMs: Long get() = pairOffsetRequestedDeltaMs(CoreOrigin.valueOf(origin.name), deltaMs)
+    // Whether its Timing step withdraws the play request while it holds the
+    // pair (the shared core's rule, #1612).
+    val withdrawsPlay: Boolean get() = timingStepWithdrawsPlay(CoreOrigin.valueOf(origin.name))
 }
 internal data class PairOffsetSaveRequest(val id: Long, val preference: PairOffsetPreference)
 internal data class PairOffsetSessionState(val preference: PairOffsetPreference?, val appliedOffsetMs: Long?,

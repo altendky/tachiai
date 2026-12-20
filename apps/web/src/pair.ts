@@ -85,6 +85,9 @@ export interface PairObservation {
   // When a channel's not-airing or not-open refusal was observed (#557).
   notAiringCheckedAt: Record<Side, number | undefined>;
   desiredPlaying: boolean;
+  // The play request the system's media controls show, as Android's: a
+  // Timing step the viewer asked for withdraws it while it holds both feeds.
+  mediaPlaying: boolean;
   busy: boolean;
   stopping: boolean;
   retrying: Record<Side, boolean>;
@@ -235,8 +238,9 @@ export function pairBounds(core: TimingCore, width: number, height: number, land
 }
 
 // The Timing step or marked alignment that holds the feeds: the core's state
-// for it, and whether Play canceled it.
-interface TimingOwner { state: TimingStepState; canceled: boolean }
+// for it, whether Play or Pause canceled it, and whether it withdraws the play
+// request while it holds them (the core's timing_step_withdraws_play, #1612).
+interface TimingOwner { state: TimingStepState; canceled: boolean; withdrawsPlay: boolean }
 // A building delay (#618): the core's session for it (delayBuildNext,
 // #1558), the feeds it holds and their runs, and its end for those waiting.
 interface DelayBuild {
@@ -653,7 +657,7 @@ export class PairFixture {
       feedFailures: { A: this.feedFailure('A'), B: this.feedFailure('B') },
       waiting: { A: this.waitingView('A'), B: this.waitingView('B') },
       notAiringCheckedAt: { A: this.notAiringAt('A'), B: this.notAiringAt('B') },
-      desiredPlaying: this.desiredPlaying,
+      desiredPlaying: this.desiredPlaying, mediaPlaying: this.desiredPlaying && !this.timing?.withdrawsPlay,
       busy: this.timing !== undefined || this.build !== undefined || this.offsetRun?.busy === true, stopping: this.stopping, retrying: { ...this.retrying },
       retryAvailable: { A: this.retryAvailable('A'), B: this.retryAvailable('B') },
       mix: { ...this.mix }, primary: this.primary, floating: { ...this.floating }, fitVideo: this.fitVideo,
@@ -1013,11 +1017,12 @@ export class PairFixture {
   pause(): boolean {
     this.cancelBursts({ kind: 'pause' });
     this.offsetRun?.skipStartup();
-    // Pause cancels a held move or Back to live, as on Android, and a
-    // building delay: its held feed returns to its previous relationship
-    // and both stay paused (#618).
+    // Pause cancels a held Timing step, move or Back to live, as on Android,
+    // and a building delay: its held feed returns to its previous
+    // relationship and both stay paused (#618).
     if (this.move) this.endMove(this.move);
     const ended = this.endDelayBuild('pause');
+    this.cancelHeld();
     const held = this.hold();
     this.pauseStatusLeft = held && ended?.canceled ? ended.status : undefined;
     this.savePositions(true);
@@ -1310,7 +1315,9 @@ export class PairFixture {
       else if (restore) this.hold();
       return refused;
     }
-    const owned: TimingOwner = { state: update.state, canceled: false }, generation = this.generation;
+    const owned: TimingOwner = { state: update.state, canceled: false,
+      withdrawsPlay: this.core.timingStepWithdrawsPlay(command ? command.origin.toLowerCase() as PairOffsetCommandOrigin : null) };
+    const generation = this.generation;
     const resume = restore || update.state.resume;
     this.timing = owned;
     // A retry of either feed supersedes the adjustment as it starts.

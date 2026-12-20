@@ -828,6 +828,7 @@ functions! {
     pair_offset_orient(preference, reversed);
     pair_offset_orient_offset(offset_ms, reversed);
     pair_offset_requested_delta_ms(origin, delta_ms);
+    timing_step_withdraws_play(origin);
     pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
     pair_offset_restores_after_resume(resumed, feeds);
     pair_offset_restore_step(input);

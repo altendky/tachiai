@@ -1073,6 +1073,40 @@ test('Play during a Timing step, marked alignment or skip cancels it and plays (
   }
 });
 
+// Pause ends a held Timing step at once, as Android's NativeMixedPair.pause
+// (#1612). While a step the viewer asked for holds both feeds, the media
+// controls show the pair paused even though it will resume, so their
+// Play/Pause key plays, as Android's media session.
+test('Pause during a Timing step or marked alignment cancels it; the media controls show it paused while it holds (#1612)', async ({ page }) => {
+  await watch(page); await playing(page);
+  for (const kind of ['nudge', 'align'] as const) {
+    const result = await page.evaluate(async kind => {
+      const pair = window.pair, videos = [pair.slots.A.current!.video, pair.slots.B.current!.video];
+      for (const video of videos) {
+        const position = video.currentTime;
+        Object.defineProperty(video, 'currentTime', { configurable: true, get: () => position, set: () => {} });
+      }
+      try {
+        const before = pair.observe().requestedAdjustmentMs;
+        const pending = (pair as any).adjust(kind, 1000) as Promise<string>;
+        const held = pair.observe();
+        const paused = pair.pause(), taken = pair.observe();
+        const step = await pending, state = pair.observe();
+        return { held: [held.busy, held.desiredPlaying, held.mediaPlaying], paused, taken: taken.busy, step,
+          desired: state.desiredPlaying, media: state.mediaPlaying, feeds: [state.feeds.A?.paused, state.feeds.B?.paused],
+          busy: state.busy, added: state.requestedAdjustmentMs - before, valid: state.adjustmentValid };
+      } finally { for (const video of videos) delete (video as any).currentTime; }
+    }, kind);
+    expect(result, kind).toEqual({ held: [true, true, false], paused: true, taken: false, step: 'cancelled', desired: false,
+      media: false, feeds: [true, true], busy: false, added: 1000,
+      // A marked alignment's seeks may have moved either feed.
+      valid: kind === 'nudge' });
+    await page.evaluate(() => window.pair.play());
+    await playing(page);
+    expect(await page.evaluate(() => window.pair.observe().mediaPlaying), kind).toBe(true);
+  }
+});
+
 test('Play while a canceled Timing step still seeks is not ready and leaves both paused, as on Android (#1599)', async ({ page }) => {
   await watch(page); await playing(page);
   const result = await page.evaluate(async () => {

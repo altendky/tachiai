@@ -49,6 +49,14 @@ enum ShareSpikeProbe {
         return isTeam ? next : nil
     }
 
+    /// The prefix xtool puts before the bundle id ("XTL-<team>."), if any.
+    /// xtool signs the group as "group." + that prefix + baseIdentifier.
+    static func xtoolPrefix() -> String? {
+        guard let id = Bundle.main.bundleIdentifier, id.hasPrefix("XTL-"),
+              let base = id.range(of: "." + baseIdentifier) else { return nil }
+        return String(id[..<base.lowerBound]) + "."
+    }
+
     static func redact(_ text: String, team: String?) -> String {
         guard let team else { return text }
         return text.replacingOccurrences(of: team, with: "<team>")
@@ -56,18 +64,20 @@ enum ShareSpikeProbe {
 
     static func run(side: Side) -> Report {
         var report = Report()
-        let team = teamIdentifier()
+        let xtool = xtoolPrefix()
+        let team = teamIdentifier() ?? xtool.map { String($0.dropFirst(4).dropLast()) }
         func note(_ line: String) {
             let shown = redact(line, team: team)
             report.lines.append(shown)
             log.notice("TachiaiShareSpike \(side.rawValue, privacy: .public): \(shown, privacy: .public)")
         }
 
-        note("start; team suffix in bundle id: \(team == nil ? "NO" : "YES")")
+        note("start; team suffix in bundle id: \(teamIdentifier() == nil ? "NO" : "YES"); xtool prefix: \(xtool == nil ? "NO" : "YES")")
 
         // App Group container.
         var groupCandidates: [String] = []
-        if let team { groupCandidates.append("\(signedGroup).\(team)") }
+        if let xtool { groupCandidates.append("group.\(xtool)\(baseIdentifier)") }
+        if let team = teamIdentifier() { groupCandidates.append("\(signedGroup).\(team)") }
         groupCandidates.append(signedGroup)
         var container: URL?
         for group in groupCandidates {
@@ -107,7 +117,8 @@ enum ShareSpikeProbe {
 
         // Shared Keychain access group.
         let discovered = defaultAccessGroup()
-        let derived = team.map { "\($0).\(keychainGroupSuffix)" }
+        let derived = xtool.flatMap { prefix in team.map { "\($0).\(prefix)\(keychainGroupSuffix)" } }
+            ?? teamIdentifier().map { "\($0).\(keychainGroupSuffix)" }
         note("keychain default group: \(discovered ?? "UNKNOWN"); derived shared group: \(derived ?? "NONE")")
         let accessGroup = derived ?? discovered.flatMap { $0.hasSuffix("." + keychainGroupSuffix) ? $0 : nil }
         if let accessGroup {

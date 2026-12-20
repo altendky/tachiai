@@ -829,6 +829,7 @@ functions! {
     pair_offset_orient(preference, reversed);
     pair_offset_orient_offset(offset_ms, reversed);
     pair_offset_requested_delta_ms(origin, delta_ms);
+    timing_step_withdraws_play(origin);
     pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
     pair_offset_restores_after_resume(resumed, feeds);
     pair_offset_restore_step(input);
@@ -956,6 +957,7 @@ functions! {
     abema_renewal_policy();
     abema_renewal_recovered(plan);
     abema_renewal_readiness_status(result);
+    abema_readiness_screen(status);
     abema_renewal_reconcile(plan, generation);
     abema_renewal_retry_apply(config, state, events);
     abema_renewal_retired(result, cleanup_confirmed, owner_cancelled);
@@ -1155,6 +1157,7 @@ functions! {
     abema_bootstrap_region(page_text) -> Result;
     abema_bootstrap_channel(body_text, channel_id, configured, open) -> Result;
     abema_bootstrap_slot(body_text, channel_id, slot_id, continuous, account, now_ms) -> Result;
+    abema_account_slot_plan(body_text, channel_id, slot_id, continuous, account, now_ms) -> Result;
     abema_bootstrap_program(body_text, episode_id, configured, now_ms) -> Result;
     abema_bootstrap_episode_source(url, episode_id, media_token);
     abema_bootstrap_delivery_episode_source(delivery, url, episode_id, media_token);

@@ -43,8 +43,8 @@ export const pauseStatus = (core: TransportStatusCore, held: boolean, mode: View
 export function timingStatus(core: ViewerStatusCore, result: CommandResult, stepMs: number,
   attempt?: TimingAttempt): ViewerStatus | undefined {
   if (result !== 'cancelled' && attempt?.status) return attempt.status;
-  // Without the live rewind buffer the web cannot build a delay (#973), so
-  // a step refused by recorded history is refused as Android's would be.
+  // A step that builds a delay leaves its own status above (#618); one
+  // refused by recorded history is refused as Android's would be.
   const refused = (outcome: 'noFullStep' | 'adBlocked' | 'noChange' | 'unavailable') =>
     core.relativeNudgeRefusal(outcome, attempt?.delayLimited === true) ?? undefined;
   switch (result) {

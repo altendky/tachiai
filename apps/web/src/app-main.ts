@@ -24,6 +24,7 @@ import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop
 import { desktopAppRestart } from './app-recovery-desktop';
 import { abemaAccountControls, abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
   desktopAbemaAccounts, type AbemaAccountView, type DesktopAbemaAccounts } from './app-abema-account-desktop';
+import { desktopAbemaPlayback } from './app-abema-playback-desktop';
 
 // One status line of Watch's startup walk (the route engine's
 // route_startup_status, Android's providerStartupStatus); final once that
@@ -35,6 +36,9 @@ export interface AppWatchProgress { status: RouteStartupStatus; final: boolean }
 export interface AppWatchStartup {
   readonly signal: AbortSignal;
   progress(step: AppWatchProgress): void;
+  // A line the picker shows while Watch starts: the saved ABEMA account's
+  // renewal (#969, Android's showPicker(ABEMA_ACCOUNT_RENEWING_MESSAGE)).
+  notice?(line: string): void;
   entered(): void;
   exited(): void;
   // How the viewer's lookup of a configured Twitch broadcaster ended: the
@@ -172,7 +176,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const configuredText = (provider: AppProvider, stream: AppStream) => forStream(textSource(provider), stream.title, stream.resource.identity);
   // Desktop only: ABEMA account connection by email sign-in (#882), with
   // Android's labels, states and help. A browser keeps the placeholder.
-  const abemaAccounts = desktopAbemaAccounts();
+  const abemaAccounts = desktopAbemaAccounts(), abemaPlayback = desktopAbemaPlayback();
   let abemaVisit: string | undefined;
   // The provider whose Finish connection dialog is open (#1249).
   let abemaFinishFor: string | undefined;
@@ -191,6 +195,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const provider = config?.providers.find(item => item.id === source.instanceId);
     if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
     return accounts.replayLengths!(provider, resources, signal);
+  } : undefined, undefined, abemaPlayback ? async (source, signal, status) => {
+    // Android's episodeAccountReady (#966): a first page or Retry of an ABEMA
+    // collection waits for the saved account's readiness, renewing it first.
+    if (source.service !== 'abema' || !picker) return undefined;
+    const text = picker;
+    const readiness = await abemaPlayback.readiness(source.instanceId, signal, () => status(renderText(text.abemaAccountReadinessText('handoff')!)));
+    return readiness === 'ready' || signal.aborted ? undefined : renderText(text.abemaAccountReadinessText(readiness)!);
   } : undefined) : undefined;
   // The collection whose Episodes page shows, as Android's page reports it shown.
   let episodesShown: AppConfiguredSource | undefined, episodesRendered: AppConfiguredSource | undefined;
@@ -626,9 +637,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       }
       page.append(row);
     });
-    // The status while loading (the web lists as a guest, without Android's
-    // account check), the failure and the empty notice are the shared core's (#991).
-    for (const line of picker!.collectionEpisodesLines(state.loading, state.loaded, !state.entries.length, null, state.failure ?? null))
+    // The status while loading (the desktop app's ABEMA account check, #966),
+    // the failure and the empty notice are the shared core's (#991).
+    for (const line of picker!.collectionEpisodesLines(state.loading, state.loaded, !state.entries.length, state.status ?? null, state.failure ?? null))
       page.append(node('p', renderText(line)));
     // The footer button, by the shared core's rule (#991), as on Android.
     const footer = picker!.collectionEpisodesFooter(state.loading, !!state.failure, state.more, state.entries.length > 0);
@@ -1274,6 +1285,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         if (starting !== controller) return;
         playMessage = renderText(picker!.routeStartupStatusText(step.status)); if (step.final && step.status.kind !== 'using' && step.status.kind !== 'usingSignIn') final = playMessage; render();
       },
+      notice: line => { if (starting === controller) { playMessage = line; render(); } },
       entered: () => {
         if (starting === controller) starting = undefined;
         if (stopDialog && dialog.open) dialog.close();

@@ -13,7 +13,7 @@ import type { PairFixture, PairObservation } from './pair';
 // fast-forward and rewind (#655, #956); a seek to a position is consumed,
 // since a pair has no shared timeline.
 type Transport = Pick<PairFixture, 'play' | 'pause'> & { skip?(forward: boolean): void };
-export interface ViewerMediaKeys { sync(state: Pick<PairObservation, 'mode' | 'desiredPlaying'>): void; dispose(): void }
+export interface ViewerMediaKeys { sync(state: Pick<PairObservation, 'mode' | 'mediaPlaying'>): void; dispose(): void }
 
 export function viewerMediaKeys(pair: Transport, session: MediaSession | undefined = globalThis.navigator?.mediaSession): ViewerMediaKeys {
   let installed = false, disposed = false, published: MediaSessionPlaybackState | undefined;
@@ -31,7 +31,9 @@ export function viewerMediaKeys(pair: Transport, session: MediaSession | undefin
     set('seekbackward', on ? () => { pair.skip?.(false); } : null);
     set('seekto', on ? () => {} : null);
   };
-  // The requested state, so a Play/Pause key toggles what the viewer shows.
+  // The play request, so a Play/Pause key toggles it as Android's media
+  // session does: while a Timing step the viewer asked for holds the pair,
+  // even one that will resume, the key plays, which cancels the step (#1612).
   const publish = (state: MediaSessionPlaybackState) => {
     if (!session || published === state) return;
     published = state;
@@ -42,7 +44,7 @@ export function viewerMediaKeys(pair: Transport, session: MediaSession | undefin
       if (disposed) return;
       const viewing = state.mode === 'viewer';
       install(viewing);
-      publish(viewing ? state.desiredPlaying ? 'playing' : 'paused' : 'none');
+      publish(viewing ? state.mediaPlaying ? 'playing' : 'paused' : 'none');
     },
     dispose() {
       if (disposed) return;

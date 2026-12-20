@@ -276,6 +276,14 @@ run against real providers yet.
   written atomically). A 65th pair, an unreadable record or unavailable OS
   encryption is refused, never evicted, reset or stored weakly. The page reads
   or saves one pair's record at a time by its key.
+- **Live rewind buffer** (#974). A live Twitch channel keeps Android's
+  in-memory rewind buffer, with the same floor, growth and 6:00 or 256 MB cap,
+  so it seeks, skips and holds within it. It is the interface's
+  (`apps/web/src/live-rewind.ts`, `hls-live-recorder.ts`), as in the browser:
+  the bodies are byte arrays in the renderer's memory, never written to the
+  profile or anywhere else, and dropped with the feed's player. Its
+  recordings are ordinary Twitch media requests under the rule above. Live
+  ABEMA has no buffer yet.
 - **Lockdown.** No page gets Node access; context isolation and the
   renderer sandbox are on. The app window's top frame gets one preload, the
   routes bridge, and only when it shows the app page

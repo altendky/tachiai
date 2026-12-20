@@ -1657,8 +1657,10 @@ that removes its item, and an older record's stale choice when it is read.
 While Watch starts, the picker shows the shared route engine's startup
 status lines (Android's `providerStartupStatus`) as it walks each selected
 instance's routes; see [Route engine on web and desktop](#route-engine-on-web-and-desktop).
-ABEMA plays as a guest here, so the account renewal message
-of Android's startup does not occur. Recovery's Restart relaunches the desktop
+ABEMA plays as a guest in a browser, so the account renewal message
+of Android's startup does not occur there; desktop shows it while Watch
+waits for a saved ABEMA account's renewal
+([#1856](https://github.com/altendky/tachiai/issues/1856)). Recovery's Restart relaunches the desktop
 app through its main process (`app.relaunch`, then the normal quit, which
 stops routes first) and reloads the page in a browser; Android restarts its
 own process. In development web builds Developer tools opens the playback
@@ -1856,8 +1858,10 @@ Android's mechanisms:
   `viewer_tick_ms`) a Twitch feed's player checks that its login is still
   current, as Android's tick asks each session whether it can continue. An
   invalidation (signing out, a replaced login, its stated expiry) retires
-  the feed at once. ABEMA plays as a guest on web and desktop, so there is
-  no ABEMA account to check.
+  the feed at once. ABEMA plays as a guest on the web, so there is no ABEMA
+  account to check there. Desktop main checks each ABEMA feed's account
+  lease at the same cadence; see
+  [ABEMA account playback on desktop](#abema-account-playback-on-desktop).
 - **Route install.** Android installs ABEMA's route as the process-wide
   WebView proxy override, and fails ABEMA's feeds if it isn't applied within
   3 s (`route_install_ms`). Desktop main points the app session at its
@@ -2325,7 +2329,11 @@ runtime does ([#1300](https://github.com/altendky/tachiai/issues/1300)); the
 web asks newest first only. Android runs each page in
 its metadata runtime, account-bound when an account is saved, and first runs
 the account readiness check (#581); the web lists as a guest, as its ABEMA
-playback prepares, so it has no account check. Both page the listing by the
+playback prepares. A browser has no saved ABEMA account and so no account
+check; desktop runs Android's check before a first page or Retry
+([#966](https://github.com/altendky/tachiai/issues/966)), with the renewing
+line while it waits and the readiness message in place of the listing if it
+fails, though its pages are still read as a guest. Both page the listing by the
 shared core's rules (`collection_episodes_apply`) and show its footer
 (`collection_episodes_footer`). Both check the parent and read each page by
 the core's series rules (`abema_series_request`, `abema_series_step`,
@@ -2586,13 +2594,13 @@ and the section's own **Reading…** and **Checking…** follow. Desktop reads t
 saved grant in main before it renews, so it has no separate **Checking account
 connection…** phase. As on Android, **Check connection** does not renew an
 expired grant: the account needs reconnection
-([#1245](https://github.com/altendky/tachiai/issues/1245)). Desktop
-playback does not use the saved grant, so Watch makes no account check and
-shows no renewal message, and My List does not renew on access (Android's
-account access for catalogues joins or starts a renewal): it reports
-reconnection until the timer or the account section renews the grant. #969
-also asks for the renewal message while Watch starts; that waits for desktop
-playback to use the saved grant.
+([#1245](https://github.com/altendky/tachiai/issues/1245)). Watch, an
+Episodes page and an ABEMA feed's retry run the same readiness check, with
+the renewing line, since desktop playback uses the saved grant
+([#1856](https://github.com/altendky/tachiai/issues/1856)). My List does not
+renew on access (Android's account access for catalogues joins or starts a
+renewal): it reports reconnection until the timer, the account section or
+one of those checks renews the grant.
 
 Android pauses the ABEMA account while the app is in the background
 (`setForeground`): the account reads **Paused**, a check in progress ends,
@@ -2829,3 +2837,55 @@ sandbox works there.
 [media-session]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900
 [manifest]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/AndroidManifest.xml#L9-L33
 [detection]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/TelevisionPresentation.kt#L23-L26
+
+### ABEMA account playback on desktop
+
+Desktop plays ABEMA with the saved account as Android does
+([#1856](https://github.com/altendky/tachiai/issues/1856)): live channels,
+broadcast slots and episodes. The user approved on 2026-12-20, on #1856, that
+the app page and ABEMA's provider frame may hold the account's user ID, the
+bearer's device ID and a media token for each feed, in memory and only for
+playback. The bearer stays in the Electron main process
+(`apps/desktop/src/abema-playback-account.ts`), which makes every request that
+needs it over ABEMA's route, as the account section's checks are made, and
+hands the page only an opaque lease for the feed with those three values.
+Nothing of them is stored or logged; the page passes them only to ABEMA's own
+playback requests, as it passes a guest's.
+
+The rules are the shared core's, run in main through its Node build. Before
+the viewer opens, Watch runs Android's readiness for each selected ABEMA
+instance after its routes are chosen: an expired account is renewed first,
+with **Renewing the remembered ABEMA account…** on the picker, and one that is
+not ready stops Watch with the core's readiness message
+(`abema_account_readiness_text`, through `abema_readiness_screen`). A feed's
+retry runs it too, with **Checking account connection…** and the renewing line
+in the feed's pane, and a failure shows the readiness message there
+(`ABEMA_ACCOUNT_UNAVAILABLE`). Each feed then validates the account
+(`abema_playback_account_start`, the profile and email checks of
+`abema_viewer_checks`), takes the bearer's device (`abema_bearer_device_id`)
+and asks for its media token with the bearer; a failed account fails the feed
+(`abema_account_feed_failure`) and never plays as a guest. An episode's
+program is read with the bearer. A broadcast slot reads the account's profile
+again for its subscriptions (`abema_subscription_profile`,
+`abema_slot_account_start`), is read with the bearer and planned with them
+(`abema_account_slot_plan`, the slot rules of `abema_bootstrap_slot` without
+its page), and its source mode is selected (`abema_slot_authority_select`);
+a catch-up ends with its Premium (`abema_slot_available_until`). The page's
+provider runtime then prepares the source and license as it does a guest's.
+
+While a feed plays, main checks its lease every 5 seconds
+(`authorization_poll_ms`): the saved account must still be the one the feed
+holds, or a renewal's same-account successor, usable by the clock
+(`abema_account_wall_usable`), and a slot's Premium must still hold
+(`abema_slot_authority_check`). Forget, another sign-in, the expiry or a lapsed
+Premium ends the lease, and the feed fails with Android's account message.
+A feed's lease ends with its attempt, and a page that reloads or closes drops
+its leases.
+
+Behind the scenes, an airing slot plays through the existing legacy channel
+path with the account (the guest's channel list and channel selection),
+where Android's page reads ABEMA's modern channel context with the account.
+What plays and what the user sees are the same. Desktop's route walk still
+does not read the account on each route it tries (see
+[Route engine on web and desktop](#route-engine-on-web-and-desktop)); the
+feed's own validation reads it on the route the walk chose.

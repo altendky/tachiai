@@ -1791,3 +1791,30 @@ test('startup schedules every saved account; the store lists only valid saved in
   assert.deepEqual(window.renewals.map(renewal => renewal.at), [EXPIRY - 900_000]);
   assert.deepEqual(ledger.entries.map(entry => entry.instanceId), [INSTANCE]);
 });
+
+test('playback readiness renews an expired grant, and a feed follows only that renewal\'s same-account successor (#1856)', async () => {
+  const { value, window, time, store } = await expired();
+  const held = await value.saved(INSTANCE);
+  let resolveRenewal, renewing = 0;
+  window.renewWith = () => new Promise(resolve => { resolveRenewal = resolve; });
+  window.assigned = true;
+  const ready = value.readiness(INSTANCE, time.now() + 90_000, () => true, () => { renewing++; });
+  await time.flow(1_000);
+  assert.ok(renewing >= 1);
+  resolveRenewal(decodedAbemaGrant(core, later(), USER, time.now()));
+  assert.equal(await ready, 'ready');
+  const renewed = await value.saved(INSTANCE);
+  assert.equal(renewed.generation, 2);
+  assert.equal(value.follows(INSTANCE, held, renewed), true);
+  assert.equal(value.follows(INSTANCE, renewed, renewed), true);
+  // Not the other way round, and not another account's grant.
+  assert.equal(value.follows(INSTANCE, renewed, held), false);
+  assert.equal(value.follows(INSTANCE, held, { ...renewed, bearer: token({ sub: 'x2' }), userId: 'x2' }), false);
+  // Forget ends the chain.
+  await value.forget(INSTANCE);
+  assert.equal(store.records.has(INSTANCE), false);
+  assert.equal(value.follows(INSTANCE, held, renewed), false);
+  // Without a saved account, playback is ready at once.
+  assert.equal(await value.readiness(INSTANCE, time.now() + 90_000, () => true, () => { renewing += 100; }), 'ready');
+  assert.ok(renewing < 100);
+});

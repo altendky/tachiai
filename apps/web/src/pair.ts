@@ -514,7 +514,7 @@ export class PairFixture {
       closing: this.released || this.stopping, explicitPlaybackHeld: !this.desiredPlaying });
     const channel = source?.kind === 'provider' && source.channel === true;
     this.applyWaiting(side, [plan.waitingAllowed ? { kind: 'failed', failure, channel, lookedUp: this.lookedUp[side], nowElapsedMs: elapsedMs(),
-      nowEpochMs: Date.now(), transientAccount: false, jitter: waitingJitter(this.core) } : { kind: 'cancel' }]);
+      nowEpochMs: Date.now(), transientAccount: failure.transientPreparation, jitter: waitingJitter(this.core) } : { kind: 'cancel' }]);
     // Play again starts an ended replay from its beginning, not its last position.
     if (plan.forgetReplayPosition) this.positions[side] = undefined;
     this.notAiring[side] = plan.notAiringChecked ? { run: this.feedRuns[side], at: Date.now() } : undefined;
@@ -751,7 +751,11 @@ export class PairFixture {
     // published scheduled start once (the shared core's rule, as Android's).
     const lookup = source.kind === 'provider' && source.provider ? this.core.feedWaitingLookup(this.waiting[side], source.provider) : undefined;
     this.lookedUp[side] = lookup?.lookedUp ?? true;
-    const attempt = lookup && source.kind === 'provider' ? { ...source, startLookup: lookup.startLookup } : source;
+    // A retry checks its provider account first, as Android's; a waiting
+    // check only once an account failure sent it there (#1856).
+    const accountCheck = retrying && (!this.waitingActive(side) || this.waiting[side]?.accountRecheck === true);
+    const attempt = source.kind === 'provider' && (lookup || accountCheck) ?
+      { ...source, ...(lookup ? { startLookup: lookup.startLookup } : {}), ...(accountCheck ? { accountCheck } : {}) } : source;
     let outcome = await this.slots[side].open(attempt, cleanupDeadlineMs, automatic?.abort.signal);
     const openedMs = performance.now();
     if (!current()) return 'cancelled';

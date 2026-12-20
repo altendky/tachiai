@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerSaveBlocker, protocol, safeStorage, session, shell, systemPreferences, type Session, type WebContents } from 'electron';
 import { AbemaAccounts } from './abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-ipc.js';
+import { AbemaPlaybackAccounts } from './abema-playback-account.js';
+import { installAbemaPlaybackIpc } from './abema-playback-ipc.js';
 import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
 import { AbemaRenewalLedgerStore } from './abema-renewal-ledger.js';
@@ -119,8 +121,9 @@ const windowsShown = new WeakMap<WebContents, WindowShown>();
 // policy instead of the app's.
 let approvals: AbemaApprovalBrowsers | undefined;
 let accounts: AbemaAccounts | undefined;
+let playbackAccounts: AbemaPlaybackAccounts | undefined;
 // Ends every ABEMA sign-in and closes its window, so it never outlives the app.
-const closeAccounts = () => { accounts?.close(); approvals?.close(); };
+const closeAccounts = () => { playbackAccounts?.close(); accounts?.close(); approvals?.close(); };
 
 // Linux takes the window icon from the desktop entry when there is one; an
 // AppImage run without one would otherwise show Electron's (#878). The ABEMA
@@ -278,6 +281,16 @@ if (!app.requestSingleInstanceLock()) {
     }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core),
       diagnostic: (tag, fields) => diagnostics.record(tag, fields) });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
+    // Playback with the saved account (#1856): its requests go over ABEMA's
+    // route as the account's checks do; the bearer stays here.
+    const owned = accounts, browsers = approvals;
+    playbackAccounts = new AbemaPlaybackAccounts({
+      read: instanceId => owned.saved(instanceId),
+      follows: (instanceId, held, saved) => owned.follows(instanceId, held, saved),
+      readiness: (instanceId, deadline, current, renewing) => owned.readiness(instanceId, deadline, current, renewing),
+      request: (instanceId, url, bearer, signal, response) => browsers.request(instanceId, url, bearer, signal, response),
+    }, core, (tag, fields) => diagnostics.record(tag, fields));
+    installAbemaPlaybackIpc(ipcMain, appWindows, playbackAccounts);
     installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption,
       () => model ??= loadModel(coreDirectory(app.isPackaged))));
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).

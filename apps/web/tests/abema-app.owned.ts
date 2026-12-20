@@ -240,9 +240,9 @@ test('live selection loads only an inert guest key helper and refuses at SOURCE 
       const texts: Record<string, string> = {
         'support.js': chunk(26, '1(){}'),
         'utilities.js': chunk(9328, '2(){}'),
-        'application.js': chunk(5031, '60506(e,t){t.N={browser:{name:"Chrome"},os:{name:"Linux"}}},' +
+        'application.js': chunk(6143, '60506(e,t){t.N={browser:{name:"Chrome"},os:{name:"Linux"}}},' +
           '2833(){throw Error("guest key helper evaluated")},67578(e,t,r){const helper=r(2833);t.register=()=>helper.b2(helper.B9())},' +
-          '14405(e,t){t.default=()=>{}}'),
+          '40557(e,t){t.default=()=>{}}'),
         'legacy.js': chunk(8204, `21470(e,t,r){const user=r(67578);t.tw=o=>{${selector}}},68610(e,t){t.Y1={Streaming:"STREAMING"}},` +
           '78307(e,t){t.rC={CLEARKEY:"https://license.p-c3-e.abema-tv.com/abematv-dash"}}'),
       };
@@ -273,7 +273,7 @@ test('live selection loads only an inert guest key helper and refuses at SOURCE 
       // refusal, and any other refused module still fail the selection.
       calledHelper: outcome(await run(`user.register();${selected}`)),
       swallowedHelper: outcome(await run(`try{user.register()}catch{}${selected}`)),
-      licenseHelper: outcome(await run(`r(14405);${selected}`)),
+      licenseHelper: outcome(await run(`r(40557);${selected}`)),
       length: JSON.parse((await run(`${selected}+"&drm="+o.sourceParam.isDrm+"&cff="+o.sourceParam.cffId`, 'slot', true)).wire as string),
       lengthClear: JSON.parse((await run(`${selected}+"&drm="+o.sourceParam.isDrm`, 'slot', false)).wire as string).uri,
       lengthHelper: outcome(await run(`user.register();${selected}`, 'slot', false)),

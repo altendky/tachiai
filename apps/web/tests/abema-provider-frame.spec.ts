@@ -250,6 +250,79 @@ for (const mode of ['live', 'replay'] as const) test(`a ${mode} frame observed t
   expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
 });
 
+// #1855: a configured replay seeks its whole presentation with the shared
+// core's plans, as Android's replays do. The app plans on a fresh observation
+// and the frame performs the seek; its single license exchange is unchanged.
+test('a configured replay seeks with the core\'s plans and keeps its one license exchange', async ({ page }) => {
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  await page.evaluate(() => (window as any).providerFrame.pause());
+  await expect.poll(async () => { const value = await observation(page); return value.paused && !value.seeking; }).toBe(true);
+  const before = await observation(page);
+  expect(before).toMatchObject({ seekable: true, live: false, windowStartMs: 0 });
+  expect(before.durationMs).toBeGreaterThan(before.positionMs + 2000);
+  const forward = await page.evaluate(async () => {
+    const own = (window as any).providerFrame; let accepted = 0;
+    const plan = own.relativePlan(2000n), result = await own.seekRelative(2000n, true, () => { accepted++; });
+    return { plan: plan.outcome, result, accepted };
+  });
+  expect(forward).toEqual({ plan: 'requested', result: 'completed', accepted: 1 });
+  await expect.poll(async () => (await observation(page)).positionMs).toBeGreaterThan(before.positionMs + 1500);
+  expect((await observation(page)).positionMs).toBeLessThan(before.positionMs + 2500);
+  // A step past the start is clamped there, unless the whole step is required.
+  const back = await page.evaluate(async () => {
+    const own = (window as any).providerFrame;
+    return { whole: await own.seekRelative(-3600000n, true), clamped: own.relativePlan(-3600000n).outcome, result: await own.seekRelative(-3600000n) };
+  });
+  expect(back).toEqual({ whole: 'outside-window', clamped: 'clamped', result: 'completed' });
+  await expect.poll(async () => (await observation(page)).positionMs).toBeLessThan(500);
+  // The frame refuses a target outside its presentation, whatever the app asks.
+  const frame = await child(page);
+  expect(await frame.evaluate(async () => (window as any).abemaProviderFrame.seekTo(JSON.stringify({ seconds: 1e9, toleranceMs: 100 }))))
+    .toEqual({ result: 'invalid', dispatched: false });
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// The frame's copy of the core's command seek rule answers as the core does.
+test('the written-out command seek rule matches the core and refuses a malformed table', async ({ page }) => {
+  await page.goto('./');
+  const result = await page.evaluate(async () => {
+    const { commandSeekCore, commandSeekTable } = await import('/harness/src/player-commands.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const table = commandSeekTable(core), copy = commandSeekCore(JSON.parse(JSON.stringify(table)));
+    const reports = [false, true].flatMap(first => [false, true].flatMap(second => [{ kind: 'seeked', settled: first, landed: second },
+      { kind: 'gapJumped', landed: first, seekingSeen: second }]));
+    let mismatches = 0;
+    for (let reissues = 0; reissues <= 100; reissues++) for (const report of reports)
+      if (copy.commandSeekStep(reissues, report as never) !== core.commandSeekStep(reissues, report as never)) mismatches++;
+    const refusals = [{ ...table, steps: table.steps + '/cfrwcfrw' }, { ...table, steps: 'cfwwcfwx' }, { ...table, settleMs: 0 },
+      { ...table, extra: 1 }, { settleMs: table.settleMs, steps: [table.steps] }].map(value => {
+      try { commandSeekCore(value); return false; } catch { return true; } });
+    return { mismatches, settle: copy.playbackLimits().seekSettleMs === core.playbackLimits().seekSettleMs, refusals };
+  });
+  expect(result).toEqual({ mismatches: 0, settle: true, refusals: [true, true, true, true, true] });
+});
+
+test('a live channel frame stays unseekable until it has a window (#974)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530');
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId } }); expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  const result = await page.evaluate(async () => {
+    const own = (window as any).providerFrame;
+    return { seekable: own.observe().seekable, plan: own.relativePlan(1000n).outcome, seek: await own.seekRelative(1000n) };
+  });
+  expect(result).toEqual({ seekable: false, plan: 'unsupported', seek: 'unsupported' });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
+});
+
 test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {
   await create(page, { app: configured('394-72_s10_p8530'), packetEpisode: '394-72_s10_p8529', expiryMs: 600000 });
   expect(await ready(page)).toBe('failed');

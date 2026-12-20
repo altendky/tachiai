@@ -306,9 +306,11 @@ differ:
   core's `viewer_navigation` gives none to a feed its player cannot seek, live
   or replay (#1376), and Android's players seek every replay. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
-  [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
-  Twitch channels and the app's ABEMA player do not seek on the web yet, so
-  they show no transport.
+  [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)), and so
+  do the app's ABEMA episode replays across their whole length, as Android's
+  do ([#1855](https://github.com/altendky/tachiai/issues/1855)). Live Twitch
+  channels and ABEMA's live channels and broadcast slots do not seek on the
+  web yet, so they show no transport.
 - **Readiness.** A browser feed is ready to hold, skip or save once its media
   can play and is not seeking, as for pair offsets. The web has no
   advertisement signal (#973), so it never holds or refuses a skip, scrub,
@@ -1159,6 +1161,17 @@ is pending. It asks the core's `command_seek_step` whether to seek the same
 target again. Android's Media3 lands a seek into unbuffered media where asked
 and has no such step. Both end at the requested position, so the visible
 result is the same.
+
+ABEMA's provider frame cannot compile the core, so for an episode replay the
+app plans the seek with the core (`plan_relative_seek`) and the frame
+performs it (#1855). The frame's snapshots can trail its playhead by a few
+hundred milliseconds, more than a Timing step, so the app first asks the
+frame for its observation at that moment and plans on that. It sends the
+target and the core's tolerance; the frame refuses one outside its
+presentation and seeks with the core's `command_seek_step` written out as a
+table (`commandSeekTable`), as its retry rule is. Android's Media3 player
+plans and seeks in one place. The seek adds no license request: the replay's
+one license exchange covers every key its manifest declares.
 
 ### Media kept behind the playhead
 

@@ -58,10 +58,14 @@ final class PhoneUITests: XCTestCase {
         app.buttons["More options"].tap()
         let licenses = app.buttons["Open-source licenses"]
         XCTAssertTrue(licenses.waitForExistence(timeout: 5))
+        // The item is listed before the opening menu takes taps (#1638).
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: licenses)], timeout: 5)
         _ = try capture(app, "Menu")
         licenses.tap()
 
+        // A tap the menu lost leaves it open with the item; it is tapped again then.
         let licensed = app.staticTexts["Tachiai is licensed under MIT OR Apache-2.0, at your option."]
+        if !licensed.waitForExistence(timeout: 5), licenses.exists && licenses.isHittable { licenses.tap() }
         XCTAssertTrue(licensed.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["routebridge-licenses"].waitForExistence(timeout: 10))
         for notice in ["WIREGUARD-MIT.txt", "GVISOR-Apache-2.0.txt", "GO-BSD-3-Clause.txt", "BTREE-Apache-2.0.txt"] {

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account, Twitch account, pair offsets, replay positions, updates, window, keep-awake, recovery and diagnostics bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, ABEMA playback account, Twitch account, pair offsets, replay positions, updates, window, keep-awake, recovery and diagnostics bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -21,6 +21,12 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
   });
   ipcRenderer.on('tachiai:abema-account:changed', () => {
     for (const listener of accountListeners) { try { listener(); } catch {} }
+  });
+  // ABEMA playback's renewing notices and ended leases (#1856).
+  const playbackListeners = new Set<(kind: 'renewing' | 'ended', value: string) => void>();
+  for (const kind of ['renewing', 'ended'] as const) ipcRenderer.on(`tachiai:abema-playback:${kind}`, (_event, value: unknown) => {
+    if (typeof value !== 'string') return;
+    for (const listener of playbackListeners) { try { listener(kind, value); } catch {} }
   });
   ipcRenderer.on('tachiai:twitch-account:changed', (_event, instanceId: unknown) => {
     if (typeof instanceId !== 'string') return;
@@ -84,6 +90,25 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
         const call = () => { (listener as () => void)(); };
         accountListeners.add(call);
         return () => { accountListeners.delete(call); };
+      },
+    },
+    // ABEMA playback with the saved account (abema-playback-account.ts,
+    // #1856): readiness before Watch, and for a feed only an opaque lease,
+    // the account's user ID, the bearer's device ID and a media token, in
+    // memory for playback. The bearer stays in main.
+    abemaPlayback: {
+      readiness: (instanceId: unknown, token: unknown) => ipcRenderer.invoke('tachiai:abema-playback:readiness', instanceId, token),
+      cancel: (token: unknown) => ipcRenderer.invoke('tachiai:abema-playback:cancel', token),
+      acquire: (instanceId: unknown, language: unknown, timeZone: unknown) =>
+        ipcRenderer.invoke('tachiai:abema-playback:acquire', instanceId, language, timeZone),
+      program: (lease: unknown, episodeId: unknown) => ipcRenderer.invoke('tachiai:abema-playback:program', lease, episodeId),
+      slot: (lease: unknown, channelId: unknown, slotId: unknown) => ipcRenderer.invoke('tachiai:abema-playback:slot', lease, channelId, slotId),
+      release: (lease: unknown) => ipcRenderer.invoke('tachiai:abema-playback:release', lease),
+      listen: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = (kind: 'renewing' | 'ended', value: string) => { (listener as (kind: string, value: string) => void)(kind, value); };
+        playbackListeners.add(call);
+        return () => { playbackListeners.delete(call); };
       },
     },
     // Saved Twitch grant records (twitch-account-store.ts), one provider

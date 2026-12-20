@@ -189,8 +189,9 @@ run against real providers yet.
     10-minute limit or a closed window without a grant save nothing.
   - Saved accounts are encrypted with `safeStorage` like saved routes, with
     the same keyring and ciphertext checks (`abema-accounts/<instance>.bin`,
-    written atomically, with a generation per replacement). The account id
-    and bearer never leave main; the page gets only status. **Forget**
+    written atomically, with a generation per replacement). The bearer never
+    leaves main, and the account id leaves it only for playback (below);
+    otherwise the page gets only status. **Forget**
     deletes the saved grant and keeps the sign-in window's login; **Sign in
     again** also clears that window's cookies, storage and cache first.
     Deleting the provider instance ends its sign-in, deletes its grant and
@@ -244,6 +245,24 @@ run against real providers yet.
     with live events), its first page proving its access separately from My
     List's, its own single-use tokens and the bridge's `history` call. The
     requests and both lists' pages are the shared core's rules.
+  - **Playback with the account** (#1856, `src/abema-playback-account.ts`,
+    `src/abema-playback-ipc.ts`), ported from Android's account step for a
+    feed, as the iPhone ports it. Watch, an Episodes page and an ABEMA feed's
+    retry first run Android's readiness check (renewing an expired grant,
+    with Android's "Renewing the remembered ABEMA account…"). Each ABEMA
+    feed then asks main for its account: without a saved account it plays
+    as a guest; otherwise main checks the profile and email registration
+    over the route as above, takes the bearer's device and asks for the
+    media token with the bearer, and the page gets an opaque lease with only
+    the user id, that device id and the token, in memory for that feed's
+    playback (user approval on #1856, 2026-12-20). A failed account fails
+    the feed. Main reads an episode's program and a broadcast slot (after
+    the profile again, for its Premium) with the bearer and gives the page
+    the answer or the core's slot plan. Every 5 seconds main checks each
+    lease: Forget, another sign-in, the expiry or a lapsed Premium ends it
+    and the feed fails with Android's account message; a renewal of the same
+    account keeps it. A feed's lease ends with its attempt, and the page's
+    leases end when it reloads or closes. The rules are the shared core's.
   - Nothing here logs a URL, header, id or token.
 - **Twitch grants** (#975). Each provider instance's Twitch grant is the
   shared model's record (#991), as on Android, kept in main and encrypted
@@ -380,7 +399,8 @@ run against real providers yet.
 ## Not done yet
 
 - **Real-provider runs.** Neither rule set has been tried against Twitch or
-  ABEMA yet, nor has the runtime fetch reached ABEMA. ABEMA replay also
+  ABEMA yet, nor has the runtime fetch reached ABEMA. ABEMA playback with a
+  saved account (#1856) has not been tried with a real account. ABEMA replay also
   needs the refreshed public bundle pins (see #817) and, for most content, a
   Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop

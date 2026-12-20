@@ -540,19 +540,23 @@ signed or installed on hardware.
 
 The iPhone job also uploads that build as an unsigned `.ipa`
 (`tachiai-ios-unsigned-<commit>`, kept 7 days) for sideloading (#1538). On
-Linux x86_64, mise provides Impactor's `plumesign`, which re-signs it with
-your Apple ID and installs it on an iPhone connected over USB, trusted and in
-Developer Mode:
+Linux x86_64, mise provides [xtool](https://github.com/xtool-org/xtool), which
+re-signs it with your Apple ID and installs it on an iPhone connected over USB,
+trusted and in Developer Mode. It replaced Impactor's `plumesign`, which is
+archived upstream (#1845). xtool is an AppImage; where FUSE is unavailable, set
+`APPIMAGE_EXTRACT_AND_RUN=1`.
 
 ```sh
-plumesign account login --username <apple-id>   # once; you enter the password
+xtool auth login --mode password   # once; you enter the Apple ID, password and 2FA code
 gh run download <run-id> --name tachiai-ios-unsigned-<commit>
-plumesign sign --package Tachiai-iOS-unsigned.ipa --apple-id --register-and-install
+xtool install --usb Tachiai-iOS-unsigned.ipa
 ```
 
-The login is saved under `~/.config/PlumeImpactor/`, so later builds install
-without it until Apple's session expires. A free Apple ID's install expires
-after 7 days; re-signing a newer build starts another 7.
+xtool keeps a session token, not the password, under `~/.config/xtool/`, so
+later builds install without logging in until Apple's session expires. A free
+Apple ID's install expires after 7 days; re-signing a newer build starts
+another 7. xtool adds its own prefix to the bundle identifier of an app and its
+extensions, so the installed app's identifier differs from the build's.
 
 To get this build for a branch without running all of CI, run the on-demand
 Build workflow with `-f targets=iphone`; it uploads the same artifact. See

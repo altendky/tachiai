@@ -1386,26 +1386,6 @@ conda_deps = [
     "pthread-stubs-0.4-h7cc23a3_1004@5ccb58a007fe5626d5765256a0c18b6f",
 ]
 
-[[tools."github:CLARATION/Impactor"]]
-version = "2.7.3"
-backend = "github:CLARATION/Impactor"
-specifiers = ["2.7.3"]
-
-[tools."github:CLARATION/Impactor".options]
-asset_pattern = "plumesign-linux-x86_64"
-
-[tools."github:CLARATION/Impactor"."platforms.linux-x64"]
-checksum = "sha256:d7d631d04fd80bf134fef9a7c71f704e9ae92f3d8f7e4895f10de4236acdc177"
-checksum_source = "mise-versions"
-url = "https://github.com/claration/impactor/releases/download/v2.7.3/plumesign-linux-x86_64"
-url_api = "https://api.github.com/repos/claration/impactor/releases/assets/757162155"
-
-[tools."github:CLARATION/Impactor"."platforms.linux-x64-musl"]
-checksum = "sha256:d7d631d04fd80bf134fef9a7c71f704e9ae92f3d8f7e4895f10de4236acdc177"
-checksum_source = "mise-versions"
-url = "https://github.com/claration/impactor/releases/download/v2.7.3/plumesign-linux-x86_64"
-url_api = "https://api.github.com/repos/claration/impactor/releases/assets/757162155"
-
 [[tools."github:danielpaulus/go-ios"]]
 version = "1.3.2"
 backend = "github:danielpaulus/go-ios"
@@ -1425,6 +1405,26 @@ checksum = "sha256:a55fdb4c507391c0548252e01d1deb6ae3c7fd99cfbce842c6f80569cc125
 checksum_source = "mise-versions"
 url = "https://github.com/danielpaulus/go-ios/releases/download/v1.3.2/go-ios-linux.zip"
 url_api = "https://api.github.com/repos/danielpaulus/go-ios/releases/assets/510375110"
+
+[[tools."github:xtool-org/xtool"]]
+version = "1.25.1"
+backend = "github:xtool-org/xtool"
+specifiers = ["1.25.1"]
+
+[tools."github:xtool-org/xtool".options]
+asset_pattern = "xtool-x86_64.AppImage"
+
+[tools."github:xtool-org/xtool"."platforms.linux-x64"]
+checksum = "sha256:3e9a9e4bbdf143928b3b65f93382ecd3e6c25030c7d2698b59fd268f3e4d596e"
+checksum_source = "mise-versions"
+url = "https://github.com/xtool-org/xtool/releases/download/1.25.1/xtool-x86_64.AppImage"
+url_api = "https://api.github.com/repos/xtool-org/xtool/releases/assets/897449783"
+
+[tools."github:xtool-org/xtool"."platforms.linux-x64-musl"]
+checksum = "sha256:3e9a9e4bbdf143928b3b65f93382ecd3e6c25030c7d2698b59fd268f3e4d596e"
+checksum_source = "mise-versions"
+url = "https://github.com/xtool-org/xtool/releases/download/1.25.1/xtool-x86_64.AppImage"
+url_api = "https://api.github.com/repos/xtool-org/xtool/releases/assets/897449783"
 
 [[tools.go]]
 version = "1.27.5"

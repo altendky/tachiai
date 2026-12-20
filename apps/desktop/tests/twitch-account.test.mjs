@@ -175,7 +175,7 @@ test('without usable OS encryption nothing is read or stored, and Forget deletes
   });
 });
 
-test('main\'s former file is migrated by the model once, a refused one is kept, and a former Forget beside the record clears it', async () => {
+test('main\'s former file is migrated by the model once, a refused one is deleted, and a former Forget beside the record clears it', async () => {
   await withDirectory(async directory => {
     const crypto = encryption(), store = storeIn(directory, crypto), id = randomUUID();
     await writeFormer(directory, crypto, id, former(id, { retentionUntilMs: 1_800_600_000_000 }));
@@ -183,14 +183,20 @@ test('main\'s former file is migrated by the model once, a refused one is kept, 
     assert.deepEqual(view(id, read), { state: 'ready', access: ACCESS });
     assert.deepEqual(await files(directory, FORMER), []);
     assert.deepEqual(await store.read(id), { ok: true, value: read });
-    // A former file the model refuses stays untouched, and the read fails.
-    const refused = randomUUID();
+    // A former file the model refuses is deleted on desktop (#1858): the
+    // instance reads as not connected, and Connect starts from no record.
+    const refused = randomUUID(), alsoRefused = randomUUID();
     await writeFormer(directory, crypto, refused, { schema: 2, instanceId: refused });
-    const before = await readFile(formerFile(directory, refused));
-    assert.deepEqual(await store.read(refused), { ok: false, category: 'INVALID_RECORD' });
-    assert.deepEqual(await readFile(formerFile(directory, refused)), before);
+    assert.deepEqual(await store.read(refused), { ok: true, value: null });
+    assert.deepEqual(await files(directory, FORMER), []);
     assert.equal((await files(directory)).includes(`${refused}.bin`), false);
-    // Forget clears it; a token it may hold cannot be read to revoke.
+    assert.deepEqual(await store.read(refused), { ok: true, value: null });
+    await writeFormer(directory, crypto, alsoRefused, { ...former(alsoRefused), grant: { ...grant(), clientId: 'other' } });
+    assert.equal((await store.replace(alsoRefused, null, document(alsoRefused))).ok, true);
+    assert.deepEqual(await files(directory, FORMER), []);
+    assert.deepEqual(view(alsoRefused, (await store.read(alsoRefused)).value), { state: 'ready', access: ACCESS });
+    // Forget of one not yet read also deletes it; its token cannot be read to revoke.
+    await writeFormer(directory, crypto, refused, { schema: 2, instanceId: refused });
     assert.deepEqual(await store.clear(refused), { ok: true, value: { previous: null, unknown: true } });
     assert.deepEqual(await files(directory, FORMER), []);
     // A former file left by an interrupted migration is deleted; an earlier
@@ -207,6 +213,36 @@ test('main\'s former file is migrated by the model once, a refused one is kept, 
     const cleared = (await store.clear(pending)).value;
     assert.deepEqual({ previous: view(pending, cleared.previous), unknown: cleared.unknown }, { previous: { state: 'ready', access: ACCESS }, unknown: false });
     assert.deepEqual(await files(directory, FORMER), []);
+  });
+});
+
+test('a former file that cannot be read or decrypted is never deleted; only the model\'s refusal deletes one', async () => {
+  await withDirectory(async directory => {
+    const crypto = encryption(), store = storeIn(directory, crypto), refused = randomUUID(), unreadable = randomUUID(), blocked = randomUUID();
+    await writeFormer(directory, crypto, refused, { schema: 2, instanceId: refused });
+    const before = await readFile(formerFile(directory, refused));
+    // Without usable OS encryption nothing is read, so nothing is deleted.
+    crypto.state.available = false;
+    assert.deepEqual(await store.read(refused), { ok: false, category: 'STORAGE' });
+    assert.deepEqual(await store.replace(refused, null, document(refused)), { ok: false, category: 'STORAGE' });
+    crypto.state.available = true;
+    // Nor when decryption fails: the record is unreadable, not refused.
+    crypto.state.failDecrypt = true;
+    assert.deepEqual(await store.read(refused), { ok: false, category: 'INVALID_RECORD' });
+    crypto.state.failDecrypt = false;
+    assert.deepEqual(await readFile(formerFile(directory, refused)), before);
+    // Bytes that are not this store's ciphertext are unreadable and stay.
+    await writeFile(formerFile(directory, unreadable), Buffer.from('not ciphertext'));
+    assert.deepEqual(await store.read(unreadable), { ok: false, category: 'INVALID_RECORD' });
+    assert.deepEqual(await readFile(formerFile(directory, unreadable)), Buffer.from('not ciphertext'));
+    // A file that cannot be read is a storage failure and stays.
+    await mkdir(formerFile(directory, blocked));
+    assert.deepEqual(await store.read(blocked), { ok: false, category: 'STORAGE' });
+    assert.deepEqual(await files(directory, FORMER), [`${blocked}.bin`, `${refused}.bin`, `${unreadable}.bin`].sort());
+    assert.deepEqual(await files(directory), []);
+    // Once it can be read and the model refuses it, it is deleted.
+    assert.deepEqual(await store.read(refused), { ok: true, value: null });
+    assert.equal((await files(directory, FORMER)).includes(`${refused}.bin`), false);
   });
 });
 

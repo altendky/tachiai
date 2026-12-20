@@ -358,11 +358,12 @@ test.describe('desktop routes', () => {
           expect(await databases(page)).not.toContain(LEGACY);
           await seed(page, [[moved, legacyRecord], [broken, { schema: 1, instanceId: broken, revision, grant: { malformed: true } }]]);
         } else {
-          // Moved at startup; a record the model refuses stays in the database (#991 Q9).
+          // Moved at startup; a record the model refuses is deleted (#1858),
+          // so the database is deleted too and that account reads as not connected.
           await expect.poll(async () => ((await twitch(page, 'read', moved)) as any).value?.document ?? '').toContain('PRIVATE_LEGACY_ACCESS');
           expect(await onDisk(moved)).not.toContain('PRIVATE_LEGACY_ACCESS');
           expect(await twitch(page, 'read', broken)).toEqual({ ok: true, value: null });
-          expect(await databases(page)).toContain(LEGACY);
+          await expect.poll(() => databases(page)).not.toContain(LEGACY);
           const cleared = await twitch(page, 'clear', saved) as any;
           expect(cleared).toEqual({ ok: true, value: { previous: stored.value, unknown: false } });
           expect(cleared.value.previous.document).toContain('PRIVATE_SAVED_ACCESS');

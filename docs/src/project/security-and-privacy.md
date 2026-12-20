@@ -1842,8 +1842,12 @@ has no protected record, then reads the encrypted copy back and compares it.
 Only after that does the page delete its IndexedDB copy, and once every record
 is gone it deletes the database. A crash, a refused save or unavailable OS
 encryption leaves the IndexedDB copy for the next start. A record the model
-refuses stays in IndexedDB and is not sent (#991 Q9). Main's own former files
-(`twitch-accounts/<instance>.bin`) are migrated the same way when first read.
+refuses is not sent: it is deleted, unrevoked, and that account reads as not
+connected (user decision,
+[#1858](https://github.com/altendky/tachiai/issues/1858); the browser app keeps
+it under #991 Q9). Main's own former files (`twitch-accounts/<instance>.bin`)
+are migrated the same way when first read, and one the model refuses is
+deleted too.
 Forget also deletes an instance's copy that has not moved yet (revoking it when
 it can be read), so a later move cannot bring back a forgotten grant.
 

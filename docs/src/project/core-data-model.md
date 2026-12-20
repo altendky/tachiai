@@ -1035,7 +1035,7 @@ objects to the helpers.
 | `tachiai-route-profiles` / `profiles` / `inventory` | 1 | `migrate_from_web_route_inventory` | Implemented: decrypted with the origin key (AAD `tachiai-route-profiles-v1:<origin>:<revision>`, formerly `W/app-route-store.ts:17`, 5d32f8d); the document's storage bytes are re-encrypted under the same key as `model-inventory` (AAD `tachiai-route-inventory-v1:<origin>:<revision>`), written in the transaction that deletes `inventory` |
 | `tachiai-pair-offsets` / `records` / `pairs` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document is encrypted under the same key as `model-pairs` (AAD `tachiai-pair-offsets-model-v1:<origin>:<revision>`), written in the transaction that deletes `pairs`. Same shape as canonical (formerly `W/pair-offset-record.ts:81-98`, 5d32f8d). Keys for ABEMA slot feeds were derived with `LIVE` (drift 18). The web now derives the Android key (`pair_offset_feeds_identity`) and, where it differs, the legacy web key (`pair_offset_legacy_web_identity`); the store reads under the Android key and, when absent, moves a record found under the legacy key to it (`pair_offsets_adopt_legacy_key`) and writes the document. The fallback is removed after one release |
 | `tachiai-replay-positions` / `records` / `positions` | 1 | `migrate_from_web_replay_positions` | Implemented: `item` becomes `key`, most recently saved first; the document is encrypted under the same key as `model-positions` (AAD `tachiai-replay-positions-model-v1:<origin>:<revision>`), written in the transaction that deletes `positions`. One the model refuses reads as empty, as before, and the next save replaces it |
-| `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | Implemented: the record's canonical JSON text is stored with the store's write revision under `model-<instance>` in the same store, read back in the same transaction, and the former record deleted. Formerly `W/twitch-app-account-store.ts:19-66` (d4bfc7c). `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation. A former record the model refuses is kept (**Q9**). A former record found beside the model's was written by a tab still running the former code: its Forget (`grant: null`) clears the model's record, and anything else it wrote is deleted |
+| `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | Implemented: the record's canonical JSON text is stored with the store's write revision under `model-<instance>` in the same store, read back in the same transaction, and the former record deleted. Formerly `W/twitch-app-account-store.ts:19-66` (d4bfc7c). `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation. A former record the model refuses is kept (**Q9**); the desktop app deletes one instead (#1858, see [Desktop](#desktop)). A former record found beside the model's was written by a tab still running the former code: its Forget (`grant: null`) clears the model's record, and anything else it wrote is deleted |
 
 Not migrated: `tachiai-fixture-quality`, `tachiai-provider-diagnostic-quality`
 (developer fixtures) and `sessionStorage` history (`W/viewer-history.ts:24`).
@@ -1044,7 +1044,9 @@ Not migrated: `tachiai-fixture-quality`, `tachiai-provider-diagnostic-quality`
 
 The desktop page runs the web helpers against its `persist:tachiai` partition
 for the setup bundle; its former IndexedDB Twitch grants move to the main
-process, which migrates them with `migrate_from_web_twitch_grant`. The main
+process, which migrates them with `migrate_from_web_twitch_grant`. A former
+IndexedDB record the model refuses is deleted rather than kept, and the
+account reads as not connected (desktop exception to **Q9**, #1858). The main
 process runs its own:
 
 | Legacy file | Schema | Helper | Notes |
@@ -1053,7 +1055,7 @@ process runs its own:
 | `userData/pair-offsets.bin` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document goes to `userData/model-pair-offsets.bin`, which is read back before the former file is deleted. Same plaintext and key fallback as the web |
 | `userData/replay-positions.bin` | 1 | `migrate_from_web_replay_positions` | Implemented: the document goes to `userData/model-replay-positions.bin`, read back before the former file is deleted. Same plaintext as the web; one the model refuses reads as empty and the next save replaces it |
 | `userData/abema-accounts/<id>.bin` | 1 | `migrate_from_desktop_abema_grant` | Implemented: formerly `D/abema-account-store.ts:13-22` (0d74367); `acceptedAtMs` and the generation keep their values. The record goes to `userData/model-abema-grants/<id>.bin`, read back before the former file is deleted; a former file the model refuses stays untouched and the account reports a storage failure. Forget deletes the former file, then the record |
-| `userData/twitch-accounts/<id>.bin` | 1 | `migrate_from_web_twitch_grant` | Implemented: same record as the web store. The canonical JSON text, with the store's write revision, is written to `userData/model-twitch-grants/<id>.bin`, read back, and the former file deleted; a former file the model refuses is kept (**Q9**) |
+| `userData/twitch-accounts/<id>.bin` | 1 | `migrate_from_web_twitch_grant` | Implemented: same record as the web store. The canonical JSON text, with the store's write revision, is written to `userData/model-twitch-grants/<id>.bin`, read back, and the former file deleted; a former file the model refuses is deleted and the account reads as not connected (desktop exception to **Q9**, #1858). One that cannot be read or decrypted is kept |
 
 Desktop writes stay temp-file-then-rename with mode 0600 and refuse to write
 without OS encryption, as now (`D/route-store.ts:85-92`, `D/policy.ts:394-408`).
@@ -1388,3 +1390,10 @@ user's. Q9 was decided on 2026-12-04.
   `viewer-selection`, an episode choice that cannot be decoded (for example a
   title with a format character, drift 44) is dropped and its slot kept;
   Android's old reader reported the whole selection as invalid.
+  Desktop exception, user decision on 2026-12-19
+  ([#1858](https://github.com/altendky/tachiai/issues/1858), “desktop should
+  probably delete it”): a former Twitch sign-in record the model refuses, in
+  the renderer's IndexedDB `tachiai-twitch-accounts` or main's former
+  `twitch-accounts/<instance>.bin`, is deleted instead, and the account reads
+  as not connected. Nothing is revoked for it, and a storage or read failure
+  deletes nothing. The browser app keeps such a record as above.

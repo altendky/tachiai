@@ -261,9 +261,13 @@ run against real providers yet.
   one only when the instance has none and reads it back, and only then does
   the page delete its copy), and main's own former files
   (`twitch-accounts/<instance>.bin`) when first read, so a crash or an
-  unavailable keyring loses nothing. A former record the model refuses is
-  kept where it is, not moved or deleted, and reads as unreadable until
-  Connect or Forget replaces it (#991 Q9); Forget also deletes it. Nothing
+  unavailable keyring loses nothing. A former record the model refuses, in
+  IndexedDB or in main's former `twitch-accounts/<instance>.bin`, is deleted
+  without moving, and that account reads as not connected, so the user
+  connects again (user decision,
+  [#1858](https://github.com/altendky/tachiai/issues/1858); the browser app
+  keeps such a record under #991 Q9). Nothing is revoked for it. A failure to
+  read the record, or unavailable OS encryption, deletes nothing. Nothing
   here logs a grant.
 - **Pair offsets** (#897). The Timing offset each pair of specific streams
   last settled on is remembered as on Android: up to 64 pairs, keyed by

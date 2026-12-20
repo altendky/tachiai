@@ -1,0 +1,102 @@
+{
+  "function": "shaka_player_failure_evidence",
+  "description": "A Shaka player failure as the player's own failure record for automatic recovery (#722): its category, and whether loading the media failed.",
+  "cases": [
+    {
+      "name": "a network error without its own category is an unspecified I/O failure of the media source",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": 1001
+      },
+      "expected": {
+        "category": "ioUnspecified",
+        "sourceError": true,
+        "manifestStale": false
+      }
+    },
+    {
+      "name": "a network error with no code",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": null
+      },
+      "expected": {
+        "category": "ioUnspecified",
+        "sourceError": true,
+        "manifestStale": false
+      }
+    },
+    {
+      "name": "an HTTP error",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": 1002
+      },
+      "expected": {
+        "category": "ioConnectionFailed",
+        "sourceError": true,
+        "manifestStale": false
+      }
+    },
+    {
+      "name": "a timeout",
+      "input": {
+        "sdkCategory": 1,
+        "sdkCode": 1003
+      },
+      "expected": {
+        "category": "ioConnectionTimeout",
+        "sourceError": true,
+        "manifestStale": false
+      }
+    },
+    {
+      "name": "a manifest error is the player's, not the media source's",
+      "input": {
+        "sdkCategory": 4,
+        "sdkCode": 4038
+      },
+      "expected": {
+        "category": "unspecified",
+        "sourceError": false,
+        "manifestStale": false
+      }
+    },
+    {
+      "name": "a media error is the player's, not the media source's",
+      "input": {
+        "sdkCategory": 3,
+        "sdkCode": 3016
+      },
+      "expected": {
+        "category": "unspecified",
+        "sourceError": false,
+        "manifestStale": false
+      }
+    },
+    {
+      "name": "a DRM error is a license failure, with no player record",
+      "input": {
+        "sdkCategory": 6,
+        "sdkCode": 6007
+      },
+      "expected": null
+    },
+    {
+      "name": "no category",
+      "input": {
+        "sdkCategory": null,
+        "sdkCode": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a code without a category",
+      "input": {
+        "sdkCategory": null,
+        "sdkCode": 1001
+      },
+      "expected": null
+    }
+  ]
+}

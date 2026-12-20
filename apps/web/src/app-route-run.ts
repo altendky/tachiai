@@ -104,8 +104,11 @@ export function engineFailure(failure: FeedFailure): PlaybackFailure {
 }
 
 // A feed's own failure as the engine's input: a closed reason and bounded
-// numbers only. Route names and startup refusals are the engine's.
-export function coreFailure(failure: FeedFailure): FeedFailure {
-  return { reason: failure.reason, httpStatus: failure.httpStatus, player: null, transientPreparation: false,
+// numbers only. Route names and startup refusals are the engine's. A player
+// that reports its own failure record names its failure's category too, as
+// Android's does, never a player's own code (#722).
+export function coreFailure(failure: FeedFailure, player = false): FeedFailure {
+  return { reason: failure.reason, httpStatus: failure.httpStatus,
+    player: player && failure.player ? { category: failure.player.category, code: null } : null, transientPreparation: false,
     scheduledStartEpochMs: failure.reason === 'notLiveYet' ? failure.scheduledStartEpochMs : null, routes: [], startup: null };
 }

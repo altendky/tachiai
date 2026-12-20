@@ -3,7 +3,10 @@
 
 use serde_json::{Map, Value};
 
-use crate::{FeedFailure, PlayerActivity, export, feed_failure_is_valid};
+use crate::{
+    FeedFailure, PlayerActivity, PlayerFailureCategory, PlayerFailureEvidence, export,
+    feed_failure_is_valid,
+};
 
 /// A run's feed limits: a run plays at most two feeds, A (0) and B (1), and
 /// Watch starts at most one provider instance for each.
@@ -40,14 +43,20 @@ pub enum PageRunEvent {
     FeedReady {
         feed: i64,
     },
-    /// The feed's own failure: the page never names routes, a startup
-    /// refusal or player details, which are the engine's.
+    /// The feed's own failure: the page never names routes or a startup
+    /// refusal, which are the engine's, nor a player's own error code; it
+    /// may name the player failure's category. With it, the player's own
+    /// failure record and how long ago the live stream crossed a period
+    /// boundary, for the retry burst's evidence (#722); a page that sends
+    /// neither knows neither.
     FeedFailed {
         feed: i64,
         failure: FeedFailure,
         waiting: bool,
         retryable: bool,
         live: bool,
+        player_failure: Option<PlayerFailureEvidence>,
+        period_boundary_age_ms: Option<i64>,
     },
     /// Each observation of a feed's player (`None`: no player for its
     /// current attempt); `blocked`: a pair operation holds playback.
@@ -100,8 +109,8 @@ fn flag(value: &Value) -> Option<bool> {
     value.as_bool()
 }
 
-/// A feed's own failure: exactly the record's keys, no player details,
-/// routes or startup refusal, and the record's own rules.
+/// A feed's own failure: exactly the record's keys, no player code, routes
+/// or startup refusal, and the record's own rules.
 fn failure(value: &Value) -> Option<FeedFailure> {
     let object = exactly(
         value,
@@ -115,7 +124,9 @@ fn failure(value: &Value) -> Option<FeedFailure> {
             "startup",
         ],
     )?;
-    let page_owned = object["player"].is_null()
+    let player = &object["player"];
+    let page_owned = (player.is_null()
+        || exactly(player, &["category", "code"]).is_some_and(|player| player["code"].is_null()))
         && object["routes"].as_array().is_some_and(Vec::is_empty)
         && object["startup"].is_null();
     if !page_owned {
@@ -123,6 +134,22 @@ fn failure(value: &Value) -> Option<FeedFailure> {
     }
     let failure: FeedFailure = serde_json::from_value(value.clone()).ok()?;
     feed_failure_is_valid(failure.clone()).then_some(failure)
+}
+
+/// A player's own failure record: exactly its keys, a known category and
+/// two flags.
+fn player_failure(value: &Value) -> Option<Option<PlayerFailureEvidence>> {
+    if value.is_null() {
+        return Some(None);
+    }
+    let object = exactly(value, &["category", "sourceError", "manifestStale"])?;
+    let category: PlayerFailureCategory =
+        serde_json::from_value(object["category"].clone()).ok()?;
+    Some(Some(PlayerFailureEvidence {
+        category,
+        source_error: flag(&object["sourceError"])?,
+        manifest_stale: flag(&object["manifestStale"])?,
+    }))
 }
 
 fn sample(value: &Value) -> Option<Option<RunFeedSample>> {
@@ -209,13 +236,26 @@ pub fn page_run_event(text: String) -> Option<PageRunEvent> {
             }
         }
         "feedFailed" => {
-            let object = event(&["kind", "feed", "failure", "waiting", "retryable", "live"])?;
+            const KEYS: [&str; 6] = ["kind", "feed", "failure", "waiting", "retryable", "live"];
+            // The player's evidence is sent whole or not at all.
+            let object = event(&KEYS).or_else(|| {
+                event(&[KEYS.as_slice(), &["playerFailure", "periodBoundaryAgeMs"]].concat())
+            })?;
+            let age = object.get("periodBoundaryAgeMs").unwrap_or(&Value::Null);
             PageRunEvent::FeedFailed {
                 feed: feed(&object["feed"])?,
                 failure: failure(&object["failure"])?,
                 waiting: flag(&object["waiting"])?,
                 retryable: flag(&object["retryable"])?,
                 live: flag(&object["live"])?,
+                player_failure: player_failure(
+                    object.get("playerFailure").unwrap_or(&Value::Null),
+                )?,
+                period_boundary_age_ms: if age.is_null() {
+                    None
+                } else {
+                    Some(count(age)?)
+                },
             }
         }
         _ => return None,

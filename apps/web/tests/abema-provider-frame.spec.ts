@@ -481,6 +481,40 @@ test('a live channel keeps a period its manifest dropped and rewinds across it (
   await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
 });
 
+// #722: Android retries a live feed's I/O failure soon after a DASH period
+// boundary, from its player's evidence. The frame records when its live
+// stream crossed one (here its playhead, from the first period into the
+// second, before any refresh changes the periods) and reports its player's
+// error as plain numbers; the app reads them with the core into the
+// failure's category and the retry burst's evidence. A stream of one period
+// never crosses one. A segment the player cannot use (the audio track's in
+// place of the video's) is a media error: the player's, not the media
+// source's.
+for (const split of [4, undefined]) test(`a live channel's player failure reports ${split ? 'its period boundary' : 'no period boundary in one period'} and the core's reading of its error (#722)`, async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page, 6, 8100, split);
+  await page.route('**/harness/media/encrypted/chunk-stream0-00006.m4s', async route => {
+    live.network.requests.set('chunk-stream0-00006.m4s', (live.network.requests.get('chunk-stream0-00006.m4s') ?? 0) + 1);
+    const audio = await route.fetch({ url: route.request().url().replace('chunk-stream0-', 'chunk-stream1-') });
+    return route.fulfill({ status: 200, contentType: 'video/mp4', body: await audio.body() });
+  });
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.failureEvidence())).toBeUndefined();
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).state, { timeout: 20000 }).toBe('failed');
+  expect(live.network.requests.get('chunk-stream0-00006.m4s')).toBeGreaterThanOrEqual(1);
+  // The periods listed never changed: a boundary is the playhead's.
+  expect(live.network.periods).toEqual(split ? ['p0', 'p1'] : ['p0']);
+  const failed = await page.evaluate(() => { const own = (window as any).providerFrame; return { failure: own.failure(), evidence: own.failureEvidence() }; });
+  expect(failed.failure).toEqual({ stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'unspecified' });
+  expect(failed.evidence.playerFailure).toEqual({ category: 'unspecified', sourceError: false, manifestStale: false });
+  if (!split) expect(failed.evidence.periodBoundaryAgeMs).toBeNull();
+  else {
+    expect(failed.evidence.periodBoundaryAgeMs).toBeGreaterThanOrEqual(0);
+    expect(failed.evidence.periodBoundaryAgeMs).toBeLessThan(10000);
+  }
+});
+
 test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {
   await create(page, { app: configured('394-72_s10_p8530'), packetEpisode: '394-72_s10_p8529', expiryMs: 600000 });
   expect(await ready(page)).toBe('failed');

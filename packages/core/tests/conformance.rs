@@ -425,6 +425,7 @@ functions! {
     provider_media_failure_reason(event, http_status);
     av_player_failure(errors, reading);
     shaka_player_failure(sdk_category, sdk_code, behind_live_window);
+    shaka_player_failure_evidence(sdk_category, sdk_code);
     media_request_limits();
     dash_admission_limits();
     dash_manifest_limits();

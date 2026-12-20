@@ -562,6 +562,71 @@ pub fn translation_model_records_due(fetched_at_ms: Option<i64>, now_ms: i64) ->
     })
 }
 
+/// The records list a host keeps from a fetch that answered `200`: its
+/// body as text when it is at most `records_max_bytes`, UTF-8 and a list
+/// these rules read. None refuses it; the host then keeps the list it had,
+/// and writes the body, as fetched, to `records_path` only when accepted.
+#[export]
+pub fn translation_model_records_accepted(body: Vec<u8>) -> Option<String> {
+    if body.len() > RECORDS_MAX_BYTES {
+        return None;
+    }
+    let text = String::from_utf8(body).ok()?;
+    records(&text).ok()?;
+    Some(text)
+}
+
+/// Whether the host may fetch a set's file: only from the attachments
+/// server the records name.
+#[export]
+pub fn translation_model_fetch_allowed(file: TranslationModelFile) -> bool {
+    file.url.starts_with(ATTACHMENTS_URL)
+}
+
+/// Whether a fetched file (an answer of `200`) goes on to be decompressed
+/// and checked (`translation_model_download_push`): its size as stored is
+/// known and at most the record's, and the record's is within
+/// `file_max_bytes`. Otherwise the download failed.
+#[export]
+pub fn translation_model_fetched_accepted(file: TranslationModelFile, size: Option<i64>) -> bool {
+    size.is_some_and(|size| (0..=file.size).contains(&size)) && file.size <= FILE_MAX_BYTES
+}
+
+/// The files the translator loads from an installed set, relative to the
+/// host's storage as the set's files name them.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranslationModelEngineFiles {
+    pub model: String,
+    pub shortlist: String,
+    /// The shared vocabulary, or the source language's own.
+    pub source_vocabulary: String,
+    /// The shared vocabulary, or the target language's own.
+    pub target_vocabulary: String,
+}
+
+/// Which of a set's files the translator loads as what: the first of each
+/// type, a shared vocabulary serving both languages before separate ones.
+/// None when one is missing, as the set is then unusable.
+#[export]
+pub fn translation_model_engine_files(
+    set: TranslationModelSet,
+) -> Option<TranslationModelEngineFiles> {
+    let path = |file_type| {
+        set.files
+            .iter()
+            .find(|file| file.file_type == file_type)
+            .map(|file| file.path.clone())
+    };
+    use TranslationModelFileType as T;
+    Some(TranslationModelEngineFiles {
+        model: path(T::Model)?,
+        shortlist: path(T::Shortlist)?,
+        source_vocabulary: path(T::Vocabulary).or_else(|| path(T::SourceVocabulary))?,
+        target_vocabulary: path(T::Vocabulary).or_else(|| path(T::TargetVocabulary))?,
+    })
+}
+
 /// The marker a host writes as `installed` in a set's directory once every
 /// file is in place and checked: the set's files and their decompressed
 /// SHA-256, one per line.
@@ -917,9 +982,16 @@ mod tests {
             "x".repeat(RECORDS_MAX_BYTES)
         );
         assert_eq!(
-            translation_model_choice(body, "ja".into(), "en".into(), true),
+            translation_model_choice(body.clone(), "ja".into(), "en".into(), true),
             Err(TranslationModelError::RecordsTooLarge)
         );
+        assert_eq!(translation_model_records_accepted(body.into_bytes()), None);
+        let fits = format!(
+            "{{\"data\":[],\"pad\":\"{}\"}}",
+            "x".repeat(RECORDS_MAX_BYTES - 20)
+        );
+        assert_eq!(fits.len(), RECORDS_MAX_BYTES);
+        assert!(translation_model_records_accepted(fits.into_bytes()).is_some());
     }
 
     #[test]

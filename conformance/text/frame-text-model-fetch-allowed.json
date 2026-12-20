@@ -1,0 +1,62 @@
+{
+  "function": "frame_text_model_fetch_allowed",
+  "description": "Whether a host may fetch the text recognizer's file (#1751; #950, #991): only from the models' address and within file_max_bytes.",
+  "cases": [
+    {
+      "name": "the detection model",
+      "input": {
+        "file": {
+          "fileType": "detection",
+          "name": "ch_PP-OCRv5_mobile_det.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_mobile_det.onnx",
+          "size": 4819576,
+          "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+          "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/ch_PP-OCRv5_mobile_det.onnx"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the recognition model",
+      "input": {
+        "file": {
+          "fileType": "recognition",
+          "name": "ch_PP-OCRv5_rec_mobile_infer.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile_infer.onnx",
+          "size": 16631306,
+          "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+          "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/ch_PP-OCRv5_rec_mobile_infer.onnx"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "the download CDN directly",
+      "input": {
+        "file": {
+          "fileType": "detection",
+          "name": "ch_PP-OCRv5_mobile_det.onnx",
+          "url": "https://cdn-lfs-cn-1.modelscope.cn/det/ch_PP-OCRv5_mobile_det.onnx",
+          "size": 4819576,
+          "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+          "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/ch_PP-OCRv5_mobile_det.onnx"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "larger than file_max_bytes",
+      "input": {
+        "file": {
+          "fileType": "recognition",
+          "name": "ch_PP-OCRv5_rec_mobile_infer.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile_infer.onnx",
+          "size": 33554433,
+          "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+          "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/ch_PP-OCRv5_rec_mobile_infer.onnx"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

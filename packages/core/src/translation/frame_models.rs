@@ -150,6 +150,39 @@ pub fn frame_text_model_download_due(
     enabled && failed_at_ms.is_none_or(|failed| translation_model_retry_due(failed, now_ms))
 }
 
+/// Whether the host may fetch a set's file: only from the models' address
+/// and within `file_max_bytes`. The file is then copied into place through
+/// `frame_text_model_download_push`, which checks its size and SHA-256.
+#[export]
+pub fn frame_text_model_fetch_allowed(file: FrameTextModelFile) -> bool {
+    file.url.starts_with(URL_PREFIX) && file.size <= FILE_MAX_BYTES
+}
+
+/// The files the text recognizer loads from the installed set, relative to
+/// the host's storage as the set's files name them.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameTextModelEngineFiles {
+    pub detection: String,
+    pub recognition: String,
+}
+
+/// Which of the set's files the recognizer loads as what: the first of
+/// each type. None when one is missing.
+#[export]
+pub fn frame_text_model_engine_files(set: FrameTextModelSet) -> Option<FrameTextModelEngineFiles> {
+    let path = |file_type| {
+        set.files
+            .iter()
+            .find(|file| file.file_type == file_type)
+            .map(|file| file.path.clone())
+    };
+    Some(FrameTextModelEngineFiles {
+        detection: path(FrameTextModelFileType::Detection)?,
+        recognition: path(FrameTextModelFileType::Recognition)?,
+    })
+}
+
 /// Whether the host may follow a redirect while it fetches the set's
 /// files: only from one of the set's own addresses (so at most one redirect
 /// per file) to a strict `https` address (no user info, at most `:443`, no

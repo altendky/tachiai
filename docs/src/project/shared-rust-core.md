@@ -2528,8 +2528,11 @@ does the HTTP requests and file effects:
 | Language tags | `translation_model_language` (a provider text's language as the models name it: `zh` is `zh-Hans`, `no` is `nb`), `translation_model_target` (the device locale as a target: `zh-Hant` for Traditional Chinese), `translation_model_target_supported` (whether any model translates into it) |
 | Which files translate a pair | `translation_model_choice` (the records list as fetched, a pair and whether the host is low-memory: the newest released complete set, Firefox's Android models on phones and TVs, through English when there is no direct model) |
 | When a host may fetch | `translation_model_download_due` (only while a translation switch is on, as ML Kit's models, #643; five minutes after a failure), `translation_model_records_due` (a week) |
+| Accepting what was fetched | `translation_model_records_accepted` (a records list answered with `200`: at most `records_max_bytes`, UTF-8 and readable, or the list the host had stays), `translation_model_fetch_allowed` (a file only from the attachments server), `translation_model_fetched_accepted` (a fetched file's size known and at most the record's before it is decompressed) |
 | Checking a download as it arrives | `translation_model_download_new`, `translation_model_download_push` (compressed bytes in, decompressed bytes out; sizes and both SHA-256 checked at the end), `translation_model_download_progress` |
 | Storage | Each file at its `path`, `translation-models/<source>-<target>/<version>-<architecture>/<name>`; `translation_model_installed_text` (the marker written once every file is checked), `translation_model_installed`, `translation_model_stale` (other versions of a pair in use, and stray entries) |
+| Loading a set (#950, #991) | `translation_model_engine_files` (which file the translator loads as the model, shortlist and each vocabulary: the first of each type, a shared vocabulary before separate ones) |
+| The models' lifecycle on a device (#950, #991) | `translation_model_lifecycle_new`, `translation_model_lifecycle_apply` (the records list is fetched once at a time when `translation_model_records_due` and `translation_model_download_due` allow, from the time the host stored it; each set is downloaded once at a time, waited for, and not while a pair whose last preparation failed is within five minutes of it, keyed by the pair as the host asked for it; at most two sets stay loaded, the least recently used unloaded first; a set removed as stale is unloaded), `translation_model_lifecycle_loaded`. On the iPhone `BergamotEngine.swift`, which keeps the requests, files, tasks and loaded translators by directory |
 
 The records carry no license field; Mozilla publishes the models under
 MPL-2.0 (the archived `mozilla/firefox-translations-models` repository).
@@ -2598,8 +2601,11 @@ and the host fetches:
 | Which files | `frame_text_model_set` (each file's address, size and SHA-256) |
 | Which redirect to follow | `frame_text_model_redirect_allowed` (only from one of the set's addresses, so once, to a strict `https` address on a `cdn-<name>.modelscope.cn` host; never logged, as it carries a key) |
 | When a host may fetch | `frame_text_model_download_due` (only while Translate text in video is on; five minutes after a failure) |
+| Which files a host may fetch | `frame_text_model_fetch_allowed` (only from the models' address, within `file_max_bytes`) |
 | Checking a download as it arrives | `frame_text_model_download_new`, `frame_text_model_download_push` (size and SHA-256 checked at the end), `frame_text_model_download_progress` |
 | Storage | Each file at its `path`, `text-recognition-models/<set>/<name>`; `frame_text_model_installed_text`, `frame_text_model_installed`, `frame_text_model_stale` (other sets and stray entries) |
+| Loading the set (#950, #991) | `frame_text_model_engine_files` (the detection and recognition models) |
+| The models' lifecycle on a device (#950, #991) | `frame_text_model_lifecycle_new`, `frame_text_model_lifecycle_apply` (installed models are ready; otherwise downloaded once at a time, waited for, while `frame_text_model_download_due` allows), `frame_text_model_lifecycle_failed_at`. On the iPhone `FrameTextModels.swift` |
 
 On x86-64 Linux, with one thread, the recognizer read the 108 rendered sumo
 captions of the #1751 spike at 960×540 with 0.983 character accuracy (98

@@ -1,0 +1,12 @@
+{
+  "function": "translation_model_lifecycle_new",
+  "description": "The shared translator's models before anything is read, fetched or loaded (#950, #991).",
+  "view": "translation_model_lifecycle_loaded",
+  "cases": [
+    {
+      "name": "nothing loaded",
+      "input": {},
+      "expected": []
+    }
+  ]
+}

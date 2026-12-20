@@ -1,4 +1,5 @@
-import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, RelativePlan, TimingCore } from './player';
+import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerFailureRecord, PlayerSession, RelativePlan,
+  TimingCore } from './player';
 import type { QualityPreferences } from './quality';
 import { ProviderDefaultQuality } from './provider-quality';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
@@ -11,8 +12,17 @@ import { coreMediaTiming } from './media-request-timer';
 import { mediaRetryTable } from './media-retry';
 import type { AbemaLicenseFailure, AbemaLicenseOutcome } from './abema-protected-dash-policy';
 import type { AbemaMediaFailure, AbemaMediaOutcome } from './abema-dash-policy';
+import type { AbemaPlayerError } from './abema-protected-playback';
 import { diagnostic, playbackFailureDiagnostic } from './diagnostics';
 import { commandSeekTable, dispatchRelativeSeek, relativePlan } from './player-commands';
+
+// #722: the frame's player error: Shaka's category and code, and the
+// milliseconds since a period boundary, as bounded integers in this order.
+const playerErrorValid = (value: unknown): value is AbemaPlayerError | null => value === null ||
+  exact(value, ['category', 'code', 'periodBoundaryAgeMs']) && Number.isSafeInteger(value.category) &&
+  (value.category as number) >= 1 && (value.category as number) <= 10 &&
+  (value.code === null || Number.isSafeInteger(value.code) && (value.code as number) > 0 && (value.code as number) < 100000) &&
+  (value.periodBoundaryAgeMs === null || Number.isSafeInteger(value.periodBoundaryAgeMs) && (value.periodBoundaryAgeMs as number) >= 0);
 
 export interface AbemaProviderDiagnostic {
   cleanup: 'pending' | 'confirmed' | 'unconfirmed';
@@ -102,6 +112,8 @@ export class AbemaProviderFrame implements PlayerSession {
   // Whether a live source's refused first manifest shows the channel not
   // airing, by the shared core's rule (#1553), as Android's.
   private notAiring?: boolean;
+  // #722: the frame's player error, from its diagnostic; once set it stays.
+  private playerError?: AbemaPlayerError;
 
   constructor(source: DiagnosticProviderSource | ConfiguredProviderSource, private readonly core: TimingCore, private readonly changed: () => void,
     private readonly fresh: (signal?: AbortSignal) => Promise<unknown>, options: { lifetimeMs?: number; ownedFixture?: true; scope?: AbemaAppScope;
@@ -178,6 +190,14 @@ export class AbemaProviderFrame implements PlayerSession {
     this.notAiring = value;
   }
   failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
+  // #722: a failed feed's player evidence for its retry burst: the player's
+  // own failure record for its error (the core's reading of Shaka's) and how
+  // long before it the live stream crossed a period boundary.
+  failureEvidence(): PlayerFailureRecord | undefined {
+    const error = this.state === 'failed' ? this.playerError : undefined;
+    if (!error) return undefined;
+    return { playerFailure: this.core.shakaPlayerFailureEvidence(error.category, error.code) ?? null, periodBoundaryAgeMs: error.periodBoundaryAgeMs };
+  }
   // Android's reasons for its helper's license step (CachedPrototypeAbemaSession):
   // its timer, then the core's rule for how the request ended (no HTTP
   // answer, or an answer other than 200), else a license failure. Anything
@@ -194,7 +214,12 @@ export class AbemaProviderFrame implements PlayerSession {
     if (license.failure === 'NONE') {
       const media = this.mediaOutcome, status = media.failure === 'REFUSED' ? media.http : undefined;
       const reason = abemaMediaRequestReason(this.core, media);
-      return { stage: 'media', phase: 'media', ...(reason ? { reason } : {}), ...(status === undefined ? {} : { httpStatus: status }) };
+      // Otherwise its player's own failure, with the core's category for
+      // Shaka's error, as Android's player failure carries Media3's (#722).
+      const player = !reason && this.playerError ? this.core.shakaPlayerFailure(this.playerError.category, this.playerError.code, false) : undefined;
+      const category = player?.event === 'playerFailed' ? player.category ?? undefined : undefined;
+      return { stage: 'media', phase: 'media', ...(reason ? { reason } : category ? { reason: 'player-failed', playerCategory: category } : {}),
+        ...(status === undefined ? {} : { httpStatus: status }) };
     }
     if (license.failure === 'TIMEOUT') return { stage: 'timeout', phase: 'license', reason: 'preparation-timeout' };
     const status = license.http === 0 ? undefined : license.http;
@@ -336,7 +361,9 @@ export class AbemaProviderFrame implements PlayerSession {
     if (typeof wire !== 'string' || wire.length > 1024) throw refused();
     const value = JSON.parse(wire);
     if (!exact(value, ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation', 'license', 'media', 'mediaApproval',
-      'decodedFrames', 'mediaAdvanceMs']) || typeof value.mediaApproval !== 'boolean' || this.mediaApproval && !value.mediaApproval ||
+      'decodedFrames', 'mediaAdvanceMs', 'playerError']) || typeof value.mediaApproval !== 'boolean' || this.mediaApproval && !value.mediaApproval ||
+      !playerErrorValid(value.playerError) || this.playerError !== undefined && (value.playerError === null ||
+        JSON.stringify(value.playerError) !== JSON.stringify(this.playerError)) ||
       !exact(value.media, ['failure', 'http']) || !MEDIA_FAILURES.includes(value.media.failure as AbemaMediaFailure) ||
       !Number.isSafeInteger(value.media.http) || (value.media.failure === 'REFUSED' ?
         (value.media.http as number) < 100 || (value.media.http as number) > 599 || [200, 206].includes(value.media.http as number) : value.media.http !== 0) ||
@@ -349,8 +376,9 @@ export class AbemaProviderFrame implements PlayerSession {
       this.licenseOutcome.failure !== 'NONE' && (value.license.failure !== this.licenseOutcome.failure || value.license.http !== this.licenseOutcome.http) ||
       !Number.isSafeInteger(value.decodedFrames) || (value.decodedFrames as number) < 0 || (value.decodedFrames as number) > 1000000 ||
       !Number.isSafeInteger(value.mediaAdvanceMs) || (value.mediaAdvanceMs as number) < 0 || !this.scope && (value.mediaAdvanceMs as number) > 120000) throw refused();
-    const { license: outcome, media, mediaApproval, ...receipt } = value;
+    const { license: outcome, media, mediaApproval, playerError, ...receipt } = value;
     this.mediaApproval = mediaApproval as boolean;
+    if (playerError) this.playerError = { ...playerError as AbemaPlayerError };
     this.licenseOutcome = { failure: (outcome as AbemaLicenseOutcome).failure, http: (outcome as AbemaLicenseOutcome).http };
     this.mediaOutcome = { failure: (media as AbemaMediaOutcome).failure, http: (media as AbemaMediaOutcome).http };
     this.receipt = { cleanup: this.receipt.cleanup, ...receipt } as AbemaProviderDiagnostic;

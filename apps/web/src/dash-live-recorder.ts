@@ -65,8 +65,29 @@ export class DashLiveRecorder {
   private periods: PeriodPlan[] = [];
   // The provider's own time-shift window, unwidened.
   private windowMs = 0;
+  // #722: when the stream last crossed a period boundary, on the caller's
+  // clock, and the period the playhead was last seen in since its last seek.
+  private boundaryAtMs?: number;
+  private playheadPeriod?: PeriodPlan;
 
   constructor(private readonly core: DashRecorderCore, private readonly cache: LiveSegmentCache) {}
+
+  // #722: how long ago the live stream crossed a period boundary, as
+  // Android's player records one for failure attribution only: its periods
+  // changed in number at a refresh, or its playhead moved into another
+  // period other than by a seek. Undefined when it never has.
+  periodBoundaryAgeMs(nowMs: number): number | undefined {
+    return this.boundaryAtMs === undefined ? undefined : Math.max(0, Math.round(nowMs - this.boundaryAtMs));
+  }
+
+  // The playhead at `seconds` (presentation time) as it plays, or a seek
+  // (undefined): a seek moves it without crossing a boundary.
+  playhead(seconds: number | undefined, nowMs: number): void {
+    const period = seconds === undefined || !Number.isFinite(seconds) ? undefined :
+      this.periods.filter(known => known.startMs <= seconds * 1000 + PERIOD_START_TOLERANCE_MS).at(-1);
+    if (period && this.playheadPeriod && period.startMs !== this.playheadPeriod.startMs) this.boundaryAtMs = nowMs;
+    this.playheadPeriod = period;
+  }
 
   // Where the media the player may still play begins, in presentation
   // seconds: the latest start of the first period's audio and video
@@ -77,7 +98,8 @@ export class DashLiveRecorder {
   // Called with each audited live manifest before the player reads it. It
   // changes the document only once every template's retention is known.
   // Throws when the core refuses a timeline, which refuses the manifest.
-  normalize(root: Element): void {
+  // nowMs: the caller's clock, for period boundaries (#722).
+  normalize(root: Element, nowMs: number): void {
     if (root.getAttribute('type') !== 'dynamic') return;
     // One live value sizes this manifest's window, read once per refresh.
     const depthText = root.getAttribute('timeShiftBufferDepth');
@@ -168,6 +190,9 @@ export class DashLiveRecorder {
       root.setAttribute('timeShiftBufferDepth', `PT${(widened / 1000).toFixed(3)}S`);
     }
     this.windowMs = depthMs !== undefined && depthMs > 0 ? depthMs : 0;
+    // A refresh that changes how many periods the stream has is a period
+    // boundary, as Android's timeline change.
+    if (this.periods.length && kept.length !== this.periods.length) this.boundaryAtMs = nowMs;
     this.periods = kept;
   }
 

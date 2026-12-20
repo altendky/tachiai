@@ -296,6 +296,9 @@ export class PairFixture {
   private waitingChecks = 0;
   private failedRuns: Record<Side, number | undefined> = { A: undefined, B: undefined };
   private notAiring: Record<Side, { run: number; at: number } | undefined> = { A: undefined, B: undefined };
+  // Whether each slot's latest attempt counts as having looked up a
+  // scheduled start, for its waiting signal (the core's feed_waiting_lookup).
+  private lookedUp: Record<Side, boolean> = { A: false, B: false };
   private waitingTimer?: ReturnType<typeof setInterval>;
   // A waiting channel's schedule lookup (#560), as Android's FeedAiringLookup:
   // the core's lookup policy, the accepted answer with its titles, which stay
@@ -510,8 +513,7 @@ export class PairFixture {
     const plan = this.core.feedFailurePlan({ failure, retryAvailable: this.retryAvailable(side), resumed: true,
       closing: this.released || this.stopping, explicitPlaybackHeld: !this.desiredPlaying });
     const channel = source?.kind === 'provider' && source.channel === true;
-    // No web provider looks up a scheduled start, so every check counts as looked up.
-    this.applyWaiting(side, [plan.waitingAllowed ? { kind: 'failed', failure, channel, lookedUp: true, nowElapsedMs: elapsedMs(),
+    this.applyWaiting(side, [plan.waitingAllowed ? { kind: 'failed', failure, channel, lookedUp: this.lookedUp[side], nowElapsedMs: elapsedMs(),
       nowEpochMs: Date.now(), transientAccount: false, jitter: waitingJitter(this.core) } : { kind: 'cancel' }]);
     // Play again starts an ended replay from its beginning, not its last position.
     if (plan.forgetReplayPosition) this.positions[side] = undefined;
@@ -576,6 +578,7 @@ export class PairFixture {
     this.waiting = { A: null, B: null };
     this.airingOwner.abort(); this.airingOwner = new AbortController(); this.airing = { A: { state: null }, B: { state: null } };
     this.failedRuns = { A: undefined, B: undefined }; this.notAiring = { A: undefined, B: undefined };
+    this.lookedUp = { A: false, B: false };
     this.syncWaiting();
   }
 
@@ -744,7 +747,12 @@ export class PairFixture {
     if (!source) return 'invalid';
     const current = () => this.mode === 'viewer' && run === this.generation && feedRun === this.feedRuns[side];
     const automatic = retrying ? this.automaticAttempts[side] : undefined;
-    let outcome = await this.slots[side].open(source, cleanupDeadlineMs, automatic?.abort.signal);
+    // A fresh waiting period's first check may ask its provider for a
+    // published scheduled start once (the shared core's rule, as Android's).
+    const lookup = source.kind === 'provider' && source.provider ? this.core.feedWaitingLookup(this.waiting[side], source.provider) : undefined;
+    this.lookedUp[side] = lookup?.lookedUp ?? true;
+    const attempt = lookup && source.kind === 'provider' ? { ...source, startLookup: lookup.startLookup } : source;
+    let outcome = await this.slots[side].open(attempt, cleanupDeadlineMs, automatic?.abort.signal);
     const openedMs = performance.now();
     if (!current()) return 'cancelled';
     // Cleanup left unconfirmed, at once or past a retry's deadline, stops

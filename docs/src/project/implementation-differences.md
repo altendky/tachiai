@@ -1299,9 +1299,15 @@ differ:
   Status panel report. A feed stops recording when it fails; other sessions
   report their one failure.
 - A Twitch channel is offline when its exact user lookup succeeds and its
-  stream list is empty; a missing user is the missing stream. Android uses a
-  separate status request on the first check. The web makes no schedule
-  request, so a waiting Twitch channel shows no scheduled start.
+  stream list is empty; a missing user is the missing stream. Android's
+  first check of a waiting period tells the two apart with a separate status
+  request (user, streams and schedule). The web's live check already tells
+  them apart, so on that first check it reads only the offline channel's
+  Helix schedule, once, through the instance's account and route, and the
+  pane counts down to the earliest published start, as on Android. Which
+  check may read it is the core's `feed_waiting_lookup`, and the core reads
+  the answer (`twitch_helix_schedule_start`); a schedule read that fails
+  leaves the start unknown, as Android's failed status request does.
 - Waiting checks run on a one-second ticker in the pair controller, with the
   core's state as a plain record. The viewer requests a screen wake lock while
   open, as Android's keep-screen-on flag does, where the browser grants one.
@@ -1508,11 +1514,23 @@ mechanisms differ:
   audio focus to lose, so on the web only Play, Pause and the timing actions
   end it.
 
-Not yet ported to the browser viewer: a Twitch channel's scheduled start,
-and the automatic retry of a live feed's I/O failure near a period boundary
-([#722](https://github.com/altendky/tachiai/issues/722)), for which the web
-passes the core no player or period-boundary evidence. These are open parity
-work, not exceptions.
+- A live feed's I/O failure near a DASH period boundary is retried by the
+  core's rule on both ([#722](https://github.com/altendky/tachiai/issues/722)).
+  Android's player records its failure (Media3's code and whether it was a
+  source error) and when its timeline's periods changed in number or its
+  position moved into another period other than by a seek. The web's ABEMA
+  player frame records the same two boundaries from its live manifest's
+  periods and its media element's playhead, and its player's first error as
+  Shaka's category and code. Only these numbers cross the frame's port. The
+  app reads them with the core (`shaka_player_failure` for the failure's
+  category, `shaka_player_failure_evidence` for the player's own record: a
+  Shaka network error is a source error, and Shaka has no stale-manifest
+  failure of Media3's kind), and the page sends them with the feed's failure
+  to the retry burst, which the desktop main process checks with
+  `page_run_event`. With that record the failure also names its player
+  category to the burst and the route engine, as Android's does. Twitch
+  feeds have no period boundaries and send no player record, so their
+  failures reach both as before.
 
 Provider redirects (#1237) fail the same way on both, by different
 mechanisms. The web's provider fetches use `redirect: 'error'`, so the

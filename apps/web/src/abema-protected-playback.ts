@@ -49,6 +49,11 @@ export type AbemaProtectedPlaybackOptions = {
   refusedLiveStart?: (document: string) => void;
 };
 
+// #722: a player error as the frame reports it to the app: Shaka's category
+// (1 to 10) and code, and the milliseconds since the live stream crossed a
+// period boundary, when it has. Plain numbers only.
+export type AbemaPlayerError = { category: number; code: number | null; periodBoundaryAgeMs: number | null };
+
 // The provider facade, with the seek the app plans for it (#1855).
 export type ProviderViewer = PlayerSession & {
   seekTo(seconds: number, toleranceMs: number, rule: SeekCore, dispatched?: () => void): Promise<CommandResult>;
@@ -73,6 +78,9 @@ export class AbemaProtectedPlayback {
   private lastDecoded?: { positionMs: number; width: number; height: number };
   private stage: 'idle' | 'prepare' | 'ready' | 'play' | 'cleanup' = 'idle';
   private sdkCode?: number;
+  // #722: the player's first error, as plain numbers: Shaka's category and
+  // code, and how long before it the live stream crossed a period boundary.
+  private playerError?: AbemaPlayerError;
   private lastClock = performance.now();
   private lastWall = Date.now();
   private viewer?: { source: Source; core: TimingCore; changed: () => void; quality: PlayerQuality; formats: PlayheadFormats;
@@ -126,7 +134,7 @@ export class AbemaProtectedPlayback {
         const rewind = this.rewind = { core, cache, recorder, started: false, playedSinceSeek: true };
         policy.attachRewind({
           // Each refresh is sized to how far behind live the feed is now.
-          normalize: root => { this.followLive(); rewind.recorder.normalize(root); },
+          normalize: root => { this.followLive(); rewind.recorder.normalize(root, performance.now()); },
           declare: model => rewind.recorder.declare(model),
           serve: uri => rewind.cache.lease(uri, true),
           fetched: (uri, body) => rewind.cache.put(uri, body),
@@ -154,9 +162,11 @@ export class AbemaProtectedPlayback {
       if (rewind) {
         rewind.hold = holdPlayhead(video, () => this.behindWindow());
         // Any seek, the player's own included, as Media3's seek discontinuity.
-        video.addEventListener('seeking', () => { rewind.playedSinceSeek = false; });
+        video.addEventListener('seeking', () => { rewind.playedSinceSeek = false; rewind.recorder.playhead(undefined, performance.now()); });
         video.addEventListener('timeupdate', () => {
           if (!video.paused && !video.seeking && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) rewind.started = rewind.playedSinceSeek = true;
+          // #722: the period it plays in, for its period boundaries.
+          if (!video.seeking) rewind.recorder.playhead(video.currentTime, performance.now());
         });
       }
       const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
@@ -188,6 +198,11 @@ export class AbemaProtectedPlayback {
         if (this.ended) return;
         const detail = (event as Event & { detail?: { code?: unknown; category?: unknown } }).detail;
         if (this.sdkCode === undefined && typeof detail?.code === 'number' && Number.isSafeInteger(detail.code) && detail.code > 0 && detail.code < 100000) this.sdkCode = detail.code;
+        if (!this.playerError && typeof detail?.category === 'number' && Number.isSafeInteger(detail.category) && detail.category > 0 && detail.category <= 10) {
+          const age = rewind?.recorder.periodBoundaryAgeMs(performance.now());
+          this.playerError = { category: detail.category, code: this.sdkCode ?? null,
+            periodBoundaryAgeMs: age !== undefined && Number.isSafeInteger(age) ? age : null };
+        }
         try { if (policy.boundary === 'NONE') policy.fail(detail?.category === shaka.util.Error.Category.DRM ? 'PROTECTION' : 'RESOURCE'); } catch {}
         void this.close();
       });
@@ -477,6 +492,8 @@ export class AbemaProtectedPlayback {
   // How the license request ended, for the app's failure reason (#1258).
   // How the first failing media request ended (#1263).
   mediaOutcome(): AbemaMediaOutcome { return this.policy?.mediaOutcome() ?? { failure: 'NONE', http: 0 }; }
+  // #722: the player's first error, if it failed on one.
+  playerFailure(): AbemaPlayerError | null { return this.playerError ? { ...this.playerError } : null; }
   // Whether a declared file's origin is pending approval (#1553).
   mediaApprovalNeeded(): boolean { return this.policy?.mediaApprovalNeeded() ?? false; }
 

@@ -1649,7 +1649,11 @@ setting:
 No setting rebuffered after startup. Since
 [#618](https://github.com/altendky/tachiai/issues/618), live Twitch feeds keep
 the same rewind buffer as ABEMA, beyond Twitch's window of about 30 s, with the
-same floor, growth and 6:00 cap; the low-latency live edge is unchanged.
+same floor, growth and 6:00 cap; the low-latency live edge is unchanged. The
+web and desktop viewer keeps the same buffer for live Twitch channels, with the
+same limits, refusal, oldest-point resume and notice
+([#974](https://github.com/altendky/tachiai/issues/974)); its live ABEMA feeds
+have none yet.
 
 Each device stores its own encrypted, bounded pair preferences. Identity uses
 the exact public source and provider-instance identities, excluding titles,

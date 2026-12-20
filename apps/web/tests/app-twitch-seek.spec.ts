@@ -8,26 +8,50 @@ import type { TimingCore } from '../src/player';
 // Twitch video (VOD) seeking in the app viewer (user decision, 2026-12-03):
 // the actual Twitch player, its media router and request filter, over owned
 // fixture media served at Twitch's media host. A configured video seeks
-// through the core's plans as owned media does; a live channel stays
-// unseekable and shows no transport, even over media that could seek.
+// through the core's plans as owned media does. A live channel seeks over its
+// provider window and its in-memory rewind buffer (#974), as on Android: the
+// owned fixture's MPEG-TS segments, listed as a sliding live window.
 
 const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 const VOD = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b:0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
 const LIVE = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b:1c6a0e1f-8b4d-4e6f-9a7b-2c3d4e5f6a71';
 const VIDEO = '2080217716';
 const MEDIA = /^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/;
+const LIVE_MEDIA = /^live-media\.m3u8$|^segment-[0-9]{5}\.ts$/;
+// The live window: this many 2 s segments, the newest added every 2 s.
+const LIVE_WINDOW = 4, LIVE_SEGMENTS = 30;
 const positionKey = core.replayPositionKey({ providerId: 'twitch', kind: 'video', identity: VIDEO, intent: 'VIDEO' });
 
 // storage: where the video's master puts its media playlists, instead of beside it.
 // refuse: the status to answer a file with instead of it, by its name and how often it was asked for.
-async function openViewer(page: Page, { storage, refuse = () => undefined }: { storage?: string; refuse?: (name: string, asked: number) => number | undefined } = {}) {
+// live: the live channel is a sliding live window of MPEG-TS segments, as
+// Twitch's, from its first playlist request, instead of the video's media.
+async function openViewer(page: Page, { storage, refuse = () => undefined, live = false }:
+  { storage?: string; refuse?: (name: string, asked: number) => number | undefined; live?: boolean } = {}) {
   const origin = new URL(test.info().project.use.baseURL as string).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  const liveMedia = fileURLToPath(new URL('../build/public/media/live-ts/', import.meta.url));
   const requests = { media: [] as string[], refused: [] as string[], storage: [] as string[], asked: {} as Record<string, number> };
+  let liveStarted = 0;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   // Only the fixture's playlists and segments, by name; anything else is refused and counted.
   await page.route('https://usher.ttvnw.net/**', async route => {
     const url = new URL(route.request().url());
-    const name = url.pathname === `/vod/v2/${VIDEO}.m3u8` || url.pathname === '/api/v2/channel/hls/virtualjapan.m3u8' ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    const liveMaster = url.pathname === '/api/v2/channel/hls/virtualjapan.m3u8';
+    const name = url.pathname === `/vod/v2/${VIDEO}.m3u8` || liveMaster ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (live && (liveMaster || LIVE_MEDIA.test(name))) {
+      requests.asked[name] = (requests.asked[name] ?? 0) + 1; requests.media.push(name);
+      const headers = { 'access-control-allow-origin': origin };
+      if (liveMaster) return route.fulfill({ status: 200, headers, contentType: 'application/x-mpegURL',
+        body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2"\nlive-media.m3u8\n' });
+      if (name.endsWith('.ts')) return route.fulfill({ status: 200, headers, contentType: 'video/mp2t', body: await readFile(resolve(liveMedia, name)) });
+      // The newest segment is the one whose end the channel has reached.
+      liveStarted ||= Date.now();
+      const newest = Math.min(LIVE_SEGMENTS - 1, LIVE_WINDOW - 1 + Math.floor((Date.now() - liveStarted) / 2000));
+      const first = newest - LIVE_WINDOW + 1;
+      const lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:2', `#EXT-X-MEDIA-SEQUENCE:${first}`];
+      for (let sequence = first; sequence <= newest; sequence++) lines.push('#EXTINF:2.000,', `segment-${String(sequence).padStart(5, '0')}.ts`);
+      return route.fulfill({ status: 200, headers, contentType: 'application/x-mpegURL', body: lines.join('\n') + '\n' });
+    }
     if (!MEDIA.test(name)) { requests.refused.push(name.slice(0, 40)); return route.abort(); }
     const status = refuse(name, requests.asked[name] = (requests.asked[name] ?? 0) + 1);
     if (status !== undefined) return route.fulfill({ status, headers: { 'access-control-allow-origin': origin } });
@@ -77,6 +101,7 @@ async function openViewer(page: Page, { storage, refuse = () => undefined }: { s
     });
     let stopped = Promise.resolve();
     window.twitchSeek = { positions, calls, observe: mountedViewerObservation, failure: () => players.at(-1)?.failure(),
+      rewind: () => players.at(-1)?.liveRewind(),
       plan: delta => { const value = players.at(-1).relativePlan(BigInt(delta)); return { outcome: value.outcome }; },
       start: (A, B) => { stopped = viewer.watch({ A, B }).catch(() => {}); },
       stop: async () => { await viewer.stop(); await stopped; } };
@@ -190,21 +215,113 @@ test('a Twitch video resumes its remembered position; Start over forgets it', as
   expect(await page.evaluate(() => (window as any).twitchSeek.calls)).toContainEqual(['forget', [positionKey]]);
 });
 
-test('a live Twitch channel stays unseekable and hides its transport, even over media that could seek', async ({ page }) => {
-  await openViewer(page);
-  await watch(page, LIVE, false); await shownControls(page);
-  const state = await observe(page);
-  expect(state.feeds.A.seekable).toBe(false); expect(state.transport).toBeUndefined(); expect(state.startOver).toBeUndefined();
-  expect(await page.evaluate(() => (window as any).twitchSeek.plan(10000))).toEqual({ outcome: 'unsupported' });
-  await expect(page.locator('#position-row')).toBeHidden();
-  for (const name of ['Back 1 minute', 'Back 10 seconds', 'Forward 10 seconds', 'Forward 1 minute'])
-    await expect(page.getByRole('button', { name, exact: true })).toBeHidden();
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: 'Start over' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  // Live channels are never remembered.
+// #974: a live channel keeps an in-memory rewind buffer, as on Android (#618):
+// what the provider's window dropped stays listed while its bodies are held,
+// so the channel seeks, skips, holds and returns to live within it, and what
+// it plays from there comes from memory, never asked of the provider again.
+test('a live Twitch channel keeps a rewind buffer beyond its provider window: it seeks back into it, holds past the window and returns to live', async ({ page }) => {
+  test.setTimeout(90000);
+  const logged: string[] = [];
+  page.on('console', message => logged.push(message.text()));
+  const requests = await openViewer(page, { live: true });
+  await watch(page, LIVE, true); await shownControls(page);
+  expect((await observe(page)).feeds.A).toMatchObject({ seekable: true, live: true });
+  await expect(page.locator('#position-title')).toHaveText('Virtual Japan · Live');
+  await expect(page.locator('#live')).toBeVisible();
+  // The window the player sees grows past the provider's 8 s as the channel
+  // goes on: the segments it dropped are still listed, from memory.
+  await expect.poll(async () => (await observe(page)).feeds.A.durationMs, { timeout: 30000 }).toBeGreaterThan(3 * LIVE_WINDOW * 2000);
+  const kept = await page.evaluate(() => (window as any).twitchSeek.rewind());
+  expect(kept.bytes).toBeGreaterThan(0); expect(kept.bodies).toBeGreaterThan(LIVE_WINDOW);
+  expect(kept.evictedByHorizon + kept.evictedByBytes).toBe(0);
+  // The provider's window plus 2 minutes, while it plays near live.
+  expect(kept.spanMs).toBeGreaterThanOrEqual(120000); expect(kept.spanMs).toBeLessThan(140000);
+  // Back 1 minute stops 5 s inside the oldest recorded point, which the
+  // provider no longer lists, and it plays on from there.
+  const before = { ...requests.asked };
+  await page.getByRole('button', { name: 'Back 1 minute', exact: true }).click(); await settled(page);
+  const oldest = (await observe(page)).feeds.A.positionMs;
+  expect(oldest).toBeGreaterThan(4000); expect(oldest).toBeLessThan(7000);
+  await expect.poll(async () => (await observe(page)).feeds.A.positionMs, { timeout: 10000 }).toBeGreaterThan(oldest + 2000);
+  // Paused for longer than the provider's window, it stays where it was: the
+  // window still reaches it, and Play goes on from there.
+  await shownControls(page); await page.locator('#transport').click();
+  await expect.poll(async () => (await observe(page)).feeds.A.paused).toBe(true);
+  const held = (await observe(page)).feeds.A;
+  await page.waitForTimeout(3 * LIVE_WINDOW * 1000);
+  const later = (await observe(page)).feeds.A;
+  expect(later.durationMs).toBeGreaterThan(held.durationMs + 8000);
+  expect(Math.abs(later.positionMs - held.positionMs)).toBeLessThan(1000);
+  expect((await page.evaluate(() => (window as any).twitchSeek.rewind())).behindLiveMs).toBeGreaterThan(later.durationMs - later.positionMs - 3000);
+  await shownControls(page); await page.locator('#transport').click();
+  await expect.poll(async () => (await observe(page)).feeds.A.positionMs, { timeout: 10000 }).toBeGreaterThan(later.positionMs + 1500);
+  await expect(notice(page)).not.toHaveText(/oldest recorded point/);
+  expect(await page.evaluate(() => (window as any).twitchSeek.failure())).toBeUndefined();
+  // What it played again came from memory: no segment it had before was
+  // asked of the provider again.
+  const segments = Object.keys(before).filter(name => name.endsWith('.ts'));
+  expect(segments.length).toBeGreaterThan(2 * LIVE_WINDOW);
+  for (const name of segments) expect(requests.asked[name], name).toBe(before[name]);
+  // Live returns it to its live point.
+  await shownControls(page);
+  await page.locator('#live').click(); await settled(page);
+  await expect(page.locator('#position-time')).toHaveText('LIVE');
+  // Live channels are never remembered, and nothing logged the signed source.
   await stop(page);
   expect((await page.evaluate(() => (window as any).twitchSeek.calls)).filter(([name]: [string]) => name !== 'read')).toEqual([]);
+  expect(requests.refused).toEqual([]);
+  expect(logged.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|usher|segment-/);
+});
+
+// The rewind buffer's host side, over the shared core's rules: the floor,
+// growth and cap of its span, and the 256 MB limit as bytes (here a smaller
+// one), with the recorder listing only what is held.
+test('a live rewind buffer keeps its span by the core\'s floor, growth and cap, and lists only the history it holds', async ({ page }) => {
+  await openViewer(page);
+  const result = await page.evaluate(async () => {
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const { LiveSegmentCache } = await import('/harness/src/live-rewind.ts');
+    const { HlsLiveRecorder } = await import('/harness/src/hls-live-recorder.ts');
+    const limits = core.liveCacheLimits();
+    // Room for three 1000-byte bodies.
+    const cache = new LiveSegmentCache(core, { ...limits, maxBytes: 3000 }), recorder = new HlsLiveRecorder(core, cache);
+    const fetched: string[] = [];
+    cache.attach(async uri => { fetched.push(uri.split('/').at(-1)!); return new Uint8Array(1000); });
+    const playlist = (first: number) => ['#EXTM3U', '#EXT-X-TARGETDURATION:2', `#EXT-X-MEDIA-SEQUENCE:${first}`,
+      ...[0, 1, 2, 3].flatMap(index => ['#EXTINF:2.000,', `seg-${first + index}.ts`])].join('\n') + '\n';
+    const settle = async () => { for (let tries = 0; tries < 50 && cache.diagnostics().inFlight; tries++) await new Promise(resolve => setTimeout(resolve, 10)); };
+    const base = 'https://video-edge.example.ttvnw.net/v1/playlist/';
+    recorder.rewrite(base + 'one.m3u8', playlist(0)); await settle();
+    const spans = { floor: cache.retentionSpanMs() };
+    cache.setBehindLiveMs(200000); spans.growth = cache.retentionSpanMs();
+    cache.setBehindLiveMs(10 * 60000); spans.cap = cache.retentionSpanMs();
+    cache.setBehindLiveMs(0);
+    const names = (text: string) => text.split('\n').filter(line => line.startsWith('seg-') || line.includes('/seg-')).map(line => line.split('/').at(-1));
+    // The provider drops seg-0 and seg-1; the held ones stay listed ahead of its own.
+    const held = names(recorder.rewrite(base + 'one.m3u8', playlist(2))); await settle();
+    // Recording its newer segments filled the 3000 bytes, so the oldest went;
+    // what is no longer held is no longer listed.
+    const text = recorder.rewrite(base + 'one.m3u8', playlist(3)); await settle();
+    const listed = names(text), sequence = text.split('\n').find(line => line.startsWith('#EXT-X-MEDIA-SEQUENCE:'));
+    const diagnostics = cache.diagnostics(), lease = cache.lease(base + 'seg-5.ts', true)?.byteLength;
+    cache.close();
+    return { spans, held, listed, sequence, fetched, diagnostics, lease, closed: cache.diagnostics().bytes, refresh: recorder.lastRefresh };
+  });
+  // The provider's 8 s window plus 2 minutes; the distance behind live plus
+  // 30 s; at most the 6:00 delay plus that margin.
+  expect(result.spans).toEqual({ floor: 128000, growth: 230000, cap: 390000 });
+  // The cache recorded the window's oldest segments itself, before they
+  // left it, and the provider's dropped ones stayed listed.
+  expect(result.fetched.slice(0, 2)).toEqual(['seg-0.ts', 'seg-1.ts']);
+  expect(result.held).toEqual(['seg-0.ts', 'seg-1.ts', 'seg-2.ts', 'seg-3.ts', 'seg-4.ts', 'seg-5.ts']);
+  // Over 3000 bytes the oldest went first, and the list starts at the oldest held.
+  expect(result.diagnostics.bytes).toBeLessThanOrEqual(3000);
+  expect(result.diagnostics.evictedByBytes).toBeGreaterThan(0);
+  expect(result.listed).toEqual(['seg-2.ts', 'seg-3.ts', 'seg-4.ts', 'seg-5.ts', 'seg-6.ts']);
+  expect(result.sequence).toBe('#EXT-X-MEDIA-SEQUENCE:2');
+  expect(result.lease).toBe(1000);
+  // Closing drops every body.
+  expect(result.closed).toBe(0);
 });
 
 // #1661 (user decision, 2026-12-13): a live channel's 404 says that its stream

@@ -50,15 +50,43 @@ timeline entries, and Twitch's HLS playlist recorder keeps retained segments in
 the live media playlist. The 6:00 delay limit, its refusal message and resuming a feed
 paused past its oldest recorded point are the common UX the user approved on
 2026-11-25. The iPhone/iPad app has the same buffer for Twitch and ABEMA, with
-the same limits ([below](#other-implementations)); none is established for the
-web viewer.
+the same limits ([below](#other-implementations)). The web and desktop viewer
+has it for live Twitch channels since
+[#974](https://github.com/altendky/tachiai/issues/974); live ABEMA there has
+none yet (#974's next step), so ABEMA's live feeds still do not seek on the
+web. The mechanisms differ:
+
+- **Where the bytes live.** Android keeps bodies in shared memory outside the
+  Java heap; the web keeps them as byte arrays in the viewer page's memory
+  (`live-rewind.ts`), never in IndexedDB, Cache Storage or a file. Both are
+  bounded by the core's index (`live_cache_index_*`), which counts each
+  body's bytes against the 256 MB cap.
+- **Recorder and transport.** Android's HLS recorder rewrites the playlist in
+  its data source and serves held bodies from its bounded data source; the
+  web's (`hls-live-recorder.ts`) rewrites each admitted media playlist in the
+  Twitch media plugin, and the plugin's route serves held segments from
+  memory, marked as cached so Shaka leaves them out of its bandwidth
+  estimate. Recordings go through the route's own admission, limits and
+  retries, two at a time, as Android's recording queue. Both use the core's
+  `hls_recorder_rewrite` and `live_cache_index_apply`.
+- **Distance behind live.** Android samples Media3's live offset on its poll;
+  the web gives the core's `behind_live_ms` the feed's distance behind its
+  seek range end, on each media event and each playlist refresh, so a paused
+  feed's buffer grows with every refresh.
+- **The window the player sees.** Shaka's live seek range for HLS is the
+  listed segments' span, so the retained segments widen it as Media3's
+  window widens.
+- **Diagnostics.** Android writes `TachiaiLiveRewind` lines for the
+  recorder's refreshes; the web keeps the same closed counts but writes no
+  such line yet.
+
 Building a delay longer than the recorded history (#618, user 2026-11-25) is
-Android-only as well: the held Media3 player first seeks back into its
+Android-only: the held Media3 player first seeks back into its
 recorded history, then is paused while the other plays. The countdown comes
 from both players' clocks, Timing steps adjust it, and it resumes with a seek
-so Media3's live speed control keeps the delay. The web fixture has no live
-rewind buffer, so it has no building delay; it would need the same hold,
-countdown, step and cancel rules before offering it.
+so Media3's live speed control keeps the delay. The web does not build a
+delay yet (#973); it would need the same hold, countdown, step and cancel
+rules before offering it.
 
 Android translates provider text
 ([#643](prototype-ux.md#provider-text-translation--643)) with Google ML Kit's
@@ -306,9 +334,10 @@ differ:
   core's `viewer_navigation` gives none to a feed its player cannot seek, live
   or replay (#1376), and Android's players seek every replay. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
-  [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
-  Twitch channels and the app's ABEMA player do not seek on the web yet, so
-  they show no transport.
+  [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)), and
+  so do live Twitch channels, over their window and rewind buffer (#974), as
+  on Android. The app's ABEMA player does not seek on the web yet, so it
+  shows no transport.
 - **Readiness.** A browser feed is ready to hold, skip or save once its media
   can play and is not seeking, as for pair offsets. The web has no
   advertisement signal (#973), so it never holds or refuses a skip, scrub,
@@ -2626,9 +2655,9 @@ target. Both then poll the held feeds with the core's settle steps and play
 again, if both feeds were playing, through the core's
 `transaction_resume_next` with each target's proof and the untouched feed's
 buffered continuation (#1328). A browser feed reports no
-timeline evidence, so its marks carry no continuity witness. Without the
-live rewind buffer (#974) a step that needs more recorded history is refused
-instead of building delay, and without an advertisement signal a mark or step
+timeline evidence, so its marks carry no continuity witness. Without building
+a delay (#973) a step that needs more recorded history is refused instead of
+building delay, and without an advertisement signal a mark or step
 is never refused for an advertisement. Android's Mark state descriptions are exposed as
 `aria-description`, and its selected Mark as `aria-pressed`.
 

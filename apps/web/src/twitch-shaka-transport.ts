@@ -32,7 +32,7 @@ export const failedMediaRequest = (error: unknown): MediaAttemptOutcome | undefi
 export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
   beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, rules: MediaRules,
   initSegment: (request: shaka.extern.Request) => boolean = () => false,
-  playlist: (uri: string, text: string) => void = () => {}): shaka.extern.SchemePlugin {
+  playlist: (uri: string, text: string) => string | void = () => {}): shaka.extern.SchemePlugin {
   const timing = mediaRequestTiming(limits);
   const plugin: shaka.extern.SchemePlugin = (uri, request, _type, progress, received) => {
     const controller = new AbortController();
@@ -151,8 +151,10 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
           try {
             const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(data);
             admitted = rules.playlist(text);
-            // Before the player requests what it names (#1658).
-            if (admitted === 'accepted') playlist(uri, text);
+            // Before the player requests what it names (#1658). A live
+            // feed's rewind buffer may give the player its own text (#974).
+            const given = admitted === 'accepted' ? playlist(uri, text) : undefined;
+            if (typeof given === 'string' && given !== text) data = new TextEncoder().encode(given);
           } catch { return deny(state.checkpoint, 'processing'); }
           if (admitted === 'notPlaylist') deny(state.checkpoint, 'playlist-unsupported');
           if (admitted === 'encrypted') deny(state.checkpoint, 'encryption-unsupported');
@@ -189,7 +191,7 @@ export function createTwitchMediaPlugin(admit: (uri: string) => boolean,
 
 export function installTwitchMediaTransport(admit: (uri: string) => boolean,
   beginObservation: (request: shaka.extern.Request) => MediaObserver, limits: MediaRequestTiming, rules: MediaRules,
-  playlist?: (uri: string, text: string) => void): void {
+  playlist?: (uri: string, text: string) => string | void): void {
   shaka.net.NetworkingEngine.unregisterScheme('http');
   shaka.net.NetworkingEngine.unregisterScheme('data');
   shaka.net.NetworkingEngine.unregisterScheme('https');

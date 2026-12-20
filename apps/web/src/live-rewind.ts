@@ -111,6 +111,15 @@ export class LiveSegmentCache {
     return outcome.kind === 'starts' ? outcome.startsUs : [];
   }
 
+  // Whether the cache holds all the declared media of a DASH period's
+  // renditions in use (#722). A DASH manifest keeps a period the provider
+  // dropped only while it does.
+  periodRetainable(periodKey: string): boolean {
+    if (this.closed) return false;
+    const outcome = this.apply({ kind: 'periodRetainable', periodKey });
+    return outcome.kind === 'retainable' && outcome.retainable;
+  }
+
   // Called by the recorder with every address it declared this refresh. A
   // recorder that declares one rendition per refresh (HLS) names it, so other
   // renditions' declarations stay until they age out.

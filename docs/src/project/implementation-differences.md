@@ -87,12 +87,18 @@ step. The mechanisms differ:
 - **The recorded rendition.** Android pins its adaptive selection to the
   rendition the buffer recorded (#711). The provider frame's player has
   adaptive selection off, so it never changes rendition and needs no pin.
-- **Retained periods.** Android's normalizer keeps a period ABEMA's manifest
-  dropped while the buffer holds all of it (#722); the web's does not yet, so
-  a live ABEMA feed cannot rewind past a period the provider dropped, such as
-  an advertisement break the window has passed. Android also refuses a
-  refresh whose periods are out of step with Media3's; Shaka has no such
-  failure, so the web does not.
+- **Retained periods.** Both keep a period ABEMA's manifest dropped, such
+  as an advertisement break the window has passed, while the buffer holds all
+  of it (#722, on the web since
+  [#1885](https://github.com/altendky/tachiai/issues/1885)), by the core's
+  `dash_retained_periods` and the index's `PeriodRetainable`, so a live ABEMA
+  feed rewinds across it. Android writes the kept periods back into the
+  manifest Media3 reads. Shaka keeps a dropped period's segment references
+  itself until the widened window passes them, so the web leaves the
+  manifest as the provider sent it and goes on declaring the kept periods'
+  segments to the buffer and starting the window with the first of them.
+  Android also refuses a refresh whose periods are out of step with
+  Media3's; Shaka has no such failure, so the web does not.
 - **Distance behind live.** Android samples Media3's live offset on its poll;
   the web gives the core's `behind_live_ms` the feed's distance behind its
   seek range end, on each media event and each playlist refresh, so a paused

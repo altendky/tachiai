@@ -29,9 +29,11 @@ before its feeds retry. The viewer notices a settings change by reading the
 provider setup again every three seconds while it plays, and by any other
 settings read in the process (a provider page's startup, a media request's
 owner check); a stream removed from its provider's list is noticed by the same
-check. Desktop keeps its interim playback hold until it adopts the engine. The
-web viewer gives no provider a route yet; the approved common UX
-applies when it does. The iPhone/iPad app's part is [below](#other-implementations).
+check. Desktop and the browser build run the same engine
+([below](#route-engine-on-web-and-desktop)): desktop in its main process,
+over its saved routes, and the browser build on its page, where only a
+configured System network can carry a provider. The iPhone/iPad app's part is
+[below](#other-implementations).
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
@@ -1305,8 +1307,39 @@ differ:
   open, as Android's keep-screen-on flag does, where the browser grants one.
   The desktop app refuses the page's wake lock and holds an Electron
   `powerSaveBlocker` instead ([desktop application](#desktop-application)).
-- The web refuses a provider whose route is not ready before the viewer opens,
-  so no feed carries a provider startup failure.
+- A Watch whose route walk selects no route still opens the viewer, as on
+  Android ([#955](https://github.com/altendky/tachiai/issues/955)): the feed
+  shows the route engine's failure, naming its route or the closed reason
+  its startup selected none. A desktop route attempt does not read the
+  provider ([route engine](#route-engine-on-web-and-desktop)), so a
+  provider's own refusal reaches the feed from the feed's own requests.
+- A feed has ended when its own player reaches the end of its media
+  ([#553](https://github.com/altendky/tachiai/issues/553)): the core's
+  `feed_ended_reason` for the feed's playback kind (the picker's, as
+  Android's slot kind), so a replay shows "This replay has ended." with Play
+  again and a live channel waits for its next show. Android reads Media3's
+  ended state on its viewer tick; the web reads the media element's end
+  (`HTMLMediaElement.ended`), the Twitch player's own and the ABEMA frame's
+  in its observation, and closes the feed's player, as Android closes an
+  ended feed. The web has no advertisement signal, so no end is an
+  advertisement's.
+- An ABEMA live channel or slot whose first manifest is refused for playback
+  is "not airing" by the core's `abema_channel_not_airing`
+  ([#1553](https://github.com/altendky/tachiai/issues/1553)), as Android
+  decides it. Android calls the core where it reads that manifest. ABEMA's
+  player frame calls it on the core it loads for a live source's rewind
+  buffer (#974) and sends the app only the answer, over its port before the
+  failure it causes. The manifest stays in the frame and is never logged or
+  kept.
+- A waiting ABEMA channel's scheduled program
+  ([#560](https://github.com/altendky/tachiai/issues/560)) comes from the
+  same channel-filtered timetable read as Find streams' Schedule, through a
+  fresh metadata guest over the instance's route, as Android's
+  `AbemaScheduleCatalog.airing`. The core picks the program now and next
+  (`abema_channel_airing`) and decides when to look again
+  (`feed_airing_apply`). Android translates the program's title with its
+  provider text (#1771); the web has no provider text translation and shows
+  the title as ABEMA gives it.
 - A retried feed rejoins a partner requested playing by Android's rules
   ([#1495](https://github.com/altendky/tachiai/issues/1495)): it waits while
   the partner buffers, outside an advertisement (the shared core's
@@ -1475,13 +1508,11 @@ mechanisms differ:
   audio focus to lose, so on the web only Play, Pause and the timing actions
   end it.
 
-Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
-needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
-check (the core's `abema_channel_not_airing`, which Android calls, #1553),
-route-named failures, automatic feed and route recovery, the ended
-state, the live-window check and detection of a removed provider or stream
-during playback. These are
-open parity work, not exceptions.
+Not yet ported to the browser viewer: a Twitch channel's scheduled start,
+and the automatic retry of a live feed's I/O failure near a period boundary
+([#722](https://github.com/altendky/tachiai/issues/722)), for which the web
+passes the core no player or period-boundary evidence. These are open parity
+work, not exceptions.
 
 Provider redirects (#1237) fail the same way on both, by different
 mechanisms. The web's provider fetches use `redirect: 'error'`, so the

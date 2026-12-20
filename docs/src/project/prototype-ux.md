@@ -847,8 +847,9 @@ the same replay and live transport, with the mechanisms the
 [ledger](implementation-differences.md) records (#956). There it covers owned
 media and Twitch videos (VODs), including Start over and resume (user
 decisions, 2026-12-03,
-[Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
-Twitch channels and ABEMA feeds don't seek there yet and show no transport. As
+[Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)), and
+ABEMA episode replays (#1855). Live Twitch channels and ABEMA's live channels
+and broadcast slots don't seek there yet and show no transport. As
 on Android, seeking past where an ad would play is ordinary seeking, and
 nothing is held for Twitch's stitched ads, which neither platform detects.
 

@@ -142,6 +142,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // Whether this viewer's own move still settles, and whether the pair is held.
   const settling = (state: PairObservation) => transportState?.skipInFlight === true && state.skipping;
   const pairHeld = (state: PairObservation) => state.busy || state.holding;
+  // While a delay builds (#618) the pair is busy, but Pause, Back to live,
+  // Live or a skip cancels the build instead of waiting, and a Timing step
+  // adjusts it (Android's adjustmentBusy).
+  const adjustmentHeld = (state: PairObservation) => pairHeld(state) && !state.delayBuild;
   let tapState: ViewerTapState = { windowMs: interaction.doubleTapMs, pendingTapMs: null, lastSkipMs: null };
   let tapTimer: number | undefined;
   const landscape = () => layoutOverride ?? true;
@@ -363,6 +367,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (view.action) recovery.setAttribute('aria-label', say({ kind: 'feedAction', label: labels[side], action: view.action.label }));
       else recovery.removeAttribute('aria-label');
       recovery.disabled = !view.action?.enabled;
+      // A building delay's countdown, centred in its held feed's pane while
+      // the pane shows no feed message, as Android's (#618).
+      const build = state.delayBuild, building = document.getElementById(`building-${side}`);
+      if (building) {
+        building.hidden = build?.side !== side || state.selected[side] === undefined || !view.hidden;
+        if (build && !building.hidden) {
+          building.textContent = renderText(core.delayBuildPaneText(build.remainingMs));
+          building.setAttribute('aria-label', say({ kind: 'feedLine', label: labels[side], text: building.textContent }));
+        }
+      }
       const muted = side === 'A' ? state.mix.muteA : state.mix.muteB;
       element(`mute-${side}`).textContent = say({ kind: 'mute', side: coreSide(side), muted });
       element(`mute-${side}`).setAttribute('aria-label', say({ kind: 'muteDescription', label: labels[side], muted }));
@@ -531,7 +545,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     setStatus(result === 'cancelled' ? undefined : pair.lastPlayStatus ?? playStatus(core, result, pair.observe().transportMode));
     return result;
   };
-  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(core, result, pair.observe().transportMode)); return result; };
+  // A Pause that canceled a building delay says so (#618).
+  const pause = () => {
+    const result = pair.pause();
+    setStatus(pair.lastPauseStatus ?? pauseStatus(core, result, pair.observe().transportMode));
+    return result;
+  };
   const timing = (result: Promise<CommandResult>, stepMs: number) => {
     // A step that dispatched holds both until its target settles.
     if (pair.observe().busy) setStatus(TIMING_HOLDING);
@@ -641,8 +660,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       // The web's pair also refuses a Timing step or Mark while a quality save runs.
       pairBusy: pairHeld(state) || state.savingQuality,
       skipHold: transportState?.skipInFlight === true && pairHeld(state),
-      // The web builds no delay (#618 is Android's).
-      delayBuilding: null, canMark: marks.canMark, landscape: landscape(), television: false,
+      delayBuilding: state.delayBuild ? coreSide(state.delayBuild.side) : null, canMark: marks.canMark, landscape: landscape(), television: false,
       startOver: state.startOver !== undefined, quality: true });
   };
   const describe = (control: HTMLElement, state: CoreText | null) => {
@@ -678,7 +696,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const requestSkip = (deltaMs: number, flash: boolean) => {
     const state = pair.observe(), target = state.transport;
     if (state.mode !== 'viewer' || !target) return;
-    const action = transportNext({ kind: 'skip', deltaMs, flash, target: coreTarget(target), settling: settling(state), busy: pairHeld(state) });
+    const action = transportNext({ kind: 'skip', deltaMs, flash, target: coreTarget(target), settling: settling(state), busy: adjustmentHeld(state) });
     if (action?.kind === 'flash') flashPosition(action.flash.deltaMs, action.flash.positionMs, target);
     else if (action?.kind === 'skip') dispatchSkip(action.deltaMs, action.flash, target);
   };
@@ -701,8 +719,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     // uses Back to live, as on Android.
     const shown = SIDES.filter(side => state.backToLive[side] !== undefined);
     const side = !pair.paired && shown.length === 1 ? shown[0] : undefined;
-    const action = transportNext({ kind: 'live', target: coreTarget(target), atLive: state.atLive, settling: settling(state),
-      busy: pairHeld(state), backToLive: side ? coreSide(side) : null });
+    const action = transportNext({ kind: 'live', target: coreTarget(target), atLive: state.atLive && !state.delayBuild, settling: settling(state),
+      busy: adjustmentHeld(state), backToLive: side ? coreSide(side) : null });
     if (action?.kind === 'live' && target) dispatchLive(target);
     else if (action?.kind === 'backToLive') requestBackToLive(webSide(action.side));
     else if (action?.kind === 'refresh') render();
@@ -866,6 +884,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     generated.push(row); element('source-list').append(row);
   }
   for (const side of SIDES) {
+    const building = document.createElement('p');
+    building.id = `building-${side}`; building.className = 'building'; building.hidden = true;
+    generated.push(building); element(`pane-${side}`).append(building);
     element(`retry-${side}`).onclick = () => { reveal(); void pair.recover(side); };
     element(`mute-${side}`).onclick = () => {
       const mix = pair.observe().mix;
@@ -878,8 +899,11 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         reveal();
         // A busy step ignores presses, as on Android (#617), rather than
         // reporting the pair's refusal.
-        const steps = viewerControls(pair.observe());
+        const state = pair.observe(), steps = viewerControls(state);
         if ((side === 'A' ? steps.advanceA : steps.advanceB).dimmed) return;
+        // While a delay builds, a step adds to or reduces it; the build
+        // words its own Status line (#618).
+        if (state.delayBuild) { void pair.advance(side, step); return; }
         timing(pair.advance(side, step), step);
       };
       generated.push(button); element(`advance-${side}`).append(button);

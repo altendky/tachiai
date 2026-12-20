@@ -350,10 +350,13 @@ export class AbemaProtectedPlayback {
       const loaded = ready(), video = this.video, range = loaded ? this.liveWindow() : undefined;
       const live = loaded ? this.player!.isLive() : undefined, origin = live ? range!.start : 0;
       const evidence = this.evidence();
-      // A configured replay's static presentation, and a configured live
+      // A configured replay's static presentation, and an ended broadcast
+      // slot's static catch-up, as a replay's (#1855); a configured live
       // channel's or slot's window, which its rewind buffer widens (#974).
+      const scope = this.options.scope;
       const seekable = !!range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end > range.start &&
-        (this.options.scope?.mode === 'app' && live === false || this.options.scope?.mode === 'live' && !!this.rewind && live === true);
+        ((scope?.mode === 'app' || scope?.mode === 'live' && scope.slotId !== undefined) && live === false ||
+          scope?.mode === 'live' && !!this.rewind && live === true);
       return { id: provider.source.id, state: provider.disposed ? 'disposed' : this.ended ? 'failed' : loaded ? 'ready' : 'loading', live,
         positionMs: loaded ? milliseconds(video!.currentTime - origin) : undefined,
         durationMs: range ? milliseconds(range.end - origin) : undefined, windowStartMs: loaded ? milliseconds(origin) : undefined,

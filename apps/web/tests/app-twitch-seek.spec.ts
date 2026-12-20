@@ -20,14 +20,19 @@ const MEDIA = /^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stre
 const LIVE_MEDIA = /^live-media\.m3u8$|^segment-[0-9]{5}\.ts$/;
 // The live window: this many 2 s segments, the newest added every 2 s.
 const LIVE_WINDOW = 4, LIVE_SEGMENTS = 30;
+interface LiveChannel { newest?: number; held?: number }
 const positionKey = core.replayPositionKey({ providerId: 'twitch', kind: 'video', identity: VIDEO, intent: 'VIDEO' });
 
 // storage: where the video's master puts its media playlists, instead of beside it.
 // refuse: the status to answer a file with instead of it, by its name and how often it was asked for.
 // live: the live channel is a sliding live window of MPEG-TS segments, as
 // Twitch's, from its first playlist request, instead of the video's media.
-async function openViewer(page: Page, { storage, refuse = () => undefined, live = false }:
-  { storage?: string; refuse?: (name: string, asked: number) => number | undefined; live?: boolean } = {}) {
+// channel: the live channel's newest listed segment, and while `held` is set,
+// its segments after that one are not answered until it is cleared.
+// unrecorded: the live channel's rewind buffer has no room for any segment.
+async function openViewer(page: Page, { storage, refuse = () => undefined, live = false, channel = {}, unrecorded = false }:
+  { storage?: string; refuse?: (name: string, asked: number) => number | undefined; live?: boolean; channel?: LiveChannel;
+    unrecorded?: boolean } = {}) {
   const origin = new URL(test.info().project.use.baseURL as string).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
   const liveMedia = fileURLToPath(new URL('../build/public/media/live-ts/', import.meta.url));
   const requests = { media: [] as string[], refused: [] as string[], storage: [] as string[], asked: {} as Record<string, number> };
@@ -43,10 +48,15 @@ async function openViewer(page: Page, { storage, refuse = () => undefined, live 
       const headers = { 'access-control-allow-origin': origin };
       if (liveMaster) return route.fulfill({ status: 200, headers, contentType: 'application/x-mpegURL',
         body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2"\nlive-media.m3u8\n' });
-      if (name.endsWith('.ts')) return route.fulfill({ status: 200, headers, contentType: 'video/mp2t', body: await readFile(resolve(liveMedia, name)) });
+      if (name.endsWith('.ts')) {
+        const sequence = Number(name.slice('segment-'.length, -'.ts'.length));
+        while (channel.held !== undefined && sequence > channel.held && !page.isClosed()) await new Promise(resolve => setTimeout(resolve, 50));
+        // The player may have given up on a held request.
+        return route.fulfill({ status: 200, headers, contentType: 'video/mp2t', body: await readFile(resolve(liveMedia, name)) }).catch(() => {});
+      }
       // The newest segment is the one whose end the channel has reached.
       liveStarted ||= Date.now();
-      const newest = Math.min(LIVE_SEGMENTS - 1, LIVE_WINDOW - 1 + Math.floor((Date.now() - liveStarted) / 2000));
+      const newest = channel.newest = Math.min(LIVE_SEGMENTS - 1, LIVE_WINDOW - 1 + Math.floor((Date.now() - liveStarted) / 2000));
       const first = newest - LIVE_WINDOW + 1;
       const lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:2', `#EXT-X-MEDIA-SEQUENCE:${first}`];
       for (let sequence = first; sequence <= newest; sequence++) lines.push('#EXTINF:2.000,', `segment-${String(sequence).padStart(5, '0')}.ts`);
@@ -87,7 +97,7 @@ async function openViewer(page: Page, { storage, refuse = () => undefined, live 
       lifecycle: { canWatch: () => true, retire: async () => {} },
       factory: (source, core, changed) => {
         const live = source.id === LIVE;
-        const player = new TwitchProviderPlayer(source, core, changed, {
+        const player = new TwitchProviderPlayer(source, ${unrecorded} ? { ...core, liveCacheLimits: () => ({ ...core.liveCacheLimits(), maxBytes: 1 }) } : core, changed, {
           resource: live ? { kind: 'live', identity: 'virtualjapan' } : { kind: 'replay', identity: VIDEO },
           signal: page.signal, current: () => true, remainingMs: () => 30000,
           freshSource: async () => 'https://usher.ttvnw.net' + (live ? '/api/v2/channel/hls/virtualjapan.m3u8' : '/vod/v2/' + VIDEO + '.m3u8') +
@@ -100,8 +110,12 @@ async function openViewer(page: Page, { storage, refuse = () => undefined, live 
       onExit() { document.querySelector('.app-header').hidden = false; document.getElementById('picker').hidden = false; },
     });
     let stopped = Promise.resolve();
+    // Where the current player's media is as each of its seeks, its own included, begins.
+    const seeks = [];
     window.twitchSeek = { positions, calls, observe: mountedViewerObservation, failure: () => players.at(-1)?.failure(),
-      rewind: () => players.at(-1)?.liveRewind(),
+      rewind: () => players.at(-1)?.liveRewind(), seeks,
+      watchSeeks: () => { const player = players.at(-1); player.surface.addEventListener('seeking', () => {
+        const { positionMs, durationMs } = player.observe(); seeks.push({ positionMs, durationMs }); }); },
       plan: delta => { const value = players.at(-1).relativePlan(BigInt(delta)); return { outcome: value.outcome }; },
       start: (A, B) => { stopped = viewer.watch({ A, B }).catch(() => {}); },
       stop: async () => { await viewer.stop(); await stopped; } };
@@ -269,6 +283,40 @@ test('a live Twitch channel keeps a rewind buffer beyond its provider window: it
   // Live channels are never remembered, and nothing logged the signed source.
   await stop(page);
   expect((await page.evaluate(() => (window as any).twitchSeek.calls)).filter(([name]: [string]) => name !== 'read')).toEqual([]);
+  expect(requests.refused).toEqual([]);
+  expect(logged.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|usher|segment-/);
+});
+
+// #895: a playing live channel that its window passes, with nothing loaded
+// inside the window, resumes where the core's stale_live_resume says, as on
+// Android, not where Shaka would move it: 5 s inside its oldest listed point,
+// at most half its window. Its rewind buffer holds nothing, as one at its
+// limit, so the window moves on while the channel's newer segments are held
+// back and the feed stalls.
+test('a playing live Twitch channel that its window passes resumes where the core says', async ({ page }) => {
+  test.setTimeout(90000);
+  const logged: string[] = [];
+  page.on('console', message => logged.push(message.text()));
+  const channel: LiveChannel = {};
+  const requests = await openViewer(page, { live: true, channel, unrecorded: true });
+  await watch(page, LIVE, true);
+  expect((await observe(page)).feeds.A).toMatchObject({ seekable: true, live: true });
+  await page.evaluate(() => (window as any).twitchSeek.watchSeeks());
+  channel.held = channel.newest;
+  await expect.poll(() => page.evaluate(() => (window as any).twitchSeek.seeks.length), { timeout: 20000 }).toBeGreaterThan(0);
+  channel.held = undefined;
+  const [landing] = await page.evaluate(() => (window as any).twitchSeek.seeks);
+  const resume = core.staleLiveResume(-1, -1, landing.durationMs, true, false, true);
+  // It had played since its last seek. Shaka would have moved it further in.
+  expect(resume?.kind).toBe('oldest');
+  expect(Math.abs(landing.positionMs - (resume as { targetMs: number }).targetMs)).toBeLessThan(250);
+  // It plays on from there, and nothing failed or logged the signed source.
+  const media = async () => { const { positionMs, windowStartMs } = (await observe(page)).feeds.A; return positionMs + windowStartMs; };
+  const resumed = await media();
+  await expect.poll(media, { timeout: 10000 }).toBeGreaterThan(resumed + 1500);
+  expect(await page.evaluate(() => (window as any).twitchSeek.failure())).toBeUndefined();
+  expect((await page.evaluate(() => (window as any).twitchSeek.rewind())).bodies).toBe(0);
+  await stop(page);
   expect(requests.refused).toEqual([]);
   expect(logged.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|usher|segment-/);
 });

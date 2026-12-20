@@ -23,6 +23,7 @@ import { startingVolume } from './starting-volume';
 import { applyBufferPolicy } from './player-buffer';
 import { LiveSegmentCache, type LiveRewindDiagnostics } from './live-rewind';
 import { HlsLiveRecorder } from './hls-live-recorder';
+import { bufferedEnd, holdPlayhead, type PlayheadHold } from './stale-live-resume';
 
 // Why an owner retired this feed without the feed itself failing first.
 export type TwitchFeedRetirement = { kind: 'account'; reason?: TwitchAppAccountReason } | { kind: 'cancelled' };
@@ -79,6 +80,12 @@ export class TwitchProviderPlayer implements PlayerSession {
   // #974: a configured live channel's in-memory rewind buffer, as Android's
   // (#618). Dropped with the player.
   private rewind?: { cache: LiveSegmentCache; recorder: HlsLiveRecorder };
+  // #895: such a channel, once playing, is moved back into its window by the
+  // core's rule, not by Shaka: whether it has played since its last seek, as
+  // Android's player.
+  private hold?: PlayheadHold;
+  private started = false;
+  private playedSinceSeek = true;
   private readonly externalAbort = () => this.fail(this.retired());
 
   constructor(readonly source: DiagnosticProviderSource | ConfiguredProviderSource, private readonly core: TimingCore, private readonly changed: () => void,
@@ -105,6 +112,12 @@ export class TwitchProviderPlayer implements PlayerSession {
     this.surface.setAttribute('aria-label', source.kind === 'provider' ? 'Twitch media' : 'Owned Twitch provider diagnostic media');
     for (const name of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize'])
       this.surface.addEventListener(name, () => { if (this.state === 'ready' && this.current()) { this.followLive(); this.changed(); } }, { signal: this.lifetime.signal });
+    // Any seek, the player's own included, as Media3's seek discontinuity.
+    this.surface.addEventListener('seeking', () => { this.playedSinceSeek = false; }, { signal: this.lifetime.signal });
+    this.surface.addEventListener('timeupdate', () => {
+      if (!this.surface.paused && !this.surface.seeking && this.surface.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+        this.started = this.playedSinceSeek = true;
+    }, { signal: this.lifetime.signal });
     options.signal.addEventListener('abort', this.externalAbort, { once: true });
     if (options.signal.aborted) queueMicrotask(() => this.fail(this.retired()));
   }
@@ -164,6 +177,7 @@ export class TwitchProviderPlayer implements PlayerSession {
           });
         // The cache records through this player's own route.
         rewind?.cache.attach((uri, signal) => route.record(uri, signal));
+        if (rewind) this.hold = holdPlayhead(this.surface, () => this.behindWindow());
         player.addEventListener('error', event => {
           if (!current()) return;
           const error = (event as Event & { detail?: unknown }).detail;
@@ -212,6 +226,10 @@ export class TwitchProviderPlayer implements PlayerSession {
           this.frameHandle = this.surface.requestVideoFrameCallback(frame);
         };
         if (typeof this.surface.requestVideoFrameCallback === 'function') this.frameHandle = this.surface.requestVideoFrameCallback(frame);
+        if (this.hold) {
+          const tick = setInterval(() => this.resumeStale(), this.core.nativePlayerTuning().tickMs);
+          this.lifetime.signal.addEventListener('abort', () => clearInterval(tick), { once: true });
+        }
         this.changed(); return 'completed';
       } catch (error) {
         if (this.state === 'disposed') return 'cancelled';
@@ -249,6 +267,31 @@ export class TwitchProviderPlayer implements PlayerSession {
       const behind = position === undefined || duration === undefined ? null : this.core.behindLiveMs(null, duration, position);
       if (behind !== null) cache.setBehindLiveMs(behind);
     } catch { /* The next refresh or event asks again. */ }
+  }
+  // A playing live channel whose playhead its window has passed; Shaka would
+  // move it.
+  private behindWindow(): boolean {
+    const player = this.player;
+    if (!this.hold || !this.started || this.state !== 'ready' || !player?.isLive()) return false;
+    const start = player.seekRange().start;
+    return Number.isFinite(start) && this.surface.currentTime < start;
+  }
+  // #895: a playing live channel whose position and loaded media both lie
+  // before its window resumes inside the oldest listed point, or at live if
+  // it fell behind again before it played since its last seek, as the core
+  // says and Android does. The web has no advertisement signal.
+  private resumeStale(): void {
+    const player = this.player, hold = this.hold;
+    if (!hold || !this.started || !this.ready() || !player?.isLive()) return;
+    try {
+      const range = player.seekRange(), time = this.surface.currentTime;
+      const position = milliseconds(time - range.start), duration = milliseconds(range.end - range.start);
+      const buffered = milliseconds(bufferedEnd(this.surface.buffered, time) - range.start);
+      if (position === undefined) return;
+      const resume = this.core.staleLiveResume(position, buffered, duration, !this.surface.paused, false, this.playedSinceSeek);
+      if (resume?.kind === 'oldest') hold.own(() => { this.surface.currentTime = range.start + resume.targetMs / 1000; });
+      else if (resume?.kind === 'liveDefault') hold.own(() => player.goToLive());
+    } catch { /* The next tick asks again. */ }
   }
   // Counts and sizes of the live rewind buffer, for closed diagnostics and
   // tests; none for a video.
@@ -309,7 +352,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   seekRelative(deltaMs: bigint, fullStep = false, dispatched?: () => void): Promise<CommandResult> {
     const player = this.player;
     return dispatchRelativeSeek(this.relativePlan(deltaMs), deltaMs, fullStep, (seconds, tolerance, accepted) => !player ? Promise.resolve('unavailable') :
-      seekTo(this.core, this.surface, player, this.lifetime.signal, () => this.ready() && this.player === player, seconds, tolerance, accepted), dispatched);
+      this.ownSeek(() => seekTo(this.core, this.surface, player, this.lifetime.signal, () => this.ready() && this.player === player, seconds, tolerance, accepted)), dispatched);
   }
   // A live channel returns to its own default position, as Android's player
   // does.
@@ -317,8 +360,10 @@ export class TwitchProviderPlayer implements PlayerSession {
     const player = this.player;
     if (!this.ready() || !player) return Promise.resolve('unavailable');
     if (!player.isLive()) return Promise.resolve('unsupported');
-    player.goToLive(); return Promise.resolve('completed');
+    this.ownSeek(() => player.goToLive()); return Promise.resolve('completed');
   }
+  // A seek this player's owner asked for, which a live channel's hold admits.
+  private ownSeek<T>(seek: () => T): T { return this.hold ? this.hold.own(seek) : seek(); }
   setQuality(id?: number): CommandResult { return !this.ready() ? 'unavailable' : id === undefined ? this.quality.request({ video: null, audio: null }) : 'unsupported'; }
   setQualityPreferences(value: QualityPreferences): CommandResult { return this.ready() ? this.quality.request(value) : 'unavailable'; }
 

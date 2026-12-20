@@ -99,6 +99,9 @@ export class AbemaProviderFrame implements PlayerSession {
   // Whether the frame refused a declared file whose origin is pending
   // approval, from its diagnostic (#1553); once set it stays.
   private mediaApproval = false;
+  // Whether a live source's refused first manifest shows the channel not
+  // airing, by the shared core's rule (#1553), as Android's.
+  private notAiring?: boolean;
 
   constructor(source: DiagnosticProviderSource | ConfiguredProviderSource, private readonly core: TimingCore, private readonly changed: () => void,
     private readonly fresh: (signal?: AbortSignal) => Promise<unknown>, options: { lifetimeMs?: number; ownedFixture?: true; scope?: AbemaAppScope;
@@ -137,6 +140,7 @@ export class AbemaProviderFrame implements PlayerSession {
   private snapshot = (name: string, value: unknown) => {
     if (this.state === 'disposed' || this.lost) return;
     if (name === 'gone') { this.lost = true; this.fail(this.mediaFailure()); return; }
+    if (name === 'liveStart') { this.liveStart(value); return; }
     if (name !== 'snapshot' || !exact(value, ['observation', 'diagnostic', 'changed', 'acknowledged']) || typeof value.observation !== 'string' ||
       value.observation.length > 16384 || typeof value.diagnostic !== 'string' || typeof value.changed !== 'boolean' ||
       !Number.isSafeInteger(value.acknowledged) || (value.acknowledged as number) < 0 || (value.acknowledged as number) > this.sent) { this.fail(this.mediaFailure()); return; }
@@ -165,6 +169,14 @@ export class AbemaProviderFrame implements PlayerSession {
     if (this.port && !this.connected()) { this.lost = true; this.fail(this.mediaFailure()); return false; }
     return true;
   }
+  // The frame refused its live source's first manifest (#1553): whether it
+  // shows the channel not airing is the shared core's rule, which the frame
+  // cannot run. Read once, as untrusted data, and never kept.
+  private liveStart(value: unknown) {
+    if (this.scope?.mode !== 'live' || this.state !== 'loading' || this.phase !== 'media' || this.notAiring !== undefined ||
+      typeof value !== 'string' || value.length > this.core.dashManifestLimits().bytes) { this.fail(this.mediaFailure()); return; }
+    try { this.notAiring = this.core.abemaChannelNotAiring(value); } catch { this.notAiring = false; }
+  }
   failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
   // Android's reasons for its helper's license step (CachedPrototypeAbemaSession):
   // its timer, then the core's rule for how the request ended (no HTTP
@@ -176,6 +188,8 @@ export class AbemaProviderFrame implements PlayerSession {
     // Android's CDN review (#1553): an origin pending approval decides the
     // feed's failure before anything else, as its fail() does.
     if (this.mediaApproval) return { stage: 'media', phase: 'media', reason: 'media-approval-required' };
+    // An unprotected channel start: the same refusal, worded as not airing.
+    if (this.notAiring) return { stage: 'stream', phase: 'media', reason: 'channel-not-airing' };
     const license = this.licenseOutcome;
     if (license.failure === 'NONE') {
       const media = this.mediaOutcome, status = media.failure === 'REFUSED' ? media.http : undefined;
@@ -309,6 +323,7 @@ export class AbemaProviderFrame implements PlayerSession {
         // Only a configured replay seeks (#1855), with its position in its length.
         if (value.id !== this.source.id || !['ready', 'loading', 'failed', 'disposed'].includes(value.state) || !value.quality ||
           typeof value.seekable !== 'boolean' || value.seekable && !this.replaySeekable(value) ||
+          value.ended !== undefined && typeof value.ended !== 'boolean' ||
           !Array.isArray(value.qualities) || value.qualities.length) throw refused();
         this.last = { ...value, ...structuredClone(this.pending) };
         if (value.state === 'failed' || value.state === 'disposed') this.fail(this.mediaFailure());

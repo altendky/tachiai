@@ -159,7 +159,12 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
           } };
       } else options = app ? await loadAbemaAppOpaqueRuntime(current, lifetime.signal) : await runtime(current);
       if (!current()) return 'cancelled';
-      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, admission, retry, buffer, ...(scope ? { scope } : {}) });
+      // A live source's refused first manifest goes to the app, which asks
+      // the shared core whether it shows the channel not airing (#1553). It
+      // is sent before the failure it causes, and never kept.
+      const refusedLiveStart = (text: string) => { if (!retired) service?.emit('liveStart', text); };
+      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, admission, retry, buffer,
+        ...(scope ? { scope } : {}), ...(scope?.mode === 'live' ? { refusedLiveStart } : {}) });
       seekRule = rule;
       session = owner.providerViewer(scope ? { id: scope.sourceId, kind: 'provider' } : { id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
       const result = await session.load();

@@ -32,7 +32,10 @@ export type AbemaProtectedFixture = { manifest: string; licenseUri: string; medi
 type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, userId: string) => ArrayBuffer;
   cdm: AbemaProtectedCdmGate; requestMs: number; media: MediaRequestTiming; admission: DashAdmission; retry?: MediaRetryTable;
   fixture?: AbemaProtectedFixture;
-  scope?: Readonly<AbemaAppScope> };
+  scope?: Readonly<AbemaAppScope>;
+  // A live source's refused first manifest, for the app to ask the shared
+  // core whether it shows the channel not airing (#1553); this frame has no core.
+  refusedLiveStart?: (document: string) => void };
 // How the license request ended, as Android's helper reports its license
 // step (#1258): no failure, no HTTP answer, its timeout, or a failure after an
 // answer. Only a failure after an answer carries a status: the answer's, or 0
@@ -151,7 +154,10 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     const declared = abemaRequestInitialization(text, limits);
     if (this.binding.live) {
       if (!this.transitions) {
-        if (declared.reason !== 'accepted') this.fail('PROTECTION');
+        if (declared.reason !== 'accepted') {
+          try { this.options.refusedLiveStart?.(text); } catch {}
+          this.fail('PROTECTION');
+        }
         this.transitions = abemaManifestTransitions(declared.kids, limits) ?? this.fail('PROTECTION');
       }
       const step = abemaManifestTransition(this.transitions, text, limits);

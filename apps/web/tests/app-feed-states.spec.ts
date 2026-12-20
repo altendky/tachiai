@@ -395,7 +395,7 @@ async function openFeeds(page: Page) {
     const sources = [{ id: 'owned:a', label: 'Owned channel', kind: 'provider', channel: true },
       { id: 'owned:b', label: 'Owned broadcast', kind: 'provider', channel: false }];
     own.viewer = createAppViewer({ sources, qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },
-      lifecycle: { canWatch: () => true, retire: async () => {} },
+      lifecycle: { canWatch: () => true, retire: async () => {}, airing: id => own.airing?.(id) },
       factory: (source, _core, changed) => {
         own.loads[source.id] = (own.loads[source.id] ?? 0) + 1;
         const step = (own.plans[source.id] ?? []).shift() ?? 'ready';
@@ -528,6 +528,32 @@ test('a broadcast that hasn\'t started counts down and isn\'t checked before its
   await expect(page.locator('#message-B')).toBeHidden();
 });
 
+// #560: a waiting channel's pane gains its scheduled program once the
+// schedule answers, as Android's FeedAiringLookup; the lookup never delays
+// the pane, and the core's policy decides when it looks again.
+test('a waiting channel shows its next scheduled program once its schedule answers', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-21T02:00:00Z') });
+  await openFeeds(page);
+  await page.clock.pauseAt(new Date('2026-11-21T02:00:01Z'));
+  const start = Date.parse('2026-11-21T02:30:01Z');
+  await page.evaluate(([start]) => {
+    const own = (window as any).feedStates; own.lookups = []; own.answers = [];
+    own.airing = (id: string) => id === 'owned:a' ? (signal: AbortSignal) => new Promise(resolve => { own.lookups.push(id); own.answers.push(resolve); }) : undefined;
+    own.answer = () => own.answers.shift()({ kind: 'found', current: null, next: { title: 'Makuuchi', startEpochMs: start, endEpochMs: start + 3_600_000 } });
+  }, [start]);
+  const notAiring = { stage: 'stream', phase: 'media', reason: 'channel-not-airing' };
+  await plan(page, { 'owned:a': [notAiring, notAiring], 'owned:b': [notAiring] });
+  await watch(page, { A: 'owned:a', B: 'owned:b' });
+  // The pane shows at once; only the ABEMA channel's schedule is looked up.
+  await expect(page.locator('#message-A span')).toContainText('Waiting for this channel to go live.');
+  await expect(page.locator('#message-A span')).not.toContainText('Next:');
+  expect(await page.evaluate(() => (window as any).feedStates.lookups)).toEqual(['owned:a']);
+  await page.evaluate(() => (window as any).feedStates.answer());
+  await expect(page.locator('#message-A span')).toContainText(`Next: Makuuchi `);
+  await expect(page.locator('#message-A span')).toContainText('(in 30 min).');
+  await expect(page.locator('#message-B span')).not.toContainText('Next:');
+});
+
 test('passing failures while waiting give up after five checks and show the failure with Retry', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-21T02:00:00Z') });
   await openFeeds(page);
@@ -643,4 +669,99 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
   await page.locator('#watch').click();
   await expect(page.locator('#message-A span')).toHaveText('The stream could not be found. A live channel may be offline.');
   await expect(page.getByRole('button', { name: 'A · Twitch · Virtual Japan · Live · Retry', exact: true })).toBeEnabled();
+});
+
+// #553: a feed whose own player reaches the end of its media has ended, as
+// Android's endedFeedFailure decides it with the shared core. A Twitch video
+// is a replay: it shows "This replay has ended." with Play again, which
+// starts it again from its beginning.
+test('a Twitch video that plays to its end has ended, and Play again starts it from its beginning', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname === '/vod/v2/2080217716.m3u8' ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const own = window.twitchEnded = { requests: [] };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw); own.requests.push(url.pathname);
+        if (url.pathname === '/gql') return Response.json({ data: { videoPlaybackAccessToken: { signature: 'ownedsignature', value: 'ownedopaquevalue' } } });
+        return Response.json({ data: [] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    await new AppConfigStore().changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+      config.assignments.A = { instanceId: provider.id, itemId: provider.streams[3].id }; config.assignments.B = null; return config; });
+    void bootApp(new BrowserAppPlayback(accounts));
+  ` }));
+  const logged: string[] = [];
+  page.on('console', message => logged.push(message.text()));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  const playing = () => page.evaluate(() => { const videos = [...document.querySelectorAll('video')];
+    return videos.length === 1 && !videos[0].paused && videos[0].currentTime > .2 ? videos[0].currentTime : 0; });
+  await expect.poll(playing, { timeout: 15000 }).toBeGreaterThan(0);
+  await expect(page.locator('#message-A')).toBeHidden();
+  // A forward skip stops a second before its end; it then plays to its end.
+  if (!await page.locator('#dock').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.getByRole('button', { name: 'Forward 1 minute', exact: true }).click();
+  await expect(page.locator('#message-A span')).toHaveText('This replay has ended.', { timeout: 15000 });
+  const again = page.getByRole('button', { name: /^A · .*Rocket League · Replay · Play again$/ });
+  await expect(again).toBeEnabled();
+  // Its player was closed, as Android closes an ended feed.
+  await expect(page.locator('video')).toHaveCount(0);
+  await again.click();
+  await expect.poll(playing, { timeout: 15000 }).toBeGreaterThan(0);
+  expect(await playing()).toBeLessThan(10);
+  await expect(page.locator('#message-A')).toBeHidden();
+  expect(await page.evaluate(() => (window as any).twitchEnded.requests)).toEqual(['/gql', '/gql']);
+  expect(logged.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|usher/);
+});
+
+// A live channel's broadcast that its provider closed has ended too; as on
+// Android, the core keeps a channel waiting for its next show rather than
+// showing "This broadcast has ended.".
+test('a live Twitch channel whose broadcast ends waits for it to go live again', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  // The fixture's first two segments, then the end of the broadcast.
+  const closed = (text: string) => { const lines = text.split('\n'), last = lines.findIndex(line => /-00002\.m4s$/.test(line));
+    return [...lines.slice(0, last + 1), '#EXT-X-ENDLIST', ''].join('\n'); };
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    const body = await readFile(resolve(media, name));
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: /^media_/.test(name) ? closed(body.toString('utf8')) : body });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const own = window.twitchEnded = { requests: [] };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw); own.requests.push(url.pathname);
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    await new AppConfigStore().changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+      config.assignments.A = { instanceId: provider.id, itemId: provider.streams[2].id }; config.assignments.B = null; return config; });
+    void bootApp(new BrowserAppPlayback(accounts));
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect.poll(() => page.evaluate(() => { const video = document.querySelector('video'); return !!video && video.currentTime > .2; }), { timeout: 15000 }).toBe(true);
+  await expect(page.locator('#message-A span')).toContainText('Waiting for this channel to go live.\nLast checked ', { useInnerText: true, timeout: 15000 });
+  await expect(page.getByRole('button', { name: 'A · Twitch · Virtual Japan · Live · Check now', exact: true })).toBeEnabled();
+  await expect(page.locator('video')).toHaveCount(0);
 });

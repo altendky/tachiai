@@ -33,6 +33,8 @@ export type AbemaProtectedPlaybackOptions = {
   buffer?: PlayerBufferPolicy;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
+  // A live source's refused first manifest, for the app's not-airing check (#1553).
+  refusedLiveStart?: (document: string) => void;
 };
 
 // The provider facade, with the seek the app plans for it (#1855).
@@ -111,7 +113,7 @@ export class AbemaProtectedPlayback {
       video.volume = this.viewer ? startingVolume(this.viewer.core) : PROVIDER_FRAME_STARTING_VOLUME;
       this.mount.append(video);
       const observer = this.viewer ?? this.provider;
-      if (observer) for (const event of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize'])
+      if (observer) for (const event of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize', 'ended'])
         video.addEventListener(event, () => { if (!this.ended && !observer.disposed) observer.changed(); }, { signal: observer.lifetime.signal });
       const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
         if (this.ended || policy.lifetime.signal.aborted) return;
@@ -297,7 +299,7 @@ export class AbemaProtectedPlayback {
         defaultPositionMs: live && range ? milliseconds(range.end - origin) : undefined,
         paused: video?.paused ?? true, seeking: video?.seeking ?? false, width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0,
         volume: video?.volume ?? 1, muted: video?.muted ?? true, seekable, qualities: [],
-        decodedFrames: Math.min(1000000, evidence.frames), mediaAdvanceMs: evidence.advancedMs,
+        decodedFrames: Math.min(1000000, evidence.frames), mediaAdvanceMs: evidence.advancedMs, ended: loaded && video!.ended,
         quality: provider.quality.snapshot(), playheadFormats: { basis: provider.formats.basis,
           video: provider.formats.video ? { ...provider.formats.video } : undefined,
           audio: provider.formats.audio ? { ...provider.formats.audio } : undefined } };

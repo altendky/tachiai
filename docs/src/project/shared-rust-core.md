@@ -658,7 +658,8 @@ references the way its own player does, because the cache is keyed by the
 URLs that player requests. Android, the iPhone (Twitch #1630, ABEMA #1745)
 and the web and desktop players (#974) have a rewind buffer. The web's ABEMA
 live frame reads a manifest's `xs:duration` attributes with the core's
-`dash_duration_ms`, as Media3 reads them, before `dash_timeline_retention`.
+`dash_duration_ms`, as Media3 reads them, before `dash_timeline_retention`,
+and keeps the periods `dash_retained_periods` names (#1885).
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |

@@ -32,7 +32,10 @@ final class AVJointStartTests: XCTestCase {
         }
     }
 
-    private func plays(_ feed: AVFeedPlayer) -> Bool { feed.reading.sample?.positionMs ?? 0 > 300 }
+    /// Whether it played on for a while from `fromMs`.
+    private func plays(_ feed: AVFeedPlayer, fromMs: Int64 = 0) -> Bool {
+        feed.reading.sample?.positionMs ?? 0 > fromMs + 300
+    }
 
     func testAFeedPausedMeanwhileStaysPaused() async throws {
         let joint = JointStart()
@@ -56,8 +59,13 @@ final class AVJointStartTests: XCTestCase {
         feed.start(atS: feed.hostNowS)
         XCTAssertFalse(feed.player.automaticallyWaitsToMinimizeStalling)
         feed.player.rate = 0
+        XCTAssertEqual(feed.player.rate, 0)
         XCTAssertEqual(feed.reading.sample?.playRequested, true)
-        try await wait("it plays on") { plays(feed) }
+        // It played until the stop for as long as the test was held up
+        // between the two, which a loaded machine can make longer than the
+        // while that counts as playing (#1873); it plays on from where it stopped.
+        let stoppedMs = try XCTUnwrap(feed.reading.sample?.positionMs)
+        try await wait("it plays on") { plays(feed, fromMs: stoppedMs) }
         XCTAssertTrue(feed.player.automaticallyWaitsToMinimizeStalling)
     }
 

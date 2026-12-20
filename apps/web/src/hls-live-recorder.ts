@@ -2,7 +2,7 @@ import type { HlsRecorderRefresh, HlsRecorderState } from '../../../build/core/w
 import type { LiveSegment, LiveSegmentCache } from './live-rewind';
 
 export type HlsRecorderCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'hlsRecorderReferences' | 'hlsRecorderRewrite'>;
+  'hlsRecorderReferences' | 'hlsRecorderRewrite' | 'hlsRecorderBehindLive'>;
 
 // HLS is one period, track and adaptation, with each media playlist a
 // rendition, as on Android.
@@ -21,7 +21,10 @@ export class HlsLiveRecorder {
   // The last refresh, closed counts only, for tests and diagnostics.
   lastRefresh?: HlsRecorderRefresh;
 
-  constructor(private readonly core: HlsRecorderCore, private readonly cache: LiveSegmentCache) {}
+  // behindLive: called when a refresh leaves the feed's player behind its
+  // window, as the core says (hls_recorder_behind_live, #1874).
+  constructor(private readonly core: HlsRecorderCore, private readonly cache: LiveSegmentCache,
+    private readonly behindLive: () => void = () => {}) {}
 
   // Called with each admitted media playlist's text. Returns the text
   // unchanged when it is not a supported live shape.
@@ -34,7 +37,8 @@ export class HlsLiveRecorder {
         if (!/^https?:$/.test(resolved.protocol)) throw new Error('Unresolved segment');
         return resolved.href;
       });
-      const result = this.core.hlsRecorderRewrite({ state: this.state, rendition: playlistUri, text, uris,
+      const previous = this.state;
+      const result = this.core.hlsRecorderRewrite({ state: previous, rendition: playlistUri, text, uris,
         cached: this.cache.cachedDeclared(), retentionSpanMs: this.cache.retentionSpanMs() });
       this.state = result.state;
       if (!result.publish) return text;
@@ -44,7 +48,10 @@ export class HlsLiveRecorder {
         startUs: segment.startMs * 1000, absoluteStartMs: segment.startMs, absoluteEndMs: segment.endMs, initialization: false,
         sequence: segment.sequence,
       } satisfies LiveSegment])), result.publish.windowMs, playlistUri);
-      if (result.refresh) this.lastRefresh = { ...result.refresh };
+      if (result.refresh) {
+        this.lastRefresh = { ...result.refresh };
+        if (this.core.hlsRecorderBehindLive(previous, playlistUri, result.refresh)) this.behindLive();
+      }
       return result.text ?? text;
     } catch { return text; }
   }

@@ -38,8 +38,8 @@ pub enum TranslationModelRecordsStep {
 pub enum TranslationModelInstallStep {
     /// They are installed.
     Ready,
-    /// No switch is on, or the last try failed within `retry_after_ms`:
-    /// the set cannot be installed now.
+    /// No switch is on, or the last download for the pair failed within
+    /// `retry_after_ms`: the set cannot be installed now.
     NotDue,
     /// Its download is under way: wait for it.
     Wait,
@@ -81,15 +81,15 @@ pub enum TranslationModelLifecycleOperation {
         enabled: bool,
         now_ms: i64,
     },
-    /// The download the state asked for ended, either way.
-    InstallDone { directory: String },
-    /// Making sure of every set of a pair ended: `ready` when all are
-    /// installed. Any failure, including a set that could not be
-    /// installed yet, holds the pair's downloads for `retry_after_ms`.
-    PrepareDone {
-        source: String,
-        target: String,
-        ready: bool,
+    /// The download the state asked for ended: `installed` when every file
+    /// is in place and checked. A failure holds the downloads of each pair
+    /// that asked for the set meanwhile (the one that started it and those
+    /// that waited) for `retry_after_ms`. Nothing else holds a pair: a
+    /// preparation refused because the pair is held, no switch is on or the
+    /// list is missing does not (#1872).
+    InstallDone {
+        directory: String,
+        installed: bool,
         now_ms: i64,
     },
     /// An installed set is needed to translate.
@@ -123,7 +123,8 @@ pub enum TranslationModelLifecycleOutcome {
 }
 
 /// The translator's models on one device: the records list's fetches, each
-/// pair's last failure, the downloads under way and the loaded sets.
+/// pair's last failed download, the downloads under way and the loaded
+/// sets.
 #[export(opaque)]
 #[derive(Debug)]
 pub struct TranslationModelLifecycle {
@@ -135,10 +136,11 @@ struct Lifecycle {
     records_fetched_at_ms: Option<i64>,
     records_failed_at_ms: Option<i64>,
     records_fetching: bool,
-    /// Each pair's last failure, by source and target.
+    /// Each pair's last failed download, by source and target.
     failed_at_ms: HashMap<(String, String), i64>,
-    /// Sets being downloaded, by directory.
-    installing: HashSet<String>,
+    /// Sets being downloaded, by directory, with the pairs that asked for
+    /// each meanwhile.
+    installing: HashMap<String, HashSet<(String, String)>>,
     /// Loaded sets' directories, least recently used first.
     loaded: Vec<String>,
 }
@@ -232,32 +234,31 @@ impl Lifecycle {
                 enabled,
                 now_ms,
             } => {
-                let failed = self.failed_at_ms.get(&(source, target)).copied();
+                let pair = (source, target);
+                let failed = self.failed_at_ms.get(&pair).copied();
                 let step = if installed {
                     TranslationModelInstallStep::Ready
                 } else if !translation_model_download_due(enabled, failed, now_ms) {
                     TranslationModelInstallStep::NotDue
-                } else if !self.installing.insert(directory) {
+                } else if let Some(pairs) = self.installing.get_mut(&directory) {
+                    pairs.insert(pair);
                     TranslationModelInstallStep::Wait
                 } else {
+                    self.installing.insert(directory, HashSet::from([pair]));
                     TranslationModelInstallStep::Download
                 };
                 Outcome::Install { step }
             }
-            O::InstallDone { directory } => {
-                self.installing.remove(&directory);
-                Outcome::Done
-            }
-            O::PrepareDone {
-                source,
-                target,
-                ready,
+            O::InstallDone {
+                directory,
+                installed,
                 now_ms,
             } => {
-                if ready {
-                    self.failed_at_ms.remove(&(source, target));
-                } else {
-                    self.failed_at_ms.insert((source, target), now_ms);
+                let pairs = self.installing.remove(&directory).unwrap_or_default();
+                if !installed {
+                    for pair in pairs {
+                        self.failed_at_ms.insert(pair, now_ms);
+                    }
                 }
                 Outcome::Done
             }

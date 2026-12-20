@@ -245,22 +245,26 @@ run against real providers yet.
     List's, its own single-use tokens and the bridge's `history` call. The
     requests and both lists' pages are the shared core's rules.
   - Nothing here logs a URL, header, id or token.
-- **Twitch grants** (#975). Each provider instance's Twitch grant record is
-  encrypted with `safeStorage` like saved routes, with the same keyring and
-  ciphertext checks (`twitch-accounts/<instance>.bin`, written atomically),
-  as Android keeps it in Keystore-protected storage. Main keeps the browser
-  store's record and rules (`src/twitch-account-store.ts`): the revision
-  compare-and-set, the refresh marker and its atomic replacement, and
-  Forget's empty record under a new revision, which also follows deleting
-  the instance. Only storage moved: the page still makes every Twitch
-  request, so it reads the grant through the bridge. Without OS encryption
-  Twitch accounts are unavailable, never stored weakly, and Forget deletes
-  the file, as ABEMA's does. Records an earlier build kept in the app
-  origin's IndexedDB move once at startup: main saves one only when the
-  instance has none, reads it back and compares it, and only then does the
-  page delete its copy, so a crash or an unavailable keyring loses nothing.
-  An unreadable former record is deleted without moving. Nothing here logs
-  a grant.
+- **Twitch grants** (#975). Each provider instance's Twitch grant is the
+  shared model's record (#991), as on Android, kept in main and encrypted
+  with `safeStorage` like saved routes, with the same keyring and ciphertext
+  checks (`model-twitch-grants/<instance>.bin`, written atomically), as
+  Android keeps it in Keystore-protected storage
+  (`src/twitch-account-store.ts`). Main stores the model's document with its
+  own write revision for compare-and-set; Forget writes the model's cleared
+  record under a new revision, which also follows deleting the instance.
+  Only storage moved: the page still makes every Twitch request, so it reads
+  the grant through the bridge. Without OS encryption Twitch accounts are
+  unavailable, never stored weakly, and Forget deletes the file, as ABEMA's
+  does. Former records are migrated with the model: records an earlier
+  build kept in the app origin's IndexedDB move once at startup (main saves
+  one only when the instance has none and reads it back, and only then does
+  the page delete its copy), and main's own former files
+  (`twitch-accounts/<instance>.bin`) when first read, so a crash or an
+  unavailable keyring loses nothing. A former record the model refuses is
+  kept where it is, not moved or deleted, and reads as unreadable until
+  Connect or Forget replaces it (#991 Q9); Forget also deletes it. Nothing
+  here logs a grant.
 - **Pair offsets** (#897). The Timing offset each pair of specific streams
   last settled on is remembered as on Android: up to 64 pairs, keyed by
   Android's SHA-256 pair identity, encrypted with `safeStorage` like saved
@@ -304,8 +308,12 @@ run against real providers yet.
     the window is destroyed.
   - Media keys and the system's media controls play and pause the pair
     through its transport (`apps/web/src/viewer-media-keys.ts`), rather than
-    Chromium pausing each video itself. Stop does nothing, as on Android, and
-    seeking does nothing until the viewer can skip (#956).
+    Chromium pausing each video itself. Stop does nothing, as on Android;
+    seek forward and backward skip 10 s through the viewer's skip (#956), and
+    a seek to a position does nothing. While only ABEMA's frames play, the
+    key still reaches the app page's handlers; Chromium also pauses those
+    frames' videos itself as the pair pauses them, and never resumes them
+    itself.
 - **Diagnostics file** (#1206). Every build writes redacted diagnostic lines,
   Android's logcat lines for the same events, to `logs/diagnostics.log` in
   the profile directory (Electron's `userData`: for installed builds

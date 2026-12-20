@@ -2865,7 +2865,10 @@ in the feed's pane, and a failure shows the readiness message there
 `abema_viewer_checks`), takes the bearer's device (`abema_bearer_device_id`)
 and asks for its media token with the bearer; a failed account fails the feed
 (`abema_account_feed_failure`) and never plays as a guest. An episode's
-program is read with the bearer. A broadcast slot reads the account's profile
+program is read with the bearer, and main passes that answer to the page and
+its worker, which read the account's eligibility and stream choice from it as
+they do a guest's. It holds no credential and is neither stored nor logged; the
+user approved passing it on 2026-12-20 ([#1856](https://github.com/altendky/tachiai/issues/1856#issuecomment-7893860825)). A broadcast slot reads the account's profile
 again for its subscriptions (`abema_subscription_profile`,
 `abema_slot_account_start`), is read with the bearer and planned with them
 (`abema_account_slot_plan`, the slot rules of `abema_bootstrap_slot` without
@@ -2879,6 +2882,9 @@ holds, or a renewal's same-account successor, usable by the clock
 (`abema_account_wall_usable`), and a slot's Premium must still hold
 (`abema_slot_authority_check`). Forget, another sign-in, the expiry or a lapsed
 Premium ends the lease, and the feed fails with Android's account message.
+Desktop renews the saved account only while the app is open, so an account
+that expired while it was closed shows the renewing line at Watch more often
+than on Android (UX-040).
 A feed's lease ends with its attempt, and a page that reloads or closes drops
 its leases.
 

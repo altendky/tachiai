@@ -7,7 +7,7 @@ import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaLicenseOutcome, typ
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, Source, TimingCore } from './player';
-import { relativePlan, dispatchRelativeSeek, seekTo } from './player-commands';
+import { relativePlan, dispatchRelativeSeek, seekTo, type SeekCore } from './player-commands';
 import { milliseconds } from './timing';
 import { playheadFormat, type PlayheadFormats } from './formats';
 import { PlayerQuality, type QualityPreferences } from './quality';
@@ -33,6 +33,11 @@ export type AbemaProtectedPlaybackOptions = {
   buffer?: PlayerBufferPolicy;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
   scope?: Readonly<AbemaAppScope>;
+};
+
+// The provider facade, with the seek the app plans for it (#1855).
+export type ProviderViewer = PlayerSession & {
+  seekTo(seconds: number, toleranceMs: number, rule: SeekCore, dispatched?: () => void): Promise<CommandResult>;
 };
 
 // Diagnostic only: original source deadline, one initial exchange, muted decode.
@@ -260,7 +265,10 @@ export class AbemaProtectedPlayback {
 
   // Separate source-bound provider facade. An observed seek range/SDK track is
   // not permission to use the fixture's ad-free planner or manual ABR policy.
-  providerViewer(source: DiagnosticProviderSource | ConfiguredProviderSource, packet: unknown, changed: () => void): PlayerSession {
+  // A configured replay's whole presentation seeks, as Android's replays do
+  // (#1855): the app plans each seek with the shared core and this frame,
+  // which has no core, only performs it (seekTo) with the core's step rule.
+  providerViewer(source: DiagnosticProviderSource | ConfiguredProviderSource, packet: unknown, changed: () => void): ProviderViewer {
     const scope = this.options.scope, admitted = protectedAppBinding(packet, performance.now(), Date.now(), scope);
     if (this.used || this.ended || this.viewer || this.provider || this.options.fixture ||
         (scope ? source.kind !== 'provider' || source.id !== scope.sourceId : source.kind !== 'provider-diagnostic' || source.id !== ABEMA_SOURCE_ID) ||
@@ -280,12 +288,15 @@ export class AbemaProtectedPlayback {
       const loaded = ready(), video = this.video, range = loaded ? this.player!.seekRange() : undefined;
       const live = loaded ? this.player!.isLive() : undefined, origin = live ? range!.start : 0;
       const evidence = this.evidence();
+      // Only a configured replay's static presentation; live channels and
+      // slots have no window here yet (#974).
+      const seekable = this.options.scope?.mode === 'app' && live === false && !!range && Number.isFinite(range.end) && range.end > range.start;
       return { id: provider.source.id, state: provider.disposed ? 'disposed' : this.ended ? 'failed' : loaded ? 'ready' : 'loading', live,
         positionMs: loaded ? milliseconds(video!.currentTime - origin) : undefined,
         durationMs: range ? milliseconds(range.end - origin) : undefined, windowStartMs: loaded ? milliseconds(origin) : undefined,
         defaultPositionMs: live && range ? milliseconds(range.end - origin) : undefined,
         paused: video?.paused ?? true, seeking: video?.seeking ?? false, width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0,
-        volume: video?.volume ?? 1, muted: video?.muted ?? true, seekable: false, qualities: [],
+        volume: video?.volume ?? 1, muted: video?.muted ?? true, seekable, qualities: [],
         decodedFrames: Math.min(1000000, evidence.frames), mediaAdvanceMs: evidence.advancedMs,
         quality: provider.quality.snapshot(), playheadFormats: { basis: provider.formats.basis,
           video: provider.formats.video ? { ...provider.formats.video } : undefined,
@@ -310,8 +321,19 @@ export class AbemaProtectedPlayback {
         }
       },
       pause: () => { provider.wantsPlaying = false; ++provider.playIntent; if (ready()) this.video!.pause(); },
+      // This frame has no core to plan with; the app plans and calls seekTo.
       relativePlan: () => ({ outcome: ready() ? 'unsupported' : 'unavailable' }),
       seekRelative: () => Promise.resolve(ready() ? 'unsupported' : 'unavailable'),
+      // The app's planned target, in this presentation's seconds, within its
+      // seek range. `dispatched` runs once the element was asked to seek.
+      seekTo: (seconds, toleranceMs, rule, dispatched) => {
+        if (!ready()) return Promise.resolve('unavailable');
+        if (!observe().seekable) return Promise.resolve('unsupported');
+        const range = this.player!.seekRange();
+        if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0 || seconds > range.end ||
+          !Number.isSafeInteger(toleranceMs) || toleranceMs < 0) return Promise.resolve('invalid');
+        return seekTo(rule, this.video!, this.player!, provider.lifetime.signal, ready, seconds, toleranceMs, dispatched);
+      },
       seekLiveDefault: async () => {
         if (!ready()) return 'unavailable';
         if (!this.player!.isLive()) return 'unsupported';

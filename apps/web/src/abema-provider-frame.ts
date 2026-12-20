@@ -12,6 +12,7 @@ import { mediaRetryTable } from './media-retry';
 import type { AbemaLicenseFailure, AbemaLicenseOutcome } from './abema-protected-dash-policy';
 import type { AbemaMediaFailure, AbemaMediaOutcome } from './abema-dash-policy';
 import { diagnostic, playbackFailureDiagnostic } from './diagnostics';
+import { commandSeekTable, dispatchRelativeSeek, relativePlan } from './player-commands';
 
 export interface AbemaProviderDiagnostic {
   cleanup: 'pending' | 'confirmed' | 'unconfirmed';
@@ -25,6 +26,9 @@ export interface AbemaProviderFrameBridge {
   observe(): string; diagnostic(): string;
   play(): Promise<CommandResult>; pause(): void;
   seekLiveDefault(): Promise<CommandResult>;
+  // A seek the app planned with the shared core (#1855): the target in the
+  // presentation's seconds and the core's tolerance.
+  seekTo(wire: string): Promise<{ result: CommandResult; dispatched: boolean }>;
   setGain(volume: number, muted: boolean): void;
   setQualityPreferences(wire: string): CommandResult;
   close(): Promise<'confirmed' | 'unconfirmed'>;
@@ -276,11 +280,11 @@ export class AbemaProviderFrame implements PlayerSession {
         // its media request limits, as Android's player (#1263), and its
         // limits on what one manifest may declare, as Android's (#1276), its
         // retry rule for a failed media request (#1279) and its buffer
-        // policy (#1497).
+        // policy (#1497), and its command seek rule (#1855).
         const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining,
           requestMs: this.core.abemaRequestLimits().requestMs, media: coreMediaTiming(this.core, this.routed() === true),
           admission: { ...this.core.dashAdmissionLimits(), ...this.core.dashManifestLimits() }, retry: mediaRetryTable(this.core),
-          buffer: this.core.playerBufferPolicy(), ...(this.scope ? { scope: this.scope } : {}) });
+          buffer: this.core.playerBufferPolicy(), seek: commandSeekTable(this.core), ...(this.scope ? { scope: this.scope } : {}) });
         if (wire.length > 32768) throw refused();
         this.initialized = true;
         const result = await this.wait(port.call('initialize', wire));
@@ -302,8 +306,10 @@ export class AbemaProviderFrame implements PlayerSession {
     if (this.active() && this.initialized && this.observation !== undefined) {
       try {
         const value = JSON.parse(this.observation) as Observation;
+        // Only a configured replay seeks (#1855), with its position in its length.
         if (value.id !== this.source.id || !['ready', 'loading', 'failed', 'disposed'].includes(value.state) || !value.quality ||
-          value.seekable !== false || !Array.isArray(value.qualities) || value.qualities.length) throw refused();
+          typeof value.seekable !== 'boolean' || value.seekable && !this.replaySeekable(value) ||
+          !Array.isArray(value.qualities) || value.qualities.length) throw refused();
         this.last = { ...value, ...structuredClone(this.pending) };
         if (value.state === 'failed' || value.state === 'disposed') this.fail(this.mediaFailure());
       } catch { this.fail(this.mediaFailure()); }
@@ -364,8 +370,41 @@ export class AbemaProviderFrame implements PlayerSession {
     this.port.send(method, { sequence: ++this.sent, value });
   }
   pause() { if (this.active() && this.state === 'ready') this.command('pause', null, { paused: true }); }
-  relativePlan(_delta: bigint): RelativePlan { return { outcome: this.active() && this.state === 'ready' ? 'unsupported' : 'unavailable' }; }
-  seekRelative(): Promise<CommandResult> { return Promise.resolve(this.relativePlan(0n).outcome as CommandResult); }
+  // A configured replay's frame reports its whole presentation as seekable.
+  private replaySeekable(value: Observation): boolean {
+    const ms = (item: unknown) => Number.isSafeInteger(item) && (item as number) >= 0;
+    return this.scope?.mode === 'app' && value.live === false && ms(value.positionMs) && ms(value.durationMs) &&
+      (value.durationMs as number) > 0 && value.windowStartMs === 0;
+  }
+  // A configured replay seeks with the shared core's plans (#1855), as
+  // Android's replays do; the frame performs the planned seek. Live channels
+  // and slots have no window yet (#974).
+  relativePlan(delta: bigint): RelativePlan {
+    if (!this.active() || this.state !== 'ready') return { outcome: 'unavailable' };
+    const value = this.observe();
+    if (value.state !== 'ready' || !value.seekable) return { outcome: value.state === 'ready' ? 'unsupported' : 'unavailable' };
+    return relativePlan(this.core, value, delta, this.lifetime.signal);
+  }
+  // The frame's snapshots trail its playhead by up to a few hundred
+  // milliseconds, more than a Timing step, so the seek is planned on a
+  // fresh observation of the frame.
+  async seekRelative(delta: bigint, fullStep = false, dispatched?: () => void): Promise<CommandResult> {
+    const port = this.port;
+    if (!port || !this.active() || this.state !== 'ready' || !this.observe().seekable) return this.relativePlan(delta).outcome as CommandResult;
+    let fresh: unknown;
+    try { fresh = await port.call('observe'); } catch { this.fail(this.mediaFailure()); return 'failed'; }
+    if (!this.active() || !this.connected() || this.port !== port) return 'cancelled';
+    if (typeof fresh !== 'string' || fresh.length > 16384) { this.fail(this.mediaFailure()); return 'failed'; }
+    this.observation = fresh;
+    return dispatchRelativeSeek(this.relativePlan(delta), delta, fullStep, (seconds, toleranceMs, accepted) => {
+      if (!this.active() || this.state !== 'ready') return Promise.resolve('unavailable');
+      return port.call('seekTo', JSON.stringify({ seconds, toleranceMs })).then(value => {
+        if (!exact(value, ['result', 'dispatched']) || !RESULTS.includes(value.result as CommandResult) || typeof value.dispatched !== 'boolean') throw refused();
+        if (value.dispatched) accepted?.();
+        return this.active() && this.connected() ? value.result as CommandResult : 'cancelled';
+      }).catch((): CommandResult => { this.fail(this.mediaFailure()); return 'failed'; });
+    }, dispatched);
+  }
   setGain(volume: number, muted: boolean) {
     if (this.active() && this.state === 'ready' && Number.isFinite(volume) && volume >= 0 && volume <= 1 && typeof muted === 'boolean')
       this.command('setGain', { volume, muted }, { volume, muted });

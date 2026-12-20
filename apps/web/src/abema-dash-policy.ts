@@ -382,8 +382,12 @@ export class AbemaDashPolicy {
     if (this.rewind) {
       try { this.rewind.normalize(audited.document.documentElement); } catch { this.fail('MANIFEST'); }
     }
+    this.shakaProtection(audited.document.documentElement);
     return new TextEncoder().encode(shakaManifest(audited.document.documentElement) ?? this.fail('MANIFEST'));
   }
+  // The protection the manifest Shaka parses declares, beyond what the
+  // audited document declares: none for a clear policy.
+  protected shakaProtection(_root: Element): void {}
   // `known` holds files an earlier snapshot already admitted: admitMedia
   // depends on the URL alone, so each file is checked once.
   private async snapshot(model: shaka.extern.Manifest, known?: Snapshot): Promise<Snapshot> {

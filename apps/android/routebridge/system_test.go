@@ -114,10 +114,7 @@ func TestSystemPreservesSamePacketOpaqueBytes(t *testing.T) {
 		_, writeErr := peer.Write(reply)
 		checked <- readErr == nil && writeErr == nil && bytes.Equal(received, payload)
 	}()
-	client, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", route.Port()), time.Second)
-	if err != nil {
-		t.Fatal("Local System dial failed")
-	}
+	client := dialLocal(t, route)
 	defer client.Close()
 	client.SetDeadline(time.Now().Add(5 * time.Second))
 	header := "CONNECT gateway.p-c2-x.abema-tv.com:443 HTTP/1.1\r\nHost: gateway.p-c2-x.abema-tv.com:443\r\n" + localAuth() + "\r\n"
@@ -147,10 +144,7 @@ func TestSystemCloseCancelsPendingDial(t *testing.T) {
 		t.Fatal("System fixture creation failed")
 	}
 	defer route.Close()
-	client, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", route.Port()), time.Second)
-	if err != nil {
-		t.Fatal("Local System dial failed")
-	}
+	client := dialLocal(t, route)
 	defer client.Close()
 	client.SetDeadline(time.Now().Add(5 * time.Second))
 	if _, err := io.WriteString(client, "CONNECT abema.tv:443 HTTP/1.1\r\nHost: abema.tv:443\r\n"+localAuth()+"\r\n"); err != nil {

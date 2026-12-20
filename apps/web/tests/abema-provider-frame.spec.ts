@@ -496,6 +496,89 @@ test('a replay plays across its encrypted periods with its one license exchange 
   await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
 });
 
+// #1885: the provider drops a period once the window has passed it, as ABEMA
+// drops a passed advertisement break; the buffer keeps it while it holds all
+// of its media, as Android does (#722), and the feed rewinds across it. Both
+// periods are listed from the first manifest on.
+test('a live channel keeps a period its manifest dropped and rewinds across it (#1885)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page, 3, 8100, 4);
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  // The first manifest lists the second and third segments in the first
+  // period and the fourth in the second; the player started in the third.
+  expect(live.network.periods).toEqual(['p0', 'p1']);
+  const start = await observation(page);
+  expect(start).toMatchObject({ live: true, seekable: true });
+  expect(start.windowStartMs).toBeGreaterThan(1900);
+  expect(start.windowStartMs).toBeLessThan(2100);
+  // The first period leaves the manifest at 12 s, when the sixth segment is
+  // listed; a refresh follows. The window still starts with it.
+  await expect.poll(() => live.network.periods, { timeout: 15000 }).toEqual(['p1']);
+  const dropped = live.network.manifests;
+  await expect.poll(() => live.network.manifests, { timeout: 10000 }).toBeGreaterThan(dropped);
+  const passed = await observation(page);
+  expect(passed).toMatchObject({ live: true, seekable: true, state: 'ready' });
+  expect(passed.windowStartMs).toBeGreaterThan(1900);
+  expect(passed.windowStartMs).toBeLessThan(2100);
+  // A step back past the window is clamped to its start in the dropped
+  // period, and plays from the held media into the next.
+  const back = await page.evaluate(async () => {
+    const own = (window as any).providerFrame; let accepted = 0;
+    return { plan: own.relativePlan(-60000n).outcome, result: await own.seekRelative(-60000n, false, () => { accepted++; }), accepted };
+  });
+  expect(back).toEqual({ plan: 'clamped', result: 'completed', accepted: 1 });
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 10000 }).toBeGreaterThan(3000);
+  expect((await observation(page)).positionMs).toBeLessThan(6000);
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 10000 }).toBeGreaterThan(7000);
+  expect((await observation(page)).state).toBe('ready');
+  // The dropped period's segments crossed the network only while the
+  // manifest listed them, once each.
+  expect(live.network.refused).toEqual([]);
+  for (const track of [0, 1]) for (const segment of [2, 3]) expect(live.network.requests.get(`chunk-stream${track}-0000${segment}.m4s`)).toBe(1);
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// #722: Android retries a live feed's I/O failure soon after a DASH period
+// boundary, from its player's evidence. The frame records when its live
+// stream crossed one (here its playhead, from the first period into the
+// second, before any refresh changes the periods) and reports its player's
+// error as plain numbers; the app reads them with the core into the
+// failure's category and the retry burst's evidence. A stream of one period
+// never crosses one. A segment the player cannot use (the audio track's in
+// place of the video's) is a media error: the player's, not the media
+// source's.
+for (const split of [4, undefined]) test(`a live channel's player failure reports ${split ? 'its period boundary' : 'no period boundary in one period'} and the core's reading of its error (#722)`, async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page, 6, 8100, split);
+  await page.route('**/harness/media/encrypted/chunk-stream0-00006.m4s', async route => {
+    live.network.requests.set('chunk-stream0-00006.m4s', (live.network.requests.get('chunk-stream0-00006.m4s') ?? 0) + 1);
+    const audio = await route.fetch({ url: route.request().url().replace('chunk-stream0-', 'chunk-stream1-') });
+    return route.fulfill({ status: 200, contentType: 'video/mp4', body: await audio.body() });
+  });
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.failureEvidence())).toBeUndefined();
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).state, { timeout: 20000 }).toBe('failed');
+  expect(live.network.requests.get('chunk-stream0-00006.m4s')).toBeGreaterThanOrEqual(1);
+  // The periods listed never changed: a boundary is the playhead's.
+  expect(live.network.periods).toEqual(split ? ['p0', 'p1'] : ['p0']);
+  const failed = await page.evaluate(() => { const own = (window as any).providerFrame; return { failure: own.failure(), evidence: own.failureEvidence() }; });
+  expect(failed.failure).toEqual({ stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'unspecified' });
+  expect(failed.evidence.playerFailure).toEqual({ category: 'unspecified', sourceError: false, manifestStale: false });
+  if (!split) expect(failed.evidence.periodBoundaryAgeMs).toBeNull();
+  else {
+    expect(failed.evidence.periodBoundaryAgeMs).toBeGreaterThanOrEqual(0);
+    expect(failed.evidence.periodBoundaryAgeMs).toBeLessThan(10000);
+  }
+});
+
 test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {
   await create(page, { app: configured('394-72_s10_p8530'), packetEpisode: '394-72_s10_p8529', expiryMs: 600000 });
   expect(await ready(page)).toBe('failed');
@@ -736,6 +819,40 @@ for (const [name, answer, failure, text] of [
   expect(result.diagnostic).toEqual(['cleanup', 'decodedFrames', 'mediaAdvanceMs', 'mediaKeysDetached', 'sessionClosed', 'sessionCreated', 'updateAccepted', 'violation']);
   expect(requests).toBe(1); expect(viewerText(result.failure)).toBe(text);
   expect(JSON.stringify(result)).not.toContain('PUBLIC_SYNTHETIC');
+});
+
+// #1553: a live channel or slot whose first manifest declares no protection at
+// all, as between broadcasts, is refused as before. The frame has no core, so
+// it hands the refused manifest to the app, which asks the shared core's
+// abema_channel_not_airing, as Android does, and the feed fails as not airing.
+// A replay's refused manifest is not a channel's, and is not asked about.
+for (const mode of ['live', 'replay'] as const) test(`a ${mode} source whose first manifest declares no protection ${mode === 'live' ?
+  'is a channel not airing' : 'is refused as before'}`, async ({ page }) => {
+  const clear = readFileSync(new URL('../build/public/media/a/manifest.mpd', import.meta.url), 'utf8');
+  await page.route(`${frameOrigin}/harness/media/encrypted/manifest.mpd`, route => route.fulfill({ status: 200, contentType: 'application/dash+xml', body: clear }));
+  const app = configured('394-72_s10_p8530');
+  await create(page, mode === 'live' ? { live: { channelId: 'abema-news', sourceId: app.sourceId } } : { app, expiryMs: 600000 });
+  expect(await ready(page)).toBe('failed');
+  const failure: PlaybackFailure = await page.evaluate(() => (window as any).providerFrame.failure());
+  if (mode === 'live') {
+    expect(failure).toEqual({ stage: 'stream', phase: 'media', reason: 'channel-not-airing' });
+    expect(viewerText(failure)).toBe('This channel isn\'t showing a program Tachiai can play right now.\nIt may be between broadcasts. Try again when the program starts.');
+  } else expect(feedFailureOf(nodeCore, failure).reason).not.toBe('channelNotAiring');
+});
+
+// #553: the frame reports its player's end, which the app's viewer turns into
+// the core's ended reason for the feed's kind.
+test('a configured replay played to its end reports its end', async ({ page }) => {
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  expect((await observation(page)).ended).toBe(false);
+  // A forward step stops a second before its end; it then plays to its end.
+  expect(await page.evaluate(() => (window as any).providerFrame.seekRelative(3600000n))).toBe('completed');
+  await expect.poll(async () => (await observation(page)).ended, { timeout: 10000 }).toBe(true);
+  expect(await observation(page)).toMatchObject({ state: 'ready', paused: true });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
 });
 
 // The frame's license request has the shared core's limit for one request,

@@ -365,7 +365,8 @@ What is retained:
   recorded through the same admitted, bounded ABEMA media requests as its
   own, with the license path and its one exchange unchanged. Tachiai's code
   never decrypts them; only the frame's own CDM does, in playback. To run
-  the buffer's rules on the core, that frame's page allows WebAssembly
+  the buffer's rules on the core, and its channel-not-airing check (#1553),
+  whose answer alone goes to the app, that frame's page allows WebAssembly
   (`'wasm-unsafe-eval'` in its content security policy) and loads the core
   from its own origin before any provider code runs; the desktop app serves
   that origin the core's files.

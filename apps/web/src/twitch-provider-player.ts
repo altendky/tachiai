@@ -110,7 +110,7 @@ export class TwitchProviderPlayer implements PlayerSession {
     if (!this.ownership.acquire()) throw refused();
     this.surface.playsInline = true; this.surface.muted = true; this.surface.volume = startingVolume(core);
     this.surface.setAttribute('aria-label', source.kind === 'provider' ? 'Twitch media' : 'Owned Twitch provider diagnostic media');
-    for (const name of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize'])
+    for (const name of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize', 'ended'])
       this.surface.addEventListener(name, () => { if (this.state === 'ready' && this.current()) { this.followLive(); this.changed(); } }, { signal: this.lifetime.signal });
     // Any seek, the player's own included, as Media3's seek discontinuity.
     this.surface.addEventListener('seeking', () => { this.playedSinceSeek = false; }, { signal: this.lifetime.signal });
@@ -318,7 +318,7 @@ export class TwitchProviderPlayer implements PlayerSession {
       quality: this.quality.snapshot(), playheadFormats: { basis: this.formats.basis,
         video: this.formats.video ? { ...this.formats.video } : undefined, audio: this.formats.audio ? { ...this.formats.audio } : undefined },
       decodedFrames: this.frames, mediaAdvanceMs: Number.isSafeInteger(advance) && advance >= 0 &&
-        (this.source.kind === 'provider' || advance <= 120000) ? advance : 0 };
+        (this.source.kind === 'provider' || advance <= 120000) ? advance : 0, ended: ready && this.surface.ended };
   }
   observe(): Observation {
     if (this.state === 'ready' && !this.current()) this.fail(this.retired());

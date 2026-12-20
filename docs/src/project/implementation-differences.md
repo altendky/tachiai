@@ -29,9 +29,11 @@ before its feeds retry. The viewer notices a settings change by reading the
 provider setup again every three seconds while it plays, and by any other
 settings read in the process (a provider page's startup, a media request's
 owner check); a stream removed from its provider's list is noticed by the same
-check. Desktop keeps its interim playback hold until it adopts the engine. The
-web viewer gives no provider a route yet; the approved common UX
-applies when it does. The iPhone/iPad app's part is [below](#other-implementations).
+check. Desktop and the browser build run the same engine
+([below](#route-engine-on-web-and-desktop)): desktop in its main process,
+over its saved routes, and the browser build on its page, where only a
+configured System network can carry a provider. The iPhone/iPad app's part is
+[below](#other-implementations).
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
@@ -87,12 +89,18 @@ step. The mechanisms differ:
 - **The recorded rendition.** Android pins its adaptive selection to the
   rendition the buffer recorded (#711). The provider frame's player has
   adaptive selection off, so it never changes rendition and needs no pin.
-- **Retained periods.** Android's normalizer keeps a period ABEMA's manifest
-  dropped while the buffer holds all of it (#722); the web's does not yet, so
-  a live ABEMA feed cannot rewind past a period the provider dropped, such as
-  an advertisement break the window has passed. Android also refuses a
-  refresh whose periods are out of step with Media3's; Shaka has no such
-  failure, so the web does not.
+- **Retained periods.** Both keep a period ABEMA's manifest dropped, such
+  as an advertisement break the window has passed, while the buffer holds all
+  of it (#722, on the web since
+  [#1885](https://github.com/altendky/tachiai/issues/1885)), by the core's
+  `dash_retained_periods` and the index's `PeriodRetainable`, so a live ABEMA
+  feed rewinds across it. Android writes the kept periods back into the
+  manifest Media3 reads. Shaka keeps a dropped period's segment references
+  itself until the widened window passes them, so the web leaves the
+  manifest as the provider sent it and goes on declaring the kept periods'
+  segments to the buffer and starting the window with the first of them.
+  Android also refuses a refresh whose periods are out of step with
+  Media3's; Shaka has no such failure, so the web does not.
 - **Distance behind live.** Android samples Media3's live offset on its poll;
   the web gives the core's `behind_live_ms` the feed's distance behind its
   seek range end, on each media event and each playlist refresh, so a paused
@@ -1291,16 +1299,53 @@ differ:
   Status panel report. A feed stops recording when it fails; other sessions
   report their one failure.
 - A Twitch channel is offline when its exact user lookup succeeds and its
-  stream list is empty; a missing user is the missing stream. Android uses a
-  separate status request on the first check. The web makes no schedule
-  request, so a waiting Twitch channel shows no scheduled start.
+  stream list is empty; a missing user is the missing stream. Android's
+  first check of a waiting period tells the two apart with a separate status
+  request (user, streams and schedule). The web's live check already tells
+  them apart, so on that first check it reads only the offline channel's
+  Helix schedule, once, through the instance's account and route, and the
+  pane counts down to the earliest published start, as on Android. Which
+  check may read it is the core's `feed_waiting_lookup`, and the core reads
+  the answer (`twitch_helix_schedule_start`); a schedule read that fails
+  leaves the start unknown, as Android's failed status request does.
 - Waiting checks run on a one-second ticker in the pair controller, with the
   core's state as a plain record. The viewer requests a screen wake lock while
   open, as Android's keep-screen-on flag does, where the browser grants one.
   The desktop app refuses the page's wake lock and holds an Electron
   `powerSaveBlocker` instead ([desktop application](#desktop-application)).
-- The web refuses a provider whose route is not ready before the viewer opens,
-  so no feed carries a provider startup failure.
+- A Watch whose route walk selects no route still opens the viewer, as on
+  Android ([#955](https://github.com/altendky/tachiai/issues/955)): the feed
+  shows the route engine's failure, naming its route or the closed reason
+  its startup selected none. A desktop route attempt does not read the
+  provider ([route engine](#route-engine-on-web-and-desktop)), so a
+  provider's own refusal reaches the feed from the feed's own requests.
+- A feed has ended when its own player reaches the end of its media
+  ([#553](https://github.com/altendky/tachiai/issues/553)): the core's
+  `feed_ended_reason` for the feed's playback kind (the picker's, as
+  Android's slot kind), so a replay shows "This replay has ended." with Play
+  again and a live channel waits for its next show. Android reads Media3's
+  ended state on its viewer tick; the web reads the media element's end
+  (`HTMLMediaElement.ended`), the Twitch player's own and the ABEMA frame's
+  in its observation, and closes the feed's player, as Android closes an
+  ended feed. The web has no advertisement signal, so no end is an
+  advertisement's.
+- An ABEMA live channel or slot whose first manifest is refused for playback
+  is "not airing" by the core's `abema_channel_not_airing`
+  ([#1553](https://github.com/altendky/tachiai/issues/1553)), as Android
+  decides it. Android calls the core where it reads that manifest. ABEMA's
+  player frame calls it on the core it loads for a live source's rewind
+  buffer (#974) and sends the app only the answer, over its port before the
+  failure it causes. The manifest stays in the frame and is never logged or
+  kept.
+- A waiting ABEMA channel's scheduled program
+  ([#560](https://github.com/altendky/tachiai/issues/560)) comes from the
+  same channel-filtered timetable read as Find streams' Schedule, through a
+  fresh metadata guest over the instance's route, as Android's
+  `AbemaScheduleCatalog.airing`. The core picks the program now and next
+  (`abema_channel_airing`) and decides when to look again
+  (`feed_airing_apply`). Android translates the program's title with its
+  provider text (#1771); the web has no provider text translation and shows
+  the title as ABEMA gives it.
 - A retried feed rejoins a partner requested playing by Android's rules
   ([#1495](https://github.com/altendky/tachiai/issues/1495)): it waits while
   the partner buffers, outside an advertisement (the shared core's
@@ -1469,13 +1514,23 @@ mechanisms differ:
   audio focus to lose, so on the web only Play, Pause and the timing actions
   end it.
 
-Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
-needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
-check (the core's `abema_channel_not_airing`, which Android calls, #1553),
-route-named failures, automatic feed and route recovery, the ended
-state, the live-window check and detection of a removed provider or stream
-during playback. These are
-open parity work, not exceptions.
+- A live feed's I/O failure near a DASH period boundary is retried by the
+  core's rule on both ([#722](https://github.com/altendky/tachiai/issues/722)).
+  Android's player records its failure (Media3's code and whether it was a
+  source error) and when its timeline's periods changed in number or its
+  position moved into another period other than by a seek. The web's ABEMA
+  player frame records the same two boundaries from its live manifest's
+  periods and its media element's playhead, and its player's first error as
+  Shaka's category and code. Only these numbers cross the frame's port. The
+  app reads them with the core (`shaka_player_failure` for the failure's
+  category, `shaka_player_failure_evidence` for the player's own record: a
+  Shaka network error is a source error, and Shaka has no stale-manifest
+  failure of Media3's kind), and the page sends them with the feed's failure
+  to the retry burst, which the desktop main process checks with
+  `page_run_event`. With that record the failure also names its player
+  category to the burst and the route engine, as Android's does. Twitch
+  feeds have no period boundaries and send no player record, so their
+  failures reach both as before.
 
 Provider redirects (#1237) fail the same way on both, by different
 mechanisms. The web's provider fetches use `redirect: 'error'`, so the

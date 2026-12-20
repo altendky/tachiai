@@ -169,8 +169,17 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
           } };
       } else options = app ? await loadAbemaAppOpaqueRuntime(current, lifetime.signal) : await runtime(current);
       if (!current()) return 'cancelled';
+      // A live source's refused first manifest: whether it shows the channel
+      // not airing is the shared core's rule (#1553), run here on the core this
+      // frame loads for its live scope. Only the answer goes to the app; the
+      // manifest stays in this frame and is never kept.
+      const notAiring = live && ((text: string) => {
+        let answer = false;
+        try { answer = live.abemaChannelNotAiring(text) === true; } catch {}
+        if (!retired) service?.emit('notAiring', answer);
+      });
       owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, admission, retry, buffer,
-        ...(scope ? { scope } : {}), ...(live ? { live } : {}) });
+        ...(scope ? { scope } : {}), ...(live ? { live } : {}), ...(notAiring ? { refusedLiveStart: notAiring } : {}) });
       seekRule = rule;
       session = owner.providerViewer(scope ? { id: scope.sourceId, kind: 'provider' } : { id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
       const result = await session.load();
@@ -187,7 +196,9 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       sessionClosed: value?.cdm.sessionClosed ?? false, mediaKeysDetached: owner?.providerMediaKeysDetached() ?? false,
       violation: value?.cdm.violation ?? false, license: owner?.licenseOutcome() ?? { failure: 'NONE', http: 0 },
       media: owner?.mediaOutcome() ?? { failure: 'NONE', http: 0 }, mediaApproval: owner?.mediaApprovalNeeded() ?? false,
-      decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0 });
+      decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0,
+      // #722: the player's error as plain numbers, never its message or data.
+      playerError: owner?.playerFailure() ?? null });
   },
   play: () => !retired && session ? session.play() : Promise.resolve('unavailable'),
   pause: () => { if (!retired) session?.pause(); },

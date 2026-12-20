@@ -3,7 +3,8 @@ import { copyRequest, requestValid, type QualityKind, type QualityRequest } from
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
-import type { FeedRetryBurstAction, FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetBaselineDrop, FeedSide, SkipHoldRefusal,
+import type { FeedAiringEvent, FeedAiringOutcome, FeedAiringResult, FeedAiringState, FeedWaitingProgram,
+  FeedRetryBurstAction, FeedRetryOrigin, FeedRetryPlan, FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState, PairOffsetBaselineDrop, FeedSide, SkipHoldRefusal,
   ViewerNavigation, ViewerStatus, ViewerTransportBar, ViewerTransportMode } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
@@ -50,7 +51,16 @@ export interface PairLifecycle {
   // The user's Retry after every route failed: the engine walks them again
   // and retries the feed itself. The feed's next attempt carries it.
   routeRetry?(sourceId: string): void;
+  // A waiting channel's schedule reader (#560), when its provider has one:
+  // its scheduled program now and next, or how the lookup failed.
+  airing?(sourceId: string): ((signal: AbortSignal) => Promise<FeedAiringLookup>) | undefined;
 }
+// A channel's scheduled program: its public title and times.
+export interface ScheduledProgram { title: string; startEpochMs: number; endEpochMs: number }
+// A schedule lookup's result: its programs, which keep their titles here, or
+// the core's failure.
+export type FeedAiringLookup = { kind: 'found'; current: ScheduledProgram | null; next: ScheduledProgram | null } |
+  Exclude<FeedAiringResult, { kind: 'found' }>;
 // An automatic attempt a burst cancel can still end, and its failed feed's
 // state to restore then.
 interface AutomaticAttempt {
@@ -155,7 +165,9 @@ export interface ReplayPositions {
   item(sourceId: string): PlaybackItem | undefined;
 }
 
-export interface FeedWaitingView { kind: FeedWaitingKind; startEpochMs?: number; lastCheckedEpochMs?: number; notOpen: boolean }
+export interface FeedWaitingView { kind: FeedWaitingKind; startEpochMs?: number; lastCheckedEpochMs?: number; notOpen: boolean;
+  // A waiting channel's scheduled program (#560): the one on now, otherwise the next.
+  program?: FeedWaitingProgram & { title: string } }
 
 // Each feed's gain from the shared core's mix (#991): a pair's centre-unity
 // profile, or a single feed at the overall volume. The core computes in
@@ -180,6 +192,8 @@ function mediaReady(player: PlayerSession | undefined): boolean {
 
 // The elapsed clock for waiting checks, in whole milliseconds as the core takes.
 const elapsedMs = () => Math.floor(performance.now());
+// A scheduled program's times, for the core's lookup policy.
+const span = (program: ScheduledProgram) => ({ startEpochMs: program.startEpochMs, endEpochMs: program.endEpochMs });
 // A uniform jitter sample from 0 to the core's JITTER_SCALE.
 const waitingJitter = (core: TimingCore) => Math.floor(Math.random() * (core.feedWaitingJitterScale() + 1));
 
@@ -282,7 +296,17 @@ export class PairFixture {
   private waitingChecks = 0;
   private failedRuns: Record<Side, number | undefined> = { A: undefined, B: undefined };
   private notAiring: Record<Side, { run: number; at: number } | undefined> = { A: undefined, B: undefined };
+  // Whether each slot's latest attempt counts as having looked up a
+  // scheduled start, for its waiting signal (the core's feed_waiting_lookup).
+  private lookedUp: Record<Side, boolean> = { A: false, B: false };
   private waitingTimer?: ReturnType<typeof setInterval>;
+  // A waiting channel's schedule lookup (#560), as Android's FeedAiringLookup:
+  // the core's lookup policy, the accepted answer with its titles, which stay
+  // here, and the lookups' owner, which leaving the viewer ends.
+  private airing: Record<Side, { state: FeedAiringState | null; answer?: Extract<FeedAiringLookup, { kind: 'found' }> }> =
+    { A: { state: null }, B: { state: null } };
+  private airingLookups = 0;
+  private airingOwner = new AbortController();
   // Replay and live navigation (#655, #660): the settling move, when it
   // started, and announcements for the viewer to show.
   private move?: object;
@@ -489,13 +513,58 @@ export class PairFixture {
     const plan = this.core.feedFailurePlan({ failure, retryAvailable: this.retryAvailable(side), resumed: true,
       closing: this.released || this.stopping, explicitPlaybackHeld: !this.desiredPlaying });
     const channel = source?.kind === 'provider' && source.channel === true;
-    // No web provider looks up a scheduled start, so every check counts as looked up.
-    this.applyWaiting(side, [plan.waitingAllowed ? { kind: 'failed', failure, channel, lookedUp: true, nowElapsedMs: elapsedMs(),
+    this.applyWaiting(side, [plan.waitingAllowed ? { kind: 'failed', failure, channel, lookedUp: this.lookedUp[side], nowElapsedMs: elapsedMs(),
       nowEpochMs: Date.now(), transientAccount: false, jitter: waitingJitter(this.core) } : { kind: 'cancel' }]);
     // Play again starts an ended replay from its beginning, not its last position.
     if (plan.forgetReplayPosition) this.positions[side] = undefined;
     this.notAiring[side] = plan.notAiringChecked ? { run: this.feedRuns[side], at: Date.now() } : undefined;
+    if (this.waitingActive(side)) this.refreshAiring(side);
     this.syncWaiting();
+  }
+
+  private applyAiring(side: Side, event: FeedAiringEvent): FeedAiringOutcome {
+    const applied = this.core.feedAiringApply(this.airing[side].state, [event]);
+    this.airing[side].state = applied.state;
+    return applied.outcomes[0];
+  }
+
+  // A waiting ABEMA channel's scheduled program (#560), on each refresh of
+  // its waiting state, as Android's refreshAiring. The pane shows at once and
+  // gains the schedule line when an answer arrives; the lookup never delays
+  // a check, Check now or Retry, and a superseded or late result is dropped.
+  private refreshAiring(side: Side): void {
+    const state = this.waiting[side], id = this.selected[side];
+    if (!state?.active || state.kind !== 'channel' || state.accountRecheck || id === undefined) return;
+    const read = this.lifecycle?.airing?.(id);
+    if (!read) return;
+    const start = () => { const value = this.applyAiring(side, { kind: 'start', nowEpochMs: Date.now() });
+      this.applyWaiting(side, [{ kind: 'programStart', epochMs: value.kind === 'start' ? value.epochMs : null }]); };
+    start();
+    const lookup = ++this.airingLookups, begun = this.applyAiring(side, { kind: 'begin', nowElapsedMs: elapsedMs(), nowEpochMs: Date.now(), lookup });
+    if (begun.kind !== 'begun' || begun.lookup !== lookup) return;
+    const owner = this.airingOwner, airing = this.airing[side];
+    void read(owner.signal).catch((): FeedAiringLookup => ({ kind: 'failed', retryAtEpochMs: null })).then(result => {
+      if (owner.signal.aborted || this.airing[side] !== airing) return;
+      const core: FeedAiringResult = result.kind === 'found' ? { kind: 'found', airing: { current: result.current && span(result.current),
+        next: result.next && span(result.next) } } : result;
+      const accepted = this.applyAiring(side, { kind: 'complete', lookup, result: core, nowElapsedMs: elapsedMs(), nowEpochMs: Date.now() });
+      if (accepted.kind !== 'accepted' || !accepted.value) return;
+      if (result.kind === 'found') airing.answer = result;
+      // The waiting state is a value, replaced as it changes; the lookup
+      // record is reset with it when the viewer leaves, as Android's.
+      if (this.waitingActive(side)) start();
+      this.publish();
+    });
+  }
+
+  // The scheduled program to show at nowEpochMs, if any: the one on now,
+  // otherwise the next one that hasn't started.
+  private airingProgram(side: Side, nowEpochMs: number): FeedWaitingView['program'] {
+    const answer = this.airing[side].answer;
+    if (!answer) return undefined;
+    const outcome = this.applyAiring(side, { kind: 'program', nowEpochMs }), pick = outcome.kind === 'program' ? outcome.pick : null;
+    const known = pick && (pick.slot === 'current' ? answer.current : answer.next);
+    return pick && known ? { title: known.title, startEpochMs: pick.program.startEpochMs, endEpochMs: pick.program.endEpochMs, now: pick.slot === 'current' } : undefined;
   }
 
   // The ticker runs only while a feed waits in an open viewer.
@@ -507,7 +576,9 @@ export class PairFixture {
 
   private stopWaiting(): void {
     this.waiting = { A: null, B: null };
+    this.airingOwner.abort(); this.airingOwner = new AbortController(); this.airing = { A: { state: null }, B: { state: null } };
     this.failedRuns = { A: undefined, B: undefined }; this.notAiring = { A: undefined, B: undefined };
+    this.lookedUp = { A: false, B: false };
     this.syncWaiting();
   }
 
@@ -594,8 +665,9 @@ export class PairFixture {
   private waitingView(side: Side): FeedWaitingView | undefined {
     const state = this.waiting[side];
     if (!state?.active) return undefined;
+    const program = this.airingProgram(side, Date.now());
     return { kind: state.kind, notOpen: state.notOpen, ...(state.startEpochMs === null ? {} : { startEpochMs: state.startEpochMs }),
-      ...(state.lastCheckedEpochMs === null ? {} : { lastCheckedEpochMs: state.lastCheckedEpochMs }) };
+      ...(state.lastCheckedEpochMs === null ? {} : { lastCheckedEpochMs: state.lastCheckedEpochMs }), ...(program ? { program } : {}) };
   }
   private notAiringAt(side: Side): number | undefined {
     const value = this.notAiring[side];
@@ -675,7 +747,12 @@ export class PairFixture {
     if (!source) return 'invalid';
     const current = () => this.mode === 'viewer' && run === this.generation && feedRun === this.feedRuns[side];
     const automatic = retrying ? this.automaticAttempts[side] : undefined;
-    let outcome = await this.slots[side].open(source, cleanupDeadlineMs, automatic?.abort.signal);
+    // A fresh waiting period's first check may ask its provider for a
+    // published scheduled start once (the shared core's rule, as Android's).
+    const lookup = source.kind === 'provider' && source.provider ? this.core.feedWaitingLookup(this.waiting[side], source.provider) : undefined;
+    this.lookedUp[side] = lookup?.lookedUp ?? true;
+    const attempt = lookup && source.kind === 'provider' ? { ...source, startLookup: lookup.startLookup } : source;
+    let outcome = await this.slots[side].open(attempt, cleanupDeadlineMs, automatic?.abort.signal);
     const openedMs = performance.now();
     if (!current()) return 'cancelled';
     // Cleanup left unconfirmed, at once or past a retry's deadline, stops

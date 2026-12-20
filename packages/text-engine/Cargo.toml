@@ -1,0 +1,19 @@
+[package]
+name = "tachiai-text-engine"
+description = "The desktop app's on-device text engine process: the shared Bergamot translator behind a pipe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "tachiai-text-engine"
+path = "src/main.rs"
+
+[dependencies]
+tachiai-translator = { path = "../translator" }
+
+[lints]
+workspace = true

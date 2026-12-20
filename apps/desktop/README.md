@@ -552,6 +552,29 @@ Main asks both sidecars for their kinds at startup and starts each route with
 the one that runs its kind. Startup may take up to 35 s for the native kinds,
 and stopping a route cancels a native preparation still in progress.
 
+## Provider text translation
+
+```sh
+scripts/build-desktop-text-engine.sh linux-x86_64   # or darwin-arm64, windows-x86_64
+```
+
+This builds `tachiai-text-engine` (#950), the process the app translates
+provider text with: the shared Bergamot translator (`packages/translator`)
+behind framed messages on its standard input and output
+(`packages/text-engine`). As the native sidecar, Linux builds in the pinned
+`manylinux_2_28` container with Docker, macOS on Apple silicon for macOS 12
+and newer, and Windows cross-builds with the same pinned llvm-mingw, its C++
+runtime linked statically. Its notices go to `licenses/` beside it, which
+the installers ship under `native-licenses/text-engine/`.
+
+Development runs use `build/text-engine/<target>/` (or
+`TACHIAI_DESKTOP_TEXT_ENGINE`); without it, translation shows as
+unavailable. Only packaged builds download models, from Mozilla's
+Remote Settings; a development run needs `TACHIAI_DESKTOP_MODEL_FETCH=1` and
+keeps them in its profile's `model-cache/` (or `TACHIAI_DESKTOP_MODEL_CACHE`).
+`python3 scripts/tests/desktop-text-engine-smoke.py <engine> [<model directory>]`
+checks a build, and translates with a Japanese-to-English model directory.
+
 ## Installers and updates
 
 ```sh

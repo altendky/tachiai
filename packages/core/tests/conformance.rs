@@ -547,6 +547,7 @@ functions! {
     translator_state_apply(#[opaque] state, operations);
     translator_state_availability(#[opaque] state);
     translator_prepare_sources(sources, target);
+    provider_text_translation_key(#[opaque] glossary, text, source_language, locale_tag, names);
     // The shared translator's models (#1751).
     translation_identify(text);
     translation_model_limits();

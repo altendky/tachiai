@@ -24,6 +24,9 @@ import { ReplayPositionStore } from './replay-position-store.js';
 import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.js';
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
+import { TextEngine } from './text-engine.js';
+import { electronModelFetch, installTranslationIpc } from './translation-ipc.js';
+import { TranslationModels } from './translation-models.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
 import { installRecoveryIpc } from './recovery-ipc.js';
@@ -62,6 +65,24 @@ const routePaths = {
     join(here, '..', 'build', 'native', nativeTarget ?? 'none')),
   dispatcher: routeBinary('route-dispatcher', process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER),
 };
+// The text engine process (#950), which scripts/build-desktop-text-engine.sh
+// writes for the build's target; bundled with a packaged app.
+const textEngineName = process.platform === 'win32' ? 'tachiai-text-engine.exe' : 'tachiai-text-engine';
+const textEnginePath = () => app.isPackaged ? join(process.resourcesPath, textEngineName)
+  : development && process.env.TACHIAI_DESKTOP_TEXT_ENGINE ? resolve(process.env.TACHIAI_DESKTOP_TEXT_ENGINE)
+    : nativeTarget ? join(here, '..', 'build', 'text-engine', nativeTarget, textEngineName) : undefined;
+// The translator's models are a cache, outside roaming profiles and backups
+// and apart from the profile: Linux's XDG cache, macOS's Caches (which Time
+// Machine skips) and Windows's local, unroamed AppData. Unpackaged runs keep
+// them in their profile, or where a test names.
+const modelCache = () => !app.isPackaged
+  ? development && process.env.TACHIAI_DESKTOP_MODEL_CACHE ? resolve(process.env.TACHIAI_DESKTOP_MODEL_CACHE) : join(app.getPath('userData'), 'model-cache')
+  : join(process.platform === 'win32' ? process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local')
+    : process.platform === 'darwin' ? join(app.getPath('home'), 'Library', 'Caches')
+      : process.env.XDG_CACHE_HOME?.startsWith('/') ? process.env.XDG_CACHE_HOME : join(app.getPath('home'), '.cache'), app.getName());
+// Models are fetched from Mozilla only by packaged builds, or by an
+// unpackaged run that asks, so tests never reach Mozilla.
+const modelFetch = app.isPackaged || process.env.TACHIAI_DESKTOP_MODEL_FETCH === '1';
 // Routing tests only: provider hosts under .test, and loopback through the
 // dispatcher, so a fixture can observe direct connections.
 const routeFixture = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE === '1';
@@ -298,6 +319,14 @@ if (!app.requestSingleInstanceLock()) {
     installWindowIpc(ipcMain, appWindows, contents => windowsShown.get(contents)?.shown() ?? true);
     installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
     installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
+    // Translation of provider text (#950): made on the page's first request,
+    // which comes only once a Translate switch is on.
+    let models: TranslationModels | undefined;
+    const textEngine = new TextEngine(textEnginePath, () => models?.engineEnded());
+    const modelSession = session.fromPartition('tachiai-translation-models', { cache: false });
+    hardenSession(modelSession, core);
+    installTranslationIpc(ipcMain, appWindows, () => !textEngine.available ? undefined : models ??= new TranslationModels(core, modelCache(),
+      modelFetch ? electronModelFetch(options => net.request(options), modelSession) : () => Promise.reject(Error('unavailable')), textEngine));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     requestFailed = (url, error) => routes.observeError(url, error);
     // Only the dispatcher's own proxy challenge is answered (credentials()),
@@ -312,6 +341,7 @@ if (!app.requestSingleInstanceLock()) {
     let stopping = false;
     app.on('will-quit', event => {
       closeAccounts();
+      textEngine.stop();
       if (stopping || !routes.active) return;
       stopping = true; event.preventDefault();
       // A stop that never finishes (route cleanup unconfirmed) must not keep
@@ -320,7 +350,7 @@ if (!app.requestSingleInstanceLock()) {
       const timeout = new Promise<void>(resolve => setTimeout(resolve, core.cleanupRecoveryPolicy().timeoutMs));
       void Promise.race([routes.stopAll(), timeout]).finally(() => app.quit());
     });
-    process.on('exit', () => routes.killAll());
+    process.on('exit', () => { routes.killAll(); textEngine.stop(); });
     // The dispatcher is the session's proxy before a page loads, and every
     // provider is refused until the page reports its routes.
     await routes.open();

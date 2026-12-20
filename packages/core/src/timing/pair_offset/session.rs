@@ -53,6 +53,20 @@ pub fn pair_offset_requested_delta_ms(origin: PairOffsetCommandOrigin, delta_ms:
     }
 }
 
+/// Whether a Timing step withdraws the viewer's play request while it holds
+/// both feeds (#1612). A step the viewer asked for does: Advance, Mark or the
+/// Offset control (`None`: one without a pair offset command), even one that
+/// resumes both once it settles, so the system's Play/Pause key then plays,
+/// which cancels it, as Android's (`PlaybackHealthIntent::Timing` and
+/// `Offset`). A saved offset's restore and a recovery keep the request.
+#[export]
+pub fn timing_step_withdraws_play(origin: Option<PairOffsetCommandOrigin>) -> bool {
+    !matches!(
+        origin,
+        Some(PairOffsetCommandOrigin::Startup | PairOffsetCommandOrigin::Recovery)
+    )
+}
+
 /// An immutable, already-settled preference for the host to store.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -10,6 +10,7 @@ import type { TwitchAccountRequests } from './twitch-app-catalog';
 import { abemaAppRuntimeAvailable } from './abema-app-runtime';
 import { abemaAppResourceScope } from './abema-app-scope';
 import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
+import { desktopAbemaPlayback } from './app-abema-playback-desktop';
 import { AbemaProviderFrame } from './abema-provider-frame';
 import { failureObservation, PlaybackFailureError, type FailureObservationCore, type PlaybackFailure } from './playback-failure';
 import { webFeedReason } from './feed-failure';
@@ -128,6 +129,10 @@ interface FeedRoute {
   session?: RoutedSession; controller: AbortController;
   // Its ABEMA source's timeline thumbnails (#673), from its last preparation.
   timeline?: string;
+  // A retry's ABEMA account check (#1856), as Android's pane shows it, and
+  // the readiness message for the attempt it failed.
+  accountCheck?: { attempt: number; renewing: boolean };
+  accountMessage?: { attempt: number; text: string };
 }
 
 // A feed's player for its retry burst, as Android's diagnostic snapshot: its
@@ -230,6 +235,21 @@ export class BrowserAppPlayback implements AppPlayback {
       .map(({ source }) => ({ instanceId: source.instanceId, service: source.service }));
     const begun = await this.routes.startup(instances, (status, final) => startup?.progress({ status, final }), startup?.signal);
     if (!begun || startup?.signal.aborted) { begun?.cancel(); throw Error(startup?.signal.aborted ? 'Playback stopped.' : 'Selected stream unavailable.'); }
+    // Android's account readiness for each ABEMA instance once its routes
+    // are chosen (#969): an expired saved account is renewed first, with
+    // the picker's renewing line; one that is not ready stops Watch with
+    // its message. Desktop only: a browser has no saved ABEMA account.
+    const abemaPlayback = desktopAbemaPlayback();
+    for (const { instanceId } of abemaPlayback ? instances.filter(instance => instance.service === 'abema') : []) {
+      // Only an instance whose walk chose a route, as Android's targets: a
+      // failed ABEMA startup fails its own feed in the viewer.
+      const walked = this.routes.walk?.('abema');
+      if (walked?.instanceId === instanceId && walked.status.kind !== 'using' && walked.status.kind !== 'usingSignIn') continue;
+      const readiness = await abemaPlayback!.readiness(instanceId, startup?.signal ?? this.page.signal,
+        () => startup?.notice?.(renderText(core.abemaAccountReadinessText('handoff')!)));
+      if (startup?.signal.aborted) { begun.cancel(); throw Error('Playback stopped.'); }
+      if (readiness !== 'ready') { begun.cancel(); return renderText(core.abemaAccountReadinessText(readiness)!); }
+    }
     const run: AppRouteRun | undefined = await begun.play(slots.map(({ feed, source }) => ({ feed, instanceId: source.instanceId, service: source.service })));
     if (!run) throw Error('Selected stream unavailable.');
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
@@ -341,7 +361,14 @@ export class BrowserAppPlayback implements AppPlayback {
         } },
       // Each feed's route run for its pane: a switch's notice and move, and
       // its automatic retry burst.
-      routes: { pane: id => { const view = engineView(id); return view && { notice: view.pane, moving: view.moving, recovery: view.recovery }; } },
+      routes: { pane: id => {
+        const view = engineView(id), entry = id === undefined ? undefined : routed.get(id);
+        const check = entry?.accountCheck?.attempt === entry?.attempt ? entry?.accountCheck : undefined;
+        const message = entry?.accountMessage?.attempt === entry?.attempt ? entry?.accountMessage : undefined;
+        return view && { notice: view.pane, moving: view.moving, recovery: view.recovery,
+          ...(check ? { accountCheck: check.renewing ? 'renewing' as const : 'checking' as const } : {}),
+          ...(message ? { accountMessage: message.text } : {}) };
+      } },
       factory: (publicSource, core, changed) => {
         timing = core;
         const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId), entry = routed.get(publicSource.id);
@@ -368,15 +395,45 @@ export class BrowserAppPlayback implements AppPlayback {
         // The route engine's lease on this feed: its run still plays and has
         // put no failure on it (a failed or switching route, a removed stream).
         const lease = () => owned() && !run.ended && run.failure(entry.feed) === undefined;
-        const routedSession = (inner: PlayerSession) => entry.session = new RoutedSession(core, inner, () => this.routes.ready(source.service), changed,
-          () => feedOwner.abort(), lease, entry.kind);
+        const routedSession = (inner: PlayerSession, ready = () => this.routes.ready(source.service)) => entry.session = new RoutedSession(core, inner, ready,
+          changed, () => feedOwner.abort(), lease, entry.kind);
         if (source.service === 'abema') {
-          const scope = abemaAppResourceScope(publicSource.id, source.resource);
+          const scope = abemaAppResourceScope(publicSource.id, source.resource), attempt = entry.attempt;
+          // Desktop plays with the saved ABEMA account (#1856), held by main.
+          const abemaPlayback = desktopAbemaPlayback();
+          // Android's feed retry checks the account before the feed is
+          // created, showing "Checking account connection…" (or renewing) in
+          // its pane; one that is not ready fails the feed with its readiness
+          // message.
+          const ready = async () => {
+            const routedReady = await this.routes.ready(source.service);
+            if (!abemaPlayback || publicSource.accountCheck !== true || signal.aborted) return routedReady;
+            entry.accountCheck = { attempt, renewing: false }; changed();
+            let readiness;
+            try {
+              readiness = await abemaPlayback.readiness(source.instanceId, signal,
+                () => { if (entry.accountCheck?.attempt === attempt) { entry.accountCheck.renewing = true; changed(); } });
+            } finally { if (entry.accountCheck?.attempt === attempt) entry.accountCheck = undefined; changed(); }
+            if (readiness !== 'ready' && !signal.aborted && entry.attempt === attempt) {
+              entry.accountMessage = { attempt, text: renderText(core.abemaAccountReadinessText(readiness)!) };
+              entry.session?.impose({ stage: 'account', phase: 'setup', reason: 'abema-account-unavailable',
+                ...(readiness === 'temporaryFailure' ? { transientPreparation: true } : {}) });
+            }
+            return routedReady;
+          };
           return routedSession(new AbemaProviderFrame(publicSource, core, changed, requestSignal => {
+            // The saved account's lease ends with the feed's player (its
+            // lifetime, `requestSignal`) or attempt; main ending it (Forget,
+            // another sign-in, its expiry, a lapsed Premium) fails the feed,
+            // as Android's account monitor does.
+            const account = abemaPlayback?.link(source.instanceId, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), () => {
+              if (entry.attempt === attempt) entry.session?.impose({ stage: 'account', phase: 'media', reason: 'abema-account-unavailable' });
+            });
             const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), outcomes: core,
-              requestMs: core.abemaRequestLimits().requestMs, timeline: (prefix: string | undefined) => { if (owned()) entry.timeline = prefix; } };
+              requestMs: core.abemaRequestLimits().requestMs, timeline: (prefix: string | undefined) => { if (owned()) entry.timeline = prefix; },
+              ...(account ? { account } : {}) };
             return scope.mode === 'live' ? prepareAbemaAppLive(scope, options) : prepareAbemaAppReplay(scope, options);
-          }, { scope, signal, current: owned, routed: viaRoute }));
+          }, { scope, signal, current: owned, routed: viaRoute }), ready);
         }
         return routedSession(new TwitchProviderPlayer(publicSource, core, changed, {
           resource: { kind: source.resource.intent === 'VIDEO' ? 'replay' : 'live', identity: source.resource.identity },

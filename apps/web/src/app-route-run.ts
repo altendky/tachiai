@@ -109,6 +109,6 @@ export function engineFailure(failure: FeedFailure): PlaybackFailure {
 // Android's does, never a player's own code (#722).
 export function coreFailure(failure: FeedFailure, player = false): FeedFailure {
   return { reason: failure.reason, httpStatus: failure.httpStatus,
-    player: player && failure.player ? { category: failure.player.category, code: null } : null, transientPreparation: false,
+    player: player && failure.player ? { category: failure.player.category, code: null } : null, transientPreparation: failure.transientPreparation,
     scheduledStartEpochMs: failure.reason === 'notLiveYet' ? failure.scheduledStartEpochMs : null, routes: [], startup: null };
 }

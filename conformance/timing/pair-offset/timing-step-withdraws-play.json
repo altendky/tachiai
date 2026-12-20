@@ -1,0 +1,41 @@
+{
+  "function": "timing_step_withdraws_play",
+  "description": "Whether a Timing step withdraws the viewer's play request while it holds both feeds (#1612). One the viewer asked for does, even one that resumes both once it settles, so the system's Play/Pause key then plays, which cancels it, as Android's PlaybackHealthIntent.TIMING and OFFSET. A saved offset's restore and a recovery keep the request.",
+  "cases": [
+    {
+      "name": "Advance or Mark without a pair offset command withdraws it",
+      "input": {
+        "origin": null
+      },
+      "expected": true
+    },
+    {
+      "name": "Advance or Mark with a pair offset command withdraws it",
+      "input": {
+        "origin": "manual"
+      },
+      "expected": true
+    },
+    {
+      "name": "the Offset control withdraws it",
+      "input": {
+        "origin": "toggle"
+      },
+      "expected": true
+    },
+    {
+      "name": "a saved offset's restore keeps it",
+      "input": {
+        "origin": "startup"
+      },
+      "expected": false
+    },
+    {
+      "name": "a recovery keeps it",
+      "input": {
+        "origin": "recovery"
+      },
+      "expected": false
+    }
+  ]
+}

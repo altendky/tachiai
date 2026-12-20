@@ -2,10 +2,11 @@ import { abemaAppBody, AbemaAppRuntime } from './abema-app-runtime';
 import { abemaAppExact, abemaAppJson, abemaAppToken } from './abema-app-json';
 import { ABEMA_APP_REPLAY, eligibleAbemaAppReplay, validateAbemaAppSelection } from './abema-app-replay';
 import { abemaAppLiveScope, abemaAppReplayScope, type AbemaAppLiveScope, type AbemaAppReplayScope } from './abema-app-scope';
-import { ABEMA_APP_GUEST_ACCESS, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRegion, abemaAppSlotPlan,
-  validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
+import { ABEMA_APP_GUEST_ACCESS, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRefusedBy, abemaAppRegion, abemaAppSlotPlan,
+  validateAbemaAppLiveSelection, type AbemaAppLivePlaylists, type AbemaAppSlotPlan } from './abema-app-live';
 import { loadAbemaMediaCore, loadAbemaProviderCore, type AbemaProviderCore, type AbemaQueryPair } from './abema-media-core';
 import { webFeedReason } from './feed-failure';
+import type { AbemaAccountFailure } from '../../../build/core/web/tachiai_core_web.js';
 import type { AbemaAppOutcomeCore } from './abema-feed-failure';
 import { ABEMA_WORKER_STAGES, httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase,
   type PlaybackFailureStage } from './playback-failure';
@@ -24,8 +25,27 @@ import { diagnostic } from './diagnostics';
 // shared core's prefix for a replay program or a slot's catch-up, or
 // undefined. It stays in the app page for scrub previews; it is not part of
 // the packet the provider frame receives.
+// account: the desktop app's saved ABEMA account for a playback guest
+// (#1856), as Android's feeds play with it: without one the guest signs in
+// as before; with one its user ID, the bearer's device and its media token
+// replace the guest's, and main makes the requests that need the bearer.
 export interface AbemaAppGuestOptions { signal: AbortSignal; requestMs: number; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean;
-  outcomes?: AbemaAppOutcomeCore; lengths?: boolean; timeline?: (prefix: string | undefined) => void }
+  outcomes?: AbemaAppOutcomeCore; lengths?: boolean; account?: AbemaAppAccountLink;
+  timeline?: (prefix: string | undefined) => void }
+// The saved account a playback feed plays with, held by the desktop app's
+// main process (app-abema-playback-desktop.ts). acquire answers a guest
+// when the instance has no saved account; a failed account fails the feed.
+// program and slot are main's bearer reads: ABEMA's status, or none when
+// the request got no answer.
+export type AbemaAppAccountReply = { ok: true; body: string } | { ok: false; status?: number };
+export type AbemaAppAccountSlot = { ok: true; plan: AbemaAppSlotPlan } | { ok: false; refusal: { kind: string; startMs?: number } } |
+  { ok: false; failure: AbemaAccountFailure } | { ok: false; status?: number };
+export interface AbemaAppAccountLink {
+  acquire(language: string, timeZone: string): Promise<{ kind: 'guest' } | { kind: 'failed'; failure: AbemaAccountFailure } |
+    { kind: 'account'; userId: string; deviceId: string; mediaToken: string }>;
+  program(episodeId: string): Promise<AbemaAppAccountReply>;
+  slot(channelId: string, slotId: string): Promise<AbemaAppAccountSlot>;
+}
 // A listed broadcast whose replay length to read.
 export interface AbemaAppReplaySlot { channelId: string; slotId: string }
 export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' |
@@ -137,6 +157,8 @@ export class AbemaAppGuest {
   private tokenRequested?: number;
   private resourceExpiry = Infinity;
   private sourceUsed = false;
+  // The saved account's identity replaced the guest's (#1856).
+  private withAccount = false;
   private lastClock = performance.now();
   private lastWall = Date.now();
   private timer: ReturnType<typeof setTimeout>;
@@ -157,7 +179,7 @@ export class AbemaAppGuest {
     this.timer = setTimeout(() => this.expire(), budget); options.signal.addEventListener('abort', this.externalAbort, { once: true });
   }
   // The core's ABEMA failure table, once it has loaded.
-  private failures?: Pick<AbemaProviderCore, 'abemaBootstrapFeedFailure' | 'feedFailureLimits'>;
+  private failures?: Pick<AbemaProviderCore, 'abemaBootstrapFeedFailure' | 'abemaAccountFeedFailure' | 'feedFailureLimits'>;
   static async prepare(options: AbemaAppGuestOptions): Promise<AbemaAppGuest> {
     const owner = new AbemaAppGuest(options);
     try { owner.failures = await loadAbemaProviderCore(); await owner.prepare(); owner.active(); return owner; }
@@ -232,6 +254,7 @@ export class AbemaAppGuest {
   }
   private async prepare(): Promise<void> {
     this.#runtime = await AbemaAppRuntime.create({ signal: this.signal, deadlineMs: this.deadline, fetch: this.fetch });
+    if (await this.prepareAccount()) return;
     const prepared = await this.#runtime.run('guest', {}); this.active();
     if (!abemaAppExact(prepared, ['body', 'deviceId']) || typeof prepared.body !== 'string' || !uuid(prepared.deviceId)) throw refused();
     const dto = abemaAppJson(prepared.body, 16384);
@@ -260,6 +283,52 @@ export class AbemaAppGuest {
     if (!abemaAppToken(token.token)) throw refused(); context.mediaToken = token.token;
     this.state.tokenAccepted = true; this.state.phase = 'ready';
   }
+  // The saved account in the guest's place, as Android's feed takes it
+  // before its page signs a guest in: its profile and email registration
+  // are checked and its media token asked for by main. False without a
+  // saved account; a failed account fails the feed and never plays as a guest.
+  private async prepareAccount(): Promise<boolean> {
+    const account = this.options.account;
+    if (!account || this.options.metadata || this.options.lengths) return false;
+    this.state.phase = 'token'; this.tokenRequested = performance.now();
+    const acquired = await account.acquire(this.browser.osLang, this.browser.osTimezone); this.active();
+    diagnostic('abemaPlayback', [['phase', 'token'], ['outcome', acquired.kind]]);
+    if (acquired.kind === 'guest') { this.state.phase = 'runtime'; return false; }
+    if (acquired.kind === 'failed') {
+      throw this.accountFailure(acquired.failure, 'token');
+    }
+    if (!user(acquired.userId) || !abemaAppToken(acquired.mediaToken) || typeof acquired.deviceId !== 'string' ||
+      !/^[\x21-\x7e]{1,256}$/.test(acquired.deviceId)) throw refused();
+    this.#context = { userId: acquired.userId, bearer: '', deviceId: acquired.deviceId, mediaToken: acquired.mediaToken };
+    this.withAccount = true;
+    Object.assign(this.state, { guestAccepted: true, profileMatched: true, tokenAccepted: true, phase: 'ready' });
+    return true;
+  }
+  // The saved account's failure as the feed's, by the core's rule (Android's
+  // account step): a temporary one may continue an active recovery.
+  private accountFailure(failure: AbemaAccountFailure, phase: 'token' | 'slot'): PlaybackFailureError {
+    const decided = this.failures?.abemaAccountFeedFailure(failure);
+    return new PlaybackFailureError('ABEMA preparation unavailable.', { stage: 'account', phase,
+      ...(decided ? { reason: webFeedReason(decided.reason) } : {}), ...(decided?.transientPreparation ? { transientPreparation: true } : {}) },
+    this.failures);
+  }
+  // A bearer read main made for the account, as answer() reads the guest's:
+  // its status logged, and only a 200 read.
+  private async accountAnswer(read: () => Promise<AbemaAppAccountReply>): Promise<string> {
+    return this.timed(async () => {
+      this.active(); this.status = undefined;
+      let reply: AbemaAppAccountReply;
+      try { reply = await read(); } catch (error) { if (!this.signal.aborted) this.networkFailed = true; throw error; }
+      this.active();
+      if (!reply.ok) {
+        this.status = httpStatus(reply.status);
+        if (this.status === undefined) this.networkFailed = true; else this.logStep(this.status);
+        throw refused();
+      }
+      this.status = 200; this.logStep(200);
+      return reply.body;
+    });
+  }
   async replay(episodeId: string, expected?: AbemaAppReplayScope): Promise<AbemaAppReplayPacket> {
     this.active();
     const scope = expected ? abemaAppReplayScope(expected) : undefined;
@@ -269,8 +338,10 @@ export class AbemaAppGuest {
       const provider = await loadAbemaProviderCore(); this.active();
       this.state.phase = 'program';
       const context = this.#context, clock = performance.now(), wall = Date.now();
-      const body = await this.answer(request(provider, { kind: 'program', episodeId }), {
-        method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } }, bytes(provider, 'program'));
+      const account = this.withAccount ? this.options.account : undefined;
+      const body = account ? await this.accountAnswer(() => account.program(episodeId)) :
+        await this.answer(request(provider, { kind: 'program', episodeId }), {
+          method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } }, bytes(provider, 'program'));
       const metadata = this.object(body, bytes(provider, 'program'));
       const eligibility = eligibleAbemaAppReplay(provider, body, metadata, Date.now(), episodeId, scope !== undefined);
       // The program's timeline thumbnails, as Android's bootstrap reads them.
@@ -347,13 +418,16 @@ export class AbemaAppGuest {
         if (region.status) await this.text(region.cdnURL, bytes(provider, 'regionCheck'));
         this.state.phase = 'slot';
         const clock = performance.now(), wall = Date.now();
-        const slot = await this.answer(request(provider, { kind: 'slot', slotId: scope.slotId }), { method: 'GET', headers: bearer }, bytes(provider, 'slot'));
+        // A guest's slot answer; the saved account's stays in main (#1856).
+        let slot: string | undefined;
+        const plan = this.withAccount ? await this.accountSlot(provider, scope.channelId, scope.slotId) : abemaAppSlotPlan(provider,
+          slot = await this.answer(request(provider, { kind: 'slot', slotId: scope.slotId }), { method: 'GET', headers: bearer }, bytes(provider, 'slot')),
+          scope.channelId, scope.slotId, ABEMA_APP_GUEST_ACCESS, Date.now());
         this.active();
-        const plan = abemaAppSlotPlan(provider, slot, scope.channelId, scope.slotId, ABEMA_APP_GUEST_ACCESS, Date.now());
         if (plan.mode === 'catch-up') {
           contentType = 'slot'; contentId = scope.slotId; playlists = plan.playlists; expiresAtMs = plan.expiresAtMs;
           // A catch-up's timeline thumbnails, as Android's bootstrap reads them.
-          timeline = provider.abemaTimelineAnswerPrefix(slot, 'slot', scope.slotId) ?? undefined;
+          timeline = slot === undefined ? undefined : provider.abemaTimelineAnswerPrefix(slot, 'slot', scope.slotId) ?? undefined;
           this.resourceDeadline = Math.min(this.deadline, clock + (plan.expiresAtMs - wall));
           this.resourceExpiry = Math.min(this.expiry, plan.expiresAtMs); this.active();
           clearTimeout(this.timer); this.timer = setTimeout(() => this.expire(), Math.max(1, this.resourceDeadline - performance.now()));
@@ -381,6 +455,27 @@ export class AbemaAppGuest {
       if (JSON.stringify(result).length > 32768) throw refused();
       this.state.phase = 'source'; this.options.timeline?.(timeline); return result;
     } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
+  }
+  // A broadcast slot with the saved account (#1813, #1856): main reads the
+  // account's subscriptions and the slot with its bearer and the core plans
+  // it there, as Android's bootstrap reads it. A refusal is the slot's, as a
+  // guest's; the account's own failure fails the feed.
+  private async accountSlot(provider: AbemaProviderCore, channelId: string, slotId: string): Promise<AbemaAppSlotPlan> {
+    const account = this.options.account!;
+    let failed: AbemaAccountFailure | undefined, refusal: { kind: string; startMs?: number } | undefined, plan: AbemaAppSlotPlan | undefined;
+    await this.accountAnswer(async () => {
+      const read = await account.slot(channelId, slotId);
+      if (read.ok) { plan = read.plan; return { ok: true, body: '' }; }
+      if ('failure' in read) { failed = read.failure; return { ok: true, body: '' }; }
+      if ('refusal' in read) { refusal = read.refusal; return { ok: true, body: '' }; }
+      return read;
+    });
+    if (failed !== undefined) throw this.accountFailure(failed, 'slot');
+    if (refusal?.kind === 'notStarted' && Number.isSafeInteger(refusal.startMs))
+      throw new AbemaAppLiveRefusal({ kind: 'notStarted' }, refusal.startMs, provider);
+    if (refusal) return abemaAppRefusedBy(provider, { detail: { kind: refusal.kind } });
+    if (!plan) throw refused();
+    return plan;
   }
   // A metadata guest's bearer GET of one catalog document: a series
   // content-list document (#622), the timetable or a search (#946), as

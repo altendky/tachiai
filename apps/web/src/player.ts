@@ -34,6 +34,9 @@ export interface ConfiguredProviderSource {
   // Set by the pair on each attempt: this attempt may ask its provider for
   // a published scheduled start (#587).
   readonly startLookup?: boolean;
+  // Set by the pair on a retry that checks its provider account first, as
+  // Android's feed retry runs ABEMA's account readiness (#1856).
+  readonly accountCheck?: boolean;
 }
 export type Source = FixtureSource | DiagnosticProviderSource | ConfiguredProviderSource;
 

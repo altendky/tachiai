@@ -17,7 +17,7 @@ export function relativePlan(core: TimingCore, observation: Observation, deltaMs
       case 'outsideWindow': return { outcome: 'outside-window' };
       case 'requested': case 'clamped':
         return { outcome: plan.kind, targetMs: BigInt(plan.targetMs), originMs: observation.live ? observation.windowStartMs : 0,
-          toleranceMs: core.playbackLimits().seekToleranceMs };
+          fromMs: observation.positionMs, toleranceMs: core.playbackLimits().seekToleranceMs };
     }
   } catch { return { outcome: signal?.aborted ? 'cancelled' : 'invalid' }; }
 }

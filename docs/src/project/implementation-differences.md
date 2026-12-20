@@ -89,6 +89,14 @@ web. The mechanisms differ:
   when a time update finds it playing, not seeking, with media to play, as
   Media3's `isPlaying`. Its live default is its Live action's, Shaka's live
   edge.
+- **A playlist that jumps past the player.** After a stall, a provider's
+  playlist can jump ahead with no overlap, past the segment the player would
+  go on with, which the recorder never held (#1874). Both feeds then fail
+  behind the live window, offering Go live and the core's automatic
+  recovery. Media3 finds this itself on Android: the segment it asks for next
+  is no longer listed (1002). Shaka places such a playlist's segments
+  elsewhere on its timeline and stalls, so the web's recorder asks the core's
+  `hls_recorder_behind_live` after each refresh and fails the feed itself.
 - **Diagnostics.** Android writes `TachiaiLiveRewind` lines for the
   recorder's refreshes; the web keeps the same closed counts but writes no
   such line yet.

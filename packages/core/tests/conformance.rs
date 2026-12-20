@@ -319,6 +319,7 @@ functions! {
     hls_recorder_references(text);
     hls_recorder_rewrite(input);
     hls_recorder_report_due(previous, refresh, now_ms, last_logged_ms);
+    hls_recorder_behind_live(previous, rendition, refresh);
     live_cache_limits();
     live_cache_available_bytes(available_bytes);
     dash_period_id(id);

@@ -158,28 +158,28 @@ private struct TestAbema: AbemaCodeSource, AbemaConnecting {
                   e.FH = { apiOrigin: 'https://api.p-c3-e.abema-tv.com' };
                   e.kt = { api: 'https://api.p-c3-e.abema-tv.com' };
                 },
-                14405: (m, e, load) => { load.r(e); load.d(e, { default: () => () => () => undefined }); },
+                40557: (m, e, load) => { load.r(e); load.d(e, { default: () => () => () => undefined }); },
                 27594: () => {},
                 60506: (m, e) => { e.N = { browser: { name: 'Test', version: '1' }, os: { name: 'Test', version: '1' } }; },
                 87328: (m, e) => { e.xl = () => false; },
                 17453: (m, e) => { e.sD = () => ({ stringVariation: (name, fallback) => fallback }); },
                 91060: (m, e) => { e.OW = { fromJSON: value => value }; },
-                18278: (m, e) => {
+                55886: (m, e) => {
                   e.WebStreamFilter = class { async isAvailableStream() { return true; } isAvailableManifest() { return true; } };
                 },
-                29067: (m, e) => { e.WebManifestComparator = class {}; },
-                43306: (m, e) => {
+                88099: (m, e) => { e.WebManifestComparator = class {}; },
+                85682: (m, e) => {
                   e.STREAMING_TECHNOLOGY_MAPPING = { HLS: 'hls', DASH: 'dash' };
                   e.DRM_SYSTEMID_MAPPING = { custom: '81376844-f976-481e-a84e-cc25d39b0b33' };
                   e.isRawKeyStream = stream => stream.rawKey;
                 },
-                87: (m, e) => { e.DOMAINS = { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' }; },
-                45808: (m, e) => { e.PlaybackResourceAdInsertionMode = { AD_INSERTION_MODE_NONE: 0 }; },
-                32025: (m, e) => { e.getManifestQuery = () => []; },
-                65364: (m, e) => {
+                69823: (m, e) => { e.DOMAINS = { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' }; },
+                31496: (m, e) => { e.PlaybackResourceAdInsertionMode = { AD_INSERTION_MODE_NONE: 0 }; },
+                16385: (m, e) => { e.getManifestQuery = () => []; },
+                53580: (m, e) => {
                   e.createMediaURL = ({ playbackURL, query }) => `${playbackURL}?t=${query.t}&enc=${query.enc}`;
                 },
-                17046: (m, e) => {
+                55902: (m, e) => {
                   e.PlaybackResourceGateway = class {
                     constructor(content, filter, comparator, domains) { Object.assign(this, { content, filter, domains }); }
                     async fetchAvailableStreams(useCase) {

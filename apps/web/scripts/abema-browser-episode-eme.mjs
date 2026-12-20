@@ -109,19 +109,19 @@ export function installOpaqueAdapter(inspectSyntheticInterfaces = false) {
   Object.defineProperty(globalThis, '__episodeOpaqueTransform', { value: (freshJSON, userId) => {
     // Preserve the provider's caller boundary and serializer, without reading,
     // reconstructing, exporting or logging any returned cryptographic material.
-    const transformed = unwrap(load(14405))(unwrap(load(27594)))(new TextEncoder().encode(JSON.stringify(freshJSON)).buffer, userId);
+    const transformed = unwrap(load(40557))(unwrap(load(27594)))(new TextEncoder().encode(JSON.stringify(freshJSON)).buffer, userId);
     const bytes = new Uint8Array(transformed);
     if (!bytes.length || bytes.length > 65536) throw new Error();
     let data;
     try { data = JSON.parse(new TextDecoder().decode(bytes)); } finally { bytes.fill(0); }
-    return load(58482).FactoryMaker.getSingletonFactoryByName('ClearKey')({}).getInstance().getLicenseMessage(data).toJWK();
+    return load(51695).FactoryMaker.getSingletonFactoryByName('ClearKey')({}).getInstance().getLicenseMessage(data).toJWK();
   } });
   if (inspectSyntheticInterfaces === true) {
     // Test-only fixed, public synthetic ClearKey data. Production never enters
     // this branch or invokes the opaque helper during interface inspection.
-    const helper = unwrap(load(14405)), utilities = unwrap(load(27594));
+    const helper = unwrap(load(40557)), utilities = unwrap(load(27594));
     if (typeof helper !== 'function' || utilities === undefined) throw new Error();
-    const factory = load(58482).FactoryMaker.getSingletonFactoryByName('ClearKey');
+    const factory = load(51695).FactoryMaker.getSingletonFactoryByName('ClearKey');
     if (typeof factory !== 'function') throw new Error();
     const fixture = { keys: [{ kty: 'oct', kid: 'ABEiM0RVZneImaq7zN3u_w', k: 'AAECAwQFBgcICQoLDA0ODw' }], type: 'temporary' };
     const serialized = factory({}).getInstance().getLicenseMessage(fixture).toJWK();

@@ -460,7 +460,7 @@
     {
       "name": "built: the media token",
       "input": {
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0"
       },
       "expected": true
     },
@@ -516,56 +516,56 @@
     {
       "name": "refused: the media token with a truncated app version",
       "input": {
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126"
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210"
       },
       "expected": false
     },
     {
       "name": "refused: the media token with another OS",
       "input": {
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=android&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=android&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0"
       },
       "expected": false
     },
     {
       "name": "refused: the media token with its fields reordered",
       "input": {
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osVersion=1.0.0&osName=pc&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osVersion=1.0.0&osName=pc&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0"
       },
       "expected": false
     },
     {
       "name": "refused: the media token with a lowercase escape",
       "input": {
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2fTokyo&appVersion=v26.1126.0"
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2fTokyo&appVersion=v26.1210.0"
       },
       "expected": false
     },
     {
       "name": "refused: the media token with an unescaped slash",
       "input": {
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia/Tokyo&appVersion=v26.1126.0"
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia/Tokyo&appVersion=v26.1210.0"
       },
       "expected": false
     },
     {
       "name": "refused: the media token with an extra field",
       "input": {
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0&drm=clearkey"
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0&drm=clearkey"
       },
       "expected": false
     },
     {
       "name": "refused: the media token with a fragment",
       "input": {
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0#a"
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0#a"
       },
       "expected": false
     },
     {
       "name": "refused: the media token on another host",
       "input": {
-        "url": "https://api.p-c2-x.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+        "url": "https://api.p-c2-x.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0"
       },
       "expected": false
     },

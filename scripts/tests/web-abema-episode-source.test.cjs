@@ -15,28 +15,28 @@ function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'abema-episode-fixture-'));
   const application = `__LOADABLE_LOADED_CHUNKS__.push([[0], {
     60506(m) { m.exports.N = { browser: { name:'Chrome', major:'156', version:'156.0.0.0' }, os:{ name:'Linux', version:'x' }, engine:{ name:'Blink' } }; },
-    91060(m) { m.exports.OW = { fromJSON: raw => { if (raw.fixtureForbiddenDTO) __load(14405); return { id: raw.fixtureWrongId ? 'wrong' : raw.id, playback: { arin:raw.playback.arin } }; } }; },
-    18278(m) { m.exports.WebStreamFilter = class { constructor(info, source, flags) { this.info=info; this.source=source; this.flags=flags; } }; },
-    29067(m) { m.exports.WebManifestComparator = class {}; },
-    87(m) { m.exports.DOMAINS = {}; },
-    45808(m) { m.exports.PlaybackResourceAdInsertionMode = { AD_INSERTION_MODE_NONE:0, AD_INSERTION_MODE_CSAI:4, AD_INSERTION_MODE_ABEMA_DEFAULT:1 }; },
-    17046(m) { m.exports.PlaybackResourceGateway = class {
+    91060(m) { m.exports.OW = { fromJSON: raw => { if (raw.fixtureForbiddenDTO) __load(40557); return { id: raw.fixtureWrongId ? 'wrong' : raw.id, playback: { arin:raw.playback.arin } }; } }; },
+    55886(m) { m.exports.WebStreamFilter = class { constructor(info, source, flags) { this.info=info; this.source=source; this.flags=flags; } }; },
+    88099(m) { m.exports.WebManifestComparator = class {}; },
+    69823(m) { m.exports.DOMAINS = {}; },
+    31496(m) { m.exports.PlaybackResourceAdInsertionMode = { AD_INSERTION_MODE_NONE:0, AD_INSERTION_MODE_CSAI:4, AD_INSERTION_MODE_ABEMA_DEFAULT:1 }; },
+    55902(m) { m.exports.PlaybackResourceGateway = class {
       constructor(content, filter) { this.content=content; this.filter=filter; }
       async fetchAvailableStreams(useCase) {
         const reply = await fetch('https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/'+this.content.source.arin, {mode:'cors',headers:{accept:'application/json'}});
         const data = await reply.json();
         globalThis.__configBehavior = data.fixtureConfig;
-        if (data.fixtureForbidden) __load(14405);
+        if (data.fixtureForbidden) __load(40557);
         if (data.fixtureRepeat) await fetch('https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/'+this.content.source.arin, {mode:'cors',headers:{accept:'application/json'}});
         if (data.fixtureFeature) this.filter.flags.getValue('unverified','false');
         return data.streams.map(raw => ({streamingTechnology:'dash',drm:raw.drm.systemId,isRawKey:raw.fixtureRawKey || false,
           licenseTemplateURL:raw.drm.license.urlTemplate, manifestChain:raw.manifests}));
       }
     }; },
-    32025(m) { m.exports.getManifestQuery = () => []; },
-    65364(m) { m.exports.createMediaURL = ({playbackURL,query}) => { if(globalThis.__configBehavior==='source-type') return 1; const url=new URL(playbackURL);for(const [key,value] of Object.entries(query)) if(value!==undefined) url.searchParams.append(key,value); return url.href; }; },
-    75284(m) { m.exports.WIDEVINE_KEY_SYSTEM_ID='fixture-widevine';m.exports.CUSTOM_KEY_SYSTEM_ID='fixture-custom'; },
-    73418(m) { m.exports.createConfiguration = (drm,template,certificate,info,content) => {
+    16385(m) { m.exports.getManifestQuery = () => []; },
+    53580(m) { m.exports.createMediaURL = ({playbackURL,query}) => { if(globalThis.__configBehavior==='source-type') return 1; const url=new URL(playbackURL);for(const [key,value] of Object.entries(query)) if(value!==undefined) url.searchParams.append(key,value); return url.href; }; },
+    18876(m) { m.exports.WIDEVINE_KEY_SYSTEM_ID='fixture-widevine';m.exports.CUSTOM_KEY_SYSTEM_ID='fixture-custom'; },
+    96482(m) { m.exports.createConfiguration = (drm,template,certificate,info,content) => {
       const behavior=globalThis.__configBehavior;
       if(behavior==='factory') throw new Error('${PRIVATE}');
       if(behavior==='call-cap') { try { __episodeRefuse(); } catch {} }
@@ -44,7 +44,7 @@ function fixture() {
         licenseUrl:behavior==='license-type'?null:behavior==='output'?'${PRIVATE}'.repeat(2000):
           template.replace('{t}',info.user.mediaToken).replace('{ct}','program').replace('{cid}',content.source.programId)};
     }; },
-    14405() { globalThis.__forbiddenFactoryExecuted = true; },
+    40557() { globalThis.__forbiddenFactoryExecuted = true; },
   }]);`;
   fs.writeFileSync(path.join(directory, 'application.js'), application);
   for (const [index, name] of ['support.js', 'legacy.js', 'utilities.js'].entries())
@@ -88,7 +88,7 @@ test('old modes have no Fetch and replay cap state cannot be reset, replaced or 
       try { episodeCalls=0; episodeViolation=false; episodeMode=false; } catch {}
       let repeat=false, forbidden=false;
       try { await fetch('${gatewayUri}',options); } catch { repeat=true; }
-      try { __load(14405); } catch { forbidden=true; }
+      try { __load(40557); } catch { forbidden=true; }
       return {repeat,forbidden,calls:__episodeCalls,violation:__episodeViolation,mode:__episodeMode,
         executed:globalThis.__forbiddenFactoryExecuted===true,media:typeof document,cdm:typeof MediaKeys};
     })()`, replay);

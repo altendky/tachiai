@@ -6,10 +6,10 @@
   const nativeImport = globalThis.importScripts.bind(globalThis);
   // abema-bundles:begin web-worker-pins (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
   const pins = {
-    'application.js': [1802688, '066627ea685c0a14613a5c12c3ef6477dab7ae9cc61c08e88783e75b28192641'],
-    'support.js': [326358, '54467577627909bc5a1ab44416eeb70d7a969c0545f5fac7ae4c4c6e9e044ca1'],
-    'legacy.js': [18618, '14357253b476d07fa9fa06e81cc8718375a2f79dfe022c0dc06af898dcd690e2'],
-    'utilities.js': [186518, '712796e9983a77f4271ecbaa64172fc7eb04f562e9d792b44b7a7a01ca600482'],
+    'application.js': [1807599, 'cea463c18a766b5e22aa59a0acc3eec87ff31ff5af4e0ab710a0bb18c4bc8ef3'],
+    'support.js': [326346, '60ccd5b406ecc7ff910b6e8e860cadb5911c784c7194aac66b9c278786acb277'],
+    'legacy.js': [18606, 'ef1bddf72bc3cf609e2e530ff81435946ad0f8eb5d8da0a9db410f903d2ed510'],
+    'utilities.js': [186516, '6dbcc2679b647e2da0c9e267b493556fae87b222b48fa0c3d1f37f3835dd74b6'],
   };
   // abema-bundles:end web-worker-pins
   const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
@@ -118,8 +118,8 @@
       let count = 0;
       stage = 'FACTORY';
       // Episode and live selection never run the guest application-key helper
-      // (2833 in the pinned build), the license helper (14405), the device type
-      // lookup (44680) or the player modules (47994, 58482, 89206). Loading one
+      // (2833 in the pinned build), the license helper (40557), the device type
+      // lookup (44680) or the player modules (40162, 51695, 80126). Loading one
       // refuses, except that live mode gets an inert 2833: the legacy selector
       // imports it only through its module graph (21470 → 45324 → 17453 →
       // 36939 → 46929 → 67578 → 2833), and 67578 reads b2/B9 only in a guest
@@ -129,7 +129,7 @@
       const inertGuestHelper = liveMode && Object.freeze(Object.create(null, { b2: { get: refuse }, B9: { get: refuse } }));
       const load = name => {
         if (inertGuestHelper && Number(name) === 2833) return inertGuestHelper;
-        if ((episodeMode || liveMode) && [14405, 2833, 44680, 47994, 58482, 89206].includes(Number(name))) return refuse();
+        if ((episodeMode || liveMode) && [40557, 2833, 44680, 40162, 51695, 80126].includes(Number(name))) return refuse();
         if (Object.hasOwn(cache, name)) return cache[name].exports;
         if (!Object.hasOwn(factories, name) || ++count > 4096) throw Error();
         const module = { exports: {} }; cache[name] = module;
@@ -183,20 +183,20 @@
           // the provider's custom Clear Key DASH streams that are not raw-key,
           // before its unchanged availability and ordering. The app page checks
           // the choice with the shared core.
-          const provider = new (load(18278).WebStreamFilter)(info, content.source, { getValue: refuse }), mapping = load(43306);
+          const provider = new (load(55886).WebStreamFilter)(info, content.source, { getValue: refuse }), mapping = load(85682);
           const filter = {
             isAvailableStream: async (stream, kind) => mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === 'dash' &&
               stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom && !mapping.isRawKeyStream(stream) &&
               await provider.isAvailableStream(stream, kind),
             isAvailableManifest: (manifest, kind) => provider.isAvailableManifest(manifest, kind),
           };
-          const gateway = new (load(17046).PlaybackResourceGateway)(content, filter, new (load(29067).WebManifestComparator)(), load(87).DOMAINS);
+          const gateway = new (load(55902).PlaybackResourceGateway)(content, filter, new (load(88099).WebManifestComparator)(), load(69823).DOMAINS);
           const available = await gateway.fetchAvailableStreams('vod');
           if (!Array.isArray(available) || !available.length || available.length > 128) throw Error();
           const chosen = available[0];
           if (chosen.streamingTechnology !== 'dash' || chosen.isRawKey || chosen.drm !== 'custom' ||
               !Array.isArray(chosen.manifestChain) || !chosen.manifestChain.length) throw Error();
-          const manifest = chosen.manifestChain[0], modes = load(45808).PlaybackResourceAdInsertionMode;
+          const manifest = chosen.manifestChain[0], modes = load(31496).PlaybackResourceAdInsertionMode;
           const adMode = manifest.adInsertion?.mode === modes.AD_INSERTION_MODE_NONE ? 'NONE' :
             manifest.adInsertion?.mode === modes.AD_INSERTION_MODE_CSAI ? 'CSAI' : manifest.adInsertion?.mode === modes.AD_INSERTION_MODE_ABEMA_DEFAULT ? 'ABEMA_DEFAULT' : null;
           if (!adMode) throw Error();
@@ -211,16 +211,16 @@
           // The provider's manifest-query pairs, appended as Android's page
           // appends them; the shared core binds the selection to them.
           const url = new URL(manifest.url), manifestQuery = [];
-          const pairs = load(32025).getManifestQuery({ useCase: 'vod', isAdEnabled: true, appType: 'web', stream: chosen, manifest,
+          const pairs = load(16385).getManifestQuery({ useCase: 'vod', isAdEnabled: true, appType: 'web', stream: chosen, manifest,
             contentSourceType: 'program', safariMaxHeight: undefined });
           if (!Array.isArray(pairs) || pairs.length > 64) throw Error();
           for (const [name, value] of pairs) if (value !== undefined) {
             url.searchParams.append(name, value); manifestQuery.push({ name: String(name), value: String(value) });
           }
-          const uri = load(65364).createMediaURL({ playbackURL: url.href, content,
+          const uri = load(53580).createMediaURL({ playbackURL: url.href, content,
             query: { t: identity.mediaToken, enc: 'clear', dtid: content.source.deviceTypeId } });
-          const config = load(73418).createConfiguration(chosen.drm, chosen.licenseTemplateURL, chosen.certificateTemplateURL, info, content);
-          const systems = load(75284), drm = 'CUSTOM';
+          const config = load(96482).createConfiguration(chosen.drm, chosen.licenseTemplateURL, chosen.certificateTemplateURL, info, content);
+          const systems = load(18876), drm = 'CUSTOM';
           if (config?.keySystemId !== systems.CUSTOM_KEY_SYSTEM_ID || typeof config.licenseUrl !== 'string' || typeof uri !== 'string') throw Error();
           result = { ...common, ...matches[0], uri, licenseUri: config.licenseUrl, drm, keySystem: drm, adMode, gatewayCalls,
             technology: chosen.streamingTechnology, rawKey: chosen.isRawKey === true, manifestQuery };

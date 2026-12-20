@@ -268,9 +268,9 @@ function fixture(options = {}) {
       return payload;
     } } }; },
     74284(module) { loaded.push(74284); module.exports = { FH: { apiOrigin: fake.apiOrigin || 'https://api.p-c3-e.abema-tv.com' } }; },
-    14405() { throw new Error('LICENSE_HELPER_MUST_NOT_LOAD'); },
+    40557() { throw new Error('LICENSE_HELPER_MUST_NOT_LOAD'); },
     27594() { throw new Error('LICENSE_UTILITY_MUST_NOT_LOAD'); },
-    17046() { throw new Error('SOURCE_MUST_NOT_LOAD'); },
+    55902() { throw new Error('SOURCE_MUST_NOT_LOAD'); },
     99999() { throw new Error('APP_ENTRY_MUST_NOT_LOAD'); },
     92546() { throw new Error('REQUEST_DRIVER_MUST_NOT_LOAD'); },
     9355() { throw new Error('RECOVERY_DRIVER_MUST_NOT_LOAD'); }
@@ -296,7 +296,7 @@ function fixture(options = {}) {
       module.exports = { N: { browser: { name: 'FIXTURE_BROWSER' } } }; }
   }]);
   window.__LOADABLE_LOADED_CHUNKS__.push([[4], {
-    75284() { throw new Error('DRM_MUST_NOT_LOAD'); }
+    18876() { throw new Error('DRM_MUST_NOT_LOAD'); }
   }]);`, context);
   const call = script => vm.runInContext(script, context, { timeout: 1000 });
   return { context, requests, timers, device, release, call,

@@ -79,11 +79,11 @@ export async function loadAbemaAppOpaqueRuntime(current: () => boolean, signal: 
     active(); if (transformed) throw refused(); transformed = true;
     // This is the original caller boundary, including its original serializer.
     // No fields of returned cryptographic material are inspected or exported.
-    const transformedBytes = unwrap(load(14405))(unwrap(load(27594)))(new TextEncoder().encode(JSON.stringify(freshJSON)).buffer, userId);
+    const transformedBytes = unwrap(load(40557))(unwrap(load(27594)))(new TextEncoder().encode(JSON.stringify(freshJSON)).buffer, userId);
     const bytes = new Uint8Array(transformedBytes);
     if (!bytes.length || bytes.length > 65536) throw refused();
     let data: unknown;
     try { data = JSON.parse(new TextDecoder().decode(bytes)); } finally { bytes.fill(0); }
-    active(); return load(58482).FactoryMaker.getSingletonFactoryByName('ClearKey')({}).getInstance().getLicenseMessage(data).toJWK();
+    active(); return load(51695).FactoryMaker.getSingletonFactoryByName('ClearKey')({}).getInstance().getLicenseMessage(data).toJWK();
   } });
 }

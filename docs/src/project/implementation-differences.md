@@ -2087,7 +2087,13 @@ browser store's record, revision compare-and-set, refresh marker and Forget
 record, one file per provider instance; the page still makes every Twitch
 request and refreshes through the browser code described above. Records an
 earlier build kept in the app origin's IndexedDB move to main once and are then
-deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
+deleted there. Unlike the browser app, which keeps a former record the shared
+model refuses ([Q9](core-data-model.md#decisions-2026-12-03)), desktop deletes
+such a record, in IndexedDB or in main's former file, and the account reads as
+not connected (user decision,
+[#1858](https://github.com/altendky/tachiai/issues/1858)); nothing is revoked
+for it, and a storage or read failure deletes nothing. Without a real OS
+keyring, Twitch accounts are unavailable; see
 [desktop Twitch grant storage](security-and-privacy.md#desktop-twitch-grant-storage--975).
 
 Route changes during playback follow the engine's rules for every platform

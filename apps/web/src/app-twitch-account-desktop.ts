@@ -63,36 +63,38 @@ async function deleteLegacy(db: IDBDatabase, key: IDBValidKey): Promise<void> {
 // Moves every former record to main, then deletes it here: each is deleted
 // only after main has migrated it with the model, saved and read back its
 // encrypted copy, or already has a record of its own for that instance, which
-// wins. A record the model refuses stays here, never deleted (#991 Q9), and
-// is not sent again until the next page; a record under a key that is not an
-// instance could never be read and is deleted. Once all are gone the
-// database is deleted. Any failure keeps what remains for the next attempt,
-// so a crash or unavailable OS storage never loses a grant.
+// wins. A record the model refuses is never sent and is deleted (user
+// decision, #1858; the browser app keeps it under #991 Q9), so the account
+// reads as not connected; nothing is revoked for it. A record under a key that
+// is not an instance could never be read and is deleted too. Once all are gone
+// the database is deleted. Any failure to read, save or delete keeps what
+// remains for the next attempt, so a crash or unavailable OS storage never
+// loses a grant the model reads.
 async function migrateLegacy(bridge: DesktopTwitchAccountBridge): Promise<boolean> {
   const db = await openLegacy();
   if (!db) return true;
-  let complete = true, refused = false;
+  let complete = true;
   try {
     const model = await loadAppModel();
     for (const [key, value] of await legacyRecords(db)) {
       if (validTwitchAppInstance(model, key)) {
-        try { migratedTwitchAppDocument(model, value, key); } catch { refused = true; continue; }
-        const outcome = await call(() => bridge.migrate(key, value)).catch(() => undefined);
-        if (outcome !== 'saved' && outcome !== 'kept') { complete = false; continue; }
+        let refused = false;
+        try { migratedTwitchAppDocument(model, value, key); } catch { refused = true; }
+        if (!refused) {
+          const outcome = await call(() => bridge.migrate(key, value)).catch(() => undefined);
+          if (outcome !== 'saved' && outcome !== 'kept') { complete = false; continue; }
+        }
       }
       await deleteLegacy(db, key);
     }
   } finally { db.close(); }
-  refusedRemain = refused;
-  if (complete && !refused) await new Promise<void>(resolve => {
+  if (complete) await new Promise<void>(resolve => {
     const removal = indexedDB.deleteDatabase(LEGACY_DATABASE); removal.onsuccess = removal.onerror = removal.onblocked = () => resolve();
   });
   return complete;
 }
 let migration: Promise<boolean> | undefined;
 let migrated = false;
-// A record the model refused remains, so Forget still looks for it.
-let refusedRemain = false;
 // Waits for an attempt, starting another if the last one did not finish.
 // Operations then go to main whatever its outcome: main's record is the
 // authority, and an unavailable store answers there.
@@ -106,7 +108,7 @@ function migrate(bridge: DesktopTwitchAccountBridge): Promise<void> {
 // Forget also removes the instance's former record while one remains here,
 // so a later migration cannot bring a forgotten grant back.
 async function forgetLegacy(instanceId: string): Promise<{ existed: boolean; record?: unknown }> {
-  if (migrated && !refusedRemain) return { existed: false };
+  if (migrated) return { existed: false };
   const db = await openLegacy();
   if (!db) return { existed: false };
   try {

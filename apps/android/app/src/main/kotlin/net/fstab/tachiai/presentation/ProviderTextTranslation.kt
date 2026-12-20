@@ -3,16 +3,16 @@ package net.fstab.tachiai.presentation
 import java.util.Locale
 import net.fstab.tachiai.core.GlossaryText
 import net.fstab.tachiai.core.TranslationAvailability
-import net.fstab.tachiai.core.TranslationModel
-import net.fstab.tachiai.core.TranslationModelState
+import net.fstab.tachiai.core.TranslationKey
 import net.fstab.tachiai.core.TranslationSettingsLine
+import net.fstab.tachiai.core.TranslatorAnswer
+import net.fstab.tachiai.core.TranslatorModelStep
+import net.fstab.tachiai.core.TranslatorOperation
+import net.fstab.tachiai.core.TranslatorOutcome
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.frameTextRomanizes
 import net.fstab.tachiai.core.providerTextGlossary
-import net.fstab.tachiai.core.translationAvailability
-import net.fstab.tachiai.core.translationKeepsOriginal
 import net.fstab.tachiai.core.translationLimits
-import net.fstab.tachiai.core.translationModelRetryDue
 import net.fstab.tachiai.core.translationSettingsText
 import net.fstab.tachiai.core.translationSource
 import net.fstab.tachiai.core.translationSourceLanguageLabel
@@ -20,6 +20,9 @@ import net.fstab.tachiai.core.translationSourceLanguageValid
 import net.fstab.tachiai.core.translationSourceLanguages
 import net.fstab.tachiai.core.translationTargetLanguage as coreTranslationTargetLanguage
 import net.fstab.tachiai.core.translationWanted
+import net.fstab.tachiai.core.translatorPrepareSources
+import net.fstab.tachiai.core.translatorStateApply
+import net.fstab.tachiai.core.translatorStateNew
 import net.fstab.tachiai.model.LanguageChoice
 import net.fstab.tachiai.model.ProviderTextSettings
 import net.fstab.tachiai.model.SourceLanguage
@@ -230,6 +233,8 @@ internal fun ProviderTextSettings.android() = ProviderTextTranslationSettings(
  * a translation replaces it only when ready. Detection that is unsure, text
  * already in the target language and unsupported languages keep the original.
  * Model or engine failures also keep the original, without caching that result.
+ * The shared core's translator state decides what is cached, asked and
+ * downloaded (#991); this class runs ML Kit and keeps the work it started.
  */
 internal class ProviderTextTranslator(
     private val engine: TextTranslationEngine,
@@ -237,32 +242,19 @@ internal class ProviderTextTranslator(
     private val cacheEntries: Int = LIMITS.cacheEntries,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private sealed interface Outcome {
-        data class Translated(val text: String) : Outcome
-        data object KeepOriginal : Outcome
-        data object Unavailable : Outcome
-    }
-    private sealed interface ModelState {
-        data class Downloading(val work: Deferred<Boolean>) : ModelState
-        data object Ready : ModelState
-        data class Failed(val atMillis: Long) : ModelState
-    }
     private data class Pair(val source: String, val target: String)
 
     private val lock = Any()
-    // Keys are the text sent, its language pair and whether the glossary applied; no provider identity is kept.
-    private val cache = object : LinkedHashMap<TranslationRequest, Outcome>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TranslationRequest, Outcome>) = size > cacheEntries
-    }
-    private val pending = mutableMapOf<TranslationRequest, Deferred<Outcome>>()
-    private val models = mutableMapOf<Pair, ModelState>()
-    private var unsupportedTarget: String? = null
+    // The cache, texts in flight and models; keys hold no provider identity.
+    private val state = translatorStateNew(cacheEntries)
+    private val pending = mutableMapOf<TranslationRequest, Deferred<String?>>()
+    private val downloads = mutableMapOf<Pair, Deferred<Boolean>>()
     private val mutableAvailability = MutableStateFlow<TranslationAvailability>(TranslationAvailability.Idle)
     val availability: StateFlow<TranslationAvailability> = mutableAvailability
 
     /** The cached display text, or null when the original should be shown for now. A literal is its own text. */
-    fun cached(request: TranslationRequest): String? = if (request.literal) request.text else synchronized(lock) {
-        (cache[request] as? Outcome.Translated)?.text
+    fun cached(request: TranslationRequest): String? = synchronized(lock) {
+        (step(TranslatorOperation.Cached(request.key())) as TranslatorOutcome.Shown).translation
     }
 
     /** Emits the original (or a cached translation) first, then a translation when it becomes available. */
@@ -274,80 +266,91 @@ internal class ProviderTextTranslator(
 
     /** The translation, or null to keep showing the original. Never throws for engine failures. */
     suspend fun translate(request: TranslationRequest): String? {
-        if (request.literal) return request.text
         val work = synchronized(lock) {
-            cache[request]?.let { return (it as? Outcome.Translated)?.text }
-            pending.getOrPut(request) {
-                scope.async { resolve(request) }.also { deferred ->
-                    deferred.invokeOnCompletion { synchronized(lock) { if (pending[request] === deferred) pending.remove(request) } }
+            when (val outcome = step(TranslatorOperation.Ask(request.key()))) {
+                is TranslatorOutcome.Shown -> return outcome.translation
+                TranslatorOutcome.Wait -> pending.getValue(request)
+                else -> scope.async { resolve(request) }.also { deferred ->
+                    pending[request] = deferred
+                    deferred.invokeOnCompletion { cause ->
+                        synchronized(lock) {
+                            // Stopped work is asked again next time.
+                            if (cause != null) step(TranslatorOperation.Answer(request.key(), TranslatorAnswer.Unavailable))
+                            if (pending[request] === deferred) pending.remove(request)
+                        }
+                    }
                 }
             }
         }
-        return (work.await() as? Outcome.Translated)?.text
+        return work.await()
     }
 
     /** Starts model downloads for fixed source languages once translation is enabled. */
     fun prepare(sources: Collection<String>, target: String) {
         if (!checkTarget(target)) return
-        sources.filter { it != target && engine.supports(it) }.distinct().forEach { model(Pair(it, target)) }
+        translatorPrepareSources(sources.toList(), target).filter { engine.supports(it) }.forEach { model(Pair(it, target)) }
     }
 
-    private suspend fun resolve(request: TranslationRequest): Outcome {
-        val outcome = try {
-            if (!checkTarget(request.target)) Outcome.Unavailable else {
+    private suspend fun resolve(request: TranslationRequest): String? {
+        val answer = try {
+            if (!checkTarget(request.target)) TranslatorAnswer.Unavailable else {
                 val detected = if (request.source.auto) engine.identify(request.text) else null
                 val source = translationSource(request.source.tag, detected, request.target)
                 when {
-                    source == null || !engine.supports(source) -> Outcome.KeepOriginal
-                    !model(Pair(source, request.target)).await() -> Outcome.Unavailable
-                    else -> engine.translate(request.text, source, request.target).let {
-                        if (translationKeepsOriginal(request.text, it)) Outcome.KeepOriginal else Outcome.Translated(it)
-                    }
+                    source == null || !engine.supports(source) -> TranslatorAnswer.KeepOriginal
+                    !model(Pair(source, request.target)).await() -> TranslatorAnswer.Unavailable
+                    else -> TranslatorAnswer.Translation(engine.translate(request.text, source, request.target))
                 }
             }
         } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { Outcome.Unavailable }
-        if (outcome != Outcome.Unavailable) synchronized(lock) { cache[request] = outcome }
-        return outcome
+        catch (_: Exception) { TranslatorAnswer.Unavailable }
+        return synchronized(lock) { (step(TranslatorOperation.Answer(request.key(), answer)) as TranslatorOutcome.Shown).translation }
     }
 
-    private fun checkTarget(target: String): Boolean = synchronized(lock) {
-        if (engine.supports(target)) { if (unsupportedTarget == target) unsupportedTarget = null; publish(); true }
-        else { unsupportedTarget = target; publish(); false }
+    private fun checkTarget(target: String): Boolean {
+        val supported = engine.supports(target)
+        synchronized(lock) { step(TranslatorOperation.Target(target, supported)) }
+        return supported
     }
 
     private fun model(pair: Pair): Deferred<Boolean> = synchronized(lock) {
-        when (val state = models[pair]) {
-            ModelState.Ready -> return CompletedTrue
-            is ModelState.Downloading -> return state.work
-            is ModelState.Failed -> if (!translationModelRetryDue(state.atMillis, clock())) return CompletedFalse
-            null -> Unit
+        val outcome = step(TranslatorOperation.Model(pair.source, pair.target, clock())) as TranslatorOutcome.Model
+        when (outcome.step) {
+            TranslatorModelStep.READY -> return CompletedTrue
+            TranslatorModelStep.WAIT -> return downloads.getValue(pair)
+            TranslatorModelStep.UNAVAILABLE -> return CompletedFalse
+            TranslatorModelStep.DOWNLOAD -> Unit
         }
         val work = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val ready = try { engine.prepare(pair.source, pair.target); true }
                 catch (error: CancellationException) { throw error }
                 catch (_: Exception) { false }
-            synchronized(lock) { models[pair] = if (ready) ModelState.Ready else ModelState.Failed(clock()); publish() }
+            synchronized(lock) {
+                downloads.remove(pair)
+                step(TranslatorOperation.ModelDone(pair.source, pair.target, ready, clock()))
+            }
             ready
         }
-        models[pair] = ModelState.Downloading(work)
-        publish()
+        downloads[pair] = work
         work.start()
         work
     }
 
-    private fun publish() {
-        mutableAvailability.value = translationAvailability(unsupportedTarget, models.map { (pair, state) ->
-            TranslationModel(pair.source, when (state) {
-                is ModelState.Downloading -> TranslationModelState.DOWNLOADING
-                ModelState.Ready -> TranslationModelState.READY
-                is ModelState.Failed -> TranslationModelState.FAILED
-            })
-        })
-    }
+    /** Applies one operation under [lock] and shows the availability it reports. */
+    private fun step(operation: TranslatorOperation): TranslatorOutcome =
+        translatorStateApply(state, listOf(operation)).single().also { outcome ->
+            when (outcome) {
+                is TranslatorOutcome.Model -> mutableAvailability.value = outcome.availability
+                is TranslatorOutcome.Availability -> mutableAvailability.value = outcome.availability
+                else -> Unit
+            }
+        }
 
     private companion object {
         val CompletedTrue: Deferred<Boolean> = kotlinx.coroutines.CompletableDeferred(true)
         val CompletedFalse: Deferred<Boolean> = kotlinx.coroutines.CompletableDeferred(false)
     }
 }
+
+/** The core's cache key: ML Kit translates into the device language itself. */
+private fun TranslationRequest.key() = TranslationKey(text, source.tag, target, target, glossary, literal)

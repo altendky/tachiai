@@ -133,6 +133,7 @@ fn opaque_call(
         }
         "sumo_glossary" => sumo_glossary(call.arg("lists")?),
         "translation_model_download_new" => translation_model_download_new(call.arg("file")?),
+        "translator_state_new" => translator_state_new(call.arg("cache_entries")?),
         "frame_text_model_download_new" => frame_text_model_download_new(call.arg("file")?),
         other => return Err(format!("`{other}` returns no handle")),
     };
@@ -147,6 +148,9 @@ fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, Str
         "glossary_mismatches" => output(glossary_mismatches(opaque_ref(handle)?)),
         "translation_model_download_progress" => {
             output(translation_model_download_progress(opaque_ref(handle)?))
+        }
+        "translator_state_availability" => {
+            output(translator_state_availability(opaque_ref(handle)?))
         }
         "frame_text_model_download_progress" => {
             output(frame_text_model_download_progress(opaque_ref(handle)?))
@@ -163,6 +167,7 @@ const OPAQUE_FUNCTIONS: &[&str] = &[
     "glossary_select",
     "sumo_glossary",
     "translation_model_download_new",
+    "translator_state_new",
     "frame_text_model_download_new",
 ];
 
@@ -525,6 +530,10 @@ functions! {
     translation_model_retry_due(failed_at_ms, now_ms);
     translation_availability(unsupported_target, models);
     translation_settings_text(line);
+    // The translator's cache, texts in flight and models (#950, #991).
+    translator_state_apply(#[opaque] state, operations);
+    translator_state_availability(#[opaque] state);
+    translator_prepare_sources(sources, target);
     // The shared translator's models (#1751).
     translation_identify(text);
     translation_model_limits();

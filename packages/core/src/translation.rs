@@ -1,8 +1,9 @@
 //! Which text a fixed source language may translate (#1357), readings of
 //! Japanese names in the video, the rules of translating text in the
 //! video (#664), the glossary of fixed English forms (#1752), the shared
-//! translator's and text recognizer's models (#1751) and language
-//! identification for the translator.
+//! translator's and text recognizer's models (#1751), language
+//! identification for the translator and the translator's state: its
+//! cache, texts in flight and models.
 
 mod frame;
 mod frame_models;
@@ -17,6 +18,7 @@ mod reading;
 mod sumo_names;
 mod sumo_names_update;
 mod sumo_terms;
+mod translator;
 
 pub use frame::*;
 pub use frame_models::*;
@@ -30,6 +32,7 @@ pub use reading::*;
 pub use sumo_names::*;
 pub use sumo_names_update::*;
 pub use sumo_terms::*;
+pub use translator::*;
 
 use unicode_script::{Script, UnicodeScript};
 

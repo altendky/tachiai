@@ -4,6 +4,8 @@ import androidx.media3.common.AdPlaybackState
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import net.fstab.tachiai.core.frameTextTuning
@@ -221,8 +225,13 @@ class FrameTextTranslationTest {
         val translator = FakeTranslator(mapOf(secret to translation))
         val gate = CompletableDeferred<Unit>().also { translator.gate = it }
         val ready = CompletableDeferred<Unit>()
+        // The kept original's answer waits after its log line, before the pipeline takes it (#1635).
+        val answered = CompletableDeferred<Unit>(); val recorded = CountDownLatch(1)
         var now = 0L
-        val pipeline = FrameTextPipeline(translator, scope, { synchronized(lines) { lines += it } }, { now }) { ready.complete(Unit) }
+        val pipeline = FrameTextPipeline(translator, scope, { line ->
+            synchronized(lines) { lines += line }
+            if (line.endsWith("result=ORIGINAL")) { answered.complete(Unit); recorded.await(5, TimeUnit.SECONDS) }
+        }, { now }) { ready.complete(Unit) }
         val sample = FakeSample(listOf(block(secret), block(other, top = 100)))
         now = 10
         assertTrue(pipeline.process(sample, captureMs = 3, intervalMs = 0).isEmpty())
@@ -235,10 +244,13 @@ class FrameTextTranslationTest {
         val chips = pipeline.chips()
         assertEquals(listOf(translation), chips.map { it.text })
         assertEquals(ViewerRect(100, 400, 200, 40), chips.single().box)
-        // A held block is translated once; text kept as original is not retried while held.
+        // A held block is translated once; text kept as original is not retried while held,
+        // neither while its answer is being taken nor after.
+        withTimeout(5_000) { answered.await() }
         sample.signature = byteArrayOf(99)
         pipeline.process(sample, captureMs = 3, intervalMs = 2_000)
-        withTimeout(5_000) { while (synchronized(lines) { lines.count { it.startsWith("TRANSLATE") } } < 2) kotlinx.coroutines.delay(5) }
+        recorded.countDown()
+        withTimeout(5_000) { scope.coroutineContext.job.children.toList().joinAll() }
         pipeline.process(sample, captureMs = 3, intervalMs = 2_000)
         assertEquals(listOf(other, secret), synchronized(translator.requests) { translator.requests.sorted() })
         // The changed frame was recognized; the unchanged one after it was not.

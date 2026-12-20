@@ -2,8 +2,9 @@
 //! Japanese names in the video, the rules of translating text in the
 //! video (#664), the glossary of fixed English forms (#1752), the shared
 //! translator's and text recognizer's models (#1751), language
-//! identification for the translator and the translator's state: its
-//! cache, texts in flight and models.
+//! identification for the translator, the translator's state: its
+//! cache, texts in flight and models, and the models' lifecycle on a
+//! device.
 
 mod frame;
 mod frame_models;
@@ -11,6 +12,7 @@ mod frame_sample;
 mod glossary;
 mod identify;
 mod letters;
+mod model_lifecycle;
 mod models;
 mod names;
 mod provider;
@@ -25,6 +27,7 @@ pub use frame_models::*;
 pub use frame_sample::*;
 pub use glossary::*;
 pub use identify::*;
+pub use model_lifecycle::*;
 pub use models::*;
 pub use names::*;
 pub use provider::*;

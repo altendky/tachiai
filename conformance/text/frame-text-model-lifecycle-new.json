@@ -1,0 +1,12 @@
+{
+  "function": "frame_text_model_lifecycle_new",
+  "description": "The text recognizer's models before anything is fetched (#950, #991).",
+  "view": "frame_text_model_lifecycle_failed_at",
+  "cases": [
+    {
+      "name": "no failure",
+      "input": {},
+      "expected": null
+    }
+  ]
+}

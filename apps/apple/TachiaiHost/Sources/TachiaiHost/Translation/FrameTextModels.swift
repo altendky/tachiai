@@ -5,7 +5,9 @@ import TachiaiCore
 /// The text recognizer's models for text in the video (#1751): fetched,
 /// checked and named by the core's rules (`frame_text_model_*`) and loaded
 /// into the core's recognizer (`TextRecognizer`, PaddleOCR through ONNX
-/// Runtime). Models are fetched only while Translate text in video is on
+/// Runtime). The core's lifecycle (`frame_text_model_lifecycle_*`) decides
+/// when they are downloaded or tried again. Models are fetched only while
+/// Translate text in video is on
 /// (`enabled`), from the address the core names, over the system network,
 /// never a provider's route. This session alone follows the one redirect the
 /// core allows (ModelScope's signed address on its download CDN); every other
@@ -21,7 +23,8 @@ public actor FrameTextModels {
     private let limits = frameTextModelLimits()
     private let set = frameTextModelSet()
     private let clock: @Sendable () -> Int64
-    private var failedMs: Int64?
+    /// The download under way and the last failure.
+    private let lifecycle = frameTextModelLifecycleNew()
     private var installing: Task<Void, any Error>?
 
     /// Models are kept under `root` (the app's Application Support), outside
@@ -51,19 +54,25 @@ public actor FrameTextModels {
     /// Fetches the models unless they are installed, then removes other
     /// sets.
     public func install(enabled: Bool) async throws {
-        if installed { return }
-        guard frameTextModelDownloadDue(enabled: enabled, failedAtMs: failedMs, nowMs: clock()) else {
+        guard case .install(let next) = step(.install(installed: installed, enabled: enabled, nowMs: clock())) else {
             throw Failure.notDue
         }
-        if let running = installing { return try await running.value }
+        switch next {
+        case .ready: return
+        case .notDue: throw Failure.notDue
+        case .wait:
+            guard let running = installing else { throw Failure.notDue }
+            return try await running.value
+        case .download: break
+        }
         let work = Task { try await download() }
         installing = work
         defer { installing = nil }
         do {
             try await work.value
-            failedMs = nil
+            step(.installDone(ready: true, nowMs: clock()))
         } catch {
-            failedMs = clock()
+            step(.installDone(ready: false, nowMs: clock()))
             log("MODEL_FAILED")
             throw error
         }
@@ -73,12 +82,8 @@ public actor FrameTextModels {
 
     /// The installed models' paths, for `TextRecognizerModels`.
     public func files() throws -> (detection: String, recognition: String) {
-        guard installed else { throw Failure.notInstalled }
-        func path(_ type: FrameTextModelFileType) -> String? {
-            set.files.first { $0.fileType == type }.map { url($0.path).path }
-        }
-        guard let detection = path(.detection), let recognition = path(.recognition) else { throw Failure.notInstalled }
-        return (detection, recognition)
+        guard installed, let files = frameTextModelEngineFiles(set: set) else { throw Failure.notInstalled }
+        return (url(files.detection).path, url(files.recognition).path)
     }
 
     private func download() async throws {
@@ -101,8 +106,7 @@ public actor FrameTextModels {
     /// Fetches one file to a temporary file, then copies it into place
     /// through the core, which checks its size and SHA-256.
     private func download(_ file: FrameTextModelFile) async throws {
-        guard file.url.hasPrefix(limits.urlPrefix), file.size <= limits.fileMaxBytes, let address = URL(string: file.url)
-        else { throw Failure.address }
+        guard frameTextModelFetchAllowed(file: file), let address = URL(string: file.url) else { throw Failure.address }
         let (fetched, response) = try await session.download(from: address)
         defer { try? FileManager.default.removeItem(at: fetched) }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.answer }
@@ -137,6 +141,12 @@ public actor FrameTextModels {
     }
 
     private func url(_ path: String) -> URL { root.appending(path: path) }
+
+    /// Applies one operation to the lifecycle.
+    @discardableResult
+    private func step(_ operation: FrameTextModelLifecycleOperation) -> FrameTextModelLifecycleOutcome {
+        frameTextModelLifecycleApply(state: lifecycle, operations: [operation])[0]
+    }
 
     public enum Failure: Error {
         case address, answer, notDue, notInstalled

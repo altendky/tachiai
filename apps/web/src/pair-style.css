@@ -24,6 +24,9 @@ video { object-fit: contain; pointer-events: none; }
 .message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .5rem; background: #17191dc0; }
 /* A provider notice keeps one sentence per line. */
 .message span { white-space: pre-line; text-align: center; }
+/* A building delay's countdown, centred in its held feed's pane (#618), as Android's panel caption. */
+.building { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 8px 12px;
+  border-radius: 12px; background: #242a2ce6; text-align: center; pointer-events: none; }
 #dock { position: relative; padding: .4rem; background: #25282c; max-height: 50dvh; overflow: auto; }
 #dock nav, #dock section > div { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 #dock section > p { margin: .4rem; }

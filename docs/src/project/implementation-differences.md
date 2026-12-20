@@ -137,13 +137,18 @@ step. The mechanisms differ:
   recorder's refreshes; the web keeps the same closed counts but writes no
   such line yet.
 
-Building a delay longer than the recorded history (#618, user 2026-11-25) is
-Android-only: the held Media3 player first seeks back into its
-recorded history, then is paused while the other plays. The countdown comes
-from both players' clocks, Timing steps adjust it, and it resumes with a seek
-so Media3's live speed control keeps the delay. The web does not build a
-delay yet (#973); it would need the same hold, countdown, step and cancel
-rules before offering it.
+Building a delay longer than the recorded history (#618, user 2026-11-25)
+runs the shared core's `delay_build_next` on both Android and the web and
+desktop app (#973, [#1855](https://github.com/altendky/tachiai/issues/1855)):
+the held player first seeks back into its recorded history, then is paused
+while the other plays. The countdown comes from both players' clocks, Timing
+steps adjust it, Pause, Play, a skip, Live and Back to live cancel it, and it
+resumes with a seek. Android holds a Media3 player, and the resume's seek
+also gives Media3's live speed control the delay as its target. The web
+holds a browser player over its rewind buffer and seeks it through its
+relative seek, as for a move; a browser player has no live speed control, so
+that seek only places the feed. The web polls the build on its viewer tick,
+where Android polls on its viewer refresh.
 
 Android translates provider text
 ([#643](prototype-ux.md#provider-text-translation--643)) with Google ML Kit's
@@ -392,11 +397,13 @@ differ:
   or replay (#1376), and Android's players seek every replay. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
   [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)), and so
-  do the app's ABEMA episode replays across their whole length, as Android's
-  do ([#1855](https://github.com/altendky/tachiai/issues/1855)), and live
+  do the app's ABEMA episode replays across their whole length and an ended
+  ABEMA broadcast slot's static catch-up, as a replay, as Android's do
+  ([#1855](https://github.com/altendky/tachiai/issues/1855)), and live
   Twitch channels and ABEMA's live channels and broadcast slots, over their
   window and rewind buffer (#974), as on Android. ABEMA's frame performs the
-  seek the app plans with the core, as for a replay.
+  seek the app plans with the core, as for a replay. Every feed the app
+  plays therefore seeks once its player reports a window.
 - **Readiness.** A browser feed is ready to hold, skip or save once its media
   can play and is not seeking, as for pair offsets. The web has no
   advertisement signal (#973), so it never holds or refuses a skip, scrub,
@@ -1214,15 +1221,15 @@ players for the inputs. On Android, “settling” is the pair's hold, or a move
 feed still buffering, within the settle limit. On the web it is the pair's
 `skipping` observation. On Android, “busy” is the pair's playback hold without
 a building delay. On the web it is a Timing or offset run, or the pair's move
-hold. Both pass a single live feed's side for Back to live when there is no
+hold, also without a building delay. Both pass a single live feed's side for Back to live when there is no
 position row (#1299).
 
 Both render the core's `viewer_controls` (#1304). Android passes its
 `playbackBusy` as playback busy and its pair's hold as pair busy. The web
 passes its Timing or offset run or move hold as both, and also counts a
 quality save as pair busy, because its pair refuses a Timing step or Mark
-during one; its steps then show dimmed and ignore presses. The web builds no
-delay, so it never passes a building side. Its attached feeds are those
+during one; its steps then show dimmed and ignore presses. Both pass the side
+a building delay holds. Its attached feeds are those
 `viewer_transport_mode` counts.
 
 Both ask the core's `viewer_transport_mode` which controller runs the
@@ -2746,7 +2753,7 @@ last playing relationship, else the saved seconds offset, as Android does
 without consistent timestamps. It samples a live feed's distance behind its window
 end, since its observations carry no continuous live offset, and it has no
 playback-speed or advertisement check. The web viewer has no timeline
-evidence or building delay, so it never creates a
+evidence, so it never creates a
 correspondence or restores marked timestamps: a Mark's alignment is saved as
 the seconds offset alone, as an Advance is. Android's Offset state
 description is exposed as `aria-description`.
@@ -2781,10 +2788,10 @@ target. Both then poll the held feeds with the core's settle steps and play
 again, if both feeds were playing, through the core's
 `transaction_resume_next` with each target's proof and the untouched feed's
 buffered continuation (#1328). A browser feed reports no
-timeline evidence, so its marks carry no continuity witness. Without building
-a delay (#973) a step that needs more recorded history is refused instead of
-building delay, and without an advertisement signal a mark or step
-is never refused for an advertisement. Android's Mark state descriptions are exposed as
+timeline evidence, so its marks carry no continuity witness. A step that
+needs more recorded history than a live feed holds builds the delay on both
+(#618, [above](#android-phone-and-tv)). Without an advertisement signal a
+mark or step on the web is never refused for an advertisement. Android's Mark state descriptions are exposed as
 `aria-description`, and its selected Mark as `aria-pressed`.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go

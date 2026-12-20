@@ -351,6 +351,15 @@ What is retained:
   refreshes, and reads from the buffer are not counted as network bandwidth, so
   adaptive selection is not pushed toward an unrecorded rendition. Playlists of
   any other shape are left unchanged.
+- **Web and desktop.** Since
+  [#974](https://github.com/altendky/tachiai/issues/974), a live Twitch feed's
+  buffer is byte arrays in the viewer page's own memory (the renderer's, on
+  desktop), with the same limits and rules from the shared core. The player's
+  media transport serves held segments from it and records through the same
+  admitted, bounded Twitch media requests as the player's own; no new host is
+  contacted. Nothing of it is written to storage (no IndexedDB, Cache Storage
+  or file), exported, shared or logged, and it is dropped with the feed's
+  player. Live ABEMA there has no buffer yet.
 - **iPhone and iPad.** The buffer of a live Twitch feed, and since
   [#1745](https://github.com/altendky/tachiai/issues/1745) of a live ABEMA
   channel, is in the app's own memory, with the same limits or a quarter of the memory iOS still grants the

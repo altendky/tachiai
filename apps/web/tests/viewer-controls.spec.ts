@@ -173,6 +173,33 @@ test('status changes, timing results and refusals show as brief notices that fad
   await page.waitForTimeout(500); await expect(notice).toHaveText('');
 });
 
+// #618, #974: a Timing step that would hold a live feed more than 6:00
+// behind its live point is refused with the core's words, and no feed moves.
+test('a Timing step past the 6:00 live delay limit is refused and moves no feed', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  const notice = page.locator('#viewer-notice');
+  // A plays 5:59 behind its live point; B plays at its own, so only A could
+  // make room for B to advance, by moving back.
+  await page.evaluate(() => {
+    const pair = window.pair as any, sample = pair.sample.bind(pair), moves: string[] = (window as any).moves = [];
+    pair.sample = (side: 'A' | 'B') => {
+      const value = sample(side);
+      if (!value) return value;
+      const live = { ...value, live: true, dynamic: true, seekable: true, windowStartMs: 1_000_000, liveOffsetMs: null };
+      return side === 'A' ? { ...live, positionMs: 41_000, durationMs: 400_000, defaultPositionMs: 400_000 }
+        : { ...live, positionMs: 60_000, durationMs: 60_000, defaultPositionMs: 60_000 };
+    };
+    for (const side of ['A', 'B'] as const) {
+      const player = pair.slots[side].current;
+      player.seekRelative = async () => { moves.push(side); return 'completed'; };
+    }
+  });
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  await page.getByRole('button', { name: 'Advance B · Fixture B · HLS by 5 s relative to A · Fixture A · DASH', exact: true }).click();
+  await expect(notice).toHaveText('Delay is limited to 6:00');
+  expect(await page.evaluate(() => (window as any).moves)).toEqual([]);
+});
+
 // #1328: a Timing step that resumes the pair leaves the core's resume
 // status, as Android's; a refused resume names why; and Play on a live feed
 // that fell past its oldest recorded point resumes it there with Android's

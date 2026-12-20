@@ -33,6 +33,22 @@ for (const name of ['a', 'b']) {
     throw new Error('Fixture packaging failed; install FFmpeg or set FFMPEG to its executable.');
   }
   provenance.push({ name, sha256: hash });
+  // A live channel's media as Twitch serves it (#974): MPEG-TS segments of
+  // about 2 s, muxed, in one media playlist that the app tests slide as a
+  // live window.
+  if (name === 'a') {
+    const live = resolve(output, 'media/live-ts');
+    mkdirSync(live, { recursive: true });
+    const segments = spawnSync(process.env.FFMPEG ?? 'ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y', '-i', source,
+      '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy',
+      '-f', 'hls', '-hls_time', '2', '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
+      '-hls_segment_filename', resolve(live, 'segment-%05d.ts'), resolve(live, 'media.m3u8'),
+    ], { stdio: 'inherit' });
+    if (segments.error || segments.status !== 0) {
+      throw new Error('Fixture packaging failed; install FFmpeg or set FFMPEG to its executable.');
+    }
+  }
 }
 writeFileSync(resolve(output, 'media/provenance.json'), JSON.stringify(provenance, null, 2) + '\n');
 prepareQualityFixture(root, output);

@@ -1,0 +1,125 @@
+{
+  "function": "abema_timeline_sprite_possible",
+  "description": "Whether an address may be any slot's or program's ABEMA timeline sheet (#673), for the desktop app's request relief, which sees addresses without the item they belong to. Synthetic IDs.",
+  "cases": [
+    {
+      "name": "a slot's first sheet",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": true
+    },
+    {
+      "name": "a program's later sheet",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/programs/000-00_s10_p0001/1/timeline/12000.png?width=1280&quality=50"
+      },
+      "expected": true
+    },
+    {
+      "name": "without the resizer",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/0.png"
+      },
+      "expected": false
+    },
+    {
+      "name": "not a sheet offset",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/10.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "a leading zero",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/0600.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "the prefix alone",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline"
+      },
+      "expected": false
+    },
+    {
+      "name": "another kind of item",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/series/SLOT_ID/RECORDING_1/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "another image",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/image/programs/000-00_s10_p0001/thumb001.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "another host",
+      "input": {
+        "url": "https://image.example.invalid/media/slots/SLOT_ID/RECORDING_1/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "plain HTTP",
+      "input": {
+        "url": "http://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "a port",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com:443/media/slots/SLOT_ID/RECORDING_1/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "a nested recording",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/A/B/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "a recording of other characters",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING.1/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "an invalid ID",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/-SLOT/RECORDING_1/timeline/0.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/../timeline/0.png?width=1280&quality=50"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "url": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_ID/RECORDING_1/timeline/0.png?width=1280&quality=50#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "url": ""
+      },
+      "expected": false
+    }
+  ]
+}

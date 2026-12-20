@@ -398,6 +398,19 @@ scrub preview fetches them, through the feed's own route:
 
 No redirects, cookies or disk caching; addresses are never logged.
 
+The desktop app's web viewer shows the same previews
+([#956](https://github.com/altendky/tachiai/issues/956)) under this
+approval, from the page through the provider's route. Neither host grants
+CORS, so desktop main relieves the GETs: ABEMA's with its
+`abema-timeline-sprite` rule, admitting only a sheet address the core
+admits for the slot or program it names (`abema_timeline_sprite_possible`),
+and Twitch's with the Twitch media rule that already admits replay
+storage's hosts. The page's `connect-src` adds
+`https://image.p-c2-x.abema-tv.com`; its existing `https://*.cloudfront.net`
+entry is wider than the storyboard rule, which the viewer's own check
+(`twitch_storyboard_sprite_allowed`) keeps. The plain browser build fetches
+no previews.
+
 ### Twitch storyboard hosts on imported routes — 2026-11-24
 
 On 2026-11-24 the user asked for the missing route host to be fixed so Twitch
@@ -457,7 +470,7 @@ not recorded then.
 | Date | Origin or pattern | Decision | Evidence and scope |
 | --- | --- | --- | --- |
 | 2026-10-07 | `https://*-abematv.akamaized.net` | Approved by user | One DNS label ending in `-abematv`, including the observed `linear-abematv`, `ds-vod-abematv` and gateway-selected `vod-abematv` hosts. Cached native News/replay only. |
-| 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)). |
+| 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)); also in the web page's `connect-src` for the desktop app's previews ([#956](https://github.com/altendky/tachiai/issues/956)). |
 | 2026-11-24 | Twitch storyboard host from `seekPreviewsURL` (`https://d….cloudfront.net`) | Approved by user | That video's storyboard JSON and sheets only ([#673](https://github.com/altendky/tachiai/issues/673)); not a general CloudFront approval. Playback route admits `d*.cloudfront.net` (`d` + 8–32 lowercase alphanumerics, one label) at the user's request ([#683](https://github.com/altendky/tachiai/issues/683)). |
 | 2026-12-13 | Twitch replay storage (`https://d….cloudfront.net`, `d` + 8–32 lowercase alphanumerics, one label) | Approved by user | Replay video named by that replay's own playlists only, never a live feed's ([#1658](https://github.com/altendky/tachiai/issues/1658)); not a general CloudFront approval. |
 | 2026-12-13 | `https://*.cloudfront.net` in the web page's `connect-src` (web and desktop) | Approved by user | Twitch replay video only ([#1658](https://github.com/altendky/tachiai/issues/1658#issuecomment-7682514683)). Wider than the rule: the app's own check keeps the limit. |

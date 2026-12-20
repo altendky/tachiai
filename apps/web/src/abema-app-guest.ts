@@ -20,8 +20,12 @@ import { diagnostic } from './diagnostics';
 // guest for listed broadcasts' replay lengths (#672), as Android's metadata
 // runtime reads them: guest login, profile and media token, then only
 // replayLengths; its requests log as the catalog's.
+// timeline: hears a prepared source's timeline thumbnails (#673), the
+// shared core's prefix for a replay program or a slot's catch-up, or
+// undefined. It stays in the app page for scrub previews; it is not part of
+// the packet the provider frame receives.
 export interface AbemaAppGuestOptions { signal: AbortSignal; requestMs: number; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean;
-  outcomes?: AbemaAppOutcomeCore; lengths?: boolean }
+  outcomes?: AbemaAppOutcomeCore; lengths?: boolean; timeline?: (prefix: string | undefined) => void }
 // A listed broadcast whose replay length to read.
 export interface AbemaAppReplaySlot { channelId: string; slotId: string }
 export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' |
@@ -269,6 +273,8 @@ export class AbemaAppGuest {
         method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } }, bytes(provider, 'program'));
       const metadata = this.object(body, bytes(provider, 'program'));
       const eligibility = eligibleAbemaAppReplay(provider, body, metadata, Date.now(), episodeId, scope !== undefined);
+      // The program's timeline thumbnails, as Android's bootstrap reads them.
+      const timeline = provider.abemaTimelineAnswerPrefix(body, 'program', episodeId) ?? undefined;
       this.resourceDeadline = Math.min(this.deadline, clock + (eligibility.expiresAtMs - wall));
       this.resourceExpiry = Math.min(this.expiry, eligibility.expiresAtMs); this.active();
       clearTimeout(this.timer); this.timer = setTimeout(() => this.expire(), Math.max(1, this.resourceDeadline - performance.now()));
@@ -316,7 +322,7 @@ export class AbemaAppGuest {
         clockSampleNs: ns(sample), deadlineNs: ns(end), expiresAtMs: eligibility.expiresAtMs },
       userId: context.userId, licenseUri: selected.licenseUri, requestStartedNs: ns(this.started) };
       if (JSON.stringify(result).length > 32768) throw refused();
-      this.state.phase = 'source'; return result;
+      this.state.phase = 'source'; this.options.timeline?.(timeline); return result;
     } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
   }
   // Bounded provider text (the public region page and region CDN check).
@@ -334,7 +340,7 @@ export class AbemaAppGuest {
       const provider = await loadAbemaProviderCore(); this.active();
       const context = this.#context, bearer = { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer };
       let contentType: 'channel' | 'slot' = 'channel', contentId = scope.channelId, expiresAtMs: number | null = null;
-      let playlists: AbemaAppLivePlaylists | undefined;
+      let playlists: AbemaAppLivePlaylists | undefined, timeline: string | undefined;
       if (scope.slotId !== undefined) {
         this.state.phase = 'region';
         const region = abemaAppRegion(provider, await this.text(request(provider, { kind: 'regionPage' }), bytes(provider, 'regionPage')));
@@ -346,6 +352,8 @@ export class AbemaAppGuest {
         const plan = abemaAppSlotPlan(provider, slot, scope.channelId, scope.slotId, ABEMA_APP_GUEST_ACCESS, Date.now());
         if (plan.mode === 'catch-up') {
           contentType = 'slot'; contentId = scope.slotId; playlists = plan.playlists; expiresAtMs = plan.expiresAtMs;
+          // A catch-up's timeline thumbnails, as Android's bootstrap reads them.
+          timeline = provider.abemaTimelineAnswerPrefix(slot, 'slot', scope.slotId) ?? undefined;
           this.resourceDeadline = Math.min(this.deadline, clock + (plan.expiresAtMs - wall));
           this.resourceExpiry = Math.min(this.expiry, plan.expiresAtMs); this.active();
           clearTimeout(this.timer); this.timer = setTimeout(() => this.expire(), Math.max(1, this.resourceDeadline - performance.now()));
@@ -371,7 +379,7 @@ export class AbemaAppGuest {
         clockSampleNs: ns(sample), deadlineNs: ns(end), expiresAtMs },
       userId: context.userId, licenseUri: selected.licenseUri, requestStartedNs: ns(this.started) };
       if (JSON.stringify(result).length > 32768) throw refused();
-      this.state.phase = 'source'; return result;
+      this.state.phase = 'source'; this.options.timeline?.(timeline); return result;
     } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
   }
   // A metadata guest's bearer GET of one catalog document: a series

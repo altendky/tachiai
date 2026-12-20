@@ -440,15 +440,40 @@ differ:
   transport of a feed the web cannot seek as UX-022, in the
   [UX variation register](ux-variations.md).
 
-Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
-sprite or Twitch storyboard source, and no provider replay it can scrub. The
-request, address checks, sheet layouts and sprite allowlists are the shared
-core's ([#991](https://github.com/altendky/tachiai/issues/991),
-[shared core](shared-rust-core.md#provider-responses)) for when another
-platform shows them, as are the tile at a scrub position, its pixels in a
-decoded sheet, the sheets fetched around it and the loading limits
-([#1383](https://github.com/altendky/tachiai/issues/1383)). Android keeps the
-fetching, decoding and memory cache.
+Scrub previews (#673) follow Android in the desktop app
+([#956](https://github.com/altendky/tachiai/issues/956)): while a scrub
+target is chosen on an ABEMA replay or catch-up whose preparation named its
+timeline thumbnails, or on a Twitch video, the target feed's tile shows
+above the position row with Android's border, placed by the core's
+`scrub_preview_size` and `scrub_preview_place` (a CSS pixel for a dp), and
+it goes when the scrub commits or is abandoned. A feed without previews, a
+failed request or a missing tile shows none and leaves scrubbing unchanged.
+The request, address checks, sheet layouts and sprite allowlists, the tile
+at a scrub position, its pixels in a decoded sheet, the sheets fetched
+around it and the loading limits are the shared core's
+([#991](https://github.com/altendky/tachiai/issues/991),
+[#1383](https://github.com/altendky/tachiai/issues/1383),
+[shared core](shared-rust-core.md#provider-responses)). The web reads an
+ABEMA slot's or program's prefix from the answer its guest already fetched
+(`abema_timeline_answer_prefix`), where Android's bootstrap reads it. The
+mechanisms differ: the page's own `fetch` reads each file within Android's
+limits and timeouts, without redirects, cookies or the HTTP cache, and the
+desktop app's route dispatcher sends it over the provider's route; the
+browser decodes a sheet to an `ImageBitmap` and checks the core's largest
+sheet after decoding rather than before; and the memory cache counts each
+sheet at the size of Android's 16-bit decode, so the same sheets stay
+cached, although the browser holds them at 32 bits. Lines go to the
+`TachiaiScrubPreview` tag, which the page may now write.
+
+Neither image host grants CORS. The desktop app's main process relieves
+ABEMA's sprites with a rule of their own (`abema-timeline-sprite`, by
+`abema_timeline_sprite_possible`) and Twitch's storyboard and sheets with
+its Twitch media rule, and the page's content security policy lists
+ABEMA's image host ([approval](media-origin-approvals.md#scrub-preview-image-hosts--2026-11-24)).
+The plain browser build cannot read either host, so it shows no scrub
+previews. That difference has no user approval yet and is not in the
+[UX variation register](ux-variations.md); it waits for the user's
+decision on #956.
 
 Android keeps its provider registry, each instance's stream list, the viewer
 selection, the provider text settings and the saved route profiles as the

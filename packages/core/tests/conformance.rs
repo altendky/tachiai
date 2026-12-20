@@ -1042,6 +1042,8 @@ functions! {
     abema_timeline_prefix(raw, kind, id);
     abema_timeline_sheet_url(prefix, index);
     abema_timeline_sprite_allowed(prefix, url);
+    abema_timeline_sprite_possible(url);
+    abema_timeline_answer_prefix(body_text, kind, id);
     abema_declared_media_verdict(url, manifest);
     abema_hls_request_verdict(url, playlist, key);
     abema_license_allowed(url, method, binding, media_token);

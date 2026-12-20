@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import type { TimingCore } from '../src/player';
+import { scrubSheet } from './scrub-sheet';
 
 // Twitch video (VOD) seeking in the app viewer (user decision, 2026-12-03):
 // the actual Twitch player, its media router and request filter, over owned
@@ -32,12 +33,16 @@ const positionKey = core.replayPositionKey({ providerId: 'twitch', kind: 'video'
 // `frozen` is set, its playlist stays at that newest segment, as a stalled
 // provider's.
 // unrecorded: the live channel's rewind buffer has no room for any segment.
-async function openViewer(page: Page, { storage, refuse = () => undefined, live = false, channel = {}, unrecorded = false }:
+// previews: the video's scrub previews (#673), one storyboard sheet of 5 × 6
+// tiles of 220 × 124, one per 2 s, named by an anonymous GQL answer; with
+// none, GQL fails.
+async function openViewer(page: Page, { storage, refuse = () => undefined, live = false, channel = {}, unrecorded = false, previews }:
   { storage?: string; refuse?: (name: string, asked: number) => number | undefined; live?: boolean; channel?: LiveChannel;
-    unrecorded?: boolean } = {}) {
+    unrecorded?: boolean; previews?: Buffer } = {}) {
   const origin = new URL(test.info().project.use.baseURL as string).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
   const liveMedia = fileURLToPath(new URL('../build/public/media/live-ts/', import.meta.url));
-  const requests = { media: [] as string[], refused: [] as string[], storage: [] as string[], asked: {} as Record<string, number> };
+  const requests = { media: [] as string[], refused: [] as string[], storage: [] as string[], asked: {} as Record<string, number>,
+    previews: [] as string[] };
   let liveStarted = 0;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   // Only the fixture's playlists and segments, by name; anything else is refused and counted.
@@ -73,9 +78,23 @@ async function openViewer(page: Page, { storage, refuse = () => undefined, live 
       contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4',
       body: storage && name === 'master.m3u8' ? body.toString('utf8').replace(/media_[01]\.m3u8/g, name => storage + name) : body });
   });
-  // Replay storage, with the same fixture.
+  const grant = { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'accept, content-type, client-id' };
+  await page.route('https://gql.twitch.tv/gql', route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: grant });
+    requests.previews.push('gql');
+    return previews ? route.fulfill({ status: 200, headers: grant, contentType: 'application/json', body: JSON.stringify({ data: { video: {
+      seekPreviewsURL: `https://d1m7jfoe9zdc1j.cloudfront.net/owned_dir_1/storyboards/${VIDEO}-info.json` } } }) }) : route.fulfill({ status: 500, headers: grant });
+  });
+  // Replay storage, with the same fixture, and the video's storyboard.
   await page.route('https://*.cloudfront.net/**', async route => {
     const url = new URL(route.request().url()), name = url.pathname.split('/').at(-1)!;
+    if (previews && url.pathname.startsWith('/owned_dir_1/storyboards/')) {
+      requests.previews.push(name);
+      const headers = { 'access-control-allow-origin': origin };
+      return name === `${VIDEO}-info.json` ? route.fulfill({ status: 200, headers, contentType: 'application/json', body: JSON.stringify([
+        { quality: 'high', count: 30, interval: 2, cols: 5, rows: 6, width: 220, height: 124, images: [`${VIDEO}-high-0.jpg`] }]) }) :
+        route.fulfill({ status: 200, headers, contentType: 'image/jpeg', body: previews });
+    }
     requests.storage.push(name);
     if (!MEDIA.test(name)) { requests.refused.push(name.slice(0, 40)); return route.abort(); }
     await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
@@ -85,7 +104,13 @@ async function openViewer(page: Page, { storage, refuse = () => undefined, live 
     import { createAppViewer } from '/harness/src/app-viewer.ts';
     import { TwitchProviderPlayer } from '/harness/src/twitch-provider-player.ts';
     import { mountedViewerObservation } from '/harness/src/shared-viewer.ts';
+    import { ScrubPreviewLoader } from '/harness/src/scrub-previews.ts';
+    import { loadScrubPreviewCore, twitchScrubPreviewSource } from '/harness/src/scrub-preview-sources.ts';
     const VOD = ${JSON.stringify(VOD)}, LIVE = ${JSON.stringify(LIVE)}, VIDEO = ${JSON.stringify(VIDEO)};
+    // The video's scrub previews, as the app gives a replay feed.
+    const previewCore = await loadScrubPreviewCore();
+    let selectedA;
+    const scrubPreviews = new ScrubPreviewLoader(previewCore, side => side === 'A' && selectedA === VOD ? twitchScrubPreviewSource(previewCore, VIDEO) : undefined);
     const sources = [{ id: VOD, label: 'Twitch · Rocket League · Replay', kind: 'provider' }, { id: LIVE, label: 'Virtual Japan · Live', kind: 'provider', channel: true }];
     const positions = new Map(), calls = [], players = [];
     const store = {
@@ -94,7 +119,7 @@ async function openViewer(page: Page, { storage, refuse = () => undefined, live 
       async forget(items) { calls.push(['forget', items]); for (const item of items) positions.delete(item); },
     };
     const page = new AbortController();
-    const viewer = createAppViewer({ sources,
+    const viewer = createAppViewer({ sources, scrubPreviews,
       qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },
       lifecycle: { canWatch: () => true, retire: async () => {} },
       factory: (source, core, changed) => {
@@ -119,7 +144,7 @@ async function openViewer(page: Page, { storage, refuse = () => undefined, live 
       watchSeeks: () => { const player = players.at(-1); player.surface.addEventListener('seeking', () => {
         const { positionMs, durationMs } = player.observe(); seeks.push({ positionMs, durationMs }); }); },
       plan: delta => { const value = players.at(-1).relativePlan(BigInt(delta)); return { outcome: value.outcome }; },
-      start: (A, B) => { stopped = viewer.watch({ A, B }).catch(() => {}); },
+      start: (A, B) => { selectedA = A; stopped = viewer.watch({ A, B }).catch(() => {}); },
       stop: async () => { await viewer.stop(); await stopped; } };
   ` }));
   await page.setViewportSize({ width: 900, height: 600 });
@@ -190,6 +215,51 @@ test('a Twitch video is seekable: skips and scrub move it and Start over returns
   expect(logged.join('\n')).not.toMatch(/ownedsignature|ownedopaquevalue|usher/);
 });
 
+// #673, #956: Android's scrub preview, which the desktop app's viewer shows.
+test('scrubbing a Twitch video shows its storyboard tile above the scrub bar until the scrub ends', async ({ page }) => {
+  const sheet = await scrubSheet(page, 5, 6, 220, 124);
+  const requests = await openViewer(page, { previews: sheet });
+  await watch(page, VOD, true); await shownControls(page);
+  const preview = page.locator('#scrub-preview'), bar = page.locator('#scrub');
+  await expect(preview).toBeHidden();
+  // A drag holds its pending choice until it is released.
+  const box = (await bar.boundingBox())!, y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.25, y); await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, y, { steps: 4 });
+  await expect(preview).toBeVisible();
+  expect(await preview.evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height])).toEqual([220, 124]);
+  // 16:9 and 192 px wide inside its 2 px border, centred on the pending
+  // point, above the position row and within the bottom band.
+  const shown = (await preview.boundingBox())!, row = (await page.locator('#position-row').boundingBox())!;
+  const band = (await page.locator('#bottom-bar').boundingBox())!;
+  expect([shown.width, shown.height]).toEqual([196, 112]);
+  expect(Math.abs(shown.y + shown.height - (row.y - 4))).toBeLessThanOrEqual(1);
+  expect(shown.x).toBeGreaterThanOrEqual(band.x + 8); expect(shown.x + shown.width).toBeLessThanOrEqual(band.x + band.width - 8);
+  expect(Math.abs(shown.x + shown.width / 2 - (box.x + box.width * 0.5))).toBeLessThan(12);
+  await page.mouse.up(); await settled(page);
+  await expect(preview).toBeHidden();
+  // A remote step shows the loaded sheet's tile at once; Back abandons it.
+  await shownControls(page); await bar.focus(); await page.keyboard.press('ArrowRight');
+  await expect(preview).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  await stop(page);
+  expect(requests.previews).toEqual(['gql', `${VIDEO}-info.json`, `${VIDEO}-high-0.jpg`]);
+});
+
+test('a Twitch video without previews scrubs as before', async ({ page }) => {
+  const requests = await openViewer(page);
+  await watch(page, VOD, true); await shownControls(page);
+  const before = (await observe(page)).feeds.A.positionMs;
+  await page.locator('#scrub').focus(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#position-time')).toHaveText(/^→ 0:\d\d \/ 1:00$/);
+  await expect(page.locator('#scrub-preview')).toBeHidden();
+  await page.keyboard.press('Enter'); await settled(page);
+  await expect.poll(async () => (await observe(page)).feeds.A.positionMs - before, { timeout: 10000 }).toBeGreaterThan(15000);
+  await stop(page);
+  expect(requests.previews).toEqual(['gql']);
+});
+
 // #1658: the page's own policy allows every CloudFront host, so the limit is
 // the player's check of what the video's playlists named.
 test('a Twitch video plays from any replay storage host its own playlists name', async ({ page }) => {
@@ -207,7 +277,7 @@ test('a CloudFront host not of the storage form is refused before any request', 
   const requests = await openViewer(page, { storage: 'https://other.cloudfront.net/owned/chunked/' });
   await page.evaluate(VOD => (window as any).twitchSeek.start(VOD), VOD);
   await expect.poll(() => page.evaluate(() => (window as any).twitchSeek.failure()?.media?.refusal), { timeout: 5000 }).toBe('policy');
-  expect(requests).toEqual({ media: ['master.m3u8'], refused: [], storage: [], asked: { 'master.m3u8': 1 } });
+  expect(requests).toEqual({ media: ['master.m3u8'], refused: [], storage: [], asked: { 'master.m3u8': 1 }, previews: [] });
   expect(logged.join('\n')).not.toContain('cloudfront');
 });
 

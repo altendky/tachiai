@@ -1653,7 +1653,8 @@ pub fn diagnostic_event_line(
 
 /// The tags the interface page may write through the desktop app's
 /// diagnostics bridge (#1380): the viewer's, playback's, accounts', the
-/// catalog's and the route engine's. Android's own tags are not among them.
+/// catalog's, the route engine's and the scrub previews' (#673). Android's
+/// other tags are not among them.
 #[export]
 pub fn diagnostic_page_tags() -> Vec<DiagnosticTag> {
     use DiagnosticTag as T;
@@ -1665,6 +1666,7 @@ pub fn diagnostic_page_tags() -> Vec<DiagnosticTag> {
         T::TwitchAccount,
         T::Catalog,
         T::RouteEngine,
+        T::ScrubPreview,
     ]
 }
 

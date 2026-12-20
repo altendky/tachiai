@@ -76,6 +76,19 @@ web. The mechanisms differ:
 - **The window the player sees.** Shaka's live seek range for HLS is the
   listed segments' span, so the retained segments widen it as Media3's
   window widens.
+- **A playing feed its window passes.** Both resume it where the core's
+  `stale_live_resume` says (#895): once its position and loaded media both
+  lie before the window, 5 s inside the oldest listed point (at most half the
+  window), or at its live default if it fell behind again before it played
+  since its last seek. Android asks on its poll and seeks Media3. Shaka moves
+  such a playhead itself, as soon as the window passes it and to its own
+  offsets, with no setting to leave it, so the web's Twitch player refuses
+  media position changes it did not ask for while its playhead is behind the
+  window (`stale-live-resume.ts`), asks the core on the core's player tick
+  (`native_player_tuning`) and seeks itself. A feed has played since its seek
+  when a time update finds it playing, not seeking, with media to play, as
+  Media3's `isPlaying`. Its live default is its Live action's, Shaka's live
+  edge.
 - **Diagnostics.** Android writes `TachiaiLiveRewind` lines for the
   recorder's refreshes; the web keeps the same closed counts but writes no
   such line yet.

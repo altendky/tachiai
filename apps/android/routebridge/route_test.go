@@ -27,12 +27,24 @@ const localUser = "synthetic_local_user"
 const localPassword = "synthetic_local_password"
 const localRealm = "synthetic_local_realm"
 
+// localDialWait bounds a test's dial to a route's own loopback listener. The
+// route is listening before it is returned, so the kernel completes the
+// handshake without waiting for the accept loop; the bound only has to outlast
+// a stalled CI runner, which a 1 s bound did not (#1888).
+const localDialWait = 10 * time.Second
+
+func dialLocal(t *testing.T, r *Route) net.Conn {
+	t.Helper()
+	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", r.Port()), localDialWait)
+	if err != nil {
+		t.Fatalf("Local dial failed: %v", err)
+	}
+	return c
+}
+
 func connect(t *testing.T, r *Route, target, auth string) (net.Conn, *bufio.Reader, int) {
 	t.Helper()
-	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", r.Port()), time.Second)
-	if err != nil {
-		t.Fatal("Local dial failed")
-	}
+	c := dialLocal(t, r)
 	c.SetDeadline(time.Now().Add(10 * time.Second))
 	io.WriteString(c, "CONNECT "+target+" HTTP/1.1\r\nHost: "+target+"\r\n"+auth+"\r\n")
 	reader := bufio.NewReader(c)
@@ -253,12 +265,6 @@ func TestProxyRejectsResponseWithoutFallback(t *testing.T) {
 // one answering 502 both reach the app as this route's own 502 CONNECT answer,
 // which the app classifies as route unavailability (#271).
 func TestDeadOrFailingUpstreamProxyAnswers502(t *testing.T) {
-	dead, e := net.Listen("tcp4", "127.0.0.1:0")
-	if e != nil {
-		t.Fatal(e)
-	}
-	deadAddress := dead.Addr().String()
-	dead.Close()
 	failing, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
 		t.Fatal(e)
@@ -273,11 +279,25 @@ func TestDeadOrFailingUpstreamProxyAnswers502(t *testing.T) {
 		readHeaders(bufio.NewReader(c))
 		io.WriteString(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
 	}()
-	for _, upstream := range []string{deadAddress, failing.Addr().String()} {
+	// The dead proxy's port stays held until both routes are listening, so
+	// neither the failing proxy nor a route's own listener can be given the
+	// closed port and answer in its place (#1888).
+	dead, e := net.Listen("tcp4", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer dead.Close()
+	var routes []*Route
+	for _, upstream := range []string{dead.Addr().String(), failing.Addr().String()} {
 		r, e := NewHttpProxy(httpTransport(upstream, ""), localUser, localPassword, localRealm, "example.test")
 		if e != nil {
 			t.Fatal(e)
 		}
+		defer r.Close()
+		routes = append(routes, r)
+	}
+	dead.Close()
+	for _, r := range routes {
 		c, _, status := connect(t, r, "example.test:443", localAuth())
 		c.Close()
 		r.Close()

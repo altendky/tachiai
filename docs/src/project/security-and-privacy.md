@@ -511,12 +511,16 @@ sign-in page on the device for that purpose, within these limits:
   failures without error text. Never text, URLs, sizes or coordinates.
 - **ML Kit's own log (Android).** ML Kit's native translator writes the text
   it translates, and its translation, to the device's logcat, as it does for
-  text in the video, where the user accepted it
-  ([#751](https://github.com/altendky/tachiai/issues/751)). Tachiai's own code
-  logs none of it. With a fixed Source language, text without a character of
-  that language's script, such as a typed email address under Japanese, is
-  never sent to the translator; with Auto it can be. Whether the #751
-  exception also covers sign-in pages awaits the user's decision on #1936.
+  text in the video ([#751](https://github.com/altendky/tachiai/issues/751)).
+  With a fixed Source language, text without a character of that language's
+  script, such as a typed email address under Japanese, is never sent to the
+  translator; with Auto it can be. On 2026-12-21 the user accepted this for
+  sign-in pages too
+  ([decision](https://github.com/altendky/tachiai/issues/1936#issuecomment-7924637071)),
+  expecting ML Kit to be replaced by the shared cross-platform recognizer and
+  translator ([#754](https://github.com/altendky/tachiai/issues/754)). The
+  exception covers only ML Kit's own logcat lines: Tachiai's own code still
+  never logs, stores or sends the captured or recognized text.
 
 The iPhone and iPad were the first implementation, then Android; desktop
 follows with the same rules.

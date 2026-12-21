@@ -1407,24 +1407,24 @@ url = "https://github.com/danielpaulus/go-ios/releases/download/v1.3.2/go-ios-li
 url_api = "https://api.github.com/repos/danielpaulus/go-ios/releases/assets/510375110"
 
 [[tools."github:xtool-org/xtool"]]
-version = "1.25.1"
+version = "1.26.0"
 backend = "github:xtool-org/xtool"
-specifiers = ["1.25.1"]
+specifiers = ["1.26.0"]
 
 [tools."github:xtool-org/xtool".options]
 asset_pattern = "xtool-x86_64.AppImage"
 
 [tools."github:xtool-org/xtool"."platforms.linux-x64"]
-checksum = "sha256:3e9a9e4bbdf143928b3b65f93382ecd3e6c25030c7d2698b59fd268f3e4d596e"
+checksum = "sha256:1db531d39dcc96e18d7365b990f4803b896b20bbb5c2b4c9aac4da860460f26d"
 checksum_source = "mise-versions"
-url = "https://github.com/xtool-org/xtool/releases/download/1.25.1/xtool-x86_64.AppImage"
-url_api = "https://api.github.com/repos/xtool-org/xtool/releases/assets/897449783"
+url = "https://github.com/xtool-org/xtool/releases/download/1.26.0/xtool-x86_64.AppImage"
+url_api = "https://api.github.com/repos/xtool-org/xtool/releases/assets/914865477"
 
 [tools."github:xtool-org/xtool"."platforms.linux-x64-musl"]
-checksum = "sha256:3e9a9e4bbdf143928b3b65f93382ecd3e6c25030c7d2698b59fd268f3e4d596e"
+checksum = "sha256:1db531d39dcc96e18d7365b990f4803b896b20bbb5c2b4c9aac4da860460f26d"
 checksum_source = "mise-versions"
-url = "https://github.com/xtool-org/xtool/releases/download/1.25.1/xtool-x86_64.AppImage"
-url_api = "https://api.github.com/repos/xtool-org/xtool/releases/assets/897449783"
+url = "https://github.com/xtool-org/xtool/releases/download/1.26.0/xtool-x86_64.AppImage"
+url_api = "https://api.github.com/repos/xtool-org/xtool/releases/assets/914865477"
 
 [[tools.go]]
 version = "1.27.5"

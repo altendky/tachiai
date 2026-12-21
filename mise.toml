@@ -22,7 +22,7 @@ uv = "0.14.0"
 # xtool: re-signs the unsigned iPhone build with your own Apple ID and installs
 # it over USB (#1538). Replaces Impactor's plumesign, archived upstream (#1845).
 # An AppImage; without FUSE, set APPIMAGE_EXTRACT_AND_RUN=1. Linux x86_64 only here.
-"github:xtool-org/xtool" = { version = "1.25.1", bin = "xtool", asset_pattern = "xtool-x86_64.AppImage", os = ["linux/x64"] }
+"github:xtool-org/xtool" = { version = "1.26.0", bin = "xtool", asset_pattern = "xtool-x86_64.AppImage", os = ["linux/x64"] }
 # go-ios: mounts the developer disk image and runs a userspace tunnel (no root),
 # so iOS 17+ developer services such as screenshots work from Linux (#1551).
 "github:danielpaulus/go-ios" = { version = "1.3.2", bin = "ios", asset_pattern = "go-ios-linux.zip", os = ["linux/x64"] }

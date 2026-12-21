@@ -13,6 +13,7 @@ import net.fstab.tachiai.core.AbemaAccountStart
 import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import net.fstab.tachiai.core.AbemaAccountForegroundAction
 import net.fstab.tachiai.core.AbemaSignInReturn
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.abemaAccountActionEnd
 import net.fstab.tachiai.core.abemaAccountActionStart
 import net.fstab.tachiai.core.abemaAccountExpiryWaitMs

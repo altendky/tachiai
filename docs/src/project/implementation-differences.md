@@ -352,8 +352,8 @@ from the Translate checkbox in its sign-in header, with the core's rules for
 the checkbox's text, when to capture, which recognized text to translate,
 the chips and every `TachiaiSignInText` line; the stored checkbox is the
 model's `tachiai-sign-in-settings` document in the app's encrypted records.
-Android and desktop do not have it yet: a temporary gap of #1936, not a UX
-difference. Its mechanisms:
+Desktop does not have it yet: a temporary gap of #1936, not a UX difference.
+Its mechanisms:
 
 - **Pictures.** `WKWebView.takeSnapshot` of the page's visible area, drawn
   as BGRA at the core's capture size with Core Graphics.
@@ -366,6 +366,28 @@ difference. Its mechanisms:
   page's own, dropped when the page closes or the checkbox is cleared.
 - **Chips.** Text in the video's `FrameTextChips` view, above the web view
   and covering it, with no touches and hidden from accessibility.
+
+Android translates its ABEMA sign-in page (`AbemaApprovalBrowserActivity`)
+from the same checkbox, after the heading's title, with the same core rules;
+the stored checkbox is the same document in its own encrypted record
+(`model-sign-in-settings`), read in the page's approval process. Its
+mechanisms:
+
+- **Pictures.** The `WebView` draws its visible area into a bitmap at the
+  core's capture size (the page's size in dp, as the iPhone's in points), a
+  fresh bitmap for each capture, released once it is read. `PixelCopy` would
+  also catch the chips over the page.
+- **Events.** The `WebViewClient`'s page start and finish are the core's load
+  events; its scale changes, the `WebView`'s scroll changes and its changes of
+  size are its moves. No script in the page reports anything.
+- **Recognition and translation.** ML Kit's bundled Japanese recognizer and
+  ML Kit's translator, as for text in the video, through a translator and
+  cache of the page's own, dropped when translation stops.
+- **Pausing.** Translation stops while the page's screen is paused and
+  starts again when it resumes, so nothing is captured out of sight.
+- **Chips.** Text in the video's `FrameTextLayer`, above the `WebView` in the
+  same frame, with no touches and hidden from accessibility.
+- **Logs.** Debug builds only, under the `TachiaiSignInText` logcat tag.
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).

@@ -478,8 +478,9 @@ sign-in page on the device for that purpose, within these limits:
   (`tachiai-sign-in-settings`, one boolean), which is never synced or
   exported. Nothing is captured while it is off.
 - **Captures.** While it is checked, the page as shown is captured on the
-  device: on the iPhone and iPad with WebKit's own `WKWebView` snapshot. The
-  shared core decides when: once the page has settled after loading,
+  device: on the iPhone and iPad with WebKit's own `WKWebView` snapshot, on
+  Android by the `WebView` drawing its visible area into a bitmap in memory.
+  The shared core decides when: once the page has settled after loading,
   scrolling, zooming or a change of size, and about every 2 s while nothing
   moves, at most one capture a second (`sign_in_text_schedule_*`). A capture
   is at most 1920 pixels on its long edge. A capture can show the email being
@@ -490,7 +491,7 @@ sign-in page on the device for that purpose, within these limits:
   has its own in-memory translation cache, which goes with everything else
   when the page closes or the checkbox is cleared. Text is recognized with
   the platform's existing on-device recognizer (on the iPhone the core's
-  PaddleOCR) and translated with the on-device translator into the
+  PaddleOCR, on Android ML Kit's bundled Japanese recognizer) and translated with the on-device translator into the
   provider-text target language, from the instance's Source language.
 - **No page access.** Nothing is injected into the page: no script, user
   script, message handler or bridge is added, and the page's DOM is never
@@ -508,9 +509,17 @@ sign-in page on the device for that purpose, within these limits:
   lines: the running state, whether recognition ran or was skipped, block
   and chip counts, the translation's result, and capture or recognition
   failures without error text. Never text, URLs, sizes or coordinates.
+- **ML Kit's own log (Android).** ML Kit's native translator writes the text
+  it translates, and its translation, to the device's logcat, as it does for
+  text in the video, where the user accepted it
+  ([#751](https://github.com/altendky/tachiai/issues/751)). Tachiai's own code
+  logs none of it. With a fixed Source language, text without a character of
+  that language's script, such as a typed email address under Japanese, is
+  never sent to the translator; with Auto it can be. Whether the #751
+  exception also covers sign-in pages awaits the user's decision on #1936.
 
-The iPhone and iPad are the first implementation; Android and desktop follow
-with the same rules.
+The iPhone and iPad were the first implementation, then Android; desktop
+follows with the same rules.
 
 ## ABEMA live channels on iPhone — 2026-12-15
 

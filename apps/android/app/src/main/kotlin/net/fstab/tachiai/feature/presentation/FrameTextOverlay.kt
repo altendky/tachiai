@@ -81,10 +81,17 @@ import net.fstab.tachiai.presentation.translationTargetLanguage
 // Translate text in video (#664): chips over a pane's video, each replacing
 // its source text block. The layer sits above the video surface and below the
 // pane's notice; chips stay inside the visible overlay's insets (#656) and
-// never take focus or touches.
-@UnstableApi
+// never take focus or touches. A sign-in page's translation (#1936) uses the
+// same chips over the page, with the page as their [area].
 @SuppressLint("ViewConstructor")
-internal class FrameTextLayer(context: Context, private val player: PlayerView) : FrameLayout(context) {
+internal class FrameTextLayer(
+    context: Context,
+    /** Where the sampled picture shows, in this layer's coordinates, or null while it has no size. */
+    private val area: () -> ViewerRect?,
+) : FrameLayout(context) {
+    @UnstableApi
+    constructor(context: Context, player: PlayerView) : this(context, { videoRect(player) })
+
     var insets = ViewerInsets()
         set(value) { if (field != value) { field = value; requestLayout() } }
     private var chips: List<FrameTextChip> = emptyList()
@@ -134,20 +141,11 @@ internal class FrameTextLayer(context: Context, private val player: PlayerView) 
         isFocusable = false; isClickable = false
     }
 
-    // The video surface inside the PlayerView, which is letterboxed to the video's aspect.
-    private fun videoRect(): ViewerRect? {
-        val surface = player.videoSurfaceView ?: return null
-        if (surface.width <= 0 || surface.height <= 0) return null
-        val rect = Rect(0, 0, surface.width, surface.height)
-        player.offsetDescendantRectToMyCoords(surface, rect)
-        return ViewerRect(player.left + rect.left, player.top + rect.top, rect.width(), rect.height())
-    }
-
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = MeasureSpec.getSize(widthSpec); val height = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(width, height)
         targets.clear()
-        val video = videoRect().also { measuredVideo = it }
+        val video = area().also { measuredVideo = it }
         val clear = frameTextClearArea(width, height, insets)
         chips.forEach { chip ->
             val view = views[chip.id] ?: return@forEach
@@ -178,12 +176,22 @@ internal class FrameTextLayer(context: Context, private val player: PlayerView) 
             else view.layout(placed.left, placed.top, placed.left + placed.width, placed.top + placed.height)
         }
         // The surface is laid out just before this layer; remeasure if it moved.
-        if (chips.isNotEmpty() && videoRect() != measuredVideo) post { requestLayout() }
+        if (chips.isNotEmpty() && area() != measuredVideo) post { requestLayout() }
     }
 
     private companion object {
         // White on a near-opaque panel, so the source text is replaced.
         val CHIP_STYLE = frameTextChipStyle()
+
+        // The video surface inside the PlayerView, which is letterboxed to the video's aspect.
+        @UnstableApi
+        fun videoRect(player: PlayerView): ViewerRect? {
+            val surface = player.videoSurfaceView ?: return null
+            if (surface.width <= 0 || surface.height <= 0) return null
+            val rect = Rect(0, 0, surface.width, surface.height)
+            player.offsetDescendantRectToMyCoords(surface, rect)
+            return ViewerRect(player.left + rect.left, player.top + rect.top, rect.width(), rect.height())
+        }
     }
 }
 

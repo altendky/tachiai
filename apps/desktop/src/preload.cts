@@ -32,6 +32,10 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
     if (typeof instanceId !== 'string') return;
     for (const listener of twitchListeners) { try { listener(instanceId); } catch {} }
   });
+  const glossaryListeners = new Set<() => void>();
+  ipcRenderer.on('tachiai:translation:glossary-changed', () => {
+    for (const listener of glossaryListeners) { try { listener(); } catch {} }
+  });
   contextBridge.exposeInMainWorld('tachiaiDesktop', {
     routes: {
       list: () => ipcRenderer.invoke('tachiai:routes:list'),
@@ -170,6 +174,14 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
         ipcRenderer.invoke('tachiai:translation:supports-pair', source, target, enabled),
       prepare: (source: unknown, target: unknown, enabled: unknown) => ipcRenderer.invoke('tachiai:translation:prepare', source, target, enabled),
       translate: (text: unknown, source: unknown, target: unknown) => ipcRenderer.invoke('tachiai:translation:translate', text, source, target),
+      // The sumo glossary's stored JSA names lists, and their changes (#1906).
+      glossaryLists: () => ipcRenderer.invoke('tachiai:translation:glossary-lists'),
+      subscribeGlossary: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = () => { (listener as () => void)(); };
+        glossaryListeners.add(call);
+        return () => { glossaryListeners.delete(call); };
+      },
     },
     // Structured diagnostic events for the diagnostics file (diagnostic-log.ts);
     // main formats and redacts them with the shared core.

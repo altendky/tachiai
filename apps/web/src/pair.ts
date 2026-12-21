@@ -55,6 +55,9 @@ export interface PairLifecycle {
   // A waiting channel's schedule reader (#560), when its provider has one:
   // its scheduled program now and next, or how the lookup failed.
   airing?(sourceId: string): ((signal: AbortSignal) => Promise<FeedAiringLookup>) | undefined;
+  // A provider text of this feed as shown now, display only (#643), as
+  // Android's viewerProviderText: its waiting channel's airing title.
+  providerText?(sourceId: string, text: string): string;
 }
 // A channel's scheduled program: its public title and times.
 export interface ScheduledProgram { title: string; startEpochMs: number; endEpochMs: number }
@@ -593,8 +596,11 @@ export class PairFixture {
     const answer = this.airing[side].answer;
     if (!answer) return undefined;
     const outcome = this.applyAiring(side, { kind: 'program', nowEpochMs }), pick = outcome.kind === 'program' ? outcome.pick : null;
-    const known = pick && (pick.slot === 'current' ? answer.current : answer.next);
-    return pick && known ? { title: known.title, startEpochMs: pick.program.startEpochMs, endEpochMs: pick.program.endEpochMs, now: pick.slot === 'current' } : undefined;
+    const known = pick && (pick.slot === 'current' ? answer.current : answer.next), id = this.selected[side];
+    if (!pick || !known) return undefined;
+    // Its title shows as provider text (#1906): a ready translation, or the original until one is.
+    const title = id === undefined ? known.title : this.lifecycle?.providerText?.(id, known.title) ?? known.title;
+    return { title, startEpochMs: pick.program.startEpochMs, endEpochMs: pick.program.endEpochMs, now: pick.slot === 'current' };
   }
 
   // The ticker runs only while a feed waits in an open viewer.

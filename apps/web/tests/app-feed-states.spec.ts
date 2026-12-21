@@ -430,7 +430,8 @@ async function openFeeds(page: Page) {
     const sources = [{ id: 'owned:a', label: 'Owned channel', kind: 'provider', channel: true },
       { id: 'owned:b', label: 'Owned broadcast', kind: 'provider', channel: false }];
     own.viewer = createAppViewer({ sources, qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },
-      lifecycle: { canWatch: () => true, retire: async () => {}, airing: id => own.airing?.(id) },
+      lifecycle: { canWatch: () => true, retire: async () => {}, airing: id => own.airing?.(id),
+        providerText: (id, text) => own.providerText ? own.providerText(id, text) : text },
       factory: (source, _core, changed) => {
         own.loads[source.id] = (own.loads[source.id] ?? 0) + 1;
         const step = (own.plans[source.id] ?? []).shift() ?? 'ready';
@@ -587,6 +588,29 @@ test('a waiting channel shows its next scheduled program once its schedule answe
   await expect(page.locator('#message-A span')).toContainText(`Next: Makuuchi `);
   await expect(page.locator('#message-A span')).toContainText('(in 30 min).');
   await expect(page.locator('#message-B span')).not.toContainText('Next:');
+});
+
+// #1906: the airing title shows as provider text, as Android's waiting pane:
+// the original first, and a translation once one is ready.
+test('a waiting channel shows its scheduled program\'s title as provider text once translated', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-21T02:00:00Z') });
+  await openFeeds(page);
+  await page.clock.pauseAt(new Date('2026-11-21T02:00:01Z'));
+  const start = Date.parse('2026-11-21T01:30:01Z');
+  await page.evaluate(([start]) => {
+    const own = (window as any).feedStates; own.asked = []; own.translated = false;
+    own.airing = (id: string) => id === 'owned:a' ? async () => ({ kind: 'found', current: { title: '大相撲', startEpochMs: start, endEpochMs: start + 3 * 3_600_000 }, next: null }) : undefined;
+    own.providerText = (id: string, text: string) => { own.asked.push([id, text]); return own.translated ? 'Grand Sumo' : text; };
+  }, [start]);
+  const notAiring = { stage: 'stream', phase: 'media', reason: 'channel-not-airing' };
+  await plan(page, { 'owned:a': [notAiring, notAiring] });
+  await watch(page, { A: 'owned:a', B: undefined });
+  await expect(page.locator('#message-A span')).toContainText('Scheduled now: 大相撲 ');
+  expect(await page.evaluate(() => (window as any).feedStates.asked)).toContainEqual(['owned:a', '大相撲']);
+  // The pane is read again with the waiting ticker, which shows the translation.
+  await page.evaluate(() => { (window as any).feedStates.translated = true; });
+  await page.clock.runFor(1_000);
+  await expect(page.locator('#message-A span')).toContainText('Scheduled now: Grand Sumo ');
 });
 
 test('passing failures while waiting give up after five checks and show the failure with Retry', async ({ page }) => {

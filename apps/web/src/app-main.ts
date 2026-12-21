@@ -47,6 +47,9 @@ export interface AppWatchStartup {
   // A feed's title as its viewer label shows it, display only (#643): the
   // configured stream `base`, or a chosen episode of it, `shown`.
   title?(base: AppConfiguredSource, shown: AppConfiguredSource): string;
+  // A provider text of that feed as the viewer shows it, display only
+  // (#1906): its waiting channel's airing title.
+  providerText?(base: AppConfiguredSource, shown: AppConfiguredSource, text: string): string;
 }
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.
@@ -1300,6 +1303,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       title: (base, shown) => {
         const provider = config?.providers.find(item => item.id === base.instanceId), title = streamTitle(picker!, shown, shown.service);
         return provider ? providerTexts.displayTitle(forStream(textSource(provider), base.title, base.resource.identity), shown.resource, title) : title;
+      },
+      // As Android's waiting pane (#1906): the airing title with the same
+      // stream names as the label.
+      providerText: (base, shown, text) => {
+        const provider = config?.providers.find(item => item.id === base.instanceId);
+        return provider ? providerTexts.display(text, forStream(textSource(provider), base.title, base.resource.identity, shown.resource.identity)) : text;
       },
     };
     // A start that was stopped or abandoned keeps the line its stop set.

@@ -364,6 +364,11 @@ export class BrowserAppPlayback implements AppPlayback {
             (airing): FeedAiringLookup => ({ kind: 'found', current: airing.current, next: airing.next }),
             (error): FeedAiringLookup => error instanceof AppCatalogError && error.failure === 'UNSUPPORTED' ? { kind: 'unsupported' } :
               { kind: 'failed', retryAtEpochMs: error instanceof AppCatalogError ? error.retryAtMs ?? null : null });
+        },
+        // A waiting channel's airing title, as provider text like its label (#1906).
+        providerText: (id, text) => {
+          const source = catalogue.get(id);
+          return source && startup?.providerText ? startup.providerText(collections.get(id) ?? source, source, text) : text;
         } },
       // Each feed's route run for its pane: a switch's notice and move, and
       // its automatic retry burst.

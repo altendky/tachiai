@@ -166,7 +166,8 @@ test('the translation bridge answers the app top frame only, with checked argume
     prepare: async source => { if (source === 'ko') throw Error('no'); },
     translate: async text => `en:${text}`,
   };
-  installTranslationIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, new Set([sender]), () => models);
+  const lists = [{ edition: 100_001, entries: [{ id: 900_002, source: '乙山', reading: 'おつやま', english: 'Otsuyama' }] }];
+  installTranslationIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, new Set([sender]), () => models, () => lists);
   assert.deepEqual([...handlers.keys()], Object.values(TRANSLATION_CHANNELS));
   const app = { sender, senderFrame: frame(APP_ENTRY) }, call = (channel, event, ...args) => handlers.get(channel)(event, ...args);
   assert.deepEqual(await call(TRANSLATION_CHANNELS.supportsTarget, app, 'en', true), { ok: true, value: true });
@@ -175,6 +176,8 @@ test('the translation bridge answers the app top frame only, with checked argume
   assert.deepEqual(await call(TRANSLATION_CHANNELS.prepare, app, 'ja', 'en', true), { ok: true });
   assert.deepEqual(await call(TRANSLATION_CHANNELS.prepare, app, 'ko', 'en', true), { ok: false, category: 'unavailable' });
   assert.deepEqual(await call(TRANSLATION_CHANNELS.translate, app, '相撲', 'ja', 'en'), { ok: true, value: 'en:相撲' });
+  // The glossary's stored JSA names lists (#1906).
+  assert.deepEqual(await call(TRANSLATION_CHANNELS.glossaryLists, app), { ok: true, value: lists });
   for (const [channel, event, ...args] of [
     [TRANSLATION_CHANNELS.translate, { sender, senderFrame: frame('tachiai://abema/harness/abema-app-player.html', false) }, '相撲', 'ja', 'en'],
     [TRANSLATION_CHANNELS.translate, { sender: { mainFrame: sender.mainFrame }, senderFrame: frame(APP_ENTRY) }, '相撲', 'ja', 'en'],
@@ -184,9 +187,13 @@ test('the translation bridge answers the app top frame only, with checked argume
     [TRANSLATION_CHANNELS.supportsTarget, app, 'en', 'yes'],
     [TRANSLATION_CHANNELS.supportsPair, app, 'ja', 'EN', true],
     [TRANSLATION_CHANNELS.prepare, app, 'ja', 'en', true, 'extra'],
+    [TRANSLATION_CHANNELS.glossaryLists, app, 'extra'],
+    [TRANSLATION_CHANNELS.glossaryLists, { sender, senderFrame: frame('tachiai://abema/harness/abema-app-player.html', false) }],
   ]) await assert.rejects(call(channel, event, ...args), /Refused/);
   models = undefined;
   assert.deepEqual(await call(TRANSLATION_CHANNELS.translate, app, '相撲', 'ja', 'en'), { ok: false, category: 'unavailable' });
+  // The glossary needs no engine.
+  assert.deepEqual(await call(TRANSLATION_CHANNELS.glossaryLists, app), { ok: true, value: lists });
   assert.deepEqual(calls, [['supportsTarget', 'en'], ['supportsTarget', 'zh-Hant']]);
 });
 

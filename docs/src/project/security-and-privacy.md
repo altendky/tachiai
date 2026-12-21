@@ -219,8 +219,9 @@ without a separate exception:
   the parsed names.
 - **Checking for a new names list**
   ([#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7776082932),
-  user decision 2026-12-16). While the app runs, Android and the iPhone
-  ([#1796](https://github.com/altendky/tachiai/issues/1796)) check the same
+  user decision 2026-12-16). While the app runs, Android, the iPhone
+  ([#1796](https://github.com/altendky/tachiai/issues/1796)) and the desktop
+  app ([#1906](https://github.com/altendky/tachiai/issues/1906)) check the same
   public JSA pages themselves about once a day: the six English banzuke requests,
   then profile pages only for new or renamed rikishi, at most 120 per check.
   Requests go directly over the device's normal network to
@@ -228,11 +229,12 @@ without a separate exception:
   least 1.5 s apart, with the core's generic User-Agent (no app, device,
   account or personal details), no cookies (with a process-wide cookie
   handler installed, Android makes no request; the iPhone's requests have no
-  cookie storage), no redirects or caches, small timeouts and at most 1 MiB per answer. Answers are read only by
+  cookie storage, and the desktop's use a session of their own without
+  cookies or credentials), no redirects or caches, small timeouts and at most 1 MiB per answer. Answers are read only by
   the core's parsers in memory; pages are never stored or logged. Only the
   names-only lists (rikishi id, kanji, kana, official romaji, basho) are
   stored, in the app's no-backup storage (on the iPhone, Application Support
-  excluded from backups), for at most the two most recent
+  excluded from backups; on desktop, the system's cache directory), for at most the two most recent
   basho. The check's time and failure count are stored beside them. A failed
   check is quiet and backs off from 1 h to a day. Debug builds log only the
   check's result, request count and duration; never URLs, names or answers.

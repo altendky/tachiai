@@ -18,6 +18,7 @@ import type { DesktopStartupFailure, Text } from '../../../build/core/node/tachi
 import { coreDirectory, loadCore, loadModel, useModelDirectory, type TachiaiCore, type TachiaiModel } from './core.js';
 import { DIAGNOSTIC_LOG_DIRECTORY, DiagnosticLog, installDiagnosticIpc } from './diagnostic-log.js';
 import { inspectionPort } from './inspection.js';
+import { electronJsaNamesFetch, JsaNamesStorage, JsaNamesUpdates } from './jsa-names.js';
 import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
 import { PairOffsetStore } from './pair-offset-store.js';
@@ -27,7 +28,7 @@ import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.j
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { TextEngine } from './text-engine.js';
-import { electronModelFetch, installTranslationIpc } from './translation-ipc.js';
+import { electronModelFetch, installTranslationIpc, TRANSLATION_GLOSSARY_CHANGED } from './translation-ipc.js';
 import { TranslationModels } from './translation-models.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
@@ -85,6 +86,9 @@ const modelCache = () => !app.isPackaged
 // Models are fetched from Mozilla only by packaged builds, or by an
 // unpackaged run that asks, so tests never reach Mozilla.
 const modelFetch = app.isPackaged || process.env.TACHIAI_DESKTOP_MODEL_FETCH === '1';
+// The JSA names list is checked only by packaged builds, or by an unpackaged
+// run that asks, so tests never reach the JSA (#1906).
+const jsaNamesFetch = app.isPackaged || process.env.TACHIAI_DESKTOP_JSA_NAMES_FETCH === '1';
 // Routing tests only: provider hosts under .test, and loopback through the
 // dispatcher, so a fixture can observe direct connections.
 const routeFixture = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE === '1';
@@ -143,6 +147,8 @@ const windowsShown = new WeakMap<WebContents, WindowShown>();
 let approvals: AbemaApprovalBrowsers | undefined;
 let accounts: AbemaAccounts | undefined;
 let playbackAccounts: AbemaPlaybackAccounts | undefined;
+// The JSA names list's checks while the app window is shown (#1906).
+let jsaNames: JsaNamesUpdates | undefined;
 // Ends every ABEMA sign-in and closes its window, so it never outlives the app.
 const closeAccounts = () => { playbackAccounts?.close(); accounts?.close(); approvals?.close(); };
 
@@ -199,14 +205,18 @@ function createWindow(target: Session, title: string): BrowserWindow {
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
   appWindows.add(contents);
-  const shown = new WindowShown(window, value => { if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, value); },
-    process.platform === 'darwin' ? macAppHidden : undefined);
+  const shown = new WindowShown(window, value => {
+    // As Android checks the JSA names list while resumed and the iPhone while not in the background.
+    if (value) jsaNames?.resume(); else jsaNames?.pause();
+    if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, value);
+  }, process.platform === 'darwin' ? macAppHidden : undefined);
   windowsShown.set(contents, shown);
+  if (shown.shown()) jsaNames?.resume();
   // The default menu's DevTools shortcut, kept for unpackaged runs (app-menu.ts).
   if (development) contents.on('before-input-event', (event, input) => {
     if (devToolsShortcut(input, process.platform)) { event.preventDefault(); contents.toggleDevTools(); }
   });
-  contents.once('destroyed', () => { shown.close(); appWindows.delete(contents); if (appWindows.size === 0) closeAccounts(); });
+  contents.once('destroyed', () => { shown.close(); appWindows.delete(contents); if (appWindows.size === 0) { closeAccounts(); jsaNames?.pause(); } });
   void window.loadURL(APP_ENTRY);
   return window;
 }
@@ -338,8 +348,19 @@ if (!app.requestSingleInstanceLock()) {
     const textEngine = new TextEngine(textEnginePath, () => models?.engineEnded());
     const modelSession = session.fromPartition('tachiai-translation-models', { cache: false });
     hardenSession(modelSession, core);
+    // The sumo glossary's JSA names lists (#1906), checked over a session of
+    // their own like the models; the page reads them when told they changed.
+    if (jsaNamesFetch) {
+      const jsaNamesSession = session.fromPartition('tachiai-jsa-names', { cache: false });
+      hardenSession(jsaNamesSession, core);
+      jsaNames = new JsaNamesUpdates(core, new JsaNamesStorage(core, join(modelCache(), 'jsa-names')),
+        electronJsaNamesFetch(options => net.request(options), jsaNamesSession, core.jsaNamesUpdateLimits()), () => {
+          for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(TRANSLATION_GLOSSARY_CHANGED);
+        }, development ? line => { process.stderr.write(`${line}\n`); } : undefined);
+    }
     installTranslationIpc(ipcMain, appWindows, () => !textEngine.available ? undefined : models ??= new TranslationModels(core, modelCache(),
-      modelFetch ? electronModelFetch(options => net.request(options), modelSession) : () => Promise.reject(Error('unavailable')), textEngine));
+      modelFetch ? electronModelFetch(options => net.request(options), modelSession) : () => Promise.reject(Error('unavailable')), textEngine),
+    () => jsaNames?.lists ?? []);
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     requestFailed = (url, error) => routes.observeError(url, error);
     // Only the dispatcher's own proxy challenge is answered (credentials()),
@@ -354,6 +375,7 @@ if (!app.requestSingleInstanceLock()) {
     let stopping = false;
     app.on('will-quit', event => {
       closeAccounts();
+      jsaNames?.pause();
       textEngine.stop();
       if (stopping || !routes.active) return;
       stopping = true; event.preventDefault();

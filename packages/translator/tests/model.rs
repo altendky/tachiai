@@ -51,3 +51,17 @@ fn translates_japanese_to_english() {
         Err(TextTranslatorError::Unloaded)
     );
 }
+
+/// Two models at once in one process, as the desktop's text engine holds
+/// when it translates through English (#950): each loads and translates.
+#[test]
+#[ignore = "needs a downloaded model (TACHIAI_TRANSLATOR_MODELS)"]
+fn two_models_load_and_translate_together() {
+    let first = TextTranslator::new(files()).expect("the first model loads");
+    let second = TextTranslator::new(files()).expect("the second model loads");
+    let texts = vec!["大相撲チャンネル".to_owned()];
+    assert!(first.translate(texts.clone()).unwrap()[0].contains("Sumo"));
+    assert!(second.translate(texts.clone()).unwrap()[0].contains("Sumo"));
+    first.unload();
+    assert!(second.translate(texts).unwrap()[0].contains("Sumo"));
+}

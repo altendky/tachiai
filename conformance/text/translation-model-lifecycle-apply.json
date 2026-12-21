@@ -1,6 +1,6 @@
 {
   "function": "translation_model_lifecycle_apply",
-  "description": "The shared translator's models on a device (the iPhone's BergamotEngine; #950, #991): the records list is fetched once at a time while a switch is on, used for a week and tried again five minutes after a failure; a set is downloaded once at a time while a switch is on, and a pair whose download failed (it started it or waited for it) downloads nothing for five minutes, a preparation refused meanwhile not holding it again (#1872); at most two sets stay loaded, the least recently used unloaded first, and a set removed from storage is unloaded.",
+  "description": "The shared translator's models on a device (the iPhone's BergamotEngine; #950, #991): the records list is fetched once at a time while a switch is on, used for a week and tried again five minutes after a failure; a set is downloaded once at a time while a switch is on, and a pair whose download failed (it started it or waited for it) downloads nothing for five minutes, a preparation refused meanwhile not holding it again (#1872); at most two sets stay loaded, the least recently used unloaded first, a set removed from storage is unloaded, and every loaded set is forgotten when the engine holding them ends (the desktop text engine process, #950).",
   "cases": [
     {
       "name": "no stored list: fetched once while a switch is on, a second caller waits, then kept for a week",
@@ -911,6 +911,60 @@
           "directories": [
             "translation-models/ja-en/3.1-base-memory"
           ]
+        },
+        {
+          "kind": "load",
+          "step": "load"
+        }
+      ]
+    },
+    {
+      "name": "an ended engine unloads every set, loaded again when next needed",
+      "input": {
+        "state": {
+          "$call": "translation_model_lifecycle_new",
+          "input": {}
+        },
+        "operations": [
+          {
+            "kind": "loaded",
+            "directory": "translation-models/ja-en/3.1-base"
+          },
+          {
+            "kind": "loaded",
+            "directory": "translation-models/en-de/3.0-base"
+          },
+          {
+            "kind": "engineEnded"
+          },
+          {
+            "kind": "engineEnded"
+          },
+          {
+            "kind": "load",
+            "directory": "translation-models/ja-en/3.1-base"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "unload",
+          "directories": []
+        },
+        {
+          "kind": "unload",
+          "directories": [
+            "translation-models/ja-en/3.1-base",
+            "translation-models/en-de/3.0-base"
+          ]
+        },
+        {
+          "kind": "unload",
+          "directories": []
         },
         {
           "kind": "load",

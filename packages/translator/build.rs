@@ -314,6 +314,7 @@ fn main() {
         marian,
     };
     generate(&paths);
+    windows_headers(&out);
 
     pcre2(&paths);
     ssplit(&paths);
@@ -326,12 +327,24 @@ fn main() {
         YAML,
         &[],
     );
+    // Pathie's UTF-8 file streams, which Marian does not use, build on
+    // Windows only against GCC's C++ library; the desktop's Windows build
+    // (#950) uses LLVM's, so they are left out there.
+    let pathie: Vec<&str> = if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        PATHIE
+            .iter()
+            .copied()
+            .filter(|file| !matches!(*file, "pathie_ifstream.cpp" | "pathie_ofstream.cpp"))
+            .collect()
+    } else {
+        PATHIE.to_vec()
+    };
     third_party(
         &paths,
         arch,
         "tachiai_bergamot_pathie",
         &paths.third_party.join("pathie-cpp/src"),
-        PATHIE,
+        &pathie,
         &[paths.third_party.join("pathie-cpp/include")],
     );
     ruy(&paths, arch);
@@ -340,6 +353,20 @@ fn main() {
     }
     marian_library(&paths, arch);
     translator(&paths, arch);
+    // The system libraries Pathie needs that an executable (the desktop
+    // text engine, #950) does not link by default. The Apple apps' package
+    // links iconv for their library itself.
+    match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => println!("cargo:rustc-link-lib=iconv"),
+        // Pathie's Windows paths: the shell's path and known-folder
+        // functions and the user name.
+        Ok("windows") => {
+            for library in ["shlwapi", "shell32", "ole32", "advapi32"] {
+                println!("cargo:rustc-link-lib={library}");
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The files CMake would configure: Marian's version and build information,
@@ -399,6 +426,19 @@ fn generate(paths: &Paths) {
     );
 }
 
+/// Windows only: the sources name `Windows.h` and `WinBase.h` as MSVC's
+/// headers are spelled; a cross build's mingw-w64 headers are lowercase on a
+/// case-sensitive file system, so these forward to them (#950).
+fn windows_headers(out: &Path) {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let headers = out.join("windows-headers");
+    fs::create_dir_all(&headers).expect("windows-headers");
+    write(&headers.join("Windows.h"), "#include <windows.h>\n");
+    write(&headers.join("WinBase.h"), "#include <winbase.h>\n");
+}
+
 fn write(path: &Path, contents: &str) {
     if fs::read_to_string(path).ok().as_deref() != Some(contents) {
         fs::write(path, contents).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -422,6 +462,9 @@ fn base(cpp: bool) -> cc::Build {
         .warnings(false)
         .cargo_warnings(false)
         .flag_if_supported("-w");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        build.include(PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR")).join("windows-headers"));
+    }
     let profile_opt = env::var("OPT_LEVEL").unwrap_or_default();
     if !matches!(profile_opt.as_str(), "2" | "3" | "s" | "z") {
         build.opt_level(2);
@@ -598,6 +641,10 @@ fn translator(paths: &Paths, arch: Arch) {
     let mut build = base(true);
     marian_definitions(&mut build, arch);
     marian_includes(&mut build, paths);
+    let sources = translator_sources(paths);
+    if sources != paths.inference.join("src/translator") {
+        build.include(sources.parent().expect("the translator sources' parent"));
+    }
     build
         .std("gnu++17")
         .include(&paths.inference)
@@ -607,7 +654,53 @@ fn translator(paths: &Paths, arch: Arch) {
         .define("PCRE2_STATIC", None)
         .file("shim/translator.cpp");
     for file in TRANSLATOR {
-        build.file(paths.inference.join("src/translator").join(file));
+        build.file(sources.join(file));
     }
     build.compile("tachiai_bergamot_translator");
+}
+
+/// The directory of Bergamot's translator sources to compile. On Windows,
+/// a copy whose `aligned.h` takes Windows' aligned allocation on any
+/// Windows compiler rather than only on Microsoft's: upstream gives
+/// MinGW `posix_memalign`, which Windows lacks (#950). Elsewhere the
+/// pinned sources as they are.
+fn translator_sources(paths: &Paths) -> PathBuf {
+    let original = paths.inference.join("src/translator");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return original;
+    }
+    let copy = paths.generated.join("windows/translator");
+    fs::create_dir_all(&copy).expect("the Windows translator sources");
+    for entry in fs::read_dir(&original).expect("the translator sources") {
+        let entry = entry.expect("a translator source");
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !(name.ends_with(".cpp") || name.ends_with(".h")) {
+            continue;
+        }
+        let mut text =
+            fs::read_to_string(entry.path()).unwrap_or_else(|error| panic!("{name}: {error}"));
+        if name == "aligned.h" {
+            let windows = [
+                (
+                    "#ifdef _MSC_VER\n      mem_ = static_cast<T*>(_aligned_malloc",
+                    "#ifdef _WIN32\n      mem_ = static_cast<T*>(_aligned_malloc",
+                ),
+                (
+                    "#ifdef _MSC_VER\n      _aligned_free(mem_);",
+                    "#ifdef _WIN32\n      _aligned_free(mem_);",
+                ),
+                (
+                    "#include <new>\n",
+                    "#include <new>\n#ifdef _WIN32\n#include <malloc.h>\n#endif\n",
+                ),
+            ];
+            for (from, to) in windows {
+                assert!(text.contains(from), "aligned.h no longer has {from:?}");
+                text = text.replacen(from, to, 1);
+            }
+        }
+        write(&copy.join(&*name), &text);
+    }
+    copy
 }

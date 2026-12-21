@@ -11,6 +11,7 @@ import { catalogAccessExplanation, catalogCapabilities, loadCatalogCore, metadat
 import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
 import { ReplayLengthCache } from './app-collection-episodes';
+import { forStream, type ProviderTextSource, type ProviderTextTranslation } from './app-provider-text';
 
 type Entry = AppCatalogEntry;
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
@@ -120,6 +121,9 @@ export class AppStreamDiscovery {
   private privacy?: number;
   private search = '';
   private dismissed?: string;
+  // Display-only translation of the listing's provider text (#643, #950),
+  // as Android's StreamManagementScreen shows it; none in a browser.
+  providerText?: Pick<ProviderTextTranslation, 'display' | 'displayTitle'>;
   // The shared core, once loaded.
   private core?: CatalogCore;
   private coreFailed = false;
@@ -497,7 +501,14 @@ export class AppStreamDiscovery {
       const label = node('span', say(core, { kind: 'searchStreams' })); label.setAttribute('aria-hidden', 'true'); field.append(label, box); controls.append(field);
     }
     container.append(controls);
-    const heading = shown.heading ?? (shown.query.search !== null ? say(core, { kind: 'searchResults' }) : undefined);
+    // A browsed parent's groups and children are its stream's text (#1771).
+    const translation = this.providerText, textSource: ProviderTextSource = { service: provider.service, instance: provider.id, streamNames: [] };
+    const browsed = forStream(textSource, shown.title ?? undefined, shown.query.parent?.identity);
+    // A child list's heading ends with its parent's title, shown as provider text.
+    const childHeading = translation && shown.heading !== null && shown.title !== null && shown.query.parent && shown.heading.endsWith(shown.title)
+      ? shown.heading.slice(0, shown.heading.length - shown.title.length) + translation.displayTitle(textSource, appResource(shown.query.parent), shown.title)
+      : shown.heading;
+    const heading = childHeading ?? (shown.query.search !== null ? say(core, { kind: 'searchResults' }) : undefined);
     if (shown.backLabel) {
       // Android's page header for a child list: Back, then its heading.
       const header = node('div', undefined, 'discovery-header'), back = button('', () => { this.back(); }); back.append(icon(BACK));
@@ -508,7 +519,7 @@ export class AppStreamDiscovery {
     if (shown.query.parent && shown.groups.length) {
       const box = node('div', undefined, 'discovery-controls child-groups'), list = node('div'); list.setAttribute('role', 'tablist');
       for (const group of shown.groups) {
-        const tab = button(group.title, () => this.send({ kind: 'childGroup', group: group.id })); tab.setAttribute('role', 'tab');
+        const tab = button(translation?.display(group.title, browsed) ?? group.title, () => this.send({ kind: 'childGroup', group: group.id })); tab.setAttribute('role', 'tab');
         tab.setAttribute('aria-selected', String(group.id === shown.group)); tab.disabled = session.saving; list.append(tab);
       }
       box.append(list); container.append(box);
@@ -522,9 +533,10 @@ export class AppStreamDiscovery {
       const identity = `${entry.resource.kind}|${entry.resource.identity}|${entry.resource.intent}`;
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
       const details = node('span', undefined, 'row-details'); details.append(node('small', entryDetails(core, entry)));
-      copy.append(node('strong', entry.title), details);
+      const shownTitle = translation?.displayTitle(browsed, entry.resource, entry.title) ?? entry.title;
+      copy.append(node('strong', shownTitle), details);
       if (children && copy instanceof HTMLButtonElement) {
-        copy.type = 'button'; copy.setAttribute('aria-label', say(core, { kind: 'browse', title: entry.title })); copy.setAttribute('aria-description', children.label);
+        copy.type = 'button'; copy.setAttribute('aria-label', say(core, { kind: 'browse', title: shownTitle })); copy.setAttribute('aria-description', children.label);
         focusKey(copy, 'discovery-browse:' + identity);
         copy.onclick = () => this.children(entry.resource);
         copy.disabled = busy;
@@ -533,7 +545,7 @@ export class AppStreamDiscovery {
       const already = configured.some(stream => stream.entry.key.kind === item.key.kind && stream.entry.key.identity === item.key.identity &&
         stream.entry.key.intent === item.key.intent);
       const add = focusKey(button('', () => this.send({ kind: 'add', entry: item })), 'discovery-add:' + identity); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
-      add.setAttribute('aria-label', say(core, { kind: 'addStream', title: entry.title }));
+      add.setAttribute('aria-label', say(core, { kind: 'addStream', title: shownTitle }));
       add.setAttribute('aria-description', say(core, { kind: already ? 'alreadyAdded' : 'notAdded' }));
       add.disabled = already || configured.length >= session.setup.maxStreams || busy;
       row.append(copy, add); container.append(row);

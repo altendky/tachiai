@@ -188,4 +188,18 @@ final class RecordMoveTests: XCTestCase {
         XCTAssertFalse(exists(retired))
         XCTAssertEqual(kept, [])
     }
+
+    /// The Share extension takes the records only from the group, and only
+    /// once the app has moved them there; before that it creates nothing.
+    func testTheShareExtensionFindsTheRecordsOnlyOnceMoved() throws {
+        XCTAssertNil(RecordLocation.share(group: nil))
+        let container = root.appending(path: "container")
+        let group = AppGroup(identifier: "group.test", container: container)
+        XCTAssertNil(RecordLocation.share(group: group))
+        XCTAssertFalse(exists(container))
+
+        let moved = container.appending(path: "Library/Application Support/records")
+        try FileManager.default.createDirectory(at: moved, withIntermediateDirectories: true)
+        XCTAssertEqual(RecordLocation.share(group: group)?.directory.path, moved.path)
+    }
 }

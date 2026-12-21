@@ -79,6 +79,16 @@ writes after the move are kept where it wrote them and reported, never
 removed. Each launch writes where they are to the
 device's log (`TachiaiRecordStorage`, statuses and counts only).
 
+The app and its Share extension change the same records, each in its own
+process. Every change (a write, an update, a deletion or a clearing mark)
+holds a lock on the file beside the directory (`records.lock`, which the move
+also holds) from its read to its write, so neither loses the other's change
+and a record's first key is made once. It is held only while one change is
+made, never across a suspension: iOS ends an app that is suspended while it
+holds a lock on a file in a shared container. Reads take no lock, since each
+file is replaced whole. The extension uses the records only once the app has
+moved them, and never moves or creates them itself.
+
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
 unit tests use a stand-in for it. The app stores its routes, its Twitch and
 ABEMA accounts, each provider's streams and the feeds' choices. A write never replaces a record

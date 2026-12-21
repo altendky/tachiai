@@ -5,7 +5,9 @@ import TachiaiCore
 // Stored records, as Android's PrivateSecretStore keeps them: one AES-256-GCM
 // file per record under its own key, outside backups, replaced atomically.
 // A record that cannot be read is an error; only an absent file is no record.
-// Nothing here logs, falls back to plaintext or resets a record.
+// Nothing here logs, falls back to plaintext or resets a record. The iPhone
+// app and its Share extension keep the same records (#1841), so each change
+// holds a lock on a file that both processes open.
 
 /// One stored record: its name, which is its file, key and binding, and the
 /// largest content it may hold.
@@ -72,7 +74,14 @@ public protocol RecordKeys: Sendable {
     func delete(_ name: String) throws(RecordError)
 }
 
-/// Reads and writes records in one directory, one operation at a time.
+/// Reads and writes records in one directory, one operation at a time. A
+/// change (a write, an update, a deletion or a clearing mark) also takes turns
+/// with the other processes that keep records there: it holds a lock on the
+/// file beside the directory (`<directory>.lock`, the one `RecordMove` holds
+/// while it moves them) from its read to its write, and never across a
+/// suspension, since iOS ends an app that is suspended while it holds a lock
+/// on a file in a shared container. A read takes no lock: each file is
+/// replaced whole by a rename.
 public actor RecordStore {
     private static let version: UInt8 = 1
     // The version, the nonce and the authentication tag.
@@ -105,6 +114,8 @@ public actor RecordStore {
     /// Replaces the record. An interrupted write leaves the earlier one, and
     /// a stored record whose key is gone is never written over.
     public func write(_ content: Data, to record: Record) throws(RecordError) {
+        let lock = try lockChanges()
+        defer { close(lock) }
         try write(content, to: record, replacing: false)
     }
 
@@ -117,6 +128,8 @@ public actor RecordStore {
         _ record: Record, replacing: Bool = false,
         _ change: @Sendable (Result<Data?, RecordError>) throws -> (Data?, T)
     ) throws -> T {
+        let lock = try lockChanges()
+        defer { close(lock) }
         let stored: Result<Data?, RecordError>
         do throws(RecordError) { stored = .success(try read(record)) } catch {
             guard replacing else { throw error }
@@ -153,6 +166,8 @@ public actor RecordStore {
 
     /// Removes the record and then its key, so a later read finds no record.
     public func delete(_ record: Record) throws(RecordError) {
+        let lock = try lockChanges()
+        defer { close(lock) }
         try files {
             for url in [file(record), temporaryFile(record)] where FileManager.default.fileExists(atPath: url.path) {
                 try FileManager.default.removeItem(at: url)
@@ -171,6 +186,8 @@ public actor RecordStore {
     /// Marks `record` as being cleared, or as cleared.
     func setClearing(_ record: Record, _ clearing: Bool) throws(RecordError) {
         if clearing { clearings.insert(record.name) }
+        let lock = try lockChanges()
+        defer { close(lock) }
         try files {
             let mark = clearingFile(record)
             if clearing {
@@ -196,6 +213,27 @@ public actor RecordStore {
     private func clearingFile(_ record: Record) -> URL { directory.appendingPathComponent("\(record.name).clearing") }
     // Ties a file to its name: one record's file cannot stand in for another's.
     private func binding(_ record: Record) -> Data { Data("net.fstab.tachiai:\(record.name):v1".utf8) }
+
+    /// Waits for the other processes' changes and holds theirs off until the
+    /// returned descriptor is closed. Its file is created beside the
+    /// directory, which a change need not create.
+    private func lockChanges() throws(RecordError) -> Int32 {
+        let parent = directory.deletingLastPathComponent()
+        let descriptor: Int32 = try files {
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+            let descriptor = open(
+                parent.appendingPathComponent(directory.lastPathComponent + ".lock").path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+            guard descriptor >= 0 else { throw RecordError.fileUnavailable }
+            return descriptor
+        }
+        while flock(descriptor, LOCK_EX) != 0 {
+            guard errno == EINTR else {
+                close(descriptor)
+                throw .fileUnavailable
+            }
+        }
+        return descriptor
+    }
 
     private func readEnvelope(_ record: Record) throws(RecordError) -> Data? {
         try files {

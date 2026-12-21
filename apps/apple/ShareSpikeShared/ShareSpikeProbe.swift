@@ -80,10 +80,12 @@ enum ShareSpikeProbe {
         if let team = teamIdentifier() { groupCandidates.append("\(signedGroup).\(team)") }
         groupCandidates.append(signedGroup)
         var container: URL?
+        var containerGroup: String?
         for group in groupCandidates {
             if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
                 note("group \(group): container OK")
                 container = url
+                containerGroup = group
                 break
             }
             note("group \(group): container NONE")
@@ -132,6 +134,17 @@ enum ShareSpikeProbe {
         }
         note("keychain shared item write/read: \(report.keychainItem)")
         note("\(side.other.rawValue)'s keychain item: \(report.otherKeychain)")
+
+        // The App Group as a Keychain access group: iOS adds an app's
+        // application groups to its Keychain access groups, and xtool signs
+        // keychain-access-groups with each target's own bundle id only.
+        if let containerGroup {
+            let marker = "\(side.rawValue) \(Date().ISO8601Format())"
+            note("keychain via app group write/read: \(writeAndRead(account: side.rawValue, group: containerGroup, marker: marker))")
+            note("\(side.other.rawValue)'s keychain item via app group: \(read(account: side.other.rawValue, group: containerGroup))")
+        } else {
+            note("keychain via app group: FAIL (no container group)")
+        }
         note("done")
         return report
     }

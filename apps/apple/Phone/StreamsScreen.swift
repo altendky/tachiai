@@ -43,8 +43,11 @@ struct StreamsScreen: View {
         pages.clearAbemaSignIn = { await AbemaSignInBrowser.clear($0) }
         return pages
     }
-    private static let records = RecordStore(
-        directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())
+    /// In the App Group, which the records are moved to first (#1841).
+    private static let records: RecordStore = {
+        let location = RecordLocation.app()
+        return RecordStore(directory: location.directory, keys: location.keys)
+    }()
     private static let engines = RouteEngineOwner(bridge: NativeRoutes())
     private static let routes = ProviderRoutes(records: records, owner: engines, failures: Failures(Viewing.journals))
 

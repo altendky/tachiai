@@ -18,6 +18,7 @@ the common Tachiai UX.
 | `Phone/` | The iPhone and iPad app's screens, used the same way |
 | `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in the iPhone and iPad app and the host's tests |
 | `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens |
+| `Phone.entitlements` | The iPhone and iPad app's App Group, which CI's device build signs ad hoc |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, routes, what the screens show, and playback, with their unit tests |
 | `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`, with the synthetic captions `frame-text-*.jpg` for the [text recognizer speed check](#text-recognizer-speed-check); no other app contains any |
 | `build/routebridge/apple` (generated) | `Routebridge.xcframework`, the Go route bridge for iPhone and iPad, and the notices of what it links |
@@ -56,11 +57,27 @@ build dependency.
 
 `RecordStore` keeps each record as Android does: one AES-256-GCM file per
 record, under its own key and bound to its name, replaced atomically. The
-files are in the app's Application Support directory, which is excluded from
-backups. The keys are Keychain items for this device only, usable from the
-first unlock after a restart. A missing key, a key that cannot be used now and
-an unreadable file are three different errors; none of them resets or replaces
-the record. Only an absent file means that nothing is stored.
+files are in a directory excluded from backups. The keys are Keychain items for
+this device only, usable from the first unlock after a restart. A missing key,
+a key that cannot be used now and an unreadable file are three different
+errors; none of them resets or replaces the record. Only an absent file means
+that nothing is stored.
+
+The iPhone app keeps them in its App Group, so that a Share extension can read
+them too ([#1841](https://github.com/altendky/tachiai/issues/1841)): the files in the
+group's container (`Library/Application Support/records`) and the keys in the
+group's Keychain access group. `AppGroup` finds the group's name from the
+app's bundle identifier, since the tool that re-signs the app renames both
+(xtool's `XTL-<id>.` prefix). `RecordLocation` moves the records there once
+from the app's own Application Support and default Keychain group: it copies
+the keys and then the files and reads each copy back, a rename commits the
+move, and only then are the old ones removed: the directory renamed aside
+first, and each key only once its copy holds the same key. An interrupted move
+is made again at the next launch. Without the group, or when the move fails,
+the records stay where they were. Records that a build without the group
+writes after the move are kept where it wrote them and reported, never
+removed. Each launch writes where they are to the
+device's log (`TachiaiRecordStorage`, statuses and counts only).
 
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
 unit tests use a stand-in for it. The app stores its routes, its Twitch and
@@ -536,7 +553,9 @@ The `apple-device` job in `.github/workflows/ci.yml` builds the Simulator and
 device slices of its platform, runs the unit and UI tests on an iPhone or Apple TV
 Simulator and compiles an unsigned device build, checking that
 the app bundles the notices unchanged. Nothing is
-signed or installed on hardware.
+signed with a certificate or installed on hardware. The iPhone build is
+signed ad hoc with `Phone.entitlements`, so that the tool that re-signs it
+registers the app's App Group.
 
 The iPhone job also uploads that build as an unsigned `.ipa`
 (`tachiai-ios-unsigned-<commit>`, kept 7 days) for sideloading (#1538). On

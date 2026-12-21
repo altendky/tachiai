@@ -118,6 +118,9 @@ pub enum DiagnosticTag {
     ExperimentAbemaSource,
     /// Android's debug opaque broker's native playback (`TachiaiAbemaPlayback`, #1380).
     ExperimentAbemaPlayback,
+    /// The iPhone's record storage: where its records are kept and their move
+    /// into its App Group (`TachiaiRecordStorage`, #1841). Android has none.
+    RecordStorage,
 }
 
 impl DiagnosticTag {
@@ -171,6 +174,7 @@ impl DiagnosticTag {
             Self::ExperimentAbemaWeb => "TachiaiAbemaWeb",
             Self::ExperimentAbemaSource => "TachiaiAbemaSource",
             Self::ExperimentAbemaPlayback => "TachiaiAbemaPlayback",
+            Self::RecordStorage => "TachiaiRecordStorage",
         }
     }
 }

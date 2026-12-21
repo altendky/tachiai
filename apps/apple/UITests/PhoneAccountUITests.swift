@@ -235,11 +235,13 @@ final class PhoneAccountUITests: XCTestCase {
         connect.tap()
         let back = app.buttons["Return to Tachiai"]
         XCTAssertTrue(back.waitForExistence(timeout: 30))
-        let translate = app.buttons["Translate"]
+        // A checkbox reads to accessibility as a switch.
+        let translate = app.switches["Translate"]
         XCTAssertTrue(translate.waitForExistence(timeout: 10))
-        XCTAssertFalse(translate.isSelected)
+        XCTAssertEqual(translate.value as? String, "0")
         translate.tap()
-        XCTAssertTrue(translate.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "1")
         // The chips are drawn once the page settles; they are hidden from
         // accessibility, so the picture shows them.
         sleep(3)
@@ -251,9 +253,11 @@ final class PhoneAccountUITests: XCTestCase {
         connect.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 30))
         XCTAssertTrue(translate.waitForExistence(timeout: 10))
-        XCTAssertTrue(translate.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "1")
         translate.tap()
-        XCTAssertTrue(translate.wait(for: \.isSelected, toEqual: false, timeout: 5))
+        for _ in 0..<25 where translate.value as? String != "0" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "0")
         back.tap()
         XCTAssertTrue(back.waitForNonExistence(timeout: 10))
     }

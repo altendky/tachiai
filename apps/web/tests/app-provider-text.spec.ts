@@ -17,8 +17,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 // Boots the app with the streams above and, on desktop, a translation bridge
-// that answers every language and translates by prefixing `EN `.
-async function boot(page: Page, desktop: boolean) {
+// that answers every language and translates by prefixing `EN `, and gives
+// `lists` as the stored JSA names lists (#1906), which `glossaryLists` changes.
+async function boot(page: Page, desktop: boolean, streams: typeof STREAMS = STREAMS, lists?: unknown[]) {
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
@@ -28,8 +29,11 @@ async function boot(page: Page, desktop: boolean) {
       supportsPair: async () => ({ ok: true, value: true }),
       prepare: async (source, target, enabled) => { fake.prepared.push([source, target, enabled]); return { ok: true }; },
       translate: async (text, source, target) => { fake.translated.push([source, target]); return { ok: true, value: 'EN ' + text }; },
-    } };` : ''}
-    const store = new AppConfigStore(), saved = ${JSON.stringify(STREAMS)};
+      ${lists ? `glossaryLists: async () => ({ ok: true, value: fake.lists }),
+      subscribeGlossary: listener => { fake.glossaryChanged = listener; return () => {}; },` : ''}
+    } };
+    fake.lists = ${JSON.stringify(lists ?? [])};` : ''}
+    const store = new AppConfigStore(), saved = ${JSON.stringify(streams)};
     if (!(await store.read()).providers[0].streams.length) await store.changeConfig(config => {
       config.providers[0].streams = saved.abema; config.providers[1].streams = saved.twitch; return config;
     });
@@ -100,4 +104,19 @@ test('desktop: Translate provider text and Source language as on Android, and tr
   await section(page, 'Provider text').getByRole('checkbox', { name: 'Translate provider text', exact: true }).check();
   await expect(page.getByRole('region', { name: 'Settings' }).getByText('EN すもうのはいしんです', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).translationFake.translated)).toContainEqual(['ja', 'en']);
+});
+
+// #1906: the sumo glossary has the stored JSA names lists main checks for,
+// and a newly stored list replaces it at once, as on Android.
+test('desktop: the sumo glossary uses the stored JSA names lists and their changes', async ({ page }) => {
+  const lists = [{ edition: 100_001, entries: [{ id: 900_002, source: '乙山', reading: 'おつやま', english: 'Otsuyama' }] }];
+  // ABEMA's Source language is Japanese, so the glossary's mixed text is still translated.
+  await boot(page, true, { ...STREAMS, abema: [{ ...STREAMS.abema[0], title: '大相撲 乙山' }] }, []);
+  await configure(page, 'ABEMA');
+  await section(page, 'Provider text').getByRole('checkbox', { name: 'Translate provider text', exact: true }).check();
+  const settings = page.getByRole('region', { name: 'Settings' });
+  // The shipped names only: this rikishi is not among them.
+  await expect(settings.getByText('EN 大相撲 乙山', { exact: true })).toBeVisible();
+  await page.evaluate(value => { const fake = (window as any).translationFake; fake.lists = value; fake.glossaryChanged(); }, lists);
+  await expect(settings.getByText('EN 大相撲 Otsuyama', { exact: true })).toBeVisible();
 });

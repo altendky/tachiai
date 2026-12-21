@@ -592,6 +592,10 @@ Development runs use `build/text-engine/<target>/` (or
 unavailable. Only packaged builds download models, from Mozilla's
 Remote Settings; a development run needs `TACHIAI_DESKTOP_MODEL_FETCH=1` and
 keeps them in its profile's `model-cache/` (or `TACHIAI_DESKTOP_MODEL_CACHE`).
+Likewise only packaged builds check the Japan Sumo Association's names list
+for the sumo glossary (#1906); a development run needs
+`TACHIAI_DESKTOP_JSA_NAMES_FETCH=1` and stores it in the same folder, under
+`jsa-names/`.
 `python3 scripts/tests/desktop-text-engine-smoke.py <engine> [<model directory>]`
 checks a build, and translates with a Japanese-to-English model directory.
 

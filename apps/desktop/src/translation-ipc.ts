@@ -1,5 +1,6 @@
 import type { ClientRequestConstructorOptions, IncomingMessage, IpcMain, WebContents } from 'electron';
 import { fromAppFrame } from './route-ipc.js';
+import type { GlossaryList } from '../../../build/core/node/tachiai_core_web.js';
 import type { ModelFetch, TranslationModels } from './translation-models.js';
 
 // The translation bridge's channels (#950). The preload (preload.cts) uses
@@ -13,7 +14,11 @@ export const TRANSLATION_CHANNELS = {
   supportsPair: 'tachiai:translation:supports-pair',
   prepare: 'tachiai:translation:prepare',
   translate: 'tachiai:translation:translate',
+  // The sumo glossary's stored JSA names lists (jsa-names.ts, #1906).
+  glossaryLists: 'tachiai:translation:glossary-lists',
 } as const;
+// Main's notice to the app page that those lists changed.
+export const TRANSLATION_GLOSSARY_CHANGED = 'tachiai:translation:glossary-changed';
 
 // A language as the models name it: `ja`, `nb`, `zh-Hant`.
 const LANGUAGE = /^[a-z]{2,3}(-[A-Z][a-z]{3})?$/;
@@ -26,7 +31,9 @@ type Models = Pick<TranslationModels, 'supportsTarget' | 'supportsPair' | 'prepa
 
 // Registers the bridge's handlers. As every bridge, a call is refused unless
 // it comes from the app's top frame with exactly the expected arguments.
-export function installTranslationIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, models: () => Models | undefined): void {
+// `glossaryLists` gives the stored JSA names lists, names only.
+export function installTranslationIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, models: () => Models | undefined,
+  glossaryLists: () => GlossaryList[] = () => []): void {
   const handle = (channel: string, check: (args: unknown[]) => boolean, run: (models: Models, args: unknown[]) => Promise<object>) => {
     ipc.handle(channel, async (event, ...args: unknown[]) => {
       if (!fromAppFrame(event, appWindows) || !check(args)) throw Error('Refused');
@@ -47,6 +54,11 @@ export function installTranslationIpc(ipc: IpcMain, appWindows: ReadonlySet<WebC
   handle(TRANSLATION_CHANNELS.translate,
     args => args.length === 3 && typeof args[0] === 'string' && args[0].length <= TEXT_MAX && language(args[1]) && language(args[2]),
     async (engine, [text, source, target]) => ({ ok: true, value: await engine.translate(text as string, source as string, target as string) }));
+  // Needs no engine: the glossary applies before any translation.
+  ipc.handle(TRANSLATION_CHANNELS.glossaryLists, async (event, ...args: unknown[]) => {
+    if (!fromAppFrame(event, appWindows) || args.length !== 0) throw Error('Refused');
+    return { ok: true, value: glossaryLists() };
+  });
 }
 
 type Request = (options: ClientRequestConstructorOptions) => {

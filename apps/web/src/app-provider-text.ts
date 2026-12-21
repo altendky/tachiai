@@ -17,7 +17,7 @@ import type { AppConfigStore, AppResource, AppService } from './app-config';
 import type { TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
 import { renderText } from './core-text';
-import type { CatalogResourceKey, Glossary, TranslationAvailability, TranslationKey, TranslationSettingsLine, TranslatorOperation,
+import type { CatalogResourceKey, Glossary, GlossaryList, TranslationAvailability, TranslationKey, TranslationSettingsLine, TranslatorOperation,
   TranslatorOutcome, TranslatorState } from '../../../build/core/web/tachiai_core_web.js';
 import type { ProviderTextSettings, SourceLanguage } from '../../../build/core/node/tachiai_model_web.js';
 
@@ -35,6 +35,10 @@ export interface TextTranslationEngine {
   supportsPair(source: string, target: string, enabled: boolean): Promise<boolean | undefined>;
   prepare(source: string, target: string, enabled: boolean): Promise<boolean>;
   translate(text: string, source: string, target: string): Promise<string | null>;
+  // The sumo glossary's stored JSA names lists (#1906), which main checks
+  // for, and their changes; without them the glossary has the shipped names.
+  glossaryLists?(): Promise<GlossaryList[]>;
+  onGlossaryChanged?(changed: () => void): () => void;
 }
 
 type Answer<T> = { ok: true; value: T } | { ok: false; category?: string };
@@ -43,6 +47,8 @@ interface DesktopTranslationBridge {
   supportsPair(source: string, target: string, enabled: boolean): Promise<Answer<boolean | null>>;
   prepare(source: string, target: string, enabled: boolean): Promise<{ ok: boolean }>;
   translate(text: string, source: string, target: string): Promise<Answer<string>>;
+  glossaryLists?(): Promise<Answer<GlossaryList[]>>;
+  subscribeGlossary?(listener: () => void): () => void;
 }
 
 // The desktop app's translator (apps/desktop/src/preload.cts), or undefined
@@ -56,6 +62,10 @@ export function desktopTextTranslation(): TextTranslationEngine | undefined {
     supportsPair: (source, target, enabled) => bridge.supportsPair(source, target, enabled).then(known, () => undefined),
     prepare: (source, target, enabled) => bridge.prepare(source, target, enabled).then(answer => answer.ok === true, () => false),
     translate: (text, source, target) => bridge.translate(text, source, target).then(answer => answer.ok ? answer.value : null, () => null),
+    ...(typeof bridge.glossaryLists === 'function' && typeof bridge.subscribeGlossary === 'function' ? {
+      glossaryLists: () => bridge.glossaryLists!().then(answer => answer.ok && Array.isArray(answer.value) ? answer.value : [], () => []),
+      onGlossaryChanged: (changed: () => void) => bridge.subscribeGlossary!(changed),
+    } : {}),
   };
 }
 
@@ -195,6 +205,8 @@ export class ProviderTextTranslation {
   private reading?: Promise<void>;
   private translator?: ProviderTextTranslator;
   private glossary?: Glossary;
+  // The stored JSA names lists the glossary was built with.
+  private glossaryLists: GlossaryList[] = [];
   // Requests waiting for the translator, so a redraw asks only once.
   private readonly asked = new Set<string>();
   private changeQueued = false;
@@ -205,6 +217,8 @@ export class ProviderTextTranslation {
     private readonly changed: () => void, private readonly locale: () => string = () => navigator.language,
     private readonly loadCore: () => Promise<TranslationCore> = loadTranslationCore, private readonly loadModel: () => Promise<Model> = loadAppModel) {
     this.offered = engine !== undefined;
+    // A newly stored list replaces the glossary at once, as on Android.
+    engine?.onGlossaryChanged?.(() => { void this.readGlossary().then(() => this.notify()); });
   }
 
   // The device language as the translation target, or null when it is not a plain language.
@@ -217,13 +231,21 @@ export class ProviderTextTranslation {
     this.attempted = true;
     return this.reading ??= (async () => {
       try {
-        [this.core, this.model] = await Promise.all([this.loadCore(), this.loadModel()]);
+        [this.core, this.model] = await Promise.all([this.loadCore(), this.loadModel(), this.readGlossary()]);
         this.settings = await this.store.textSettings();
       } catch { /* Keeps the settings it had. */ }
       this.loaded = !!this.core && !!this.model;
       this.reading = undefined;
       this.notify();
     })();
+  }
+
+  // Reads the stored JSA names lists; changed ones rebuild the glossary when next needed.
+  private async readGlossary(): Promise<void> {
+    const lists = await this.engine?.glossaryLists?.().catch(() => undefined);
+    if (!lists || JSON.stringify(lists) === JSON.stringify(this.glossaryLists)) return;
+    this.glossaryLists = lists;
+    this.glossary = undefined;
   }
 
   // Whether this instance's provider-supplied text is translated; off unless chosen.
@@ -307,9 +329,14 @@ export class ProviderTextTranslation {
   // first (#1771).
   private request(text: string, source: ProviderTextSource): TranslationKey | undefined {
     if (!this.providerText(source.instance) || !this.core) return undefined;
-    this.glossary ??= this.core.sumoGlossary([]);
+    this.glossary ??= this.sumoGlossary(this.core);
     return this.core.providerTextTranslationKey(this.glossary, text, this.sourceLanguage(source.service, source.instance), this.locale(),
       [...source.streamNames]) ?? undefined;
+  }
+
+  // The core's sumo glossary with the stored lists, or the shipped names when they cannot be used.
+  private sumoGlossary(core: TranslationCore): Glossary {
+    try { return core.sumoGlossary(this.glossaryLists); } catch { return core.sumoGlossary([]); }
   }
 
   // Starts the model download for a fixed Source language while the

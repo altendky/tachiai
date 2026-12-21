@@ -242,9 +242,14 @@ smaller ones, and keeps them in the system's cache directory (Linux
 `$XDG_CACHE_HOME/<app>`, macOS `~/Library/Caches/<app>`, Windows
 `%LOCALAPPDATA%\<app>`), outside roaming profiles and backups. Auto uses
 the core's `whatlang` as on the iPhone (UX-039). Its sumo glossary has the
-names the app ships; the daily Japan Sumo Association check is not ported
-yet. The desktop app translates Find streams, configured streams, episodes
-and viewer labels; the waiting pane's airing title is not translated yet.
+names the app ships and those its daily check of the Japan Sumo
+Association's list stored
+([#1906](https://github.com/altendky/tachiai/issues/1906)), as Android's;
+main checks and stores them, and the interface asks main for the stored
+lists and builds the glossary with them again when main says they changed.
+The desktop app translates Find streams, configured streams, episodes,
+viewer labels and the waiting pane's airing title, with the stream names of
+the feed's label choosing the glossary, as Android does.
 
 Android translates text in the video
 ([#664](prototype-ux.md#text-in-the-video--664)) by copying the main feed's
@@ -280,6 +285,21 @@ the iPhone's Twitch requests. Its store is `jsa-names/jsa-names.json` in
 Application Support, excluded from backups, where Android's is in its
 no-backup storage; both replace it atomically under a lock file beside it,
 which on the iPhone guards against a second check in its one process.
+The desktop app does the same in Electron's main process
+([#1906](https://github.com/altendky/tachiai/issues/1906),
+`apps/desktop/src/jsa-names.ts`): it checks while its window is shown, the
+desktop's foreground ([#1249](https://github.com/altendky/tachiai/issues/1249)),
+and stops a check before its next request when the window is hidden or
+minimized or the app quits. Its requests use Electron's network stack in a
+session of their own, as its model downloads do (no cookies, cache or
+credentials, the system proxy, redirects refused, no proxy sign-in), and
+only packaged builds make them. Electron cannot time connecting apart from
+waiting for the answer either, so the longer timeout (15 s) applies to each
+wait, as on the iPhone. Its store is `jsa-names/jsa-names.json` in the
+system's cache directory beside the translation models, outside roaming
+profiles and backups; it is written beside and renamed over, and the app's
+single-instance lock keeps one process, which checks one at a time, so it
+needs no lock file. Only development builds print the check's line.
 
 The iPhone translates text in the video
 ([#1607](https://github.com/altendky/tachiai/issues/1607) slice 9) with the

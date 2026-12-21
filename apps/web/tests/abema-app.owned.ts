@@ -494,7 +494,8 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
       const region = { isAllowed: true, status: false, isoCountryCode: 'JP', divisionCode: 0, cdnURL: 'https://ds-glb-linear-abematv.akamaized.net/region' };
       const slot = { id: 'SLOT_1', channelId: 'abema-news', startAt: s - 7200, endAt: s - 3600, timeshiftEndAt: s + 86400, timeshiftFreeEndAt: s + 3600,
         flags: { timeshift: true, timeshiftFree: true }, broadcastRegionPolicies: { linear: 1, timeshift: 1 },
-        playback: { dash: 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd' } };
+        playback: { dash: 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd' },
+        timelineThumbComponent: { urlPrefix: 'https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-1/timeline', extension: 'png' } };
       const owned: typeof fetch = async (input, options) => {
         const uri = String(input); if (new URL(uri).origin === location.origin) return native(input, options);
         if (uri === 'https://abema.tv/api/auth/login/guest') { operations.push('guest'); return Response.json({ user_id: 'OWNED_USER', access_token: 'OWNED_BEARER' }); }
@@ -507,19 +508,22 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
         }
         throw Error('Foreign owned operation');
       };
-      const packets = [];
+      const packets = [], timelines: (string | null)[] = [];
       for (const scope of [{ mode: 'live', sourceId, channelId: 'abema-news' }, { mode: 'live', sourceId, channelId: 'abema-news', slotId: 'SLOT_1' }] as const) {
-        const guest = await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000, requestMs });
+        const guest = await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000, requestMs,
+          timeline: prefix => { timelines.push(prefix ?? null); } });
         try {
           const packet = await guest.live(scope), sample = performance.now();
           const binding = protectedAppBinding({ request: packet.request, userId: packet.userId, licenseUri: packet.licenseUri, deadlineMs: sample + 500000 }, sample, Date.now(), scope);
           packets.push({ live: binding.live, enc: new URL(packet.request.uri).searchParams.get('enc'), ct: new URL(packet.licenseUri).searchParams.get('ct') });
         } finally { guest.close(); }
       }
-      return { operations, packets };
+      return { operations, packets, timelines };
     });
+    // A catch-up names its timeline thumbnails for scrub previews (#673); a channel has none.
     expect(result).toEqual({ operations: ['guest', 'profile', 'token', 'channels', 'guest', 'profile', 'token', 'region', 'slot'],
-      packets: [{ live: { type: 'channel', id: 'abema-news' }, enc: 'clear', ct: 'channel' }, { live: { type: 'slot', id: 'SLOT_1' }, enc: 'clear', ct: 'slot' }] });
+      packets: [{ live: { type: 'channel', id: 'abema-news' }, enc: 'clear', ct: 'channel' }, { live: { type: 'slot', id: 'SLOT_1' }, enc: 'clear', ct: 'slot' }],
+      timelines: [null, 'https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-1/timeline'] });
   });
 
   test.describe('headed actual navigator source selection', () => {

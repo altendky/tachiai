@@ -440,6 +440,27 @@ pub fn abema_bootstrap_program(
     })
 }
 
+/// The timeline thumbnails (#673) a slot or program answer names, as
+/// [`abema_bootstrap_slot`] and [`abema_bootstrap_program`] read them, for a
+/// host that reads the answer by [`crate::abema_slot_plan`] or
+/// [`crate::abema_replay_eligibility`] (the web app). A slot's are in its
+/// `slot` object, a program's at the top. Ask only for a slot played as
+/// catch-up or a program that passed eligibility; anything unreadable is
+/// `None`, never a refusal.
+#[export]
+pub fn abema_timeline_answer_prefix(
+    body_text: String,
+    kind: AbemaTimelineKind,
+    id: String,
+) -> Option<String> {
+    let root = reply::parse(&body_text, ANSWER).ok()?;
+    let item = match kind {
+        AbemaTimelineKind::Slot => reply::record(root.get("slot"))?,
+        AbemaTimelineKind::Program => &root,
+    };
+    timeline(item, kind, &id)
+}
+
 /// The item's `timelineThumbComponent`: a PNG component whose `urlPrefix`
 /// passes [`abema_timeline_prefix`]. Anything else is no thumbnails.
 fn timeline(item: &Strict, kind: AbemaTimelineKind, id: &str) -> Option<String> {

@@ -66,6 +66,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem; }
 .pair-fixture #transport-row.navigable > button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
 .pair-fixture #transport-row > button[hidden] { display: none; }
 .pair-fixture #live.at-live { opacity: .5; }
+/* The scrub preview (#673): the target tile stretched to 16:9 with a thin
+   light border on black, placed by the viewer above the position row. */
+.pair-fixture #scrub-preview { position: absolute; box-sizing: border-box; border: 2px solid #e8ecee; border-radius: 4px; background: black; pointer-events: none; }
+.pair-fixture #scrub-preview[hidden] { display: none; }
 /* A busy Advance step stays focusable, only dimmed (#617). */
 .pair-fixture button.dimmed { opacity: .5; }
 /* ⋯ More opens over the bottom band, as Android's popup menu does. */

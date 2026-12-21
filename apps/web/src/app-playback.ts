@@ -26,6 +26,8 @@ import { AppCatalogError } from './app-services';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
 import type { QualityDefaults, QualityStore } from './quality-store';
 import type { ReplayPositionStore } from './replay-position-record';
+import { ScrubPreviewLoader } from './scrub-previews';
+import { abemaScrubPreviewSource, loadScrubPreviewCore, twitchScrubPreviewSource } from './scrub-preview-sources';
 
 // One selected feed: its configured item (base) and what it plays. A
 // collection plays the episode chosen under it (#550), with its own viewer
@@ -125,6 +127,8 @@ interface FeedRoute {
   // Retry after every route failed (the core's retry plan) to the engine.
   showing?: boolean; routeRetry?: boolean;
   session?: RoutedSession; controller: AbortController;
+  // Its ABEMA source's timeline thumbnails (#673), from its last preparation.
+  timeline?: string;
   // A retry's ABEMA account check (#1856), as Android's pane shows it, and
   // the readiness message for the attempt it failed.
   accountCheck?: { attempt: number; renewing: boolean };
@@ -155,9 +159,10 @@ export class BrowserAppPlayback implements AppPlayback {
   private readonly listeners = new Set<() => void>();
   // Remembered pair offsets (#897) and replay positions (#655 part 2): the
   // desktop app's stores, or the browser's. The shared route engine: in
-  // desktop main, or on this page in a browser.
+  // desktop main, or on this page in a browser. Scrub previews (#673): only
+  // where the page can read the preview hosts (the desktop app).
   constructor(private readonly accounts: AppPlaybackAccounts, readonly routes: AppRoutes = new PageAppRoutes(),
-    private readonly offsets?: PairOffsetStore, private readonly positions?: ReplayPositionStore) {
+    private readonly offsets?: PairOffsetStore, private readonly positions?: ReplayPositionStore, private readonly scrubPreviews = false) {
     window.addEventListener('pagehide', () => { this.page.abort(); clearTimeout(this.abemaRetry); }, { once: true });
   }
   private changed = () => { for (const listener of this.listeners) listener(); };
@@ -290,6 +295,17 @@ export class BrowserAppPlayback implements AppPlayback {
     // The viewer's timing core, for the core's waiting rules.
     let timing: TimingCore | undefined;
     const engineView = (id: string | undefined) => { const entry = id === undefined ? undefined : routed.get(id); return entry && run.view(entry.feed); };
+    // Scrub previews (#673) for a replay feed, as Android's: an ABEMA replay
+    // or catch-up whose preparation named its timeline thumbnails, or a
+    // Twitch video. Their requests are the page's, so they take the feed's
+    // provider route.
+    const previewCore = this.scrubPreviews ? await loadScrubPreviewCore().catch(() => undefined) : undefined;
+    const scrubPreviews = previewCore && new ScrubPreviewLoader(previewCore, side => {
+      const entry = [...routed.values()].find(value => value.side === side);
+      if (!entry || entry.kind !== 'replay' || !current()) return undefined;
+      if (entry.source.service === 'abema') return entry.timeline === undefined ? undefined : abemaScrubPreviewSource(previewCore, entry.timeline);
+      return twitchScrubPreviewSource(previewCore, entry.source.resource.identity);
+    });
     const header = document.querySelector<HTMLElement>('.app-header')!;
     const viewer = this.viewer = createAppViewer({
       sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL', provider: source.service,
@@ -302,6 +318,7 @@ export class BrowserAppPlayback implements AppPlayback {
             startup?.title?.(collections.get(id) ?? source, source) ?? streamTitle(core, source, source.service));
         } })),
       qualityStore: store,
+      ...(scrubPreviews ? { scrubPreviews } : {}),
       // Status names each feed's route (#732): the route engine's line, which
       // follows the feed through its startup walk and any switch.
       routeName: id => { const status = engineView(id)?.status; return status ? renderText(core.routeStatusLineText(status)) : undefined; },
@@ -419,7 +436,8 @@ export class BrowserAppPlayback implements AppPlayback {
               if (entry.attempt === attempt) entry.session?.impose({ stage: 'account', phase: 'media', reason: 'abema-account-unavailable' });
             });
             const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), outcomes: core,
-              requestMs: core.abemaRequestLimits().requestMs, ...(account ? { account } : {}) };
+              requestMs: core.abemaRequestLimits().requestMs, timeline: (prefix: string | undefined) => { if (owned()) entry.timeline = prefix; },
+              ...(account ? { account } : {}) };
             return scope.mode === 'live' ? prepareAbemaAppLive(scope, options) : prepareAbemaAppReplay(scope, options);
           }, { scope, signal, current: owned, routed: viaRoute }), ready);
         }

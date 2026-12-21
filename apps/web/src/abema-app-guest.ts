@@ -21,12 +21,17 @@ import { diagnostic } from './diagnostics';
 // guest for listed broadcasts' replay lengths (#672), as Android's metadata
 // runtime reads them: guest login, profile and media token, then only
 // replayLengths; its requests log as the catalog's.
+// timeline: hears a prepared source's timeline thumbnails (#673), the
+// shared core's prefix for a replay program or a slot's catch-up, or
+// undefined. It stays in the app page for scrub previews; it is not part of
+// the packet the provider frame receives.
 // account: the desktop app's saved ABEMA account for a playback guest
 // (#1856), as Android's feeds play with it: without one the guest signs in
 // as before; with one its user ID, the bearer's device and its media token
 // replace the guest's, and main makes the requests that need the bearer.
 export interface AbemaAppGuestOptions { signal: AbortSignal; requestMs: number; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean;
-  outcomes?: AbemaAppOutcomeCore; lengths?: boolean; account?: AbemaAppAccountLink }
+  outcomes?: AbemaAppOutcomeCore; lengths?: boolean; account?: AbemaAppAccountLink;
+  timeline?: (prefix: string | undefined) => void }
 // The saved account a playback feed plays with, held by the desktop app's
 // main process (app-abema-playback-desktop.ts). acquire answers a guest
 // when the instance has no saved account; a failed account fails the feed.
@@ -339,6 +344,8 @@ export class AbemaAppGuest {
           method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } }, bytes(provider, 'program'));
       const metadata = this.object(body, bytes(provider, 'program'));
       const eligibility = eligibleAbemaAppReplay(provider, body, metadata, Date.now(), episodeId, scope !== undefined);
+      // The program's timeline thumbnails, as Android's bootstrap reads them.
+      const timeline = provider.abemaTimelineAnswerPrefix(body, 'program', episodeId) ?? undefined;
       this.resourceDeadline = Math.min(this.deadline, clock + (eligibility.expiresAtMs - wall));
       this.resourceExpiry = Math.min(this.expiry, eligibility.expiresAtMs); this.active();
       clearTimeout(this.timer); this.timer = setTimeout(() => this.expire(), Math.max(1, this.resourceDeadline - performance.now()));
@@ -386,7 +393,7 @@ export class AbemaAppGuest {
         clockSampleNs: ns(sample), deadlineNs: ns(end), expiresAtMs: eligibility.expiresAtMs },
       userId: context.userId, licenseUri: selected.licenseUri, requestStartedNs: ns(this.started) };
       if (JSON.stringify(result).length > 32768) throw refused();
-      this.state.phase = 'source'; return result;
+      this.state.phase = 'source'; this.options.timeline?.(timeline); return result;
     } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
   }
   // Bounded provider text (the public region page and region CDN check).
@@ -404,19 +411,23 @@ export class AbemaAppGuest {
       const provider = await loadAbemaProviderCore(); this.active();
       const context = this.#context, bearer = { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer };
       let contentType: 'channel' | 'slot' = 'channel', contentId = scope.channelId, expiresAtMs: number | null = null;
-      let playlists: AbemaAppLivePlaylists | undefined;
+      let playlists: AbemaAppLivePlaylists | undefined, timeline: string | undefined;
       if (scope.slotId !== undefined) {
         this.state.phase = 'region';
         const region = abemaAppRegion(provider, await this.text(request(provider, { kind: 'regionPage' }), bytes(provider, 'regionPage')));
         if (region.status) await this.text(region.cdnURL, bytes(provider, 'regionCheck'));
         this.state.phase = 'slot';
         const clock = performance.now(), wall = Date.now();
+        // A guest's slot answer; the saved account's stays in main (#1856).
+        let slot: string | undefined;
         const plan = this.withAccount ? await this.accountSlot(provider, scope.channelId, scope.slotId) : abemaAppSlotPlan(provider,
-          await this.answer(request(provider, { kind: 'slot', slotId: scope.slotId }), { method: 'GET', headers: bearer }, bytes(provider, 'slot')),
+          slot = await this.answer(request(provider, { kind: 'slot', slotId: scope.slotId }), { method: 'GET', headers: bearer }, bytes(provider, 'slot')),
           scope.channelId, scope.slotId, ABEMA_APP_GUEST_ACCESS, Date.now());
         this.active();
         if (plan.mode === 'catch-up') {
           contentType = 'slot'; contentId = scope.slotId; playlists = plan.playlists; expiresAtMs = plan.expiresAtMs;
+          // A catch-up's timeline thumbnails, as Android's bootstrap reads them.
+          timeline = slot === undefined ? undefined : provider.abemaTimelineAnswerPrefix(slot, 'slot', scope.slotId) ?? undefined;
           this.resourceDeadline = Math.min(this.deadline, clock + (plan.expiresAtMs - wall));
           this.resourceExpiry = Math.min(this.expiry, plan.expiresAtMs); this.active();
           clearTimeout(this.timer); this.timer = setTimeout(() => this.expire(), Math.max(1, this.resourceDeadline - performance.now()));
@@ -442,7 +453,7 @@ export class AbemaAppGuest {
         clockSampleNs: ns(sample), deadlineNs: ns(end), expiresAtMs },
       userId: context.userId, licenseUri: selected.licenseUri, requestStartedNs: ns(this.started) };
       if (JSON.stringify(result).length > 32768) throw refused();
-      this.state.phase = 'source'; return result;
+      this.state.phase = 'source'; this.options.timeline?.(timeline); return result;
     } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
   }
   // A broadcast slot with the saved account (#1813, #1856): main reads the

@@ -1001,6 +1001,11 @@ from a JVM check; its on-device check is still pending because the emulator's
 Twitch connection needs reconnecting. The tile mapping and the provider parsing
 have JVM tests; the viewer placement has no instrumentation test.
 
+The desktop app's viewer shows the same previews
+([#956](https://github.com/altendky/tachiai/issues/956)); the plain browser
+build cannot read the image hosts and shows none (see
+[implementation differences](implementation-differences.md)).
+
 ### Replay navigation — #655 part 2
 
 Replays and on-demand items remember where you were

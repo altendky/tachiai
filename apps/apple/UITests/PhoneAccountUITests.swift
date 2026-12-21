@@ -17,6 +17,11 @@ final class PhoneAccountUITests: XCTestCase {
 
     /// Types into `field` once it has the keyboard's focus. CI's simulator once
     /// lost the tap on a field at rest, so a second one is tried, and named in the log.
+    ///
+    /// Typed keys reach the app apart from taps, and on a busy simulator the
+    /// next tap can overtake the last of them (#1928), so this waits until the
+    /// field holds all of the text. Text that the keyboard's Return ends needs
+    /// no wait: Return comes after the keys it follows.
     @MainActor
     private func enter(_ text: String, into field: XCUIElement, _ app: XCUIApplication) {
         field.tap()
@@ -25,6 +30,10 @@ final class PhoneAccountUITests: XCTestCase {
             XCTContext.runActivity(named: "The first tap gave no focus") { _ in field.tap() }
         }
         field.typeText(text)
+        if !text.hasSuffix("\n") {
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+            XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 10), .completed)
+        }
     }
 
     @MainActor

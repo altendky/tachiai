@@ -26,6 +26,16 @@ final class PhoneRoutesUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
+    /// Types `text` into `field` and waits until the field holds all of it:
+    /// typed keys reach the app apart from taps and swipes, and on a busy
+    /// simulator the next one can overtake the last of them (#1928).
+    @MainActor
+    private func fill(_ field: XCUIElement, with text: String) {
+        field.typeText(text)
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 10), .completed)
+    }
+
     /// Types a configuration in and opens its preview.
     @MainActor
     private func enter(_ configuration: String, _ app: XCUIApplication) {
@@ -43,7 +53,7 @@ final class PhoneRoutesUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Save route"].isEnabled)
         let field = app.textFields["Route name"]
         field.tap()
-        field.typeText(name)
+        fill(field, with: name)
         capture(app, "Routes, preview")
         tap("Save route", app)
         XCTAssertTrue(app.staticTexts["Connection saved locally. It is not connected or tested."].waitForExistence(timeout: 10))
@@ -78,9 +88,15 @@ final class PhoneRoutesUITests: XCTestCase {
         enter("socks5://192.0.2.2:1081", app)
         XCTAssertTrue(line("Endpoint: 192.0.2.2:1081", app).waitForExistence(timeout: 10))
         app.textFields["Route name"].tap()
-        app.textFields["Route name"].typeText("Discarded")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        fill(app.textFields["Route name"], with: "Discarded")
+        // A busy CI simulator sometimes drops the swipe, so it is tried again
+        // while the preview is still showing (as in #1759).
+        let preview = app.buttons["Discard import"]
+        let manual = app.buttons["Paste / enter manually"]
+        for attempt in 0..<3 where attempt == 0 || (preview.exists && !manual.waitForExistence(timeout: 5)) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        }
         enter("socks5://viewer:secret@192.0.2.2:1080", app)
         XCTAssertTrue(line("Endpoint: 192.0.2.2:1080", app).waitForExistence(timeout: 10))
         save("Second", app)

@@ -121,6 +121,11 @@
       "name": "a debug timing action's snapshot before it",
       "input": {"tag":"experimentAbemaTiming","event":"BEFORE","fields":[{"key":"revision","value":{"kind":"number","value":3}},{"key":"action","value":{"kind":"name","value":"BACK_5"}},{"key":"positionMs","value":{"kind":"number","value":60000}},{"key":"durationMs","value":{"kind":"number","value":3600000}},{"key":"bufferedMs","value":{"kind":"number","value":75000}},{"key":"liveOffsetMs","value":{"kind":"number","value":-4000}},{"key":"windowStartMs","value":{"kind":"number","value":1700000000000}},{"key":"contentTimeMs","value":{"kind":"number","value":1700000060000}},{"key":"defaultMs","value":{"kind":"number","value":56000}}]},
       "expected": "TachiaiAbemaTiming BEFORE revision=3 action=BACK_5 positionMs=60000 durationMs=3600000 bufferedMs=75000 liveOffsetMs=-4000 windowStartMs=1700000000000 contentTimeMs=1700000060000 defaultMs=56000"
+    },
+    {
+      "name": "the iPhone's records kept outside its App Group after a failed move",
+      "input": {"tag":"recordStorage","event":"PLACE","fields":[{"key":"outcome","value":{"kind":"name","value":"PRIVATE"}},{"key":"reason","value":{"kind":"name","value":"MOVE_FAILED"}},{"key":"stage","value":{"kind":"name","value":"KEYS"}},{"key":"failure","value":{"kind":"name","value":"KEY_UNAVAILABLE"}}]},
+      "expected": "TachiaiRecordStorage PLACE outcome=PRIVATE reason=MOVE_FAILED stage=KEYS failure=KEY_UNAVAILABLE"
     }
   ]
 }

@@ -121,6 +121,10 @@ pub enum DiagnosticTag {
     /// The iPhone's record storage: where its records are kept and their move
     /// into its App Group (`TachiaiRecordStorage`, #1841). Android has none.
     RecordStorage,
+    /// The iPhone's Share extension: the shared item's acceptance, the ABEMA
+    /// providers read, and how the sheet ended, with its peak memory in MB
+    /// (`TachiaiShare`, #1841). Never the shared text or link.
+    Share,
 }
 
 impl DiagnosticTag {
@@ -175,6 +179,7 @@ impl DiagnosticTag {
             Self::ExperimentAbemaSource => "TachiaiAbemaSource",
             Self::ExperimentAbemaPlayback => "TachiaiAbemaPlayback",
             Self::RecordStorage => "TachiaiRecordStorage",
+            Self::Share => "TachiaiShare",
         }
     }
 }

@@ -35,9 +35,9 @@ private final class AbemaWebPage: NSObject, AbemaPage {
     private var started = false
 
     init(_ contents: AbemaPageContents, _ path: RoutePath) throws {
-        guard let address = URL(string: contents.address), !contents.policy.contains("\""),
-            let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
-        else { throw Unavailable() }
+        guard let address = URL(string: contents.address), !contents.policy.contains("\""), let window = Self.window else {
+            throw Unavailable()
+        }
         name = contents.name
         start = contents.start
         self.address = address
@@ -66,6 +66,16 @@ private final class AbemaWebPage: NSObject, AbemaPage {
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
                 + "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contents.policy)\"></head><body></body></html>",
             baseURL: address)
+    }
+
+    /// The window that holds the page: the app's, or the Share extension's
+    /// sheet's (#1841), which may not use `UIApplication`.
+    private static var window: UIWindow? {
+        #if SHARE_EXTENSION
+        ShareViewController.shown?.view.window
+        #else
+        UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
+        #endif
     }
 
     func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String? {

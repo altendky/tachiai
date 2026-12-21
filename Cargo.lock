@@ -991,6 +991,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tachiai-text-engine"
+version = "0.1.0"
+dependencies = [
+ "tachiai-translator",
+]
+
+[[package]]
 name = "tachiai-translator"
 version = "0.1.0"
 dependencies = [

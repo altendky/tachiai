@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account, ABEMA playback account, Twitch account, pair offsets, replay positions, updates, window, keep-awake, recovery and diagnostics bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, ABEMA playback account, Twitch account, pair offsets, replay positions, updates, window, keep-awake, translation, recovery and diagnostics bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -161,6 +161,15 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
     // Keeps the display awake while the viewer is open (keep-awake-ipc.ts).
     keepAwake: {
       set: (wanted: unknown) => ipcRenderer.invoke('tachiai:keep-awake:set', wanted),
+    },
+    // Translation of provider text (translation-ipc.ts): the engine and its
+    // models stay in main; text and translations pass in memory only.
+    translation: {
+      supportsTarget: (target: unknown, enabled: unknown) => ipcRenderer.invoke('tachiai:translation:supports-target', target, enabled),
+      supportsPair: (source: unknown, target: unknown, enabled: unknown) =>
+        ipcRenderer.invoke('tachiai:translation:supports-pair', source, target, enabled),
+      prepare: (source: unknown, target: unknown, enabled: unknown) => ipcRenderer.invoke('tachiai:translation:prepare', source, target, enabled),
+      translate: (text: unknown, source: unknown, target: unknown) => ipcRenderer.invoke('tachiai:translation:translate', text, source, target),
     },
     // Structured diagnostic events for the diagnostics file (diagnostic-log.ts);
     // main formats and redacts them with the shared core.

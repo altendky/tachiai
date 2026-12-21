@@ -1,0 +1,85 @@
+import type { ClientRequestConstructorOptions, IncomingMessage, IpcMain, WebContents } from 'electron';
+import { fromAppFrame } from './route-ipc.js';
+import type { ModelFetch, TranslationModels } from './translation-models.js';
+
+// The translation bridge's channels (#950). The preload (preload.cts) uses
+// the same names. The app page keeps the translator's state (its cache,
+// texts in flight and models' availability) through the shared core, as the
+// iPhone's ProviderTextTranslator does; main runs the engine and its models
+// (translation-models.ts). Text and translations cross this bridge in memory
+// only and are never logged; failures carry no text, language or address.
+export const TRANSLATION_CHANNELS = {
+  supportsTarget: 'tachiai:translation:supports-target',
+  supportsPair: 'tachiai:translation:supports-pair',
+  prepare: 'tachiai:translation:prepare',
+  translate: 'tachiai:translation:translate',
+} as const;
+
+// A language as the models name it: `ja`, `nb`, `zh-Hant`.
+const LANGUAGE = /^[a-z]{2,3}(-[A-Z][a-z]{3})?$/;
+const language = (value: unknown): value is string => typeof value === 'string' && LANGUAGE.test(value);
+// The longest text the rules send is 2,000 UTF-16 units; a glossary's English
+// forms may lengthen it.
+const TEXT_MAX = 8_000;
+
+type Models = Pick<TranslationModels, 'supportsTarget' | 'supportsPair' | 'prepare' | 'translate'>;
+
+// Registers the bridge's handlers. As every bridge, a call is refused unless
+// it comes from the app's top frame with exactly the expected arguments.
+export function installTranslationIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, models: () => Models | undefined): void {
+  const handle = (channel: string, check: (args: unknown[]) => boolean, run: (models: Models, args: unknown[]) => Promise<object>) => {
+    ipc.handle(channel, async (event, ...args: unknown[]) => {
+      if (!fromAppFrame(event, appWindows) || !check(args)) throw Error('Refused');
+      const engine = models();
+      if (!engine) return { ok: false, category: 'unavailable' };
+      try { return await run(engine, args); } catch { return { ok: false, category: 'unavailable' }; }
+    });
+  };
+  handle(TRANSLATION_CHANNELS.supportsTarget, args => args.length === 2 && language(args[0]) && typeof args[1] === 'boolean',
+    async (engine, [target, enabled]) => ({ ok: true, value: await engine.supportsTarget(target as string, enabled as boolean) ?? null }));
+  handle(TRANSLATION_CHANNELS.supportsPair,
+    args => args.length === 3 && language(args[0]) && language(args[1]) && typeof args[2] === 'boolean',
+    async (engine, [source, target, enabled]) =>
+      ({ ok: true, value: await engine.supportsPair(source as string, target as string, enabled as boolean) ?? null }));
+  handle(TRANSLATION_CHANNELS.prepare,
+    args => args.length === 3 && language(args[0]) && language(args[1]) && typeof args[2] === 'boolean',
+    async (engine, [source, target, enabled]) => { await engine.prepare(source as string, target as string, enabled as boolean); return { ok: true }; });
+  handle(TRANSLATION_CHANNELS.translate,
+    args => args.length === 3 && typeof args[0] === 'string' && args[0].length <= TEXT_MAX && language(args[1]) && language(args[2]),
+    async (engine, [text, source, target]) => ({ ok: true, value: await engine.translate(text as string, source as string, target as string) }));
+}
+
+type Request = (options: ClientRequestConstructorOptions) => {
+  on(event: 'response', listener: (response: IncomingMessage) => void): unknown;
+  on(event: 'redirect' | 'error' | 'abort', listener: () => void): unknown;
+  on(event: 'login', listener: (auth: unknown, callback: () => void) => void): unknown;
+  abort(): void;
+  end(): void;
+};
+
+// Model downloads through Electron's network stack on their own
+// non-persistent session (no cookies, no cache, the system proxy), never the
+// app session, whose proxy is the route dispatcher: like Android's and the
+// iPhone's model downloads, they never take a provider's route. Every
+// redirect is refused, so only the addresses the core names are fetched, and
+// no proxy sign-in is answered.
+export function electronModelFetch(request: Request, session: ClientRequestConstructorOptions['session']): ModelFetch {
+  return (url, signal) => new Promise((resolve, reject) => {
+    const outgoing = request({ method: 'GET', url, session, redirect: 'error', useSessionCookies: false, cache: 'no-store',
+      referrerPolicy: 'no-referrer', credentials: 'omit' });
+    let settled = false;
+    const fail = () => { if (!settled) { settled = true; reject(Error('unavailable')); } try { outgoing.abort(); } catch { /* Done. */ } };
+    if (signal.aborted) { fail(); return; }
+    signal.addEventListener('abort', fail, { once: true });
+    outgoing.on('login', (_auth, callback) => callback());
+    outgoing.on('redirect', fail);
+    outgoing.on('error', fail);
+    outgoing.on('abort', fail);
+    outgoing.on('response', response => {
+      if (settled) return;
+      settled = true;
+      resolve({ status: response.statusCode, body: response as unknown as AsyncIterable<Uint8Array> });
+    });
+    outgoing.end();
+  });
+}

@@ -32,7 +32,9 @@ public protocol SignInPageCapturing: AnyObject {
 @MainActor
 public final class SignInTextReader {
     private let recognizer: any FrameTextRecognizing
-    private let translator: any FrameTextTranslating
+    /// Each start's own translator and cache, dropped when it stops.
+    private let makeTranslator: () -> any FrameTextTranslating
+    private var translator: (any FrameTextTranslating)?
     private let clock: @Sendable () -> Int64
     private let show: (FrameTextShown?) -> Void
     private var page: (any SignInPageCapturing)?
@@ -47,17 +49,20 @@ public final class SignInTextReader {
     /// shown.
     private var generation = 0
     private var shownGeneration = -1
+    /// The generation the last capture was read in: a later one means the
+    /// page moved since, and is read again.
+    private var readGeneration = -1
     private var size: FrameTextSize?
     private var closed = false
 
     /// `show` draws the chips over the page, or removes them with nil.
     init(
-        recognizer: any FrameTextRecognizing, translator: any FrameTextTranslating,
+        recognizer: any FrameTextRecognizing, translator: @escaping () -> any FrameTextTranslating,
         clock: @escaping @Sendable () -> Int64 = { Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000) },
         show: @escaping (FrameTextShown?) -> Void
     ) {
         self.recognizer = recognizer
-        self.translator = translator
+        makeTranslator = translator
         self.clock = clock
         self.show = show
     }
@@ -71,6 +76,7 @@ public final class SignInTextReader {
         stop()
         session += 1
         self.page = page
+        translator = makeTranslator()
         reading = SignInTextReading(recognizer: recognizer)
         schedule = signInTextScheduleEvent(schedule: signInTextScheduleStart(), event: .started, nowMs: clock()).schedule
         log(signInTextStateLine(running: true))
@@ -82,11 +88,13 @@ public final class SignInTextReader {
     public func stop() {
         guard page != nil else { return }
         page = nil
+        session += 1
         loop?.cancel()
         loop = nil
         wake?.cancel()
         wake = nil
         reading = nil
+        translator = nil
         requests = frameTextRequestsStart()
         generation += 1
         size = nil
@@ -125,7 +133,7 @@ public final class SignInTextReader {
         while !Task.isCancelled, self.session == session, let page {
             let wait = signInTextScheduleDue(schedule: schedule, nowMs: clock())
             if wait > 0 {
-                let sleeper = Task { try? await Task.sleep(for: .milliseconds(wait)) }
+                let sleeper = Task<Void, Never> { try? await Task.sleep(for: .milliseconds(wait)) }
                 wake = sleeper
                 await sleeper.value
                 if wake == sleeper { wake = nil }
@@ -149,9 +157,11 @@ public final class SignInTextReader {
             return
         }
         do {
-            let read = try await reading.read(frame)
+            let read = try await reading.read(frame, moved: generation != readGeneration)
             guard self.session == session else { return }
-            hold(read, size: size, current: generation == self.generation)
+            let current = generation == self.generation
+            if current { readGeneration = generation }
+            hold(read, size: size, current: current)
         } catch is CancellationError {
             return
         } catch {
@@ -164,7 +174,7 @@ public final class SignInTextReader {
     /// the page moved since the capture.
     private func hold(_ read: SignInTextReading.Read, size: FrameTextSize, current: Bool) {
         var shown = 0
-        if current {
+        if current, let translator {
             let cached = read.held.filter { translator.cached($0.text) != nil }.map(\.text)
             let hold = frameTextRequestsHold(state: requests, held: read.held, cached: cached)
             requests = hold.state
@@ -182,6 +192,7 @@ public final class SignInTextReader {
 
     /// The held blocks whose translation is ready.
     private func chips() -> [FrameTextChip] {
+        guard let translator else { return [] }
         let translations = requests.held.compactMap { entry in
             translator.cached(entry.text).map { FrameTextTranslated(text: entry.text, translation: $0) }
         }
@@ -189,6 +200,7 @@ public final class SignInTextReader {
     }
 
     private func request(_ text: String) {
+        guard let translator else { return }
         let session = session
         Task { [weak self] in
             guard let self else { return }
@@ -231,7 +243,9 @@ actor SignInTextReading {
         self.recognizer = recognizer
     }
 
-    func read(_ frame: FrameTextPixels) async throws -> Read {
+    /// Reads `frame`; `moved` when the page loaded or moved since the last
+    /// capture read.
+    func read(_ frame: FrameTextPixels, moved: Bool) async throws -> Read {
         guard let signature = frameTextSignature(
             pixels: frame.data, width: Int32(frame.width), height: Int32(frame.height), bytesPerRow: Int32(frame.bytesPerRow),
             format: .bgra)
@@ -239,7 +253,7 @@ actor SignInTextReading {
         let before = state
         var recognized: [FrameTextBlock]?
         while true {
-            switch signInTextRead(state: before, input: SignInTextInput(signature: signature, recognized: recognized)) {
+            switch signInTextRead(state: before, input: SignInTextInput(signature: signature, recognized: recognized, moved: moved)) {
             case .recognize:
                 let lines = try await recognizer.recognize(frame.frame)
                 recognized = frameTextRecognizedBlocks(lines: lines.map(FrameTextSampling.recognized))

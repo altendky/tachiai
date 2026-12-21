@@ -53,7 +53,8 @@ final class SignInTextReaderTests: XCTestCase {
         let image = try XCTUnwrap(Self.image(width: 390, height: 700, level: 200))
         let frame = try XCTUnwrap(FrameTextPixels(image, width: 780, height: 1400))
         XCTAssertEqual(frame.data.count, 780 * 1400 * 4)
-        XCTAssertEqual(Array(frame.data.prefix(4)), [200, 200, 200, 255])
+        let middle = (700 * 780 + 390) * 4
+        XCTAssertEqual(Array(frame.data[middle..<middle + 4]), [200, 200, 200, 255])
         XCTAssertNil(FrameTextPixels(image, width: 0, height: 1400))
     }
 
@@ -64,7 +65,7 @@ final class SignInTextReaderTests: XCTestCase {
         let recognizer = SignInFakeRecognizer(lines: [Self.line("メールアドレス", left: 40, top: 100)])
         let translator = SignInFakeTranslator()
         var shown: FrameTextShown?
-        let reader = SignInTextReader(recognizer: recognizer, translator: translator) { shown = $0 }
+        let reader = SignInTextReader(recognizer: recognizer, translator: { translator }) { shown = $0 }
         reader.start(page)
         XCTAssertTrue(reader.running)
         await eventually { shown?.chips.isEmpty == false }
@@ -73,13 +74,18 @@ final class SignInTextReaderTests: XCTestCase {
         XCTAssertEqual(translator.asked, ["メールアドレス"])
         XCTAssertGreaterThanOrEqual(page.widths.first ?? 0, 780)
 
-        // Scrolling removes the chips; once the page settles they come back,
-        // from the same picture without reading it again.
+        // While nothing moves, the same picture is not read again.
+        try await Task.sleep(for: .milliseconds(2_500))
+        let unchanged = await recognizer.reads
+        XCTAssertEqual(unchanged, 1)
+
+        // Scrolling removes the chips; once the page settles it is read
+        // again, and they come back.
         reader.pageChanged(.moved)
         XCTAssertNil(shown)
         await eventually { shown?.chips.isEmpty == false }
         let reads = await recognizer.reads
-        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(reads, 2)
 
         // A new page reads again.
         page.level = 90
@@ -88,7 +94,7 @@ final class SignInTextReaderTests: XCTestCase {
         reader.pageChanged(.loaded)
         await eventually { shown?.chips.isEmpty == false }
         let again = await recognizer.reads
-        XCTAssertEqual(again, 2)
+        XCTAssertEqual(again, 3)
 
         reader.stop()
         XCTAssertFalse(reader.running)
@@ -101,7 +107,7 @@ final class SignInTextReaderTests: XCTestCase {
         let recognizer = SignInFakeRecognizer(lines: [Self.line("●●●●", left: 40, top: 300)])
         let translator = SignInFakeTranslator()
         var shown: FrameTextShown?
-        let reader = SignInTextReader(recognizer: recognizer, translator: translator) { shown = $0 }
+        let reader = SignInTextReader(recognizer: recognizer, translator: { translator }) { shown = $0 }
         reader.start(page)
         await eventually { shown != nil }
         XCTAssertEqual(shown?.chips, [])

@@ -262,6 +262,10 @@ pub struct SignInTextInput {
     /// What recognition read in the capture (`frame_text_recognized_blocks`),
     /// once `Recognize` asked for it.
     pub recognized: Option<Vec<FrameTextBlock>>,
+    /// The page loaded or moved since the last capture read: it is
+    /// recognized again even if it looks the same, since a small scroll can
+    /// leave the signature within its tolerance while the text moved.
+    pub moved: bool,
 }
 
 /// The next step of reading one capture. The host calls `sign_in_text_read`
@@ -284,8 +288,8 @@ pub enum SignInTextStep {
     },
 }
 
-/// Reads one capture. Recognition is skipped while the page looks as it did
-/// at the last capture, whose blocks are kept. Otherwise every recognized
+/// Reads one capture. Recognition is skipped while the page has not moved
+/// and looks as it did at the last capture, whose blocks are kept. Otherwise every recognized
 /// block with a letter, whose lines are at least `min_line_height_px` tall,
 /// is held at once: the page is captured only once it has settled, so the
 /// video's wait for a second sighting is not needed. At most `max_blocks`
@@ -298,7 +302,7 @@ pub fn sign_in_text_read(state: SignInText, input: SignInTextInput) -> SignInTex
         held: previous,
         mut next_id,
     } = state;
-    if frame_text_unchanged(signature, input.signature.clone()) {
+    if !input.moved && frame_text_unchanged(signature, input.signature.clone()) {
         let blocks = i32::try_from(previous.len()).unwrap_or(i32::MAX);
         return SignInTextStep::Read {
             held: previous.clone(),
@@ -490,6 +494,7 @@ mod tests {
             SignInTextInput {
                 signature: signature.clone(),
                 recognized: None,
+                moved: false,
             },
         ) {
             SignInTextStep::Recognize => sign_in_text_read(
@@ -497,6 +502,7 @@ mod tests {
                 SignInTextInput {
                     signature,
                     recognized: Some(blocks),
+                    moved: false,
                 },
             ),
             read => read,
@@ -606,6 +612,7 @@ mod tests {
             SignInTextInput {
                 signature: vec![1],
                 recognized: None,
+                moved: false,
             },
         );
         assert!(matches!(
@@ -615,6 +622,16 @@ mod tests {
                 ..
             }
         ));
+        // After a move the same-looking page is read again.
+        let moved = sign_in_text_read(
+            state.clone(),
+            SignInTextInput {
+                signature: vec![1],
+                recognized: None,
+                moved: true,
+            },
+        );
+        assert_eq!(moved, SignInTextStep::Recognize);
         let changed = read(
             state,
             vec![200],

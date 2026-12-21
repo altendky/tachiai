@@ -319,15 +319,18 @@ public final class ProviderTextTranslation {
 
     /// A sign-in page's translation (#1936): `source`'s Source language into
     /// the device's, as for text in the video, with a translator and cache
-    /// of its own that go when the page closes, since the page's text can
-    /// include the email being typed. It runs only while the header's
+    /// of its own for each time it starts, dropped when it stops or the page
+    /// closes, since the page's text can include the email being typed. It runs only while the header's
     /// Translate checkbox is checked, which allows its models to download.
     public func signInReader(_ source: ProviderTextSource, show: @escaping (FrameTextShown?) -> Void) -> SignInTextReader {
-        let translator = ProviderTextTranslator(
-            engine: sharedEngine(), enabled: { true }, cacheEntries: Int(frameTextTuning().cacheEntries), publish: { _ in })
+        let engine = sharedEngine()
         return SignInTextReader(
             recognizer: signInRecognizer(),
-            translator: FrameTextTranslation(translation: self, translator: translator, source: source), show: show)
+            translator: { [unowned self] in
+                let translator = ProviderTextTranslator(
+                    engine: engine, enabled: { true }, cacheEntries: Int(frameTextTuning().cacheEntries), publish: { _ in })
+                return FrameTextTranslation(translation: self, translator: translator, source: source)
+            }, show: show)
     }
 
     // MARK: The sign-in page's checkbox (#1936)

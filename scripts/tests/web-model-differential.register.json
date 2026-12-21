@@ -192,6 +192,10 @@
    "reason": "JavaScript string length is the definition; nothing to compare."
   },
   {
+   "suites": "sign-in-settings/",
+   "reason": "The sign-in page's Translate choice (#1936): the apps call the model for it, with no TypeScript copy."
+  },
+  {
    "suites": "text-settings/",
    "reason": "Provider text settings exist only on Android."
   },

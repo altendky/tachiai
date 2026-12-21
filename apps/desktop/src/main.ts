@@ -274,7 +274,9 @@ if (!app.requestSingleInstanceLock()) {
     });
     installRouteIpc(ipcMain, appWindows, store, routes, core, () => model ??= loadModel(coreDirectory(app.isPackaged)));
     approvals = new AbemaApprovalBrowsers(routes, core, development, windowIcon());
-    const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption, loadModel, () => core);
+    // Each store loads the packaged model, as routes and Twitch do (#1918).
+    const packagedModel = () => model ??= loadModel(coreDirectory(app.isPackaged));
+    const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption, packagedModel, () => core);
     // ABEMA renewal's plans are kept with the same encryption.
     accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
@@ -296,8 +298,8 @@ if (!app.requestSingleInstanceLock()) {
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).
     const started = accounts;
     void accountStore.list().then(ids => started.start(ids)).catch(() => {});
-    installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption));
-    installReplayPositionIpc(ipcMain, appWindows, new ReplayPositionStore(app.getPath('userData'), encryption));
+    installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption, packagedModel));
+    installReplayPositionIpc(ipcMain, appWindows, new ReplayPositionStore(app.getPath('userData'), encryption, packagedModel));
     // Through the app session, so ABEMA's route and request guard apply.
     const runtimePins = abemaRuntimePins(core);
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),

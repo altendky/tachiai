@@ -404,11 +404,15 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     let closing = false;
     // The checkbox shows once its stored state is known, only where the
     // page can be translated.
+    // (The bar is still loading during its did-finish-load, so its own
+    // flag says when it can take the state.)
+    let barLoaded = false;
     const checkbox = () => {
-      if (!view.bar.isDestroyed() && !view.bar.isLoading()) view.bar.send(APPROVAL_BAR_CHANNELS.translate, view.translation ? view.translate ?? null : null);
+      if (barLoaded && !view.bar.isDestroyed()) view.bar.send(APPROVAL_BAR_CHANNELS.translate, view.translation ? view.translate ?? null : null);
     };
     bar.webContents.on('did-finish-load', () => {
       if (!view.bar.isDestroyed()) view.bar.send(APPROVAL_BAR_CHANNELS.status, view.status);
+      barLoaded = true;
       checkbox();
     });
     if (translations) {

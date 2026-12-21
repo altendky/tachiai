@@ -2091,7 +2091,9 @@ export class PairFixture {
 
   // Seeks a feed to a window position, as Android's seekToMs: the player
   // plans the seek from where it is, and its reply is the target it accepted.
-  // Whether it settled is polled afterwards.
+  // Whether it settled is polled afterwards. A live window that follows the
+  // wall clock can move the player's own reading from this one (#1911), so
+  // its target is taken as the movement it accepted from this reading.
   private seekFeed(side: Side, targetMs: number): PairMoveEvent {
     const refused: PairMoveEvent = { kind: 'sought', outcome: 'unavailable', targetMs: null };
     const player = this.slots[side].current;
@@ -2104,12 +2106,14 @@ export class PairFixture {
       plan = player.relativePlan(deltaMs);
     } catch { return refused; }
     if (plan.outcome === 'unchanged') return { kind: 'sought', outcome: 'noChange', targetMs: position };
-    if (plan.outcome !== 'requested' && plan.outcome !== 'clamped' || plan.targetMs === undefined) return refused;
+    if (plan.outcome !== 'requested' && plan.outcome !== 'clamped' || plan.targetMs === undefined ||
+      plan.fromMs !== undefined && !Number.isSafeInteger(plan.fromMs)) return refused;
+    const reply = plan.fromMs === undefined ? plan.targetMs : BigInt(position) + plan.targetMs - BigInt(plan.fromMs);
     let accepted = false;
     try { void player.seekRelative(deltaMs, false, () => { accepted = true; }).catch(() => {}); }
     catch { return refused; }
     if (!accepted) return refused;
-    return { kind: 'sought', outcome: plan.outcome, targetMs: Number(plan.targetMs) };
+    return { kind: 'sought', outcome: plan.outcome, targetMs: Number(reply) };
   }
 
   // A held pair's move settles by polling the shared core (pairMoveNext's

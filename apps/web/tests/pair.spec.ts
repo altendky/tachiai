@@ -1026,6 +1026,31 @@ test('a pair skip refuses a seek that accepted another target and returns that f
   expect(result.state.moveStatus?.status).toEqual({ kind: 'skipRefusedBy', side: 'a' });
 });
 
+// A live window that follows the wall clock can read a held feed's position a
+// millisecond apart from one reading to the next (#1911). The player's reply
+// is the movement it accepted from where it was asked, so the skip moves.
+test('a pair skip accepts a feed whose position reads a millisecond apart between readings', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(() => {
+    const a = window.pair.slots.A.current!, observe = a.observe.bind(a), before = observe().positionMs!;
+    let reads = 0;
+    a.observe = () => {
+      const value = observe();
+      return value.positionMs === undefined ? value : { ...value, positionMs: value.positionMs - reads++ % 2 };
+    };
+    try { return { move: window.pair.skip(10_000), before, state: window.pair.observe() }; }
+    finally { a.observe = observe; }
+  });
+  expect(result.move.plan.outcome).toBe('requested');
+  expect(result.state.moveStatus?.status).not.toEqual({ kind: 'skipRefusedBy', side: 'a' });
+  await expect.poll(() => page.evaluate(() => window.pair.observe().busy)).toBe(false);
+  const state = await page.evaluate(() => window.pair.observe());
+  expect(state.moveStatus?.status).not.toEqual({ kind: 'skipRefusedBy', side: 'a' });
+  expect(Math.abs(state.feeds.A!.positionMs! - result.before - 10_000)).toBeLessThanOrEqual(100);
+});
+
 test('a pair skip whose feed is still playing once held moves neither and plays on', async ({ page }) => {
   await watch(page);
   await playing(page);

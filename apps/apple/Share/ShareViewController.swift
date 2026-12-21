@@ -34,7 +34,14 @@ final class ShareViewController: UIViewController {
         host.didMove(toParent: self)
         let attachments = (extensionContext?.inputItems ?? []).compactMap { $0 as? NSExtensionItem }.flatMap { $0.attachments ?? [] }
         Task { await model.start(Self.text(of: attachments)) }
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(left), name: .NSExtensionHostDidEnterBackground, object: nil)
+        center.addObserver(self, selector: #selector(returned), name: .NSExtensionHostWillEnterForeground, object: nil)
     }
+
+    @objc private func left() { model?.background() }
+
+    @objc private func returned() { model?.foreground() }
 
     private func finish(_ action: ShareModel.Ending) {
         ShareLog.line("END", [ShareLog.name(.action, action.rawValue), ShareLog.number(.peak, ShareLog.peakMb())])

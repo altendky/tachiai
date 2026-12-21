@@ -109,7 +109,10 @@ providers to choose, then that provider's Manage streams (`SharePages`, the
 app's `ProviderInstancePage` without the provider's details) with the item
 previewed in Find streams once the streams are read. Add saves it; Done, once
 it is saved, and the share screen's Cancel close the sheet and return to the
-app that shared. iOS shows it as a sheet over that app (UX-046).
+app that shared. iOS shows it as a sheet over that app (UX-046). As on
+Android, when the app that shared leaves the screen, a shared item not yet
+handed to a provider is discarded, and Manage streams closes its streams and
+routes and drops an item not yet previewed; it reads them again on return.
 
 The extension is its own process, with the app's records in the App Group
 (see [Stored records](#stored-records)), its own routes (the same Go bridge)

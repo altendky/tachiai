@@ -349,9 +349,11 @@ public final class ProviderPage {
         }
     }
 
-    /// The app left the screen. A sign-in goes on when the app returns.
+    /// The app left the screen. A sign-in goes on when the app returns. A
+    /// shared item not yet previewed is discarded, as on Android.
     public func leave() {
         foreground = false
+        sharing = nil
         account?.leave()
         abemaAccount?.leave()
         if account?.busy != true, abemaAccount?.holds != true { acting = false }

@@ -30,6 +30,7 @@ final class ShareModel {
     @ObservationIgnored private var engines: RouteEngineOwner?
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var ended = false
+    @ObservationIgnored private var discarded = false
 
     init(end: @escaping (Ending) -> Void) {
         self.end = end
@@ -37,6 +38,7 @@ final class ShareModel {
 
     /// Takes the shared text, or says that it is not supported.
     func start(_ text: String?) async {
+        guard !discarded else { return }
         item = text.flatMap { SharedItem(text: $0) }
         ShareLog.line("INPUT", [ShareLog.name(.outcome, item == nil ? "UNSUPPORTED" : "ITEM")])
         guard item != nil else {
@@ -112,6 +114,33 @@ final class ShareModel {
             message = settingsText(line: .selectedProviderUnopenable).render()
             ShareLog.line("PAGE", [ShareLog.name(.outcome, "UNOPENABLE")])
         }
+    }
+
+    /// The app that shared left the screen. As Android's share screen does
+    /// when it pauses, the shared item is discarded until it is handed to a
+    /// provider; Manage streams closes its streams and routes, and an item
+    /// not yet previewed there is discarded too.
+    func background() {
+        guard !ended else { return }
+        if let page {
+            page.leave()
+        } else {
+            // Before the shared text was even read, too.
+            discarded = true
+            revision += 1
+            item = nil
+            choices = nil
+            loading = false
+            canRetry = false
+            message = settingsText(line: .sharedItemDiscarded).render()
+            ShareLog.line("INPUT", [ShareLog.name(.outcome, "DISCARDED")])
+        }
+    }
+
+    /// The app that shared returned: Manage streams reads its streams again.
+    func foreground() {
+        guard !ended, let page else { return }
+        Task { await page.enter() }
     }
 
     /// Done, once Manage streams has saved what it accepted, or Cancel: the

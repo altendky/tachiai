@@ -351,6 +351,30 @@ test('ABEMA media is admitted only from ABEMA\'s frame origin and granted to it'
   assert.deepEqual(corsUrlPatterns([abemaMediaRule(CORE)]), ['https://*.akamaized.net/*']);
 });
 
+test('an ABEMA timeline sprite is admitted for the scrub preview only in the core\'s sheet shape (#673)', () => {
+  const sheet = 'https://image.p-c2-x.abema-tv.com/media/programs/000-00_s10_p0001/1/timeline/1200.png?width=1280&quality=50';
+  assert.deepEqual(admitCors(request(sheet)), { rule: 'abema-timeline-sprite', preflight: false, method: 'GET', headers: [] });
+  assert.equal(ruleOf(request('https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline/0.png?width=1280&quality=50')),
+    'abema-timeline-sprite');
+  for (const value of [
+    request(sheet, 'POST'), request(sheet.replace('?width=1280&quality=50', '')), request(sheet.replace('1200.png', '10.png')),
+    request('https://image.p-c2-x.abema-tv.com/image/programs/000-00_s10_p0001/thumb001.png?width=1280&quality=50'),
+    request(sheet.replace('https://', 'http://')), request(sheet.replace('abema-tv.com', 'abema-tv.com:444')),
+    { ...request(sheet), resourceType: 'image' },
+  ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
+  assert.equal(ruleOf(preflight(sheet, 'GET', 'authorization')), undefined);
+});
+
+// A Twitch video's seek-preview storyboard and sheets (#673) are on replay
+// storage's hosts, which the media rule already relieves; the viewer reads
+// only its own video's (twitch_storyboard_sprite_allowed).
+test('a Twitch storyboard and its sheets are relieved by the media rule (#673)', () => {
+  const directory = 'https://d1m7jfoe9zdc1j.cloudfront.net/0a1b2c3d4e_owned_123_456/storyboards/';
+  for (const name of ['2080217716-info.json', '2080217716-high-0.jpg', '2080217716-low-12.jpg'])
+    assert.equal(ruleOf(request(directory + name)), 'twitch-media', name);
+  assert.equal(ruleOf(request(directory + '2080217716-info.json', 'POST')), undefined);
+});
+
 test('a listed broadcast\'s catch-up manifest is admitted for its replay length only in the core\'s slot shape (#672)', () => {
   const manifest = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd', query = '?t=OWNED_TOKEN&enc=clear&dt=pc_unknown&ut=1&ccf=0';
   assert.deepEqual(admitCors(request(manifest + query)), { rule: 'abema-replay-length-manifest', preflight: false, method: 'GET', headers: [] });

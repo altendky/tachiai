@@ -128,7 +128,25 @@ runs:
         fi
         diff -r ../../build/core/apple/licenses/tachiai-core-licenses "$app/tachiai-core-licenses"
 
-    # The iPhone build, kept unsigned for sideloading: it is re-signed and
+    # Ad-hoc signed with its entitlements, so that the tool that re-signs it
+    # registers its App Group (#1841): that tool keeps only the entitlements
+    # it finds in the app's signature.
+    - name: Ad-hoc sign the iPhone build with its entitlements
+      if: inputs.device == 'phone'
+      shell: bash -e {0}
+      working-directory: apps/apple
+      env:
+        SCHEME: ${{ inputs.scheme }}
+      run: |
+        app="$(find "$RUNNER_TEMP/apple-device-build/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
+        if [ -d "$app/Frameworks" ]; then
+          find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
+        fi
+        codesign -f -s - --entitlements Phone.entitlements "$app"
+        codesign --verify --deep --strict "$app"
+        codesign -d --entitlements - --xml "$app" | plutil -p -
+
+    # The iPhone build, otherwise unsigned for sideloading: it is re-signed and
     # installed off CI with the user's own Apple ID (#1538).
     - name: Package the unsigned iPhone build
       if: inputs.device == 'phone'

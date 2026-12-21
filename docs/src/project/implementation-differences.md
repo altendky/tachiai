@@ -639,6 +639,13 @@ out on iPhone and iPad (UX-041,
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
 of an Android Keystore key: the app itself can read it, where Android's never
 leaves the Keystore. A write also refuses to replace a record whose key is gone.
+The records are in the app's App Group, so that a Share extension can read
+them ([#1841](https://github.com/altendky/tachiai/issues/1841)): the files in
+the group's container and the keys in the group's Keychain access group, since
+xtool's signing gives each target a Keychain group of its own. The app moves
+them there once from its own Application Support and Keychain group, and keeps
+them where they were while its signing has no group. Android's are in the
+app's own storage.
 
 One process owns an instance's Twitch account there, so its checks, Connect and
 Forget take turns in memory, where Android also locks a file against its other

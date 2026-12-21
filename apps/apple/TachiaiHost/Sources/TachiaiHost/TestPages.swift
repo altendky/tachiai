@@ -24,8 +24,28 @@ extension ProviderPages {
             translation: ProviderTextTranslation(records: records, engine: { TestTranslation() }, locale: { "en-US" }))
         // ABEMA's sign-in page opens with nothing in it: the rules refuse it.
         made.abemaSignInStart = URL(string: "about:blank")
+        made.translation.signInRecognizer = { TestSignInRecognizer() }
         return made
     }
+}
+
+/// Reads one line of Japanese on any sign-in page, as if the page showed it,
+/// so its translation is drawn over the blank page without a model to fetch.
+private struct TestSignInRecognizer: FrameTextRecognizing {
+    func recognize(_ frame: TextRecognizerFrame) async throws -> [TextRecognizerLine] {
+        let text = "ログイン"
+        let (left, top, size) = (Int32(frame.width / 8), Int32(frame.height / 6), Int32(48))
+        let characters = text.enumerated().map { index, character in
+            TextRecognizerCharacter(text: String(character), left: left + Int32(index) * size, top: top, width: size, height: size)
+        }
+        return [
+            TextRecognizerLine(
+                text: text, confidence: 0.99, corners: [], left: left, top: top, width: size * Int32(characters.count),
+                height: size, vertical: false, characters: characters)
+        ]
+    }
+
+    func unload() async {}
 }
 
 /// Reads Latin text as French, and translates it into the device's English

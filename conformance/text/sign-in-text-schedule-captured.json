@@ -1,0 +1,24 @@
+{
+  "function": "sign_in_text_schedule_captured",
+  "description": "A capture was taken: the next waits for an event or the interval (#1936).",
+  "cases": [
+    {
+      "name": "captured",
+      "input": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": 1000,
+          "capturedAtMs": null,
+          "changed": true
+        },
+        "nowMs": 1600
+      },
+      "expected": {
+        "loading": false,
+        "changedAtMs": 1000,
+        "capturedAtMs": 1600,
+        "changed": false
+      }
+    }
+  ]
+}

@@ -121,6 +121,9 @@ pub enum DiagnosticTag {
     /// The iPhone's record storage: where its records are kept and their move
     /// into its App Group (`TachiaiRecordStorage`, #1841). Android has none.
     RecordStorage,
+    /// Sign-in page translation's counts and states, never text
+    /// (`TachiaiSignInText`, #1936).
+    SignInText,
 }
 
 impl DiagnosticTag {
@@ -175,6 +178,7 @@ impl DiagnosticTag {
             Self::ExperimentAbemaSource => "TachiaiAbemaSource",
             Self::ExperimentAbemaPlayback => "TachiaiAbemaPlayback",
             Self::RecordStorage => "TachiaiRecordStorage",
+            Self::SignInText => "TachiaiSignInText",
         }
     }
 }

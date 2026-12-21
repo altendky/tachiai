@@ -80,7 +80,7 @@ struct AbemaAccountSection: View {
             Text(account.detail + "\n\n" + abemaSignInFinishText(line: .instructions).render())
         }
         .fullScreenCover(item: Binding(get: { front ? account.signIn : nil }, set: { _ in })) { signIn in
-            AbemaSignInScreen(signIn: signIn)
+            AbemaSignInScreen(signIn: signIn, text: page.text)
         }
     }
 }

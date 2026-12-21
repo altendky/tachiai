@@ -345,6 +345,28 @@ which Android now uses too. Its mechanisms differ:
   schedule catalog does; the core chooses the programme and when to look
   again.
 
+The iPhone translates a provider's sign-in page
+([#1936](https://github.com/altendky/tachiai/issues/1936),
+[boundary](security-and-privacy.md#sign-in-page-translation--2026-12-21))
+from the Translate checkbox in its sign-in header, with the core's rules for
+the checkbox's text, when to capture, which recognized text to translate,
+the chips and every `TachiaiSignInText` line; the stored checkbox is the
+model's `tachiai-sign-in-settings` document in the app's encrypted records.
+Android and desktop do not have it yet: a temporary gap of #1936, not a UX
+difference. Its mechanisms:
+
+- **Pictures.** `WKWebView.takeSnapshot` of the page's visible area, drawn
+  as BGRA at the core's capture size with Core Graphics.
+- **Events.** The navigation delegate's start, finish and failure are the
+  core's load events; key-value observation of the page's scroll offset and
+  zoom, and its host view's size, are its moves. No script in the page
+  reports anything.
+- **Recognition and translation.** The core's PaddleOCR, as for text in the
+  video, and the shared Bergamot engine through a translator and cache of the
+  page's own, dropped when the page closes or the checkbox is cleared.
+- **Chips.** Text in the video's `FrameTextChips` view, above the web view
+  and covering it, with no touches and hidden from accessibility.
+
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).
 It binds direct HTTPS and supported proxy/tunnel outer sockets to one supplied

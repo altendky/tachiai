@@ -463,6 +463,55 @@ Automatic renewal ([#1777](https://github.com/altendky/tachiai/issues/1777))
 opens ABEMA's account page out of sight with the same extension, permissions
 and data store as sign-in, and no new page access.
 
+## Sign-in page translation — 2026-12-21
+
+On 2026-12-21 the user approved translating a provider's sign-in page
+([#1936](https://github.com/altendky/tachiai/issues/1936),
+[approach](https://github.com/altendky/tachiai/issues/950#issuecomment-7918781526),
+[default](https://github.com/altendky/tachiai/issues/950#issuecomment-7918803048)):
+a Translate checkbox in Tachiai's own sign-in header, and translations drawn
+over the page while it is checked. This approves capturing the rendered
+sign-in page on the device for that purpose, within these limits:
+
+- **Off by default.** The checkbox is off the first time. After that each
+  device remembers its last state in a local settings record
+  (`tachiai-sign-in-settings`, one boolean), which is never synced or
+  exported. Nothing is captured while it is off.
+- **Captures.** While it is checked, the page as shown is captured on the
+  device: on the iPhone and iPad with WebKit's own `WKWebView` snapshot. The
+  shared core decides when: once the page has settled after loading,
+  scrolling, zooming or a change of size, and about every 2 s while nothing
+  moves, at most one capture a second (`sign_in_text_schedule_*`). A capture
+  is at most 1920 pixels on its long edge. A capture can show the email being
+  typed; the password shows as the page's own dots.
+- **Memory only.** Captures, the text recognized in them and their
+  translations are held in memory to draw the chips. They are never logged,
+  written to disk, cached on disk, shared or sent off the device. Each page
+  has its own in-memory translation cache, which goes with everything else
+  when the page closes or the checkbox is cleared. Text is recognized with
+  the platform's existing on-device recognizer (on the iPhone the core's
+  PaddleOCR) and translated with the on-device translator into the
+  provider-text target language, from the instance's Source language.
+- **No page access.** Nothing is injected into the page: no script, user
+  script, message handler or bridge is added, and the page's DOM is never
+  read. The chips are a separate view above the page that takes no touches,
+  so every tap reaches the page; they are hidden from accessibility, as text
+  in the video's chips are.
+- **Credentials.** Tachiai still never collects the password or the emailed
+  code; the user types them into the provider's page.
+- **Models.** The first use may download the recognizer's and translator's
+  models, as turning on Text in video or Translate provider text does, from
+  the same sources and with the same checks
+  ([Provider text translation](#provider-text-translation--643),
+  [Text in the video](#text-in-the-video--664)).
+- **Logs.** Debug builds log only the core's closed `TachiaiSignInText`
+  lines: the running state, whether recognition ran or was skipped, block
+  and chip counts, the translation's result, and capture or recognition
+  failures without error text. Never text, URLs, sizes or coordinates.
+
+The iPhone and iPad are the first implementation; Android and desktop follow
+with the same rules.
+
 ## ABEMA live channels on iPhone — 2026-12-15
 
 On 2026-12-15 the user approved how the iPhone app plays ABEMA's live channels

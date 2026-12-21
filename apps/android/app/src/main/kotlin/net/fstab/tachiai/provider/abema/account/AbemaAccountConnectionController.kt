@@ -13,6 +13,7 @@ import net.fstab.tachiai.core.AbemaAccountStart
 import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import net.fstab.tachiai.core.AbemaAccountForegroundAction
 import net.fstab.tachiai.core.AbemaSignInReturn
+import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.abemaAccountActionEnd
 import net.fstab.tachiai.core.abemaAccountActionStart
 import net.fstab.tachiai.core.abemaAccountExpiryWaitMs
@@ -21,6 +22,7 @@ import net.fstab.tachiai.core.abemaAccountForegroundAction
 import net.fstab.tachiai.core.abemaRenewalFailureResult
 import net.fstab.tachiai.core.abemaSignInOffersFinish
 import net.fstab.tachiai.core.abemaSignInReplacement
+import net.fstab.tachiai.core.abemaSignInEndedUnsavedFields
 import net.fstab.tachiai.core.abemaSignInReturn
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.diagnostics.*
@@ -28,6 +30,11 @@ import net.fstab.tachiai.platform.diagnostics.*
 // The account page a sign-in or an automatic renewal opens first: the shared
 // core's (#1494).
 internal val ABEMA_ACCOUNT_START_URL = net.fstab.tachiai.core.abemaApprovalPolicy().startUrl
+
+// A sign-in the user started ended with nothing saved: the core's
+// `event=ENDED_UNSAVED` (#1937), as the iPhone and desktop write it.
+internal fun logAbemaSignInEndedUnsaved() =
+    logDiagnostic(android.util.Log.DEBUG, DiagnosticTag.ABEMA_ACCOUNT, abemaSignInEndedUnsavedFields())
 
 internal interface AbemaAccountConnectionBinding {
     val store: AbemaAccountGrantStore
@@ -69,6 +76,7 @@ internal class AbemaAccountConnectionController(
     private val emailInbox: AbemaEmailGrantInbox? = null,
     private val accountAccess: ((AbemaCatalogRouteOwner) -> AbemaAccountAccessOwner.Attachment)? = null,
     private val beforeEmailApproval: (String, Long, () -> Boolean) -> Boolean = { _, _, gate -> gate() },
+    private val endedUnsaved: () -> Unit = ::logAbemaSignInEndedUnsaved,
 ) : AutoCloseable {
     private val lock = Any()
     @Volatile private var foreground = initiallyForeground
@@ -88,8 +96,13 @@ internal class AbemaAccountConnectionController(
         var validating = false
         var candidate: AbemaAccountGrant? = null
         var browserReturned = false
+        // Its grant was saved: it does not end unsaved.
+        @Volatile var stored = false
         override fun toString() = "AbemaEmailConnectionLink(redacted)"
     }
+    // A sign-in the user started that ends with nothing saved is noted
+    // (#1937); an automatic renewal has its own lines.
+    private fun ended(link: EmailLink) { if (link.renewal == null && !link.stored) runCatching(endedUnsaved) }
     @Volatile private var emailLink: EmailLink? = null
     private class Renewal(val expected: AbemaAccountSnapshot, val beganElapsed: Long, val deadline: Long, wall: Long,
         val completed: (AbemaAutomaticRenewalResult) -> Unit) {
@@ -235,7 +248,7 @@ internal class AbemaAccountConnectionController(
         }
         // A new sign-in replaces the waiting one (the core's rule).
         val replacement = abemaSignInReplacement(prior != null, prior?.renewal != null)
-        if (replacement.endWaiting) prior?.let { inbox.unregister(it.nonce); it.candidate = null }
+        if (replacement.endWaiting) prior?.let { inbox.unregister(it.nonce); it.candidate = null; ended(it) }
         if (replacement.cancelRenewal) prior?.renewal?.let { value -> completeRenewal(value, AbemaAutomaticRenewalResult.CANCELLED) }
         val register = if (renewal == null) inbox::registerManual else inbox::register
         register(prepared.nonce, owner.instance.id, owner.proof(), prepared.deadline) { candidate ->
@@ -336,6 +349,7 @@ internal class AbemaAccountConnectionController(
                 }) throw AbemaAccountException(if (renewal != null && (!same(run, prepared.owner) || emailLink !== prepared ||
                     !renewal.clock(elapsedMs(), wallMs())))
                     AbemaAccountFailure.CANCELLED else AbemaAccountFailure.STORAGE_FAILED)
+            prepared.stored = true
             runCatching(binding::accepted)
             // The sign-in ran in the instance's own profile; renewals follow it there (#1467).
             if (renewal == null && prepared.profile.moves) runCatching { binding.approvalProfileMoved(prepared.profile.slot.toInt()) }
@@ -378,7 +392,7 @@ internal class AbemaAccountConnectionController(
             if (expected != null && emailLink !== expected) return false
             emailLink.also { emailLink = null }
         } ?: return false
-        emailInbox?.unregister(prior.nonce); prior.candidate = null
+        emailInbox?.unregister(prior.nonce); prior.candidate = null; ended(prior)
         prior.renewal?.let { completeRenewal(it, result, successAllowed) }
         return true
     }
@@ -572,7 +586,7 @@ internal class AbemaAccountConnectionController(
     }
     private fun cancelResources(pending: Cancellation) {
         pending.access?.attachment?.close()
-        pending.email?.let { emailInbox?.unregister(it.nonce); it.candidate = null }
+        pending.email?.let { emailInbox?.unregister(it.nonce); it.candidate = null; ended(it) }
         pending.renewal?.let { completeRenewal(it, AbemaAutomaticRenewalResult.CANCELLED) }
         pending.transport?.let { active -> cancellation.execute { runCatching { active.cancelActiveRequest() } } }
     }

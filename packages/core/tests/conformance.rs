@@ -324,6 +324,7 @@ functions! {
     diagnostic_limits();
     diagnostic_line(tag, fields);
     diagnostic_speed_ppm(rate);
+    abema_sign_in_ended_unsaved_fields();
     operation_stats_limits();
     operation_stats_name_valid(kind, name);
     operation_stats_drain(window, now_ms, force);

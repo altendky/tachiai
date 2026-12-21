@@ -1,0 +1,19 @@
+{
+  "function": "abema_sign_in_ended_unsaved_fields",
+  "description": "The ABEMA account line's fields for a sign-in the user started that ended with nothing saved (#1937), written under the abemaAccount tag as TachiaiAbemaAccount event=ENDED_UNSAVED on every platform.",
+  "cases": [
+    {
+      "name": "the fields",
+      "input": {},
+      "expected": [
+        {
+          "key": "event",
+          "value": {
+            "kind": "name",
+            "value": "ENDED_UNSAVED"
+          }
+        }
+      ]
+    }
+  ]
+}

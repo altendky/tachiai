@@ -224,6 +224,8 @@ interface Pending {
   // foreground interrupts its verification.
   verifying?: AbemaAccountGrant;
   ended: boolean;
+  // Its grant was saved: it does not end unsaved.
+  stored?: boolean;
   // ABEMA's route when the sign-in began.
   route: string;
 }
@@ -1006,10 +1008,12 @@ export class AbemaAccounts {
   }
 
   // Ends an attempt: its window closes (without counting as a return) and
-  // any captured grant is dropped.
+  // any captured grant is dropped. One that saved nothing is noted with the
+  // core's event=ENDED_UNSAVED, as on the iPhone and Android (#1937).
   private end(entry: Entry, pending: Pending) {
     if (pending.ended) return;
     pending.ended = true; pending.candidate = undefined;
+    if (!pending.stored) { try { this.diagnostic('abemaAccount', this.core.abemaSignInEndedUnsavedFields()); } catch {} }
     this.clock.clearTimeout(pending.timer);
     if (entry.pending === pending) entry.pending = undefined;
     try { pending.window?.close(); } catch {}
@@ -1090,6 +1094,7 @@ export class AbemaAccounts {
       const now = this.clock.now();
       const admitted = entry.run === run && this.foreground && entry.pending === pending && !pending.ended && this.host.route() === pending.route;
       if (this.step(entry, { kind: 'replaced', grant: timesOf(stored), nowWallMs: now, admitted })) {
+        pending.stored = true;
         this.adopt(entry, stored); this.watchExpiry(entry); this.proveMyList(instanceId, entry);
         return;
       }

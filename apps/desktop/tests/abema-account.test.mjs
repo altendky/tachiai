@@ -597,6 +597,30 @@ test('closing without a grant, Cancel and the deadline end the attempt and drop 
   assert.deepEqual([view().status, view().canCancel], ['TEMPORARY', false]);
 });
 
+test('a sign-in that ends unsaved is noted once; a saved one is not (#1937)', async () => {
+  const time = clock(NOW), window = host(), lines = [];
+  window.clock = time;
+  const value = new AbemaAccounts(memoryStore(), window, () => {}, { core, ledger: memoryLedger(),
+    diagnostic: (tag, fields) => lines.push(core.diagnosticLine(tag, fields)) }, time);
+  value.status(INSTANCE);
+  await settle();
+  const unsaved = () => lines.filter(line => line === 'TachiaiAbemaAccount event=ENDED_UNSAVED').length;
+  await value.connect(INSTANCE);
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
+  assert.equal(value.cancel(INSTANCE), true);
+  window.attempt.closed();
+  await settle();
+  assert.equal(unsaved(), 1);
+  await value.connect(INSTANCE);
+  window.attempt.candidate(decodedAbemaGrant(core, token(), USER, NOW));
+  window.attempt.closed();
+  await settle(); await settle(); await settle();
+  assert.equal(value.status(INSTANCE).status, 'CONNECTED');
+  assert.equal(unsaved(), 1);
+  // Nothing but closed names reaches a line.
+  assert.equal(lines.some(line => /user_|https|example|\./.test(line)), false);
+});
+
 test('a route change or Cancel before the save commits saves nothing', async () => {
   {
     const { value, window, store, view } = await accounts();

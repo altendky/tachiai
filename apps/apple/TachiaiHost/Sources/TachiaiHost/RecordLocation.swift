@@ -33,7 +33,11 @@ public struct RecordLocation: Sendable {
         let outcome = RecordMove.run(
             from: own.directory, to: shared.directory, keys: KeychainRecordKeyMove(group: group.identifier)
         ) { store, error in
-            log("LEFTOVER", [name(.store, store.rawValue), name(.failure, failureName(error))])
+            if let error {
+                log("LEFTOVER", [name(.store, store.rawValue), name(.failure, failureName(error))])
+            } else {
+                log("KEPT", [name(.store, store.rawValue)])
+            }
         }
         switch outcome {
         case .moved(let files, let keys):
@@ -87,7 +91,9 @@ protocol RecordKeyMove {
     func copyIntoGroup() throws(RecordError) -> Int
     /// Removes the group's keys: copies that were not put to use.
     func removeInGroup() throws(RecordError)
-    /// Removes the keys outside the group, once its copies are in use.
+    /// Removes each key outside the group whose copy in the group holds the
+    /// same key, once the copies are in use. A key without such a copy, as a
+    /// build without the group may have written since, stays.
     func removeOutsideGroup() throws(RecordError)
 }
 
@@ -97,10 +103,13 @@ protocol RecordKeyMove {
 ///    directory beside the new one; each copy is read back.
 /// 2. Renaming the staging directory to the new one commits the move. Until
 ///    then the old place is the one in use, and a failure removes the copies.
-/// 3. Then the old files and keys are removed. If that fails, each later run
-///    tries again.
-/// A lock in the new directory's parent keeps two processes (the app and,
-/// later, its extension) from moving at once.
+/// 3. Then the old directory is renamed aside and removed, and so are the old
+///    keys that have their copies. If that fails, each later run tries again.
+/// An old directory found again after the move, as a build without the group
+/// may have written since, is kept and reported, never removed. Only the app
+/// moves its records: an extension's own Application Support holds none of
+/// them. A lock in the new directory's parent keeps two of its processes
+/// from moving at once.
 enum RecordMove {
     enum Outcome: Equatable {
         /// Moved now: how many files and keys.
@@ -121,11 +130,11 @@ enum RecordMove {
     private static let protection: Data.WritingOptions = .completeFileProtectionUntilFirstUserAuthentication
 
     static func run(
-        from old: URL, to new: URL, keys: some RecordKeyMove, leftover: (Part, RecordError) -> Void
+        from old: URL, to new: URL, keys: some RecordKeyMove, leftover: (Part, RecordError?) -> Void
     ) -> Outcome {
         let manager = FileManager.default
         if manager.fileExists(atPath: new.path) {
-            removeOld(old, keys: keys, leftover: leftover)
+            removeLeftovers(old, keys: keys, leftover: leftover)
             return .alreadyMoved
         }
         let parent = new.deletingLastPathComponent()
@@ -141,7 +150,7 @@ enum RecordMove {
         defer { close(lock) }
         guard flock(lock, LOCK_EX) == 0 else { return .failed(.files, .fileUnavailable) }
         if manager.fileExists(atPath: new.path) {
-            removeOld(old, keys: keys, leftover: leftover)
+            removeLeftovers(old, keys: keys, leftover: leftover)
             return .alreadyMoved
         }
         // What an interrupted move left.
@@ -171,8 +180,23 @@ enum RecordMove {
             leftover(.files, .fileUnavailable)
             return .moved(files: fileCount, keys: keyCount)
         }
-        removeOld(old, keys: keys, leftover: leftover)
+        // Renamed aside first, so that a later run can tell an interrupted
+        // removal from records written since by a build without the group.
+        if manager.fileExists(atPath: old.path) {
+            do {
+                guard rename(old.path, retired(old).path) == 0 else { throw RecordError.fileUnavailable }
+                try sync(old.deletingLastPathComponent())
+            } catch {
+                leftover(.files, .fileUnavailable)
+            }
+        }
+        removeLeftovers(old, keys: keys, leftover: leftover)
         return .moved(files: fileCount, keys: keyCount)
+    }
+
+    /// Where the old directory is put aside to be removed.
+    private static func retired(_ old: URL) -> URL {
+        old.deletingLastPathComponent().appending(path: old.lastPathComponent + ".moved")
     }
 
     /// Copies each file of `old` into a new `staging` directory, outside
@@ -206,13 +230,17 @@ enum RecordMove {
         return count
     }
 
-    /// Removes the old files and keys; what cannot be removed now is tried
-    /// again by the next run.
-    private static func removeOld(_ old: URL, keys: some RecordKeyMove, leftover: (Part, RecordError) -> Void) {
+    /// Removes the old directory put aside and the old keys that have their
+    /// copies; what cannot be removed now is tried again by the next run. An
+    /// old directory in its own place is kept and reported (nil).
+    private static func removeLeftovers(
+        _ old: URL, keys: some RecordKeyMove, leftover: (Part, RecordError?) -> Void
+    ) {
         let manager = FileManager.default
-        if manager.fileExists(atPath: old.path) {
-            do { try manager.removeItem(at: old) } catch { leftover(.files, .fileUnavailable) }
+        if manager.fileExists(atPath: retired(old).path) {
+            do { try manager.removeItem(at: retired(old)) } catch { leftover(.files, .fileUnavailable) }
         }
+        if manager.fileExists(atPath: old.path) { leftover(.files, nil) }
         do throws(RecordError) { try keys.removeOutsideGroup() } catch { leftover(.keys, error) }
     }
 

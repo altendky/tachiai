@@ -25,7 +25,7 @@ private final class FakeKeyMove: RecordKeyMove {
 
     func removeOutsideGroup() throws(RecordError) {
         if let refuseRemoveOutside { throw refuseRemoveOutside }
-        outside = [:]
+        outside = outside.filter { inside[$0.key] != $0.value }
     }
 }
 
@@ -38,7 +38,9 @@ final class RecordMoveTests: XCTestCase {
     private var old: URL { root.appending(path: "own/records") }
     private var new: URL { root.appending(path: "group/records") }
     private var staging: URL { root.appending(path: "group/records.moving") }
+    private var retired: URL { root.appending(path: "own/records.moved") }
     private var leftovers: [RecordMove.Part] = []
+    private var kept: [RecordMove.Part] = []
 
     override func setUp() {
         root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -50,7 +52,9 @@ final class RecordMoveTests: XCTestCase {
     }
 
     private func run() -> RecordMove.Outcome {
-        RecordMove.run(from: old, to: new, keys: move) { part, _ in leftovers.append(part) }
+        RecordMove.run(from: old, to: new, keys: move) { part, error in
+            if error == nil { kept.append(part) } else { leftovers.append(part) }
+        }
     }
 
     private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
@@ -75,6 +79,7 @@ final class RecordMoveTests: XCTestCase {
         XCTAssertEqual(move.inside, keysBefore)
         XCTAssertEqual(move.outside, [:])
         XCTAssertFalse(exists(old))
+        XCTAssertFalse(exists(retired))
         XCTAssertFalse(exists(staging))
         XCTAssertEqual(try new.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         XCTAssertEqual(leftovers, [])
@@ -158,5 +163,29 @@ final class RecordMoveTests: XCTestCase {
         XCTAssertEqual(move.outside, [:])
         XCTAssertEqual(move.inside.count, 2)
         XCTAssertEqual(leftovers, [.keys])
+    }
+
+    func testRecordsWrittenAfterTheMoveWithoutTheGroupAreKept() throws {
+        XCTAssertEqual(run(), .moved(files: 0, keys: 2))
+        // As a build without the group writes them after the move.
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("newer".utf8).write(to: old.appending(path: "test-record.enc"))
+        move.outside = ["test-record.v1": Data("newer key".utf8)]
+
+        XCTAssertEqual(run(), .alreadyMoved)
+        XCTAssertEqual(try files(old), ["test-record.enc": Data("newer".utf8)])
+        XCTAssertEqual(move.outside, ["test-record.v1": Data("newer key".utf8)])
+        XCTAssertEqual(kept, [.files])
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testAnOldDirectoryPutAsideIsRemovedByALaterRun() throws {
+        XCTAssertEqual(run(), .moved(files: 0, keys: 2))
+        try FileManager.default.createDirectory(at: retired, withIntermediateDirectories: true)
+        try Data("stored".utf8).write(to: retired.appending(path: "test-record.enc"))
+
+        XCTAssertEqual(run(), .alreadyMoved)
+        XCTAssertFalse(exists(retired))
+        XCTAssertEqual(kept, [])
     }
 }

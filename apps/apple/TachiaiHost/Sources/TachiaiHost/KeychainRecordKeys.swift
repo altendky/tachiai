@@ -78,7 +78,7 @@ struct KeychainRecordKeyMove: RecordKeyMove {
 
     func copyIntoGroup() throws(RecordError) -> Int {
         try removeInGroup()
-        let accounts = Set(try items().filter { $0.group != group }.map(\.account))
+        let accounts = try Set(items().filter { $0.group != group }.map { $0.account })
         for account in accounts.sorted() {
             // As the app's store finds it, now that the group holds none.
             var stored = base
@@ -112,6 +112,12 @@ struct KeychainRecordKeyMove: RecordKeyMove {
             var query = base
             query[kSecAttrAccount as String] = item.account
             query[kSecAttrAccessGroup as String] = item.group
+            var copy = query
+            copy[kSecAttrAccessGroup as String] = group
+            var key = query
+            key[kSecReturnData as String] = true
+            copy[kSecReturnData as String] = true
+            guard let copied = try? data(copy), try data(key) == copied else { continue }
             try delete(query)
         }
     }

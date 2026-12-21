@@ -71,9 +71,12 @@ app's bundle identifier, since the tool that re-signs the app renames both
 (xtool's `XTL-<id>.` prefix). `RecordLocation` moves the records there once
 from the app's own Application Support and default Keychain group: it copies
 the keys and then the files and reads each copy back, a rename commits the
-move, and only then are the old ones removed. An interrupted move is made
-again at the next launch. Without the group, or when the move fails, the
-records stay where they were. Each launch writes where they are to the
+move, and only then are the old ones removed: the directory renamed aside
+first, and each key only once its copy holds the same key. An interrupted move
+is made again at the next launch. Without the group, or when the move fails,
+the records stay where they were. Records that a build without the group
+writes after the move are kept where it wrote them and reported, never
+removed. Each launch writes where they are to the
 device's log (`TachiaiRecordStorage`, statuses and counts only).
 
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the

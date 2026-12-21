@@ -162,8 +162,9 @@ datatransport Firelog backend registration is removed too, so ML Kit's
 ([#751](https://github.com/altendky/tachiai/issues/751)). Models
 download from `dl.google.com` through Android's DownloadManager. That download
 uses the system network, not a provider's route, because it is not provider
-traffic. Phone and TV share the same code and settings. The web app has no
-provider text translation yet. Whether text may
+traffic. Phone and TV share the same code and settings. The web app in a
+browser has no provider text translation (UX-044); the desktop app's is
+described below. Whether text may
 be in a fixed source language written in its own script comes from the
 shared core (`text_may_be_in_language`,
 [#1357](https://github.com/altendky/tachiai/issues/1357)), by each
@@ -218,6 +219,32 @@ those its daily check of the Japan Sumo Association's list stored
 ([#1796](https://github.com/altendky/tachiai/issues/1796)), as Android's. The iPhone translates its
 Find streams, configured streams, episodes and viewer labels as Android does;
 it has no waiting pane with a schedule's airing title.
+
+The desktop app translates provider text
+([#950](https://github.com/altendky/tachiai/issues/950)) with the same
+shared Bergamot translator, run in a process of its own, the text engine
+(`packages/text-engine`, `tachiai-text-engine` beside the route sidecars),
+so that a model's memory is freed when it exits and a native failure ends
+only that process. Electron's main process starts it on first use, talks to
+it over its standard input and output in length-prefixed frames, and ends
+it after a minute without work; when it ends, the core's model lifecycle
+(`EngineEnded`) forgets every loaded set and loads again when next needed.
+The interface (`apps/web/src/app-provider-text.ts`) asks main through the
+preload bridge (`window.tachiaiDesktop.translation`) and keeps the iPhone's
+cache, in-flight and model state through the core (`translator_state_*`);
+which text gets a translation, through the glossary on sumo programmes,
+comes from the core's `provider_text_translation_key`. Main fetches,
+checks and stores the models through the core's rules as the iPhone does,
+with Electron's network stack in a session of its own (no cookies, cache or
+credentials, the system proxy, redirects refused), only in packaged builds.
+It uses Firefox desktop's larger "base" models rather than the iPhone's
+smaller ones, and keeps them in the system's cache directory (Linux
+`$XDG_CACHE_HOME/<app>`, macOS `~/Library/Caches/<app>`, Windows
+`%LOCALAPPDATA%\<app>`), outside roaming profiles and backups. Auto uses
+the core's `whatlang` as on the iPhone (UX-039). Its sumo glossary has the
+names the app ships; the daily Japan Sumo Association check is not ported
+yet. The desktop app translates Find streams, configured streams, episodes
+and viewer labels; the waiting pane's airing title is not translated yet.
 
 Android translates text in the video
 ([#664](prototype-ux.md#text-in-the-video--664)) by copying the main feed's
@@ -1375,8 +1402,9 @@ differ:
   `AbemaScheduleCatalog.airing`. The core picks the program now and next
   (`abema_channel_airing`) and decides when to look again
   (`feed_airing_apply`). Android translates the program's title with its
-  provider text (#1771); the web has no provider text translation and shows
-  the title as ABEMA gives it.
+  provider text (#1771); the web app in a browser has no provider text
+  translation (UX-044), and the desktop app does not translate this title
+  yet (#950), so both show it as ABEMA gives it.
 - A retried feed rejoins a partner requested playing by Android's rules
   ([#1495](https://github.com/altendky/tachiai/issues/1495)): it waits while
   the partner buffers, outside an advertisement (the shared core's

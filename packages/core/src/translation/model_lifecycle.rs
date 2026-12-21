@@ -99,6 +99,10 @@ pub enum TranslationModelLifecycleOperation {
     /// The host is about to delete the set's directory
     /// (`translation_model_stale`).
     Removed { directory: String },
+    /// Every loaded set is gone with the engine that held them, as when the
+    /// desktop app's text engine process ends (#950): each is loaded again
+    /// when next needed.
+    EngineEnded,
 }
 
 /// The answer to one operation.
@@ -290,6 +294,9 @@ impl Lifecycle {
                 };
                 Outcome::Unload { directories }
             }
+            O::EngineEnded => Outcome::Unload {
+                directories: std::mem::take(&mut self.loaded),
+            },
         }
     }
 }
@@ -452,6 +459,31 @@ mod tests {
         );
         assert_eq!(loaded(&state, "c"), ["b"]);
         assert_eq!(translation_model_lifecycle_loaded(&state), ["a", "c"]);
+    }
+
+    #[test]
+    fn an_ended_engine_unloads_every_set() {
+        let state = translation_model_lifecycle_new();
+        loaded(&state, "a");
+        loaded(&state, "b");
+        assert_eq!(
+            apply(&state, TranslationModelLifecycleOperation::EngineEnded),
+            TranslationModelLifecycleOutcome::Unload {
+                directories: vec!["a".to_owned(), "b".to_owned()]
+            }
+        );
+        assert!(translation_model_lifecycle_loaded(&state).is_empty());
+        assert_eq!(
+            apply(
+                &state,
+                TranslationModelLifecycleOperation::Load {
+                    directory: "a".to_owned(),
+                },
+            ),
+            TranslationModelLifecycleOutcome::Load {
+                step: TranslationModelLoadStep::Load
+            }
+        );
     }
 
     #[test]

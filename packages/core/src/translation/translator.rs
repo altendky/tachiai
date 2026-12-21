@@ -15,8 +15,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use crate::export;
 
 use super::{
-    TranslationAvailability, TranslationModel, TranslationModelState, translation_availability,
-    translation_keeps_original, translation_model_retry_due,
+    Glossary, GlossaryText, TranslationAvailability, TranslationModel, TranslationModelState,
+    frame_text_romanizes, provider_text_glossary, translation_availability,
+    translation_keeps_original, translation_model_retry_due, translation_model_target,
+    translation_target_language, translation_wanted,
 };
 
 /// What is sent to the translator, and its cache key. No provider identity
@@ -209,6 +211,48 @@ pub fn translator_prepare_sources(sources: Vec<String>, target: String) -> Vec<S
         }
     }
     wanted
+}
+
+/// What the shared translator is asked for one provider-supplied text (a
+/// title, channel name, tab or description) while its provider's Translate
+/// provider text is on (#643, #765), or None to show the original without
+/// it: the iPhone's `ProviderTextTranslation.request` and Android's
+/// `ProviderTextTranslationSettings.request`, in one rule (#950).
+/// `source_language` is the provider's Source language (`auto` or a fixed
+/// tag) and `locale_tag` the device language's BCP-47 tag; the key names
+/// the models' tag for it as `engine_target`. Text the rules do not send
+/// (`translation_wanted`) keeps its original. On a sumo programme the
+/// glossary applies first (`provider_text_glossary` with the stream's
+/// `names`, #1771): its English forms are in place, and a text left with
+/// no Japanese is shown as it is (`literal`).
+#[export]
+pub fn provider_text_translation_key(
+    glossary: &Glossary,
+    text: String,
+    source_language: String,
+    locale_tag: String,
+    names: Vec<String>,
+) -> Option<TranslationKey> {
+    let target = translation_target_language(locale_tag.clone())?;
+    let engine_target = translation_model_target(locale_tag)?;
+    if !translation_wanted(text.clone(), source_language.clone(), Some(target.clone())) {
+        return None;
+    }
+    let romanize = frame_text_romanizes(Some(target.clone()));
+    let (text, glossary, literal) =
+        match provider_text_glossary(glossary, text.clone(), names, romanize) {
+            GlossaryText::Unchanged => (text, false, false),
+            GlossaryText::Translate { text } => (text, true, false),
+            GlossaryText::Literal { text } => (text, true, true),
+        };
+    Some(TranslationKey {
+        text,
+        source: source_language,
+        target,
+        engine_target,
+        glossary,
+        literal,
+    })
 }
 
 /// A copy with the same contents (a binding hands a new handle over by
@@ -456,6 +500,96 @@ mod tests {
         let state = translator_state_new(0);
         answer(&state, "一", "one");
         assert_eq!(cached(&state, "一"), None);
+    }
+
+    fn sumo() -> Arc<Glossary> {
+        crate::glossary_new(
+            vec![
+                crate::GlossaryEntry {
+                    source: "場所".to_owned(),
+                    reading: None,
+                    english: Some("Basho".to_owned()),
+                    standalone: false,
+                },
+                crate::GlossaryEntry {
+                    source: "大の里".to_owned(),
+                    reading: Some("おおのさと".to_owned()),
+                    english: Some("Onosato".to_owned()),
+                    standalone: false,
+                },
+            ],
+            vec!["相撲".to_owned()],
+        )
+    }
+
+    fn provider_key(
+        text: &str,
+        source: &str,
+        locale: &str,
+        names: &[&str],
+    ) -> Option<TranslationKey> {
+        provider_text_translation_key(
+            &sumo(),
+            text.to_owned(),
+            source.to_owned(),
+            locale.to_owned(),
+            names.iter().map(|name| (*name).to_owned()).collect(),
+        )
+    }
+
+    #[test]
+    fn a_provider_text_key_names_the_models_target() {
+        assert_eq!(
+            provider_key("十一月場所", "ja", "zh-TW", &[]),
+            Some(TranslationKey {
+                text: "十一月場所".to_owned(),
+                source: "ja".to_owned(),
+                target: "zh".to_owned(),
+                engine_target: "zh-Hant".to_owned(),
+                glossary: false,
+                literal: false,
+            })
+        );
+        // Auto sends any text with a letter; the engine identifies it.
+        assert_eq!(
+            provider_key("London", "auto", "en-US", &[]).map(|key| key.source),
+            Some("auto".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_provider_text_the_rules_keep_has_no_key() {
+        // Without a Japanese character under Japanese, in the target
+        // language itself, without a letter, or without a plain device
+        // language.
+        assert_eq!(provider_key("ABEMA", "ja", "en", &[]), None);
+        assert_eq!(provider_key("Sumo", "en", "en-GB", &[]), None);
+        assert_eq!(provider_key("123", "auto", "en", &[]), None);
+        assert_eq!(provider_key("十一月場所", "ja", "und", &[]), None);
+    }
+
+    #[test]
+    fn a_sumo_programme_applies_the_glossary_first() {
+        let key = provider_key("十一月場所", "ja", "en", &["大相撲"]).unwrap();
+        assert_eq!(
+            (key.text.as_str(), key.glossary, key.literal),
+            ("十一月 Basho", true, false)
+        );
+        let key = provider_key("大の里", "ja", "en", &["大相撲"]).unwrap();
+        assert_eq!(
+            (key.text.as_str(), key.glossary, key.literal),
+            ("Onosato", true, true)
+        );
+        // Not a sumo programme, or a Japanese target: unchanged.
+        assert!(
+            !provider_key("十一月場所", "ja", "en", &["ニュース"])
+                .unwrap()
+                .glossary
+        );
+        assert_eq!(
+            provider_key("十一月場所", "auto", "ja-JP", &["大相撲"]).map(|key| key.glossary),
+            Some(false)
+        );
     }
 
     #[test]

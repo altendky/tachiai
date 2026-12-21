@@ -55,6 +55,13 @@ win:
         - "*.dll"
     - from: build/native/windows-x86_64/licenses
       to: native-licenses
+    # The text engine the app translates with (#950), and its notices.
+    - from: build/text-engine/windows-x86_64
+      to: .
+      filter:
+        - tachiai-text-engine.exe
+    - from: build/text-engine/windows-x86_64/licenses
+      to: native-licenses/text-engine
 mac:
   # Ad hoc signature only: Apple silicon refuses to run unsigned code.
   identity: "-"
@@ -71,6 +78,13 @@ mac:
         - lib*.dylib
     - from: build/native/darwin-arm64/licenses
       to: native-licenses
+    # The text engine the app translates with (#950), and its notices.
+    - from: build/text-engine/darwin-arm64
+      to: .
+      filter:
+        - tachiai-text-engine
+    - from: build/text-engine/darwin-arm64/licenses
+      to: native-licenses/text-engine
   target:
     - target: dmg
       arch: [arm64]
@@ -99,6 +113,13 @@ linux:
         - lib*.so*
     - from: build/native/linux-x86_64/licenses
       to: native-licenses
+    # The text engine the app translates with (#950), and its notices.
+    - from: build/text-engine/linux-x86_64
+      to: .
+      filter:
+        - tachiai-text-engine
+    - from: build/text-engine/linux-x86_64/licenses
+      to: native-licenses/text-engine
     # The package repository's address and public key, which the deb and rpm
     # install scripts subscribe the system to (#873).
     - from: packaging/package-repository

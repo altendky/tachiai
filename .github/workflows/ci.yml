@@ -880,9 +880,51 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The desktop text engine (#950): the shared translator, Bergamot's C++
+  # compiled from the pinned sources, in a process of its own. Linux builds
+  # in the pinned manylinux_2_28 container and macOS on the runner, each
+  # smoke-tested there; Windows cross-builds with the pinned llvm-mingw and
+  # runs in the Windows desktop job.
+  text-engine:
+    name: Desktop / Text engine ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+          - os: macos-latest
+            target: darwin-arm64
+          - os: ubuntu-latest
+            target: windows-x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: text-engine-${{ matrix.target }}
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
+        with:
+          install_args: uv
+          cache: true
+
+      - name: Build the text engine
+        run: bash scripts/build-desktop-text-engine.sh ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: text-engine-${{ matrix.target }}-${{ github.sha }}
+          path: apps/desktop/build/text-engine/${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 1
+
   desktop:
     name: Desktop / ${{ matrix.name }}
-    needs: [web-build, native-sources, windows-natives]
+    needs: [web-build, native-sources, windows-natives, text-engine]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -1025,6 +1067,22 @@ jobs:
           (cd apps/android/routebridge && "$tests/routebridge.test.exe" -test.timeout 10m)
           (cd apps/android/routebridge/cmd/route-sidecar && "$tests/route-sidecar.test.exe" -test.timeout 10m)
 
+      # The text engine (#950), built by the text-engine job. Artifacts keep
+      # no file modes.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: text-engine-${{ matrix.native }}-${{ github.sha }}
+          path: apps/desktop/build/text-engine/${{ matrix.native }}
+
+      - name: Prepare the text engine
+        run: |
+          engine=apps/desktop/build/text-engine/${{ matrix.native }}/tachiai-text-engine
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python scripts/tests/desktop-text-engine-smoke.py "$engine.exe"
+          else
+            chmod +x "$engine"
+          fi
+
       # The route tests run the route sidecar and dispatcher built here, and the
       # native sidecar built or downloaded above.
       - name: Test the desktop shell
@@ -1144,7 +1202,7 @@ jobs:
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop, apple-device]
+    needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, text-engine, desktop, apple-device]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

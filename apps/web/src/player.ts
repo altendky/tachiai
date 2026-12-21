@@ -89,6 +89,8 @@ export interface RelativePlan {
   readonly outcome: CommandResult | 'requested' | 'clamped';
   readonly targetMs?: bigint;
   readonly originMs?: number;
+  // The position it was planned from: the player's own reading.
+  readonly fromMs?: number;
   // How far from its target the seek may land (the core's playback limits).
   readonly toleranceMs?: number;
 }

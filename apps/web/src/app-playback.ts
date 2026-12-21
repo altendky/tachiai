@@ -254,6 +254,8 @@ export class BrowserAppPlayback implements AppPlayback {
     if (!run) throw Error('Selected stream unavailable.');
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
     for (const feed of feeds) catalogue.set(feed.id, structuredClone(feed.source));
+    // A chosen episode's collection, whose names choose its title's glossary.
+    const collections = new Map(feeds.map(feed => [feed.id, feed.base]));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
     const routed = new Map<string, FeedRoute>(slots.map(slot => [slot.id, { side: slot.side, feed: slot.feed, feedId: slot.id, source: slot.source,
       kind: pickerPlaybackKind(core, slot.source.service, slot.source.resource), attempt: 0, controller: new AbortController() }]));
@@ -308,9 +310,13 @@ export class BrowserAppPlayback implements AppPlayback {
     const viewer = this.viewer = createAppViewer({
       sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL', provider: source.service,
         // Android's label: the model's display names, then the title, joined
-        // by the core (#1381).
-        label: ((names) => core.viewerSourceLabel(names.primary, names.type ?? null, streamTitle(core, source, source.service)))(
-          displayNames(source.providerName, source.service)) })),
+        // by the core (#1381). The title is shown as provider text (#643):
+        // read at each render, so a translation replaces it once ready.
+        get label() {
+          const names = displayNames(source.providerName, source.service);
+          return core.viewerSourceLabel(names.primary, names.type ?? null,
+            startup?.title?.(collections.get(id) ?? source, source) ?? streamTitle(core, source, source.service));
+        } })),
       qualityStore: store,
       ...(scrubPreviews ? { scrubPreviews } : {}),
       // Status names each feed's route (#732): the route engine's line, which

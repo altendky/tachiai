@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -163,6 +163,12 @@ async function watch(page: Page, A: string, transport: boolean) {
 async function shownControls(page: Page) {
   if (!await page.locator('#dock').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await expect(page.locator('#dock')).toBeVisible();
+}
+// Presses a control on the overlay. While playing, the overlay hides 4 s after
+// the last press (viewer_controls_auto_hide), which can come between showing
+// it and the click: the click then never lands, so it is shown and pressed again.
+async function press(page: Page, control: Locator) {
+  await expect(async () => { await shownControls(page); await control.click({ timeout: 2000 }); }).toPass({ timeout: 15000 });
 }
 const settled = (page: Page) => expect.poll(async () => (await observe(page)).skipping, { timeout: 10000 }).toBe(false);
 const stop = (page: Page) => page.evaluate(() => (window as any).twitchSeek.stop());
@@ -331,13 +337,15 @@ test('a live Twitch channel keeps a rewind buffer beyond its provider window: it
   await expect.poll(async () => (await observe(page)).feeds.A.positionMs, { timeout: 10000 }).toBeGreaterThan(oldest + 2000);
   // Paused for longer than the provider's window, it stays where it was: the
   // window still reaches it, and Play goes on from there.
-  await shownControls(page); await page.locator('#transport').click();
+  await press(page, page.locator('#transport'));
   await expect.poll(async () => (await observe(page)).feeds.A.paused).toBe(true);
   const held = (await observe(page)).feeds.A;
   await page.waitForTimeout(3 * LIVE_WINDOW * 1000);
   const later = (await observe(page)).feeds.A;
   expect(later.durationMs).toBeGreaterThan(held.durationMs + 8000);
-  expect(Math.abs(later.positionMs - held.positionMs)).toBeLessThan(1000);
+  // Its media position: the window's start, which the position is measured
+  // from, moves on by up to a segment between playlist refreshes.
+  expect(Math.abs(later.positionMs + later.windowStartMs - held.positionMs - held.windowStartMs)).toBeLessThan(1000);
   expect((await page.evaluate(() => (window as any).twitchSeek.rewind())).behindLiveMs).toBeGreaterThan(later.durationMs - later.positionMs - 3000);
   await shownControls(page); await page.locator('#transport').click();
   await expect.poll(async () => (await observe(page)).feeds.A.positionMs, { timeout: 10000 }).toBeGreaterThan(later.positionMs + 1500);
@@ -349,8 +357,7 @@ test('a live Twitch channel keeps a rewind buffer beyond its provider window: it
   expect(segments.length).toBeGreaterThan(2 * LIVE_WINDOW);
   for (const name of segments) expect(requests.asked[name], name).toBe(before[name]);
   // Live returns it to its live point.
-  await shownControls(page);
-  await page.locator('#live').click(); await settled(page);
+  await press(page, page.locator('#live')); await settled(page);
   await expect(page.locator('#position-time')).toHaveText('LIVE');
   // Live channels are never remembered, and nothing logged the signed source.
   await stop(page);

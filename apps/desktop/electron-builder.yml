@@ -55,11 +55,13 @@ win:
         - "*.dll"
     - from: build/native/windows-x86_64/licenses
       to: native-licenses
-    # The text engine the app translates with (#950), and its notices.
+    # The text engine the app translates and recognizes text with (#950),
+    # ONNX Runtime's library it loads, and their notices.
     - from: build/text-engine/windows-x86_64
       to: .
       filter:
         - tachiai-text-engine.exe
+        - onnxruntime.dll
     - from: build/text-engine/windows-x86_64/licenses
       to: native-licenses/text-engine
 mac:
@@ -78,11 +80,13 @@ mac:
         - lib*.dylib
     - from: build/native/darwin-arm64/licenses
       to: native-licenses
-    # The text engine the app translates with (#950), and its notices.
+    # The text engine the app translates and recognizes text with (#950),
+    # ONNX Runtime's library it loads, and their notices.
     - from: build/text-engine/darwin-arm64
       to: .
       filter:
         - tachiai-text-engine
+        - libonnxruntime.dylib
     - from: build/text-engine/darwin-arm64/licenses
       to: native-licenses/text-engine
   target:
@@ -113,11 +117,13 @@ linux:
         - lib*.so*
     - from: build/native/linux-x86_64/licenses
       to: native-licenses
-    # The text engine the app translates with (#950), and its notices.
+    # The text engine the app translates and recognizes text with (#950),
+    # ONNX Runtime's library it loads, and their notices.
     - from: build/text-engine/linux-x86_64
       to: .
       filter:
         - tachiai-text-engine
+        - libonnxruntime.so
     - from: build/text-engine/linux-x86_64/licenses
       to: native-licenses/text-engine
     # The package repository's address and public key, which the deb and rpm

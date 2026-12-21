@@ -102,6 +102,10 @@ def main() -> None:
         "--ocr", action="store_true",
         help="The library links the shared text recognizer: also retain ONNX Runtime's and the models' texts",
     )
+    parser.add_argument(
+        "--ocr-shared", metavar="TARGET",
+        help="The desktop text engine for TARGET ships ONNX Runtime's pinned shared library: retain the same texts",
+    )
     arguments = parser.parse_args()
     policy = json.loads((root / "scripts/license-policy.json").read_text())
     allowed = set(policy["anywhere"])
@@ -223,8 +227,8 @@ def main() -> None:
     ocr_output = output.parent / "onnxruntime"
     if ocr_output.exists():
         shutil.rmtree(ocr_output)
-    if arguments.ocr:
-        collect_ocr(root, ocr_output, allowed | set(policy["pending-review"]), policy["pending-review"])
+    if arguments.ocr or arguments.ocr_shared:
+        collect_ocr(root, ocr_output, allowed | set(policy["pending-review"]), policy["pending-review"], arguments.ocr_shared)
 
 
 def collect_translator(root: Path, output: Path, allowed: set[str], pending: dict[str, str]) -> None:
@@ -265,18 +269,25 @@ def collect_translator(root: Path, output: Path, allowed: set[str], pending: dic
     print(f"Retained license/notice texts for {len(listing['notices'])} translator components")
 
 
-def collect_ocr(root: Path, output: Path, allowed: set[str], pending: dict[str, str]) -> None:
+def collect_ocr(root: Path, output: Path, allowed: set[str], pending: dict[str, str], shared: str | None = None) -> None:
     """The prebuilt ONNX Runtime packages/ocr links and the models it reads (#1751),
     as packages/ocr/onnxruntime-notices.json lists them, with the texts
-    scripts/fetch-onnxruntime.py fetched."""
+    scripts/fetch-onnxruntime.py fetched. With `shared`, a desktop target whose
+    text engine ships Microsoft's shared library instead (#950)."""
     listing = json.loads((root / "packages/ocr/onnxruntime-notices.json").read_text())
     pins = json.loads((root / "packages/ocr/onnxruntime-binaries.json").read_text())
     source = root / "build/onnxruntime/texts"
     output.mkdir(parents=True)
     notices = [
         "Tachiai shared text recognizer (ONNX Runtime and PaddleOCR models) notices", "",
-        f"ONNX Runtime {pins['version']}, linked statically from these prebuilt archives, each checked by its SHA-256:",
-        *(f"  {library['url']} ({library['target']})" for library in pins["libraries"]), "",
+        *([
+            f"ONNX Runtime {pins['version']}, linked statically from these prebuilt archives, each checked by its SHA-256:",
+            *(f"  {library['url']} ({library['target']})" for library in pins["libraries"]),
+        ] if shared is None else [
+            f"ONNX Runtime {pins['version']}, Microsoft's unmodified shared library, shipped beside the text engine",
+            "and loaded at run time, from this release archive, checked by its SHA-256:",
+            *(f"  {library['url']} ({library['member']})" for library in pins["shared"] if library["target"] == shared),
+        ]), "",
         "The PaddleOCR models are downloaded at run time and are not part of the application.",
         "The license texts below apply to those components, not to Tachiai's own code.", "",
     ]

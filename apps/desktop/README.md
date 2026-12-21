@@ -148,8 +148,8 @@ run against real providers yet.
     bar is a static `data:` page in its own in-memory profile that runs no
     script; its request guard admits only that page and nothing from the
     network, and a bar that cannot load ends the sign-in. Only its sandboxed
-    preload sets the status and reports Return, which main accepts only from
-    that bar. ABEMA's view has its own
+    preload sets the status and the Translate checkbox and reports Return and
+    the checkbox, which main accepts only from that bar. ABEMA's view has its own
     persistent profile per provider instance
     (`persist:abema-approval-<instance>`), no preload or bridge, the
     sandbox, context isolation, no Node, no `<webview>`, no dialogs and
@@ -160,6 +160,14 @@ run against real providers yet.
     opens in the default browser, and a TLS error or a lost renderer ends
     the sign-in, as on Android. The app's own window policy applies to every
     other window, including the bar.
+  - The bar's **Translate** checkbox (#1936, `src/sign-in-*.ts`), shown where
+    the text engine is built: off the first time, then remembered in the
+    profile's `model-sign-in-settings.json`. While it is checked, main
+    captures ABEMA's view (`capturePage`, in memory only), reads its text with
+    the text engine's recognizer, translates it and shows the translations in
+    a view of Tachiai's own static page above ABEMA's, present only while
+    there are translations. That view hands the pointer's input it gets to
+    ABEMA's view, so clicks reach the page; nothing is injected into it.
   - Android's region check: ABEMA's `/region` request is sent with only
     `Accept` and a canonical ABEMA Origin, no cookie is kept from it, and a
     redirect, credentials or an unexpected CORS grant end the sign-in. A 403
@@ -580,8 +588,12 @@ scripts/build-desktop-text-engine.sh linux-x86_64   # or darwin-arm64, windows-x
 
 This builds `tachiai-text-engine` (#950), the process the app translates
 provider text with: the shared Bergamot translator (`packages/translator`)
+and the core's text recognizer (`packages/ocr`, for sign-in pages, #1936)
 behind framed messages on its standard input and output
-(`packages/text-engine`). As the native sidecar, Linux builds in the pinned
+(`packages/text-engine`). The recognizer loads Microsoft's official ONNX
+Runtime shared library from beside the engine at run time
+(`scripts/fetch-onnxruntime.py --shared`); without it, or on macOS before 14
+or Windows without the Visual C++ runtime, only recognition is unavailable. As the native sidecar, Linux builds in the pinned
 `manylinux_2_28` container with Docker, macOS on Apple silicon for macOS 12
 and newer, and Windows cross-builds with the same pinned llvm-mingw, its C++
 runtime linked statically. Its notices go to `licenses/` beside it, which
@@ -590,7 +602,7 @@ the installers ship under `native-licenses/text-engine/`.
 Development runs use `build/text-engine/<target>/` (or
 `TACHIAI_DESKTOP_TEXT_ENGINE`); without it, translation shows as
 unavailable. Only packaged builds download models, from Mozilla's
-Remote Settings; a development run needs `TACHIAI_DESKTOP_MODEL_FETCH=1` and
+Remote Settings (and the recognizer's from ModelScope); a development run needs `TACHIAI_DESKTOP_MODEL_FETCH=1` and
 keeps them in its profile's `model-cache/` (or `TACHIAI_DESKTOP_MODEL_CACHE`).
 Likewise only packaged builds check the Japan Sumo Association's names list
 for the sumo glossary (#1906); a development run needs

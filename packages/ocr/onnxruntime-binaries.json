@@ -7,7 +7,11 @@
     "pyke builds it for the `ort` crate (2.0.0-rc.15), the same URLs and SHA-256 that",
     "ort-sys's own dist.tsv pins: one static archive per target, raw LZMA2-compressed tar.",
     "tvOS has none, so the Apple TV library is built without ONNX Runtime. The texts are",
-    "ONNX Runtime's and the models' license files at their release commits."
+    "ONNX Runtime's and the models' license files at their release commits.",
+    "The desktop text engine (#950) loads ONNX Runtime's shared library at run time instead:",
+    "`shared` pins Microsoft's own release archives of the same version and commit, from which",
+    "scripts/fetch-onnxruntime.py --shared takes the one library each desktop target ships beside",
+    "the engine, under `name`."
   ],
   "version": "1.31.0",
   "libraries": [
@@ -25,6 +29,29 @@
       "target": "aarch64-apple-ios-sim",
       "url": "https://cdn.pyke.io/0/pyke:ort-rs/ms@1.31.0/aarch64-apple-ios-sim+coreml.tar.lzma2",
       "sha256": "b16714ab5dd8e39e09677b14d4badcb90388e12d036349cd813f885cabfb8736"
+    }
+  ],
+  "shared": [
+    {
+      "target": "linux-x86_64",
+      "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-x64-1.31.0.tgz",
+      "sha256": "cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57",
+      "member": "onnxruntime-linux-x64-1.31.0/lib/libonnxruntime.so.1.31.0",
+      "name": "libonnxruntime.so"
+    },
+    {
+      "target": "darwin-arm64",
+      "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-osx-arm64-1.31.0.tgz",
+      "sha256": "1031b36dd3bdaa8d976a6130d9cf2a05e9be320b93ae804f8427b91dc3432afc",
+      "member": "./onnxruntime-osx-arm64-1.31.0/lib/libonnxruntime.1.31.0.dylib",
+      "name": "libonnxruntime.dylib"
+    },
+    {
+      "target": "windows-x86_64",
+      "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-win-x64-1.31.0.zip",
+      "sha256": "3958d8a44984160692c1b4ffd0de3cb48f8c39f9d34bb31e433db06e30b82195",
+      "member": "onnxruntime-win-x64-1.31.0/lib/onnxruntime.dll",
+      "name": "onnxruntime.dll"
     }
   ],
   "texts": [

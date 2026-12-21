@@ -15,6 +15,10 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 # conformance vectors.
 cargo test --locked --workspace
 cargo test --locked -p tachiai-core
+# The workspace unifies the desktop text engine's `load-dynamic` into the text
+# recognizer; test it alone too, linking the pinned static ONNX Runtime as the
+# Apple library does.
+cargo test --locked -p tachiai-ocr
 # The Apple library links the translator and the text recognizer together:
 # Bergamot's protobuf-lite and ONNX Runtime's protobuf must not clash.
 cargo build --locked -p tachiai-core-ffi --features translator,ocr

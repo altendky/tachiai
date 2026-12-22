@@ -294,16 +294,16 @@ export class TranslationModels {
   private file(relative: string): string { return join(this.root, ...relative.split('/')); }
 }
 
-function write(output: NodeJS.WritableStream, bytes: Uint8Array): Promise<void> {
+export function write(output: NodeJS.WritableStream, bytes: Uint8Array): Promise<void> {
   if (!bytes.length) return Promise.resolve();
   return new Promise((resolve, reject) => output.write(bytes, error => error ? reject(error) : resolve()));
 }
 
-function close(output: NodeJS.WritableStream): Promise<void> {
+export function close(output: NodeJS.WritableStream): Promise<void> {
   return new Promise((resolve, reject) => { output.on('error', reject); output.end(() => resolve()); });
 }
 
-async function atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
+export async function atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
   const temporary = path + '.part';
   try { await writeFile(temporary, bytes); await rename(temporary, path); } finally { await rm(temporary, { force: true }).catch(() => {}); }
 }

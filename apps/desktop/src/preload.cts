@@ -176,6 +176,9 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       translate: (text: unknown, source: unknown, target: unknown) => ipcRenderer.invoke('tachiai:translation:translate', text, source, target),
       // The sumo glossary's stored JSA names lists, and their changes (#1906).
       glossaryLists: () => ipcRenderer.invoke('tachiai:translation:glossary-lists'),
+      // The stored text settings, whose Source languages main translates a
+      // provider's sign-in page from (#1936).
+      textSettings: (settings: unknown) => { ipcRenderer.send('tachiai:translation:text-settings', settings); },
       subscribeGlossary: (listener: unknown) => {
         if (typeof listener !== 'function') throw TypeError('Listener required');
         const call = () => { (listener as () => void)(); };

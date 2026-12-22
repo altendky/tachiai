@@ -14,6 +14,11 @@ libraries (default: the host's, x86_64-unknown-linux-gnu). Downloads are kept
 in build/onnxruntime/downloads, so a second run needs no network. A stamp
 holding the pins marks each complete directory, which packages/ocr/build.rs
 checks before it links.
+
+With --shared, the targets are desktop targets (linux-x86_64, darwin-arm64,
+windows-x86_64) and each gets the shared library the desktop text engine
+loads at run time (#950), taken from Microsoft's pinned release archive and
+written at build/onnxruntime/shared/<target>/<name>.
 """
 
 import argparse
@@ -24,6 +29,7 @@ import lzma
 import shutil
 import tarfile
 import tempfile
+import zipfile
 import urllib.request
 from pathlib import Path
 
@@ -67,6 +73,22 @@ def unpack_library(archive: Path, destination: Path) -> None:
         (destination / "libonnxruntime.a").write_bytes(library.read())
 
 
+def unpack_shared(archive: Path, member: str, destination: Path) -> None:
+    """Writes the release archive's one shared library `member` at `destination`."""
+    if archive.name.endswith(".zip"):
+        with zipfile.ZipFile(archive) as source:
+            data = source.read(member)
+    else:
+        with tarfile.open(archive) as source:
+            library = source.extractfile(member)
+            if library is None:
+                raise RuntimeError(f"{archive.name}: {member} is not a file")
+            data = library.read()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(data)
+    destination.chmod(0o755)
+
+
 def replace(output: Path, fill) -> None:
     """Builds a directory beside `output` and swaps it in once complete."""
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -83,6 +105,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="*", default=["x86_64-unknown-linux-gnu"])
     parser.add_argument("--output", type=Path, default=ROOT / "build/onnxruntime")
+    parser.add_argument("--shared", action="store_true", help="fetch desktop targets' shared libraries")
     arguments = parser.parse_args()
     text = PINS.read_text()
     pins = json.loads(text)
@@ -102,6 +125,26 @@ def main() -> None:
             (tree / STAMP).write_text(text)
 
         replace(texts, fill_texts)
+
+    if arguments.shared:
+        shared = {library["target"]: library for library in pins["shared"]}
+        for target in arguments.targets:
+            if target not in shared:
+                raise SystemExit(f"No shared ONNX Runtime is pinned for {target}")
+            directory = output / "shared" / target
+            if (directory / STAMP).exists() and (directory / STAMP).read_text() == text:
+                print(f"ONNX Runtime is current in {directory}")
+                continue
+            library = shared[target]
+            archive = download(library["url"], library["sha256"], downloads)
+
+            def fill_shared(tree: Path, archive: Path = archive, library: dict = library) -> None:
+                unpack_shared(archive, library["member"], tree / library["name"])
+                (tree / STAMP).write_text(text)
+
+            replace(directory, fill_shared)
+            print(f"Unpacked ONNX Runtime {pins['version']}'s shared library for {target} into {directory}")
+        return
 
     for target in arguments.targets:
         if target not in libraries:

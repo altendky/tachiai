@@ -642,7 +642,9 @@ ios ostrace --follow --level=default --subsystem=net.fstab.tachiai
 ```
 
 With the cable attached the phone is listed twice, and go-ios uses the USB
-entry.
+entry. Run one netmuxd at a time: a second one on the same computer made the
+phone close the first one's connection. Once the phone drops a connection,
+netmuxd stops listing it until it is restarted.
 
 go-ios starts its tunnel over USB only, so screenshots, launching and stopping
 the app go through pymobiledevice3, which builds the tunnel over Wi-Fi in

@@ -1406,6 +1406,26 @@ checksum_source = "mise-versions"
 url = "https://github.com/danielpaulus/go-ios/releases/download/v1.3.2/go-ios-linux.zip"
 url_api = "https://api.github.com/repos/danielpaulus/go-ios/releases/assets/510375110"
 
+[[tools."github:jkcoxson/netmuxd"]]
+version = "0.4.4"
+backend = "github:jkcoxson/netmuxd"
+specifiers = ["0.4.4"]
+
+[tools."github:jkcoxson/netmuxd".options]
+asset_pattern = "netmuxd-x86_64-unknown-linux-gnu.tar.gz"
+
+[tools."github:jkcoxson/netmuxd"."platforms.linux-x64"]
+checksum = "sha256:1ee72c2fa39b2d92d0c0691765bddbdc8c926b15d1284025a99214aacfe69da8"
+checksum_source = "mise-versions"
+url = "https://github.com/jkcoxson/netmuxd/releases/download/v0.4.4/netmuxd-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/jkcoxson/netmuxd/releases/assets/752202770"
+
+[tools."github:jkcoxson/netmuxd"."platforms.linux-x64-musl"]
+checksum = "sha256:1ee72c2fa39b2d92d0c0691765bddbdc8c926b15d1284025a99214aacfe69da8"
+checksum_source = "mise-versions"
+url = "https://github.com/jkcoxson/netmuxd/releases/download/v0.4.4/netmuxd-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/jkcoxson/netmuxd/releases/assets/752202770"
+
 [[tools."github:xtool-org/xtool"]]
 version = "1.26.0"
 backend = "github:xtool-org/xtool"
@@ -1530,6 +1550,12 @@ version = "4.7.0"
 backend = "pipx:pre-commit"
 specifiers = ["4.7.0"]
 uv = { path = ".mise/locks/pipx-pre-commit/4.7.0", digest = "sha256:d3b6ab6020734a179e44f0de6d12af323110b69f2c06f64c9e0527d3a56d1cc9" }
+
+[[tools."pipx:pymobiledevice3"]]
+version = "11.80.0"
+backend = "pipx:pymobiledevice3"
+specifiers = ["11.80.0"]
+uv = { path = ".mise/locks/pipx-pymobiledevice3/11.80.0", digest = "sha256:041c2d788869870eebbce978b01abfa0fba66078c9a0e8cc6898832ac50f0c94" }
 
 [[tools.python]]
 version = "3.14.11"

@@ -104,10 +104,15 @@ public actor AbemaPlayback {
     /// What asks for a broadcast slot's account while its page starts
     /// (#1813): the validated account with its slot authority, read before
     /// the page's readiness deadline. Nil when the instance plays the slot
-    /// as a guest, so its page signs its guest in at once.
+    /// as a guest, so its page signs its guest in at once; that is noted as
+    /// an episode's guest is (#1937).
     private func slotAccount(_ instance: String, _ identity: String) async -> (@Sendable (Int64) async throws -> AbemaFeedGrant?)? {
         let parts = identity.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard let accounts, parts.count == 2, await accounts.usesAccount(instance) else { return nil }
+        guard let accounts, parts.count == 2 else { return nil }
+        guard await accounts.usesAccount(instance) else {
+            Self.accountNotes(AbemaFeedAccount.guest)
+            return nil
+        }
         return { (deadline: Int64) async throws -> AbemaFeedGrant? in
             do throws(AbemaFeedAccountFailed) {
                 let account = try await accounts.acquire(instance)

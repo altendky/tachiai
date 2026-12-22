@@ -29,7 +29,8 @@ export interface AbemaAccountGrant { userId: string; bearer: string; expiresAtMs
 // The core functions the account rules use.
 export type AbemaAccountCore = Pick<TachiaiCore, 'abemaAccountContentType' | 'abemaBearerExpiryMs' |
   'abemaEmailRegistration' | 'abemaProfileAnswer' | 'abemaProfileUserId' | 'abemaAccountValueValid' | 'abemaAccountBytes' |
-  'abemaAccountProfileCheck' | 'abemaAccountEmailCheck' | 'abemaAccountCheckFailure' | 'abemaRequestUrl' | AbemaApprovalCoreFunction>;
+  'abemaAccountProfileCheck' | 'abemaAccountEmailCheck' | 'abemaAccountCheckFailure' | 'abemaRequestUrl' | 'abemaSignInEndedUnsavedFields' |
+  AbemaApprovalCoreFunction>;
 // The core functions the sign-in window's rules use (#991).
 export type AbemaApprovalCoreFunction = 'abemaApprovalPolicy' | 'abemaApprovalNavigationAllowed' | 'abemaApprovalResourceAllowed' |
   'abemaApprovalRequestAllowed' | 'abemaApprovalTrustedEmailPage' | 'abemaEmailRegistrationId' | 'revealAbemaEmailCandidateBearer' |

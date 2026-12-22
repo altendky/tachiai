@@ -47,7 +47,8 @@ private fun encryptedFamily(name: String): AbemaRenewalRecordFamily? {
             PrivateAuthorizationSlot.STREAM_QUALITY -> AbemaRenewalRecordFamily.QUALITY
             PrivateAuthorizationSlot.PAIR_OFFSETS, PrivateAuthorizationSlot.MODEL_PAIR_OFFSETS -> AbemaRenewalRecordFamily.PAIR_OFFSET
             PrivateAuthorizationSlot.REPLAY_POSITIONS, PrivateAuthorizationSlot.MODEL_REPLAY_POSITIONS -> AbemaRenewalRecordFamily.REPLAY_POSITION
-            PrivateAuthorizationSlot.PROVIDER_TEXT_TRANSLATION, PrivateAuthorizationSlot.MODEL_TEXT_SETTINGS ->
+            PrivateAuthorizationSlot.PROVIDER_TEXT_TRANSLATION, PrivateAuthorizationSlot.MODEL_TEXT_SETTINGS,
+            PrivateAuthorizationSlot.MODEL_SIGN_IN_SETTINGS ->
                 AbemaRenewalRecordFamily.TRANSLATION_SETTINGS
             PrivateAuthorizationSlot.TWITCH_PROVIDER_PLAYBACK, PrivateAuthorizationSlot.TWITCH_PROVIDER_SMART_TV,
             PrivateAuthorizationSlot.TWITCH_PROVIDER_SMART_TV_LOCAL -> AbemaRenewalRecordFamily.TWITCH_AUTHORIZATION

@@ -498,6 +498,21 @@ functions! {
     frame_text_state_line(run, sample_width, sample_height);
     frame_text_reset_line(cause);
     frame_text_position_jump_line(check, window_start_known);
+    // Sign-in page translation (#1936).
+    sign_in_translation_text(line);
+    sign_in_text_tuning();
+    sign_in_text_capture_size(width, height);
+    sign_in_text_schedule_start();
+    sign_in_text_schedule_event(schedule, event, now_ms);
+    sign_in_text_schedule_due(schedule, now_ms);
+    sign_in_text_schedule_captured(schedule, now_ms);
+    sign_in_text_start();
+    sign_in_text_read(state, input);
+    sign_in_text_state_line(running);
+    sign_in_text_read_line(unchanged, blocks, held, shown);
+    sign_in_text_failed_line(failure);
+    sign_in_text_translate_line(translated);
+    sign_in_text_reset_line(event_kind);
     // The glossary of fixed English forms (#1752).
     glossary_mismatches(#[opaque] glossary);
     glossary_applies(#[opaque] glossary, names);

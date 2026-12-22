@@ -18,6 +18,10 @@ public final class ProviderTextPage {
         self.service = service
     }
 
+    /// This instance's text, as its sign-in page's translation reads it
+    /// (#1936).
+    public var source: ProviderTextSource { ProviderTextSource(service: service, instance: instance) }
+
     /// Translate provider text is on.
     public var on: Bool { translation.providerText(instance) }
 

@@ -1,0 +1,38 @@
+{
+  "function": "sign_in_settings_set_translate",
+  "description": "The Translate checkbox as the user left it, which the device remembers (#1936).",
+  "cases": [
+    {
+      "name": "turned on",
+      "input": {
+        "settings": {
+          "translate": false,
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "on": true
+      },
+      "expected": {
+        "translate": true,
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "turned off keeps the rest",
+      "input": {
+        "settings": {
+          "translate": true,
+          "schemaMinor": 2,
+          "extra": []
+        },
+        "on": false
+      },
+      "expected": {
+        "translate": false,
+        "schemaMinor": 2,
+        "extra": []
+      }
+    }
+  ]
+}

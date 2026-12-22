@@ -1,0 +1,89 @@
+{
+  "function": "sign_in_settings_from_json",
+  "description": "Reading the sign-in page's settings (#1936): the Translate checkbox as the device left it; absent is off.",
+  "cases": [
+    {
+      "name": "on",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-sign-in-settings\",\"schema\":{\"major\":1,\"minor\":0},\"translate\":true}"
+        }
+      },
+      "expected": {
+        "ok": {
+          "translate": true,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "absent is off",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-sign-in-settings\",\"schema\":{\"major\":1,\"minor\":0}}"
+        }
+      },
+      "expected": {
+        "ok": {
+          "translate": false,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "newer minor with an unknown field",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-sign-in-settings\",\"schema\":{\"major\":1,\"minor\":3},\"translate\":true,\"later\":1}"
+        }
+      },
+      "expected": {
+        "ok": {
+          "translate": true,
+          "schemaMinor": 3,
+          "extra": [
+            {
+              "path": "",
+              "name": "later",
+              "json": "1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "not a boolean",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-sign-in-settings\",\"schema\":{\"major\":1,\"minor\":0},\"translate\":\"yes\"}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "translate",
+            "reason": {
+              "kind": "wrongType"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "another document",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-text-settings\",\"schema\":{\"major\":1,\"minor\":0}}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "wrongFormat"
+        }
+      }
+    }
+  ]
+}

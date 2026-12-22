@@ -212,6 +212,56 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
     }
 
+    /// The sign-in header's Translate checkbox (#1936) is off the first time,
+    /// draws translations over the page while checked, and is remembered.
+    /// The page is blank here and a stand-in reads one line on it: no model
+    /// is fetched and nothing reaches ABEMA.
+    @MainActor
+    func testTranslatingTheAbemaSignInPage() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", "/dev/null"]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.waitForExistence(timeout: 30))
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        providers.tap()
+        let abema = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ABEMA'")).firstMatch
+        XCTAssertTrue(abema.waitForExistence(timeout: 10))
+        abema.tap()
+        let connect = app.buttons["Connect by email"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 30))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reveal(connect, app)
+        connect.tap()
+        let back = app.buttons["Return to Tachiai"]
+        XCTAssertTrue(back.waitForExistence(timeout: 30))
+        // A checkbox reads to accessibility as a switch.
+        let translate = app.switches["Translate"]
+        XCTAssertTrue(translate.waitForExistence(timeout: 10))
+        XCTAssertEqual(translate.value as? String, "0")
+        translate.tap()
+        for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "1")
+        // The chips are drawn once the page settles; they are hidden from
+        // accessibility, so the picture shows them.
+        sleep(3)
+        _ = capture(app, "ABEMA, sign-in translated")
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10))
+
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        connect.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 30))
+        XCTAssertTrue(translate.waitForExistence(timeout: 10))
+        for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "1")
+        translate.tap()
+        for _ in 0..<25 where translate.value as? String != "0" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "0")
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10))
+    }
+
     /// ABEMA's lists, and the preparation of an episode, come through real web
     /// views, whose code and answers the app makes itself.
     @MainActor

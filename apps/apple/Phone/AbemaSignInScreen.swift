@@ -13,8 +13,13 @@ import WebKit
 /// nothing else, reads its `Authorization` values and sends them to the app
 /// over native messaging. Nothing goes from the app to the page, no script is
 /// added to it and no handler is reachable from it.
+///
+/// The header's Translate checkbox (#1936) draws translations of the page's
+/// text over it, from pictures of the page taken on the device.
 struct AbemaSignInScreen: View {
     let signIn: AbemaSignIn
+    /// The instance's translation settings.
+    let text: ProviderTextPage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -23,16 +28,23 @@ struct AbemaSignInScreen: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if let translation = text?.translation {
+                    SignInTranslateCheckbox(checked: translation.signInTranslate) { translation.setSignInTranslate($0) }
+                }
                 Button(abemaApprovalText(line: .return).render()) { signIn.returned() }
+                    .fixedSize()
             }
             Text(signIn.lineText)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
-            AbemaSignInPage(signIn: signIn, revision: signIn.routeRevision)
+            AbemaSignInPage(
+                signIn: signIn, revision: signIn.routeRevision, translate: text?.translation.signInTranslate ?? false,
+                reader: text.map { text -> SignInPageReader in { show in text.translation.signInReader(text.source, show: show) } })
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .screen()
+        .onAppear { text?.translation.refreshSignIn() }
     }
 }
 
@@ -42,33 +54,57 @@ private struct AbemaSignInPage: UIViewRepresentable {
     let signIn: AbemaSignIn
     /// The route's revision, which the page's proxies follow.
     let revision: Int
+    /// The header's Translate checkbox is checked.
+    let translate: Bool
+    /// Makes the page's translation, which shows its chips with the function
+    /// it is given; nil without translation.
+    let reader: SignInPageReader?
 
-    func makeCoordinator() -> AbemaSignInBrowser { AbemaSignInBrowser(signIn: signIn) }
+    func makeCoordinator() -> AbemaSignInBrowser { AbemaSignInBrowser(signIn: signIn, reader: reader) }
 
-    func makeUIView(context: Context) -> UIView {
-        let host = UIView()
+    func makeUIView(context: Context) -> SignInPageHost {
+        let host = SignInPageHost()
         context.coordinator.open(in: host)
         return host
     }
 
-    func updateUIView(_ host: UIView, context: Context) { context.coordinator.reroute(revision) }
+    func updateUIView(_ host: SignInPageHost, context: Context) {
+        context.coordinator.reroute(revision)
+        context.coordinator.translate(translate)
+    }
 
-    static func dismantleUIView(_ host: UIView, coordinator: AbemaSignInBrowser) { coordinator.close() }
+    static func dismantleUIView(_ host: SignInPageHost, coordinator: AbemaSignInBrowser) { coordinator.close() }
 }
+
+/// Makes a sign-in page's translation, given what shows its chips.
+typealias SignInPageReader = @MainActor (@escaping (FrameTextShown?) -> Void) -> SignInTextReader
 
 /// Opens ABEMA's account page and keeps it to the core's rules.
 @MainActor
 final class AbemaSignInBrowser: NSObject {
     private let signIn: AbemaSignIn
+    private let reader: SignInPageReader?
     /// The instance's own store, made once WebKit has started.
     private var store: WKWebsiteDataStore?
     private var web: WKWebView?
     private var observer: AnyObject?
+    private var translation: SignInPageTranslation?
+    /// The header's Translate checkbox, applied once the page exists.
+    private var translating = false
     private var revision = 0
     private var closed = false
 
-    init(signIn: AbemaSignIn) {
+    /// Without `reader` the page is never translated, as for a renewal's
+    /// page, which nobody sees.
+    init(signIn: AbemaSignIn, reader: SignInPageReader? = nil) {
         self.signIn = signIn
+        self.reader = reader
+    }
+
+    /// Translates the page while the checkbox is checked.
+    func translate(_ on: Bool) {
+        translating = on
+        translation?.set(on)
     }
 
     func open(in host: UIView) {
@@ -117,6 +153,11 @@ final class AbemaSignInBrowser: NSObject {
         web.allowsLinkPreview = false
         host.addSubview(web)
         self.web = web
+        if let reader, let host = host as? SignInPageHost {
+            let translation = SignInPageTranslation(web: web, in: host, reader: reader)
+            self.translation = translation
+            translation.set(translating)
+        }
         if #available(iOS 18.4, *), let observer = observer as? AbemaSignInObserver { observer.show(web) }
         signIn.loading()
         web.load(URLRequest(url: signIn.start))
@@ -149,6 +190,8 @@ final class AbemaSignInBrowser: NSObject {
 
     func close() {
         closed = true
+        translation?.close()
+        translation = nil
         web?.stopLoading()
         web?.navigationDelegate = nil
         web?.uiDelegate = nil
@@ -203,11 +246,21 @@ extension AbemaSignInBrowser: WKNavigationDelegate, WKUIDelegate {
         return .allow
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        translation?.loadStarted()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { translation?.loaded() }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        translation?.loaded()
         failed(error)
     }
 
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failed(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        translation?.loaded()
+        failed(error)
+    }
 
     /// A refused page or a newer load is not a failure of the route.
     private func failed(_ error: any Error) {

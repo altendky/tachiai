@@ -7,6 +7,7 @@ use tachiai_model::provider::*;
 use tachiai_model::quality::*;
 use tachiai_model::selection::*;
 use tachiai_model::setup::*;
+use tachiai_model::sign_in_settings::*;
 use tachiai_model::stream::*;
 use tachiai_model::text_settings::*;
 
@@ -63,6 +64,10 @@ crate::functions! {
     text_settings_set_frame_text(plain settings, plain instance, plain on, plain existing) -> plain or error;
     text_settings_set_provider_text(plain settings, plain instance, plain on, plain existing) -> plain or error;
     text_settings_without_instance(plain settings, plain instance) -> plain;
+    sign_in_settings_new() -> plain;
+    sign_in_settings_from_json(bytes json) -> plain or error;
+    sign_in_settings_to_json(plain settings) -> bytes or error;
+    sign_in_settings_set_translate(plain settings, plain on) -> plain;
     source_language_from_tag(plain tag) -> plain;
     source_language_tag(plain language) -> plain;
     source_language_default(plain service) -> plain;

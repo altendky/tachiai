@@ -107,7 +107,6 @@
 				AbemaRenewalPage.swift,
 				BackgroundTime.swift,
 				EpisodesPage.swift,
-				FrameTextChips.swift,
 				FrameTextSpeedScreen.swift,
 				HiddenEntry.swift,
 				LicensesPages.swift,

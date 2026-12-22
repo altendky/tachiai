@@ -31,20 +31,30 @@ const TEXT_SCORE: f32 = 0.5;
 const JAPANESE: &str = include_str!("japanese-characters.txt");
 
 /// ONNX Runtime's one environment per process, with its logging dropped
-/// (nothing it would log is kept) and telemetry off.
+/// (nothing it would log is kept) and telemetry off. With `load-dynamic`,
+/// ONNX Runtime's shared library is loaded first from the file
+/// `text_recognizer_runtime` named; without one that loads, recognition is
+/// `Unsupported`.
 fn environment() -> Result<&'static Environment, TextRecognizerError> {
-    static ENVIRONMENT: OnceLock<Option<Environment>> = OnceLock::new();
+    static ENVIRONMENT: OnceLock<Result<Environment, TextRecognizerError>> = OnceLock::new();
     ENVIRONMENT
         .get_or_init(|| {
-            ort::init()
+            #[cfg(feature = "load-dynamic")]
+            let builder = crate::RUNTIME
+                .get()
+                .and_then(|path| ort::init_from(path).ok())
+                .ok_or(TextRecognizerError::Unsupported)?;
+            #[cfg(not(feature = "load-dynamic"))]
+            let builder = ort::init();
+            builder
                 .with_name("tachiai-ocr")
                 .with_telemetry(false)
                 .with_logger(Arc::new(|_, _, _, _, _| {}))
                 .build()
-                .ok()
+                .map_err(|_| TextRecognizerError::ModelLoad)
         })
         .as_ref()
-        .ok_or(TextRecognizerError::ModelLoad)
+        .map_err(|error| *error)
 }
 
 pub(crate) struct Engine {

@@ -65,6 +65,15 @@ internal object ProviderTextTranslation {
             .also { frameInstance = it }
     }
 
+    /**
+     * A sign-in page's translator (#1936): the shared engine with a cache of its
+     * own, made each time the page's translation starts and dropped, with its
+     * work in [scope], when it stops, since the page's text can include the email
+     * being typed.
+     */
+    fun signInTranslator(context: Context, scope: CoroutineScope): ProviderTextTranslator =
+        ProviderTextTranslator(engine(context), scope, cacheEntries = FrameTextTuning.CACHE_ENTRIES)
+
     /** Rereads the stored preference, for example when a screen resumes after another process changed it. */
     fun refresh(context: Context, then: () -> Unit = {}) {
         val app = context.applicationContext

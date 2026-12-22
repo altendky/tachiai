@@ -167,7 +167,9 @@ test('the translation bridge answers the app top frame only, with checked argume
     translate: async text => `en:${text}`,
   };
   const lists = [{ edition: 100_001, entries: [{ id: 900_002, source: '乙山', reading: 'おつやま', english: 'Otsuyama' }] }];
-  installTranslationIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, new Set([sender]), () => models, () => lists);
+  const settings = [];
+  installTranslationIpc({ handle: (channel, handler) => handlers.set(channel, handler), on: (channel, handler) => handlers.set(channel, handler) },
+    new Set([sender]), () => models, () => lists, value => settings.push(value));
   assert.deepEqual([...handlers.keys()], Object.values(TRANSLATION_CHANNELS));
   const app = { sender, senderFrame: frame(APP_ENTRY) }, call = (channel, event, ...args) => handlers.get(channel)(event, ...args);
   assert.deepEqual(await call(TRANSLATION_CHANNELS.supportsTarget, app, 'en', true), { ok: true, value: true });
@@ -178,6 +180,12 @@ test('the translation bridge answers the app top frame only, with checked argume
   assert.deepEqual(await call(TRANSLATION_CHANNELS.translate, app, '相撲', 'ja', 'en'), { ok: true, value: 'en:相撲' });
   // The glossary's stored JSA names lists (#1906).
   assert.deepEqual(await call(TRANSLATION_CHANNELS.glossaryLists, app), { ok: true, value: lists });
+  // The stored text settings, for sign-in page translation (#1936): only
+  // from the app's top frame, one argument, which main checks with the model.
+  call(TRANSLATION_CHANNELS.textSettings, app, { providerText: [] });
+  call(TRANSLATION_CHANNELS.textSettings, { sender, senderFrame: frame('tachiai://abema/harness/abema-app-player.html', false) }, {});
+  call(TRANSLATION_CHANNELS.textSettings, app, {}, 'extra');
+  assert.deepEqual(settings, [{ providerText: [] }]);
   for (const [channel, event, ...args] of [
     [TRANSLATION_CHANNELS.translate, { sender, senderFrame: frame('tachiai://abema/harness/abema-app-player.html', false) }, '相撲', 'ja', 'en'],
     [TRANSLATION_CHANNELS.translate, { sender: { mainFrame: sender.mainFrame }, senderFrame: frame(APP_ENTRY) }, '相撲', 'ja', 'en'],

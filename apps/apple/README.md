@@ -235,6 +235,8 @@ The provider page's My List and History are the account's own (#1838).
 | `AbemaRenewalLedger` | The renewal plans in an encrypted record (`model-abema-renewal-jobs`, the core's ledger document) |
 | `AbemaSignInScreen` (`Phone/`) | ABEMA's account page over the app, and its extension |
 | `AbemaRenewalPage` (`Phone/`) | The same browser out of sight, for a renewal |
+| `SignInTextReader` | The sign-in page's translation (#1936): the core's captures, reading and chips |
+| `SignInPageTranslation` (`Phone/`) | The header's Translate checkbox, the page's snapshots and the chips over it |
 
 The sign-in page is a `WKWebView` with the instance's own
 `WKWebsiteDataStore(forIdentifier:)`, so ABEMA's login is remembered per
@@ -261,6 +263,16 @@ the core, and verifies it with ABEMA when the user returns, as Android does.
 Nothing goes back to the page or the extension. The extension is unloaded when
 the page closes. Before iOS 18.4 the section says that sign-in needs iOS 18.4
 and offers no sign-in (UX-038).
+
+The header's Translate checkbox
+([#1936](https://github.com/altendky/tachiai/issues/1936),
+[security boundary](../../docs/src/project/security-and-privacy.md#sign-in-page-translation--2026-12-21))
+is off the first time and then as the device last left it
+(`model-sign-in-settings`). While it is checked, WebKit's snapshots of the
+page are read with the core's PaddleOCR and translated on the device, and the
+translations are drawn over the page by text in the video's chips, which take
+no touches. Nothing is added to the page for this; the snapshots and their
+text stay in memory.
 
 The device's log names each account request's step and HTTP status, each
 failure's category and each step of a sign-in page's observation, from the
@@ -655,4 +667,44 @@ ios tunnel start --userspace --pair-record-path=<pair-dir>  # keep running
 ios screenshot --output=screen.png
 ios apps                     # the signed bundle ID gains a team suffix
 ios launch <bundle-id>
+```
+
+### Over Wi-Fi (#1945)
+
+The phone can be reached over Wi-Fi on the same network as the computer, so
+the cable is needed only once. While it is attached, let this computer connect
+to it over Wi-Fi (a setting on the phone, for paired computers; `off` turns it
+back off):
+
+```sh
+pymobiledevice3 lockdown wifi-connections on
+```
+
+mise provides netmuxd, a usbmuxd that also finds the phone over Wi-Fi through
+Bonjour and uses the computer's existing pairing. Run it beside the system
+usbmuxd, forwarding USB devices to it, and point the tools at it:
+
+```sh
+netmuxd --disable-unix --host 127.0.0.1 --port 27015 --upstream-usbmuxd /var/run/usbmuxd  # keep running
+export USBMUXD_SOCKET_ADDRESS=127.0.0.1:27015
+xtool devices --network --no-wait   # lists "iPhone [network]"
+xtool install --network Tachiai-iOS-unsigned.ipa
+ios apps
+ios ostrace --follow --level=default --subsystem=net.fstab.tachiai
+```
+
+With the cable attached the phone is listed twice, and go-ios uses the USB
+entry. Run one netmuxd at a time: a second one on the same computer made the
+phone close the first one's connection. Once the phone drops a connection,
+netmuxd stops listing it until it is restarted.
+
+go-ios starts its tunnel over USB only, so screenshots, launching and stopping
+the app go through pymobiledevice3, which builds the tunnel over Wi-Fi in
+userspace, without root. The developer disk image must already be mounted, as
+above; it stays mounted until the phone restarts.
+
+```sh
+pymobiledevice3 developer dvt screenshot --userspace screen.png
+pymobiledevice3 developer dvt launch --userspace <bundle-id>
+pymobiledevice3 developer dvt pkill --userspace --bundle <bundle-id>
 ```

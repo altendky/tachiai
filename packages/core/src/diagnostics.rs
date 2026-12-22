@@ -125,6 +125,9 @@ pub enum DiagnosticTag {
     /// providers read, and how the sheet ended, with its peak memory in MB
     /// (`TachiaiShare`, #1841). Never the shared text or link.
     Share,
+    /// Sign-in page translation's counts and states, never text
+    /// (`TachiaiSignInText`, #1936).
+    SignInText,
 }
 
 impl DiagnosticTag {
@@ -180,6 +183,7 @@ impl DiagnosticTag {
             Self::ExperimentAbemaPlayback => "TachiaiAbemaPlayback",
             Self::RecordStorage => "TachiaiRecordStorage",
             Self::Share => "TachiaiShare",
+            Self::SignInText => "TachiaiSignInText",
         }
     }
 }
@@ -1689,6 +1693,22 @@ const MAX_DIAGNOSTIC_SPEED: f64 = 8.0;
 pub fn diagnostic_speed_ppm(rate: f64) -> Option<i64> {
     (rate.is_finite() && rate > 0.0 && rate <= MAX_DIAGNOSTIC_SPEED)
         .then(|| (rate * 1_000_000.0).round() as i64)
+}
+
+/// The fields of the ABEMA account line for a sign-in the user started that
+/// ended with nothing saved (#1937), written under
+/// [`DiagnosticTag::AbemaAccount`]: `TachiaiAbemaAccount event=ENDED_UNSAVED`.
+/// Cancel, Back, the account page closing, Forget, a newer sign-in, the time
+/// limit and a failed or interrupted verification all end one so; a sign-in
+/// whose grant was saved does not. Every platform writes the same line.
+#[export]
+pub fn abema_sign_in_ended_unsaved_fields() -> Vec<DiagnosticField> {
+    vec![DiagnosticField {
+        key: DiagnosticKey::Event,
+        value: DiagnosticValue::Name {
+            value: "ENDED_UNSAVED".to_owned(),
+        },
+    }]
 }
 
 fn push_fields(line: &mut String, fields: &[DiagnosticField]) {

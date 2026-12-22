@@ -37,6 +37,12 @@ enum AbemaAccountLog {
         diagnosticLine(tag: .abemaAccount, fields: [DiagnosticField(key: .event, value: .name(value: event))])
     }
 
+    /// A sign-in the user started ended with nothing saved: the core's
+    /// `event=ENDED_UNSAVED` (#1937), as Android and desktop write it.
+    static func endedUnsaved() -> String {
+        diagnosticLine(tag: .abemaAccount, fields: abemaSignInEndedUnsavedFields())
+    }
+
     /// A renewal's step, by a fixed name (`TachiaiAbemaRenewal EVENT …`, as
     /// Android's renewal lines): never a grant, URL or account.
     static func renewal(_ event: String, _ fields: [DiagnosticField] = []) -> String {

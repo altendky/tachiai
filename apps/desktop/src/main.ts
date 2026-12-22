@@ -27,7 +27,10 @@ import { ReplayPositionStore } from './replay-position-store.js';
 import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.js';
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
+import { SignInSettingsStore } from './sign-in-settings-store.js';
+import { SignInTranslations } from './sign-in-page-translation.js';
 import { TextEngine } from './text-engine.js';
+import { TextRecognition } from './text-recognition.js';
 import { electronModelFetch, installTranslationIpc, TRANSLATION_GLOSSARY_CHANGED } from './translation-ipc.js';
 import { TranslationModels } from './translation-models.js';
 import { RouteManager } from './route-manager.js';
@@ -83,8 +86,9 @@ const modelCache = () => !app.isPackaged
   : join(process.platform === 'win32' ? process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local')
     : process.platform === 'darwin' ? join(app.getPath('home'), 'Library', 'Caches')
       : process.env.XDG_CACHE_HOME?.startsWith('/') ? process.env.XDG_CACHE_HOME : join(app.getPath('home'), '.cache'), app.getName());
-// Models are fetched from Mozilla only by packaged builds, or by an
-// unpackaged run that asks, so tests never reach Mozilla.
+// Models are fetched from Mozilla (and the text recognizer's from
+// ModelScope) only by packaged builds, or by an unpackaged run that asks, so
+// tests never reach them.
 const modelFetch = app.isPackaged || process.env.TACHIAI_DESKTOP_MODEL_FETCH === '1';
 // The JSA names list is checked only by packaged builds, or by an unpackaged
 // run that asks, so tests never reach the JSA (#1906).
@@ -304,8 +308,29 @@ if (!app.requestSingleInstanceLock()) {
       if (now !== current) { current = now; routesChanged(); }
     });
     installRouteIpc(ipcMain, appWindows, store, routes, core, () => model ??= loadModel(coreDirectory(app.isPackaged)));
-    approvals = new AbemaApprovalBrowsers(routes, core, development, windowIcon());
-    const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption, loadModel, () => core);
+    // Translation of provider text (#950): made on the page's first request,
+    // which comes only once a Translate switch is on, or on a sign-in page's
+    // Translate checkbox (#1936), which also reads text in the page.
+    let models: TranslationModels | undefined;
+    let recognition: TextRecognition | undefined;
+    const textEngine = new TextEngine(textEnginePath, () => { models?.engineEnded(); recognition?.engineEnded(); });
+    const modelSession = session.fromPartition('tachiai-translation-models', { cache: false });
+    hardenSession(modelSession, core);
+    const fetchModel = modelFetch ? electronModelFetch(options => net.request(options), modelSession) : () => Promise.reject(Error('unavailable'));
+    const translationModels = () => !textEngine.available ? undefined : models ??= new TranslationModels(core, modelCache(), fetchModel, textEngine);
+    const signInTranslations = new SignInTranslations({
+      core, model: () => model ??= loadModel(coreDirectory(app.isPackaged)),
+      store: new SignInSettingsStore(app.getPath('userData'), () => model ??= loadModel(coreDirectory(app.isPackaged))),
+      models: translationModels,
+      recognize: frame => (recognition ??= new TextRecognition(core, modelCache(), fetchModel, textEngine)).recognize(frame, true),
+      unload: () => { void recognition?.unload().catch(() => {}); },
+      locale: () => app.getLocale(),
+      log: development ? line => { process.stderr.write(`${line}\n`); } : undefined,
+    });
+    approvals = new AbemaApprovalBrowsers(routes, core, development, windowIcon(), signInTranslations);
+    // Each store loads the packaged model, as routes and Twitch do (#1918).
+    const packagedModel = () => model ??= loadModel(coreDirectory(app.isPackaged));
+    const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption, packagedModel, () => core);
     // ABEMA renewal's plans are kept with the same encryption.
     accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
@@ -327,8 +352,8 @@ if (!app.requestSingleInstanceLock()) {
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).
     const started = accounts;
     void accountStore.list().then(ids => started.start(ids)).catch(() => {});
-    installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption));
-    installReplayPositionIpc(ipcMain, appWindows, new ReplayPositionStore(app.getPath('userData'), encryption));
+    installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption, packagedModel));
+    installReplayPositionIpc(ipcMain, appWindows, new ReplayPositionStore(app.getPath('userData'), encryption, packagedModel));
     // Through the app session, so ABEMA's route and request guard apply.
     const runtimePins = abemaRuntimePins(core);
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
@@ -342,12 +367,6 @@ if (!app.requestSingleInstanceLock()) {
     installWindowIpc(ipcMain, appWindows, contents => windowsShown.get(contents)?.shown() ?? true);
     installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
     installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
-    // Translation of provider text (#950): made on the page's first request,
-    // which comes only once a Translate switch is on.
-    let models: TranslationModels | undefined;
-    const textEngine = new TextEngine(textEnginePath, () => models?.engineEnded());
-    const modelSession = session.fromPartition('tachiai-translation-models', { cache: false });
-    hardenSession(modelSession, core);
     // The sumo glossary's JSA names lists (#1906), checked over a session of
     // their own like the models; the page reads them when told they changed.
     if (jsaNamesFetch) {
@@ -358,9 +377,7 @@ if (!app.requestSingleInstanceLock()) {
           for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(TRANSLATION_GLOSSARY_CHANGED);
         }, development ? line => { process.stderr.write(`${line}\n`); } : undefined);
     }
-    installTranslationIpc(ipcMain, appWindows, () => !textEngine.available ? undefined : models ??= new TranslationModels(core, modelCache(),
-      modelFetch ? electronModelFetch(options => net.request(options), modelSession) : () => Promise.reject(Error('unavailable')), textEngine),
-    () => jsaNames?.lists ?? []);
+    installTranslationIpc(ipcMain, appWindows, translationModels, () => jsaNames?.lists ?? [], settings => signInTranslations.textSettings(settings));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     requestFailed = (url, error) => routes.observeError(url, error);
     // Only the dispatcher's own proxy challenge is answered (credentials()),

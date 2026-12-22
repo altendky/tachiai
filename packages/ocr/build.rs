@@ -4,7 +4,9 @@
 //!
 //! `ort-sys` is built with `disable-linking`, so nothing is downloaded while
 //! building; this script names the library and what it needs instead. tvOS has
-//! no prebuilt library: there the crate compiles without ONNX Runtime.
+//! no prebuilt library: there the crate compiles without ONNX Runtime. With
+//! the `load-dynamic` feature (the desktop text engine, #950) nothing is
+//! linked either: ONNX Runtime's shared library is loaded at run time.
 
 use std::env;
 use std::fs;
@@ -16,7 +18,9 @@ fn main() {
     println!("cargo:rerun-if-changed={}", pins_path.display());
     println!("cargo:rerun-if-env-changed=TACHIAI_ONNXRUNTIME");
     let target = env::var("TARGET").expect("TARGET");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("tvos") {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("tvos")
+        || env::var_os("CARGO_FEATURE_LOAD_DYNAMIC").is_some()
+    {
         return;
     }
     let root = env::var_os("TACHIAI_ONNXRUNTIME")

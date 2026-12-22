@@ -59,11 +59,15 @@ test('a packaged app loads the data model from inside its app archive', () => {
     rmSync(app, { recursive: true });
     const script = `import(${JSON.stringify(pathToFileURL(join(archive, 'dist', 'core.js')).href)}).then(core => {
       const model = core.loadModel(core.coreDirectory(true));
-      process.stdout.write(JSON.stringify([core.coreDirectory(true), model.parseTwitchInput('HTTPS://www.twitch.tv/videos/123\\t')]));
+      // A store given no loader reads the directory main names (#1918): the
+      // repository build does not exist beside an installed app.
+      core.useModelDirectory(core.coreDirectory(true));
+      process.stdout.write(JSON.stringify([core.coreDirectory(true), model.parseTwitchInput('HTTPS://www.twitch.tv/videos/123\\t'),
+        core.loadModel().parseTwitchInput('HTTPS://www.twitch.tv/videos/123\\t')]));
     }, error => { console.error(error); process.exit(1); });`;
     const electron = createRequire(import.meta.url)('electron');
     const result = spawnSync(electron, ['-e', script], { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), [join(archive, 'core'), { kind: 'videoId', id: '123' }]);
+    assert.deepEqual(JSON.parse(result.stdout), [join(archive, 'core'), { kind: 'videoId', id: '123' }, { kind: 'videoId', id: '123' }]);
   } finally { rmSync(staging, { recursive: true, force: true }); }
 });

@@ -1,6 +1,7 @@
 import type { ClientRequestConstructorOptions, IncomingMessage, IpcMain, WebContents } from 'electron';
 import { fromAppFrame } from './route-ipc.js';
 import type { GlossaryList } from '../../../build/core/node/tachiai_core_web.js';
+import type { RecognitionModelFetch } from './text-recognition.js';
 import type { ModelFetch, TranslationModels } from './translation-models.js';
 
 // The translation bridge's channels (#950). The preload (preload.cts) uses
@@ -16,6 +17,9 @@ export const TRANSLATION_CHANNELS = {
   translate: 'tachiai:translation:translate',
   // The sumo glossary's stored JSA names lists (jsa-names.ts, #1906).
   glossaryLists: 'tachiai:translation:glossary-lists',
+  // The app page's stored text settings, whose Source languages a
+  // provider's sign-in page is translated from (#1936).
+  textSettings: 'tachiai:translation:text-settings',
 } as const;
 // Main's notice to the app page that those lists changed.
 export const TRANSLATION_GLOSSARY_CHANGED = 'tachiai:translation:glossary-changed';
@@ -31,9 +35,10 @@ type Models = Pick<TranslationModels, 'supportsTarget' | 'supportsPair' | 'prepa
 
 // Registers the bridge's handlers. As every bridge, a call is refused unless
 // it comes from the app's top frame with exactly the expected arguments.
-// `glossaryLists` gives the stored JSA names lists, names only.
+// `glossaryLists` gives the stored JSA names lists, names only;
+// `textSettings` takes the app page's text settings, which it checks.
 export function installTranslationIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, models: () => Models | undefined,
-  glossaryLists: () => GlossaryList[] = () => []): void {
+  glossaryLists: () => GlossaryList[] = () => [], textSettings: (settings: unknown) => void = () => {}): void {
   const handle = (channel: string, check: (args: unknown[]) => boolean, run: (models: Models, args: unknown[]) => Promise<object>) => {
     ipc.handle(channel, async (event, ...args: unknown[]) => {
       if (!fromAppFrame(event, appWindows) || !check(args)) throw Error('Refused');
@@ -59,12 +64,17 @@ export function installTranslationIpc(ipc: IpcMain, appWindows: ReadonlySet<WebC
     if (!fromAppFrame(event, appWindows) || args.length !== 0) throw Error('Refused');
     return { ok: true, value: glossaryLists() };
   });
+  ipc.on(TRANSLATION_CHANNELS.textSettings, (event, ...args: unknown[]) => {
+    if (fromAppFrame(event, appWindows) && args.length === 1) textSettings(args[0]);
+  });
 }
 
 type Request = (options: ClientRequestConstructorOptions) => {
   on(event: 'response', listener: (response: IncomingMessage) => void): unknown;
-  on(event: 'redirect' | 'error' | 'abort', listener: () => void): unknown;
+  on(event: 'redirect', listener: (statusCode: number, method: string, redirectUrl: string) => void): unknown;
+  on(event: 'error' | 'abort', listener: () => void): unknown;
   on(event: 'login', listener: (auth: unknown, callback: () => void) => void): unknown;
+  followRedirect(): void;
   abort(): void;
   end(): void;
 };
@@ -73,18 +83,26 @@ type Request = (options: ClientRequestConstructorOptions) => {
 // non-persistent session (no cookies, no cache, the system proxy), never the
 // app session, whose proxy is the route dispatcher: like Android's and the
 // iPhone's model downloads, they never take a provider's route. Every
-// redirect is refused, so only the addresses the core names are fetched, and
-// no proxy sign-in is answered.
-export function electronModelFetch(request: Request, session: ClientRequestConstructorOptions['session']): ModelFetch {
-  return (url, signal) => new Promise((resolve, reject) => {
-    const outgoing = request({ method: 'GET', url, session, redirect: 'error', useSessionCookies: false, cache: 'no-store',
+// redirect is refused, so only the addresses the core names are fetched,
+// unless `redirect` accepts its target (the text recognizer's models, whose
+// address redirects once to its download CDN, #950); that address is never
+// logged or kept. No proxy sign-in is answered.
+export function electronModelFetch(request: Request, session: ClientRequestConstructorOptions['session']): ModelFetch & RecognitionModelFetch {
+  return (url: string, signal: AbortSignal, redirect?: (to: string) => boolean) => new Promise((resolve, reject) => {
+    const outgoing = request({ method: 'GET', url, session, redirect: redirect ? 'manual' : 'error', useSessionCookies: false, cache: 'no-store',
       referrerPolicy: 'no-referrer', credentials: 'omit' });
     let settled = false;
     const fail = () => { if (!settled) { settled = true; reject(Error('unavailable')); } try { outgoing.abort(); } catch { /* Done. */ } };
     if (signal.aborted) { fail(); return; }
     signal.addEventListener('abort', fail, { once: true });
     outgoing.on('login', (_auth, callback) => callback());
-    outgoing.on('redirect', fail);
+    let redirected = false;
+    outgoing.on('redirect', (_status, _method, to) => {
+      // One redirect at most, to a target the caller accepts.
+      if (settled || redirected || !redirect || typeof to !== 'string' || !redirect(to)) { fail(); return; }
+      redirected = true;
+      try { outgoing.followRedirect(); } catch { fail(); }
+    });
     outgoing.on('error', fail);
     outgoing.on('abort', fail);
     outgoing.on('response', response => {

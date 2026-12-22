@@ -1,13 +1,15 @@
 //! The desktop app's text engine process (#950): the shared Bergamot
-//! translator (`tachiai-translator`) behind framed messages on its standard
-//! input and output, so that the engine's memory is freed when the process
+//! translator (`tachiai-translator`) and text recognizer (`tachiai-ocr`,
+//! PaddleOCR through ONNX Runtime) behind framed messages on its standard
+//! input and output, so that the engines' memory is freed when the process
 //! ends and a native crash ends only this process.
 //!
 //! The Electron main process starts it, names the model files to load
 //! (which it downloaded and checked through the core's rules), asks it to
-//! translate and to unload, and ends it. This process has no network code,
-//! writes no files and logs nothing: text and translations pass through in
-//! memory only, and failures are kinds without text or paths.
+//! translate or to recognize a picture's text and to unload, and ends it.
+//! This process has no network code, writes no files and logs nothing: text,
+//! pictures, recognized text and translations pass through in memory only,
+//! and failures are kinds without text or paths.
 //!
 //! # Messages
 //!
@@ -19,24 +21,41 @@
 //! - `1` load: the model's key, then the model, shortlist, source vocabulary
 //!   and target vocabulary paths;
 //! - `2` translate: the model's key, a count, then that many texts;
-//! - `3` unload: the model's key.
+//! - `3` unload: the model's key;
+//! - `4` load the recognizer: the detection and recognition model paths,
+//!   the threads, and a byte, 1 to read only Japanese characters;
+//! - `5` recognize: the picture's width, height and row length in bytes, a
+//!   byte for its pixels' order (`0` BGRA, `1` RGBA), then its pixels as a
+//!   length and bytes;
+//! - `6` unload the recognizer.
 //!
 //! Each request gets one answer, in order: the request's `id`, a status
 //! byte ([`Status`]) and, for a translation that succeeded, a count and the
-//! translations in the texts' order.
+//! translations in the texts' order. A recognition that succeeded is
+//! followed by a count and its lines in reading order, each its text, its
+//! box's left, top, width and height (`i32`), a byte, 1 when it reads top to
+//! bottom, then a count and its characters, each its text and box.
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 
+pub use tachiai_ocr::{
+    TextRecognizerCharacter, TextRecognizerFrame, TextRecognizerLine, TextRecognizerModels,
+    TextRecognizerOptions, TextRecognizerPixelFormat,
+};
 pub use tachiai_translator::TextTranslatorFiles;
 
 /// The largest frame either side sends: a batch of provider texts is far
-/// smaller. A larger length cannot be a frame of this protocol.
+/// smaller, and a picture of at most 1920 by 1920 pixels is about 15 MB. A
+/// larger length cannot be a frame of this protocol.
 pub const FRAME_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 const OP_LOAD: u8 = 1;
 const OP_TRANSLATE: u8 = 2;
 const OP_UNLOAD: u8 = 3;
+const OP_RECOGNIZER_LOAD: u8 = 4;
+const OP_RECOGNIZE: u8 = 5;
+const OP_RECOGNIZER_UNLOAD: u8 = 6;
 
 /// An answer's status byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +70,10 @@ pub enum Status {
     NotLoaded = 3,
     /// The request could not be read.
     Malformed = 4,
+    /// The picture's text could not be recognized.
+    Recognize = 5,
+    /// This build cannot recognize text: ONNX Runtime could not be loaded.
+    Unsupported = 6,
 }
 
 /// One request, as read.
@@ -67,6 +90,22 @@ pub enum Request {
     Unload {
         key: String,
     },
+    RecognizerLoad {
+        models: TextRecognizerModels,
+        options: TextRecognizerOptions,
+    },
+    Recognize {
+        frame: TextRecognizerFrame,
+    },
+    RecognizerUnload,
+}
+
+/// A request's answer after its status.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answer {
+    None,
+    Translations(Vec<String>),
+    Lines(Vec<TextRecognizerLine>),
 }
 
 /// A loaded model.
@@ -75,14 +114,26 @@ pub trait Model {
     fn translate(&self, texts: Vec<String>) -> Result<Vec<String>, Status>;
 }
 
-/// Loads models: Bergamot in the process, fakes in tests.
-pub trait Loader {
-    fn load(&mut self, files: &TextTranslatorFiles) -> Result<Box<dyn Model>, Status>;
+/// A loaded text recognizer.
+pub trait Recognizer {
+    /// The lines of text in `frame`; the error is a kind only.
+    fn recognize(&self, frame: TextRecognizerFrame) -> Result<Vec<TextRecognizerLine>, Status>;
 }
 
-/// The shared Bergamot translator.
+/// Loads models: Bergamot and the text recognizer in the process, fakes in
+/// tests.
+pub trait Loader {
+    fn load(&mut self, files: &TextTranslatorFiles) -> Result<Box<dyn Model>, Status>;
+    fn load_recognizer(
+        &mut self,
+        models: &TextRecognizerModels,
+        options: TextRecognizerOptions,
+    ) -> Result<Box<dyn Recognizer>, Status>;
+}
+
+/// The shared Bergamot translator and text recognizer.
 #[derive(Debug, Default)]
-pub struct Bergamot;
+pub struct Native;
 
 struct BergamotModel(std::sync::Arc<tachiai_translator::TextTranslator>);
 
@@ -98,11 +149,44 @@ impl Drop for BergamotModel {
     }
 }
 
-impl Loader for Bergamot {
+struct OcrRecognizer(std::sync::Arc<tachiai_ocr::TextRecognizer>);
+
+impl Recognizer for OcrRecognizer {
+    fn recognize(&self, frame: TextRecognizerFrame) -> Result<Vec<TextRecognizerLine>, Status> {
+        self.0
+            .recognize(frame)
+            .map(|result| result.lines)
+            .map_err(|error| match error {
+                tachiai_ocr::TextRecognizerError::Frame => Status::Malformed,
+                _ => Status::Recognize,
+            })
+    }
+}
+
+impl Drop for OcrRecognizer {
+    fn drop(&mut self) {
+        self.0.unload();
+    }
+}
+
+impl Loader for Native {
     fn load(&mut self, files: &TextTranslatorFiles) -> Result<Box<dyn Model>, Status> {
         tachiai_translator::TextTranslator::new(files.clone())
             .map(|translator| Box::new(BergamotModel(translator)) as Box<dyn Model>)
             .map_err(|_| Status::ModelLoad)
+    }
+
+    fn load_recognizer(
+        &mut self,
+        models: &TextRecognizerModels,
+        options: TextRecognizerOptions,
+    ) -> Result<Box<dyn Recognizer>, Status> {
+        tachiai_ocr::TextRecognizer::new(models.clone(), options)
+            .map(|recognizer| Box::new(OcrRecognizer(recognizer)) as Box<dyn Recognizer>)
+            .map_err(|error| match error {
+                tachiai_ocr::TextRecognizerError::Unsupported => Status::Unsupported,
+                _ => Status::ModelLoad,
+            })
     }
 }
 
@@ -110,6 +194,7 @@ impl Loader for Bergamot {
 pub struct Engine<L: Loader> {
     loader: L,
     models: HashMap<String, Box<dyn Model>>,
+    recognizer: Option<Box<dyn Recognizer>>,
 }
 
 impl<L: Loader> Engine<L> {
@@ -117,6 +202,7 @@ impl<L: Loader> Engine<L> {
         Self {
             loader,
             models: HashMap::new(),
+            recognizer: None,
         }
     }
 
@@ -125,30 +211,56 @@ impl<L: Loader> Engine<L> {
         self.models.keys().map(String::as_str).collect()
     }
 
-    /// Answers one request: the status, and the translations of a
-    /// translation that succeeded.
-    pub fn handle(&mut self, request: Request) -> (Status, Option<Vec<String>>) {
+    /// Whether the text recognizer is loaded.
+    pub fn recognizer_loaded(&self) -> bool {
+        self.recognizer.is_some()
+    }
+
+    /// Answers one request: the status, and the translations or lines of a
+    /// translation or recognition that succeeded.
+    pub fn handle(&mut self, request: Request) -> (Status, Answer) {
         match request {
             Request::Load { key, files } => {
                 // A reload replaces the model only once the new one loaded.
                 match self.loader.load(&files) {
                     Ok(model) => {
                         self.models.insert(key, model);
-                        (Status::Ok, None)
+                        (Status::Ok, Answer::None)
                     }
-                    Err(status) => (status, None),
+                    Err(status) => (status, Answer::None),
                 }
             }
             Request::Translate { key, texts } => match self.models.get(&key) {
-                None => (Status::NotLoaded, None),
+                None => (Status::NotLoaded, Answer::None),
                 Some(model) => match model.translate(texts) {
-                    Ok(translations) => (Status::Ok, Some(translations)),
-                    Err(status) => (status, None),
+                    Ok(translations) => (Status::Ok, Answer::Translations(translations)),
+                    Err(status) => (status, Answer::None),
                 },
             },
             Request::Unload { key } => {
                 self.models.remove(&key);
-                (Status::Ok, None)
+                (Status::Ok, Answer::None)
+            }
+            Request::RecognizerLoad { models, options } => {
+                // As a model's reload, the loaded one stays until the new one loaded.
+                match self.loader.load_recognizer(&models, options) {
+                    Ok(recognizer) => {
+                        self.recognizer = Some(recognizer);
+                        (Status::Ok, Answer::None)
+                    }
+                    Err(status) => (status, Answer::None),
+                }
+            }
+            Request::Recognize { frame } => match &self.recognizer {
+                None => (Status::NotLoaded, Answer::None),
+                Some(recognizer) => match recognizer.recognize(frame) {
+                    Ok(lines) => (Status::Ok, Answer::Lines(lines)),
+                    Err(status) => (status, Answer::None),
+                },
+            },
+            Request::RecognizerUnload => {
+                self.recognizer = None;
+                (Status::Ok, Answer::None)
             }
         }
     }
@@ -160,9 +272,9 @@ impl<L: Loader> Engine<L> {
         while let Some(body) = read_frame(input)? {
             let (id, answer) = match parse_request(&body) {
                 Ok((id, request)) => (id, self.handle(request)),
-                Err(id) => (id.unwrap_or(0), (Status::Malformed, None)),
+                Err(id) => (id.unwrap_or(0), (Status::Malformed, Answer::None)),
             };
-            write_frame(output, &answer_body(id, answer.0, answer.1.as_deref()))?;
+            write_frame(output, &answer_body(id, answer.0, &answer.1))?;
             output.flush()?;
         }
         Ok(())
@@ -233,6 +345,34 @@ pub fn parse_request(body: &[u8]) -> Result<(u32, Request), Option<u32>> {
             OP_UNLOAD => Request::Unload {
                 key: reader.string()?,
             },
+            OP_RECOGNIZER_LOAD => Request::RecognizerLoad {
+                models: TextRecognizerModels {
+                    detection: reader.string()?,
+                    recognition: reader.string()?,
+                },
+                options: TextRecognizerOptions {
+                    threads: reader.u32()?,
+                    japanese_only: match reader.u8()? {
+                        0 => false,
+                        1 => true,
+                        _ => return None,
+                    },
+                },
+            },
+            OP_RECOGNIZE => Request::Recognize {
+                frame: TextRecognizerFrame {
+                    width: reader.u32()?,
+                    height: reader.u32()?,
+                    bytes_per_row: reader.u32()?,
+                    format: match reader.u8()? {
+                        0 => TextRecognizerPixelFormat::Bgra,
+                        1 => TextRecognizerPixelFormat::Rgba,
+                        _ => return None,
+                    },
+                    pixels: reader.bytes()?.to_vec(),
+                },
+            },
+            OP_RECOGNIZER_UNLOAD => Request::RecognizerUnload,
             _ => return None,
         };
         reader.0.is_empty().then_some(request)
@@ -268,21 +408,71 @@ pub fn request_body(id: u32, request: &Request) -> Vec<u8> {
             body.push(OP_UNLOAD);
             put_string(&mut body, key);
         }
+        Request::RecognizerLoad { models, options } => {
+            body.push(OP_RECOGNIZER_LOAD);
+            put_string(&mut body, &models.detection);
+            put_string(&mut body, &models.recognition);
+            body.extend_from_slice(&options.threads.to_le_bytes());
+            body.push(u8::from(options.japanese_only));
+        }
+        Request::Recognize { frame } => {
+            body.push(OP_RECOGNIZE);
+            for value in [frame.width, frame.height, frame.bytes_per_row] {
+                body.extend_from_slice(&value.to_le_bytes());
+            }
+            body.push(match frame.format {
+                TextRecognizerPixelFormat::Bgra => 0,
+                TextRecognizerPixelFormat::Rgba => 1,
+            });
+            put_count(&mut body, frame.pixels.len());
+            body.extend_from_slice(&frame.pixels);
+        }
+        Request::RecognizerUnload => body.push(OP_RECOGNIZER_UNLOAD),
     }
     body
 }
 
 /// An answer's body.
-pub fn answer_body(id: u32, status: Status, translations: Option<&[String]>) -> Vec<u8> {
+pub fn answer_body(id: u32, status: Status, answer: &Answer) -> Vec<u8> {
     let mut body = id.to_le_bytes().to_vec();
     body.push(status as u8);
-    if let Some(translations) = translations {
-        put_count(&mut body, translations.len());
-        for text in translations {
-            put_string(&mut body, text);
+    match answer {
+        Answer::None => {}
+        Answer::Translations(translations) => {
+            put_count(&mut body, translations.len());
+            for text in translations {
+                put_string(&mut body, text);
+            }
+        }
+        Answer::Lines(lines) => {
+            put_count(&mut body, lines.len());
+            for line in lines {
+                put_string(&mut body, &line.text);
+                put_box(&mut body, [line.left, line.top, line.width, line.height]);
+                body.push(u8::from(line.vertical));
+                put_count(&mut body, line.characters.len());
+                for character in &line.characters {
+                    put_string(&mut body, &character.text);
+                    put_box(
+                        &mut body,
+                        [
+                            character.left,
+                            character.top,
+                            character.width,
+                            character.height,
+                        ],
+                    );
+                }
+            }
         }
     }
     body
+}
+
+fn put_box(body: &mut Vec<u8>, values: [i32; 4]) {
+    for value in values {
+        body.extend_from_slice(&value.to_le_bytes());
+    }
 }
 
 fn put_count(body: &mut Vec<u8>, count: usize) {
@@ -316,9 +506,13 @@ impl Reader<'_> {
             .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
-    fn string(&mut self) -> Option<String> {
+    fn bytes(&mut self) -> Option<&[u8]> {
         let length = self.u32()? as usize;
-        String::from_utf8(self.take(length)?.to_vec()).ok()
+        self.take(length)
+    }
+
+    fn string(&mut self) -> Option<String> {
+        String::from_utf8(self.bytes()?.to_vec()).ok()
     }
 }
 
@@ -348,6 +542,47 @@ mod tests {
             }
             Ok(Box::new(Upper(files.model.contains("failing"))))
         }
+
+        fn load_recognizer(
+            &mut self,
+            models: &TextRecognizerModels,
+            _options: TextRecognizerOptions,
+        ) -> Result<Box<dyn Recognizer>, Status> {
+            if models.detection.contains("no-runtime") {
+                return Err(Status::Unsupported);
+            }
+            if models.detection.contains("broken") {
+                return Err(Status::ModelLoad);
+            }
+            Ok(Box::new(Sizes))
+        }
+    }
+
+    /// Reads one line naming the picture's size and first pixel; an empty
+    /// picture fails.
+    struct Sizes;
+
+    impl Recognizer for Sizes {
+        fn recognize(&self, frame: TextRecognizerFrame) -> Result<Vec<TextRecognizerLine>, Status> {
+            let first = *frame.pixels.first().ok_or(Status::Recognize)?;
+            Ok(vec![TextRecognizerLine {
+                text: format!("{}x{} {first}", frame.width, frame.height),
+                confidence: 1.0,
+                corners: Vec::new(),
+                left: 1,
+                top: -2,
+                width: 30,
+                height: 40,
+                vertical: frame.format == TextRecognizerPixelFormat::Rgba,
+                characters: vec![TextRecognizerCharacter {
+                    text: "字".to_owned(),
+                    left: 1,
+                    top: 2,
+                    width: 3,
+                    height: 4,
+                }],
+            }])
+        }
     }
 
     fn files(model: &str) -> TextTranslatorFiles {
@@ -368,9 +603,9 @@ mod tests {
     }
 
     /// An answer as read: its id, status byte and any translations.
-    type Answer = (u32, u8, Option<Vec<String>>);
+    type Answered = (u32, u8, Option<Vec<String>>);
 
-    fn answers(mut output: &[u8]) -> Vec<Answer> {
+    fn answers(mut output: &[u8]) -> Vec<Answered> {
         let mut answers = Vec::new();
         while let Some(body) = read_frame(&mut output).unwrap() {
             let mut reader = Reader(&body);
@@ -386,7 +621,7 @@ mod tests {
         answers
     }
 
-    fn serve(input: Vec<u8>) -> (Engine<Fake>, Vec<Answer>) {
+    fn serve(input: Vec<u8>) -> (Engine<Fake>, Vec<Answered>) {
         let mut engine = Engine::new(Fake);
         let mut output = Vec::new();
         engine.serve(&mut input.as_slice(), &mut output).unwrap();
@@ -560,9 +795,137 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
     }
 
+    fn frame_of(pixels: Vec<u8>, format: TextRecognizerPixelFormat) -> TextRecognizerFrame {
+        TextRecognizerFrame {
+            width: 2,
+            height: 1,
+            bytes_per_row: 8,
+            format,
+            pixels,
+        }
+    }
+
+    fn recognizer(detection: &str) -> Request {
+        Request::RecognizerLoad {
+            models: TextRecognizerModels {
+                detection: detection.to_owned(),
+                recognition: "rec.onnx".to_owned(),
+            },
+            options: TextRecognizerOptions {
+                threads: 2,
+                japanese_only: true,
+            },
+        }
+    }
+
+    #[test]
+    fn a_loaded_recognizer_reads_pictures_until_unloaded() {
+        let mut engine = Engine::new(Fake);
+        let picture = || Request::Recognize {
+            frame: frame_of(vec![9; 8], TextRecognizerPixelFormat::Bgra),
+        };
+        assert_eq!(engine.handle(picture()), (Status::NotLoaded, Answer::None));
+        assert_eq!(
+            engine.handle(recognizer("no-runtime")),
+            (Status::Unsupported, Answer::None)
+        );
+        assert_eq!(
+            engine.handle(recognizer("broken")),
+            (Status::ModelLoad, Answer::None)
+        );
+        assert!(!engine.recognizer_loaded());
+        assert_eq!(engine.handle(recognizer("det.onnx")).0, Status::Ok);
+        let (status, answer) = engine.handle(picture());
+        assert_eq!(status, Status::Ok);
+        let Answer::Lines(lines) = answer else {
+            panic!("no lines")
+        };
+        assert_eq!(lines[0].text, "2x1 9");
+        // A failed reload keeps the loaded recognizer.
+        assert_eq!(engine.handle(recognizer("broken")).0, Status::ModelLoad);
+        assert!(engine.recognizer_loaded());
+        assert_eq!(
+            engine.handle(Request::Recognize {
+                frame: frame_of(Vec::new(), TextRecognizerPixelFormat::Bgra)
+            }),
+            (Status::Recognize, Answer::None)
+        );
+        assert_eq!(
+            engine.handle(Request::RecognizerUnload),
+            (Status::Ok, Answer::None)
+        );
+        assert_eq!(engine.handle(picture()), (Status::NotLoaded, Answer::None));
+    }
+
+    #[test]
+    fn recognized_lines_are_framed_as_documented() {
+        let mut engine = Engine::new(Fake);
+        let mut output = Vec::new();
+        let input = frames(&[
+            (1, recognizer("det.onnx")),
+            (
+                2,
+                Request::Recognize {
+                    frame: frame_of(vec![7; 8], TextRecognizerPixelFormat::Rgba),
+                },
+            ),
+        ]);
+        engine.serve(&mut input.as_slice(), &mut output).unwrap();
+        let mut output = output.as_slice();
+        assert_eq!(read_frame(&mut output).unwrap().unwrap(), [1, 0, 0, 0, 0]);
+        let body = read_frame(&mut output).unwrap().unwrap();
+        let mut reader = Reader(&body);
+        assert_eq!(
+            (reader.u32(), reader.u8(), reader.u32()),
+            (Some(2), Some(0), Some(1))
+        );
+        assert_eq!(reader.string().as_deref(), Some("2x1 7"));
+        let mut boxed = || [(); 4].map(|()| reader.u32().unwrap() as i32);
+        assert_eq!(boxed(), [1, -2, 30, 40]);
+        assert_eq!((reader.u8(), reader.u32()), (Some(1), Some(1)));
+        assert_eq!(reader.string().as_deref(), Some("字"));
+        let mut boxed = || [(); 4].map(|()| reader.u32().unwrap() as i32);
+        assert_eq!(boxed(), [1, 2, 3, 4]);
+        assert!(reader.0.is_empty());
+    }
+
+    #[test]
+    fn an_unreadable_picture_request_is_malformed() {
+        // A pixel order other than BGRA or RGBA.
+        let mut body = request_body(
+            3,
+            &Request::Recognize {
+                frame: frame_of(vec![0; 8], TextRecognizerPixelFormat::Bgra),
+            },
+        );
+        body[5 + 12] = 2;
+        assert_eq!(parse_request(&body), Err(Some(3)));
+        // Fewer pixel bytes than the length says.
+        let mut body = request_body(
+            4,
+            &Request::Recognize {
+                frame: frame_of(vec![0; 8], TextRecognizerPixelFormat::Bgra),
+            },
+        );
+        body.pop();
+        assert_eq!(parse_request(&body), Err(Some(4)));
+        // A Japanese-only byte other than 0 or 1.
+        let mut body = request_body(5, &recognizer("det.onnx"));
+        *body.last_mut().unwrap() = 2;
+        assert_eq!(parse_request(&body), Err(Some(5)));
+    }
+
     #[test]
     fn requests_read_back_as_written() {
         for request in [
+            recognizer("det.onnx"),
+            Request::Recognize {
+                frame: frame_of(
+                    vec![1, 2, 3, 4, 5, 6, 7, 8],
+                    TextRecognizerPixelFormat::Rgba,
+                ),
+            },
+            Request::RecognizerUnload,
             Request::Load {
                 key: "translation-models/ja-en/3.0-base".into(),
                 files: files("model.jaen.intgemm.alphas.bin"),

@@ -9,11 +9,20 @@ actor FakeAbemaAccount: AbemaAccountExchange {
     var profile = AbemaAccountReply(status: 200, body: #"{"profile":{"userId":"user_1-A"}}"#)
     var email = AbemaAccountReply(status: 200, body: #"{"email":"a@example.test"}"#)
     private(set) var requests = 0
+    private var held = false
 
     func refuseProfile() { profile = AbemaAccountReply(status: 401, body: nil) }
 
+    /// Answers wait until `release()`.
+    func hold() { held = true }
+    func release() { held = false }
+
     func get(_ instance: String, url: String, bearer: String, timeoutMs: Int64) async throws -> AbemaAccountReply {
         requests += 1
+        while held {
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(2))
+        }
         return url.hasSuffix("/email") ? email : profile
     }
 }
@@ -99,6 +108,8 @@ final class AbemaAccountTests: XCTestCase {
         let requests = await exchange.requests
         XCTAssertEqual(requests, 2)
         XCTAssertEqual(steps, ["GRANT_CAPTURED", "READ_STARTED", "GRANT_STORED"])
+        // A saved sign-in did not end unsaved.
+        XCTAssertFalse(lines.contains(AbemaAccountLog.endedUnsaved()))
         // Each line names steps and statuses only.
         XCTAssertFalse(
             lines.contains { $0.contains("CANARY") || $0.contains("user_") || $0.contains("example") || $0.contains("https") })
@@ -132,6 +143,7 @@ final class AbemaAccountTests: XCTestCase {
                 "PAGE_UNTRUSTED", "PAGE_UNTRUSTED", "BEARER_REFUSED", "REQUEST_UNMATCHED", "BEARER_REFUSED", "EXPIRY_REFUSED",
                 "RETURNED_WITHOUT_GRANT",
             ])
+        XCTAssertEqual(lines.filter { $0 == AbemaAccountLog.endedUnsaved() }.count, 1)
         XCTAssertFalse(lines.contains { $0.contains("CANARY") || $0.contains("user_") || $0.contains("https") })
     }
 
@@ -149,6 +161,26 @@ final class AbemaAccountTests: XCTestCase {
         XCTAssertNil(saved)
         let requests = await exchange.requests
         XCTAssertEqual(requests, 0)
+        // The ended sign-in is noted once (#1937).
+        XCTAssertEqual(lines.filter { $0 == AbemaAccountLog.endedUnsaved() }, ["TachiaiAbemaAccount event=ENDED_UNSAVED"])
+    }
+
+    /// Leaving the page while the captured grant is verified ends the
+    /// sign-in unsaved, and says so (#1937).
+    func testClosingDuringVerificationEndsTheSignInUnsaved() async throws {
+        let exchange = FakeAbemaAccount()
+        await exchange.hold()
+        let model = await open(exchange)
+        let page = await signIn(model)
+        page.observed(url: Self.email, method: "GET", authorizations: ["Bearer \(Self.bearer)"], page: Self.account)
+        page.returned()
+        await eventually { await exchange.requests == 1 }
+        model.close()
+        await exchange.release()
+        let saved = try await store.read()
+        XCTAssertNil(saved)
+        XCTAssertEqual(steps, ["GRANT_CAPTURED", "READ_STARTED"])
+        XCTAssertEqual(lines.filter { $0 == AbemaAccountLog.endedUnsaved() }.count, 1)
     }
 
     func testAnAccountAbemaRefusesIsNotSaved() async throws {
@@ -161,6 +193,7 @@ final class AbemaAccountTests: XCTestCase {
         await eventually { model.compact == compact(.notVerified) }
         let saved = try await store.read()
         XCTAssertNil(saved)
+        XCTAssertEqual(lines.filter { $0 == AbemaAccountLog.endedUnsaved() }.count, 1)
     }
 
     func testTheSignInGoesOnWhileTheAppIsAway() async throws {

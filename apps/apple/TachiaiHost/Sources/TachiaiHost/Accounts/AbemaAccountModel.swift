@@ -20,6 +20,8 @@ private final class AbemaPendingSignIn {
     /// The page returned with a grant, which is verified in the foreground.
     var returned = false
     var ended = false
+    /// Its grant was saved: it does not end unsaved.
+    var stored = false
     /// What a verification may still save.
     var gate: AbemaCommitGate?
     var timer: Task<Void, Never>?
@@ -565,6 +567,7 @@ public final class AbemaAccountModel {
                 adopt(saved.saved)
                 watchExpiry()
                 log(AbemaAccountLog.signIn(AbemaSignInStep.grantStored.rawValue))
+                pending.stored = true
                 if self.run == run {
                     end(pending)
                     finishRun(run)
@@ -591,9 +594,13 @@ public final class AbemaAccountModel {
     }
 
     /// Ends a sign-in: its page closes and any captured grant is dropped.
+    /// One that saved nothing is noted in a Debug build (#1937).
     private func end(_ pending: AbemaPendingSignIn) {
         guard !pending.ended else { return }
         pending.ended = true
+        #if DEBUG
+        if !pending.stored { log(AbemaAccountLog.endedUnsaved()) }
+        #endif
         pending.candidate = nil
         pending.verifying = nil
         pending.gate?.close()

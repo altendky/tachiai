@@ -345,6 +345,85 @@ which Android now uses too. Its mechanisms differ:
   schedule catalog does; the core chooses the programme and when to look
   again.
 
+The iPhone translates a provider's sign-in page
+([#1936](https://github.com/altendky/tachiai/issues/1936),
+[boundary](security-and-privacy.md#sign-in-page-translation--2026-12-21))
+from the Translate checkbox in its sign-in header, with the core's rules for
+the checkbox's text, when to capture, which recognized text to translate,
+the chips and every `TachiaiSignInText` line; the stored checkbox is the
+model's `tachiai-sign-in-settings` document in the app's encrypted records.
+Android and desktop have it too, with the same rules. The iPhone's
+mechanisms:
+
+- **Pictures.** `WKWebView.takeSnapshot` of the page's visible area, drawn
+  as BGRA at the core's capture size with Core Graphics.
+- **Events.** The navigation delegate's start, finish and failure are the
+  core's load events; key-value observation of the page's scroll offset and
+  zoom, and its host view's size, are its moves. No script in the page
+  reports anything.
+- **Recognition and translation.** The core's PaddleOCR, as for text in the
+  video, and the shared Bergamot engine through a translator and cache of the
+  page's own, dropped when the page closes or the checkbox is cleared.
+- **Chips.** Text in the video's `FrameTextChips` view, above the web view
+  and covering it, with no touches and hidden from accessibility.
+
+Android translates its ABEMA sign-in page (`AbemaApprovalBrowserActivity`)
+from the same checkbox, after the heading's title, with the same core rules;
+the stored checkbox is the same document in its own encrypted record
+(`model-sign-in-settings`), read in the page's approval process. Its
+mechanisms:
+
+- **Pictures.** The `WebView` draws its visible area into a bitmap at the
+  core's capture size (the page's size in dp, as the iPhone's in points), a
+  fresh bitmap for each capture, released once it is read. `PixelCopy` would
+  also catch the chips over the page.
+- **Events.** The `WebViewClient`'s page start and finish are the core's load
+  events; its scale changes, the `WebView`'s scroll changes and its changes of
+  size are its moves. No script in the page reports anything.
+- **Recognition and translation.** ML Kit's bundled Japanese recognizer and
+  ML Kit's translator, as for text in the video, through a translator and
+  cache of the page's own, dropped when translation stops.
+- **Pausing.** Translation stops while the page's screen is paused and
+  starts again when it resumes, so nothing is captured out of sight.
+- **Chips.** Text in the video's `FrameTextLayer`, above the `WebView` in the
+  same frame, with no touches and hidden from accessibility.
+- **Logs.** Debug builds only, under the `TachiaiSignInText` logcat tag.
+
+Desktop's, in ABEMA's sign-in window (the only provider sign-in page desktop
+shows), with the checkbox at the end of the window's own bar:
+
+- **Pictures.** Electron's `webContents.capturePage()` of ABEMA's view (never
+  the chips above it), resized to the core's capture size and drawn over
+  white as BGRA, in main's memory.
+- **Events.** The view's `did-start-loading` and `did-stop-loading` are the
+  core's load events. Electron reports no scroll offset without a script in
+  the page, so its moves are approximated from the view's own input events
+  (wheel, scroll and pinch gestures, and the keys that scroll or move focus),
+  its zoom changes and the window's size. A scroll the page makes by itself
+  is seen at the next periodic capture.
+- **Recognition and translation.** The core's PaddleOCR in the text engine
+  process (`tachiai-text-engine`, #950), which loads Microsoft's official
+  ONNX Runtime 1.31.0 shared library shipped beside it at run time (`ort`'s
+  `load-dynamic`): the pinned static library needs a newer glibc than the
+  Linux build's baseline. Its models download into the model cache with the
+  core's pinned sizes and SHA-256, following ModelScope's one redirect to its
+  CDN only as the core allows. Where the runtime cannot load (macOS before 14,
+  or Windows without the Visual C++ runtime) recognition is unavailable and
+  provider-text translation still works. Translation is the shared
+  `ProviderTextTranslator` in main over the existing Bergamot engine, with a
+  translator and cache of the page's own for each start. The Source language
+  is the instance's as the app page last reported its text settings to main,
+  else the service's default; the target is Electron's `app.getLocale()`.
+- **Chips.** A transparent view of Tachiai's own static page, with its own
+  in-memory profile, added above ABEMA's view only while chips show. Electron
+  cannot let the pointer through a view, so the chips' page reports the
+  pointer's input over it to main, which sends it to ABEMA's view with
+  `sendInputEvent` and keeps the keyboard focus there; the pointer's shape
+  follows the page's. The chips' text is measured in that page; the core
+  places them.
+- **Stored checkbox.** The model's `tachiai-sign-in-settings` document as a
+  plain file in the profile (one boolean, not encrypted, never synced).
+
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).
 It binds direct HTTPS and supported proxy/tunnel outer sockets to one supplied

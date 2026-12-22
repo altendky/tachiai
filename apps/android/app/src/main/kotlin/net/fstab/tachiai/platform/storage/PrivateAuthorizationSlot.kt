@@ -28,6 +28,8 @@ internal enum class PrivateAuthorizationSlot(val bindingName: String, val limit:
     // The saved route profiles, replacing connection-profiles: import-only network
     // profiles, never a provider authorization grant.
     MODEL_ROUTE_INVENTORY("model-route-inventory", MODEL_DOCUMENT_LIMITS.routeInventory.toInt()),
+    // The sign-in header's Translate checkbox (#1936); no page text or translations.
+    MODEL_SIGN_IN_SETTINGS("model-sign-in-settings", MODEL_DOCUMENT_LIMITS.signInSettings.toInt()),
 }
 
 internal fun twitchProviderInstanceBindingName(id: String): String {

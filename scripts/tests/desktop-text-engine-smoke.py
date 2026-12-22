@@ -1,8 +1,11 @@
 """Runs the desktop text engine (#950) through its framed protocol
 (packages/text-engine): a translation before any model is loaded is answered
 NotLoaded, a missing model's load is answered ModelLoad, a malformed request
-is answered Malformed with its id, and the process ends cleanly once its input
-closes. That exercises its runtime linking on the platform it runs on.
+is answered Malformed with its id, a picture before the text recognizer is
+loaded is answered NotLoaded, the recognizer's load with missing models is
+answered ModelLoad (not Unsupported: ONNX Runtime's shared library beside the
+engine loaded), and the process ends cleanly once its input closes. That
+exercises its runtime linking and loading on the platform it runs on.
 
 With a second argument, a directory holding Mozilla's Japanese-to-English
 model files (model.jaen.intgemm.alphas.bin, lex.50.50.jaen.s2t.bin,
@@ -16,7 +19,7 @@ import struct
 import subprocess
 import sys
 
-OK, MODEL_LOAD, NOT_LOADED, MALFORMED = 0, 1, 3, 4
+OK, MODEL_LOAD, NOT_LOADED, MALFORMED, UNSUPPORTED = 0, 1, 3, 4, 6
 
 
 def string(text):
@@ -65,6 +68,16 @@ def load(identity, key, directory):
             + path("lex.50.50.jaen.s2t.bin") + path("vocab.jaen.spm") + path("vocab.jaen.spm"))
 
 
+def recognizer(identity, directory):
+    path = lambda name: string(os.path.join(directory, name))
+    return (struct.pack("<IB", identity, 4) + path("ch_PP-OCRv5_mobile_det.onnx")
+            + path("ch_PP-OCRv5_rec_mobile_infer.onnx") + struct.pack("<IB", 2, 1))
+
+
+def recognize(identity, width, height, pixels):
+    return struct.pack("<IBIIIB", identity, 5, width, height, width * 4, 0) + struct.pack("<I", len(pixels)) + pixels
+
+
 def check(got, expected):
     if got != expected:
         raise SystemExit(f"expected {expected}, got {got}")
@@ -74,6 +87,9 @@ engine = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subproces
 check(ask(engine, translate(7, "ja-en", ["相撲"])), (7, NOT_LOADED, []))
 check(ask(engine, load(8, "ja-en", os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "no-such-model"))), (8, MODEL_LOAD, []))
 check(ask(engine, struct.pack("<IB", 9, 99)), (9, MALFORMED, []))
+check(ask(engine, recognize(14, 2, 2, bytes(16))), (14, NOT_LOADED, []))
+missing = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "no-such-model")
+check(ask(engine, recognizer(15, missing)), (15, MODEL_LOAD, []))
 if len(sys.argv) > 2:
     check(ask(engine, load(10, "ja-en", sys.argv[2])), (10, OK, []))
     identity, status, texts = ask(engine, translate(11, "ja-en", ["大相撲チャンネル", ""]))

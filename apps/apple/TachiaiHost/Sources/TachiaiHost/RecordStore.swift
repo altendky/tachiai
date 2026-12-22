@@ -28,6 +28,8 @@ public struct Record: Sendable {
     public static let pairOffsets = Record("model-pair-offsets", limit: documentByteLimits().pairOffsets)
     public static let replayPositions = Record("model-replay-positions", limit: documentByteLimits().replayPositions)
     public static let routeInventory = Record("model-route-inventory", limit: documentByteLimits().routeInventory)
+    /// The sign-in page's Translate checkbox, as this device last left it (#1936).
+    static let signInSettings = Record("model-sign-in-settings", limit: documentByteLimits().signInSettings)
     /// ABEMA's renewal plans: the core's ledger document, as Android's
     /// `AbemaRenewalJobLedger` file holds it (#1777).
     static let abemaRenewalJobs = Record("model-abema-renewal-jobs", limit: UInt32(abemaRenewalLedgerLimits().bytes))

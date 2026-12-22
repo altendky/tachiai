@@ -144,7 +144,8 @@ pub struct TextRecognizerResult {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Error))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextRecognizerError {
-    /// This platform's library has no text recognizer (tvOS).
+    /// This platform's library has no text recognizer (tvOS), or its ONNX
+    /// Runtime could not be loaded (`load-dynamic`).
     Unsupported,
     /// The models could not be loaded from their files.
     ModelLoad,
@@ -169,6 +170,19 @@ impl fmt::Display for TextRecognizerError {
 }
 
 impl std::error::Error for TextRecognizerError {}
+
+/// ONNX Runtime's shared library, as `text_recognizer_runtime` named it.
+#[cfg(feature = "load-dynamic")]
+static RUNTIME: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Names ONNX Runtime's shared library, which the first recognizer loads
+/// (the `load-dynamic` feature, as the desktop text engine builds it, #950).
+/// Only the first call counts. Without it, or when the library cannot be
+/// loaded, [`TextRecognizer::new`] reports [`TextRecognizerError::Unsupported`].
+#[cfg(feature = "load-dynamic")]
+pub fn text_recognizer_runtime(path: std::path::PathBuf) {
+    let _ = RUNTIME.set(path);
+}
 
 /// Whether this platform's library can recognize text (not on tvOS).
 #[cfg_attr(feature = "uniffi", uniffi::export)]
@@ -419,9 +433,16 @@ mod tests {
             threads: 1,
             japanese_only: true,
         };
+        // Built for the desktop text engine (a workspace build unifies its
+        // `load-dynamic`), no ONNX Runtime is named here: unsupported.
+        let expected = if cfg!(feature = "load-dynamic") {
+            TextRecognizerError::Unsupported
+        } else {
+            TextRecognizerError::ModelLoad
+        };
         assert_eq!(
             TextRecognizer::new(models, options).map(|_| ()),
-            Err(TextRecognizerError::ModelLoad)
+            Err(expected)
         );
     }
 }

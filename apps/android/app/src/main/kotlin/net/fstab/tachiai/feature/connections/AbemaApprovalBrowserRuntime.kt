@@ -38,6 +38,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.core.AbemaApprovalLine
+import net.fstab.tachiai.core.SignInTextEvent
 import net.fstab.tachiai.core.AbemaApprovalRegionReply
 import net.fstab.tachiai.core.abemaApprovalInstructionLine
 import net.fstab.tachiai.core.abemaApprovalPolicy
@@ -142,6 +143,9 @@ internal class AbemaApprovalBrowserRuntime(
     private val completed: (Boolean) -> Unit,
     private val observation: (AbemaApprovalObservation) -> Unit = {},
     private val networkEgressFactory: (() -> RouteNetworkEgress)? = null,
+    // The page started or finished loading, or zoomed: what its translation
+    // (#1936) follows. Only the visible Activity listens.
+    private val pageEvent: (SignInTextEvent) -> Unit = {},
 ) {
     private val diagnostics = AbemaRenewalDiagnostics()
     internal val diagnostic get() = diagnostics.snapshot()
@@ -500,6 +504,7 @@ internal class AbemaApprovalBrowserRuntime(
     }
     private fun client() = object : WebViewClient() {
         override fun onPageStarted(browser: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            pageEvent(SignInTextEvent.LOAD_STARTED)
             approvalEvent("PAGE_STARTED"); observed(AbemaApprovalObservation.PAGE_STARTED)
             stall.page(AbemaRenewalStallRecord.Page.STARTED)
             watchCommit()
@@ -513,7 +518,11 @@ internal class AbemaApprovalBrowserRuntime(
             if (!current() || url == null || !AbemaApprovalBrowserPolicy.allowedNavigation(url)) refuse(Phase.PAGE, Reason.NAVIGATION_REFUSED)
         }
         override fun onPageFinished(browser: WebView, url: String?) {
+            pageEvent(SignInTextEvent.LOADED)
             approvalEvent("PAGE_FINISHED"); stall.page(AbemaRenewalStallRecord.Page.FINISHED)
+        }
+        override fun onScaleChanged(browser: WebView, oldScale: Float, newScale: Float) {
+            if (oldScale != newScale) pageEvent(SignInTextEvent.MOVED)
         }
         override fun shouldOverrideUrlLoading(browser: WebView, resource: WebResourceRequest): Boolean {
             val refused = !current() || !AbemaApprovalBrowserPolicy.allowedNavigation(resource.url.toString())

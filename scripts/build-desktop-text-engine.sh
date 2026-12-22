@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Builds the desktop text engine (#950): the process the desktop app
-# translates with, linking the shared translator (packages/translator, Mozilla's
-# Bergamot compiled from the pinned sources), for one desktop target.
+# translates and recognizes text with, linking the shared translator
+# (packages/translator, Mozilla's Bergamot compiled from the pinned sources)
+# and text recognizer (packages/ocr), for one desktop target. The recognizer
+# loads ONNX Runtime's shared library at run time: Microsoft's pinned release
+# library (packages/ocr/onnxruntime-binaries.json `shared`) ships beside the
+# engine, and without it the engine still translates.
 #
 #   scripts/build-desktop-text-engine.sh linux-x86_64|darwin-arm64|windows-x86_64
 #
@@ -13,8 +17,9 @@
 #
 # Output, in apps/desktop/build/text-engine/<target>/:
 #   tachiai-text-engine[.exe]
-#   licenses/                  the Rust dependencies' and Bergamot's
-#                              components' notices (tachiai-core-licenses/)
+#   libonnxruntime.so | libonnxruntime.dylib | onnxruntime.dll
+#   licenses/                  the Rust dependencies', Bergamot's components'
+#                              and ONNX Runtime's notices (tachiai-core-licenses/)
 set -Eeuo pipefail
 trap 'echo "build-desktop-text-engine.sh: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
@@ -41,8 +46,9 @@ cd "$task_root"
 task_inside="${2:-}"
 if [[ "$task_inside" != --inside ]]; then
   # The pinned sources, fetched and checked on the host (the container only
-  # compiles).
+  # compiles), and ONNX Runtime's pinned shared library with its notices.
   uv run --no-project scripts/fetch-bergamot-sources.py
+  uv run --no-project scripts/fetch-onnxruntime.py --shared "$task_target"
 fi
 task_cargo=(cargo build --locked --release -p tachiai-text-engine --target "$task_triple")
 case "$task_target" in
@@ -115,6 +121,36 @@ case "$task_target" in
       printf '%s\n' "$task_image"$'\n'"$(c++ --version | head -n 1)" > "$task_out/licenses/BUILD-TOOLCHAIN.txt"
       exit 0
     fi ;;
+esac
+# ONNX Runtime's library beside the engine, which loads it from there.
+task_runtime_name="$(python3 -c 'import json, sys
+print(next(entry["name"] for entry in json.load(open(sys.argv[1]))["shared"] if entry["target"] == sys.argv[2]))' \
+  "$task_root/packages/ocr/onnxruntime-binaries.json" "$task_target")"
+task_runtime="$task_out/$task_runtime_name"
+cp "$task_root/build/onnxruntime/shared/$task_target/$task_runtime_name" "$task_runtime"
+case "$task_target" in
+  linux-x86_64)
+    # Microsoft builds it for glibc 2.28 too: nothing outside glibc and the C++ runtime.
+    readelf -d "$task_runtime" | awk '
+      /\(NEEDED\)/ { name = $NF; gsub(/[][]/, "", name)
+        if (name !~ /^(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux-x86-64)\.so/) { print "Unexpected library: " name; bad = 1 } }
+      END { exit bad }' ;;
+  darwin-arm64)
+    otool -L "$task_runtime" | awk 'NR > 1 && $1 !~ /^(\/usr\/lib\/|\/System\/Library\/Frameworks\/|@rpath\/libonnxruntime)/ { print "Unexpected library: " $1; bad = 1 } END { exit bad }'
+    # Apple silicon loads only signed code: Microsoft's signature, or else an ad hoc one.
+    codesign --verify "$task_runtime" 2>/dev/null || codesign --force --sign - "$task_runtime" ;;
+  windows-x86_64)
+    # Windows' own DLLs and the Visual C++ runtime, which Microsoft's build
+    # uses; where that runtime is missing the recognizer is unavailable and
+    # the engine still translates.
+    for task_name in $(llvm-objdump -p "$task_runtime" | sed -n 's/^ *DLL Name: //p'); do
+      case "${task_name,,}" in
+        kernel32.dll|advapi32.dll|dbghelp.dll|setupapi.dll|dxgi.dll|msvcp140.dll|msvcp140_1.dll|vcruntime140.dll|vcruntime140_1.dll|api-ms-win-*) ;;
+        *) echo "Unexpected DLL in $task_runtime: $task_name" >&2; exit 1 ;;
+      esac
+    done ;;
+esac
+case "$task_target" in
   darwin-arm64)
     otool -L "$task_binary" | awk 'NR > 1 && $1 !~ /^\/usr\/lib\// { print "Unexpected library: " $1; bad = 1 } END { exit bad }'
     codesign --force --sign - "$task_binary"
@@ -134,10 +170,10 @@ if [[ "$task_target" != windows-x86_64 ]]; then
 fi
 
 # --- Licenses -----------------------------------------------------------------
-# The Rust dependencies it links with the Rust standard library's notices, and
-# Bergamot's components, as the core's other builds ship them.
+# The Rust dependencies it links with the Rust standard library's notices,
+# Bergamot's components and ONNX Runtime's, as the core's other builds ship them.
 uv run packages/core-ffi/collect-licenses.py --platform "$task_triple" --package tachiai-text-engine --translator \
-  --output "$task_out/licenses"
+  --ocr-shared "$task_target" --output "$task_out/licenses"
 if [[ "$task_target" == windows-x86_64 ]]; then
   # The toolchain's runtime, linked statically, as the native route build names it.
   task_mingw_root="$task_work/$task_mingw"
@@ -150,6 +186,7 @@ if [[ "$task_target" == windows-x86_64 ]]; then
     > "$task_out/licenses/toolchain/README.txt"
 fi
 printf '%s\n' "$(rustc --version)" "$task_toolchain" > "$task_out/licenses/BUILD-TOOLCHAIN.txt"
-(cd "$task_out" && { sha256sum "tachiai-text-engine$task_exe" 2>/dev/null || shasum -a 256 "tachiai-text-engine$task_exe"; }) \
+(cd "$task_out" && { sha256sum "tachiai-text-engine$task_exe" "$task_runtime_name" 2>/dev/null ||
+  shasum -a 256 "tachiai-text-engine$task_exe" "$task_runtime_name"; }) \
   > "$task_out/licenses/ARTIFACTS.sha256"
 printf 'Desktop text engine for %s: %s\n' "$task_target" "$task_out"

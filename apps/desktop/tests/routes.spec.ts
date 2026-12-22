@@ -479,6 +479,24 @@ test.describe('desktop routes', () => {
       await expect(bar.getByRole('button', { name: 'Return to Tachiai', exact: true })).toBeVisible();
       await expect(bar.getByRole('status')).toHaveText(/^(Preparing ABEMA’s browser|If already signed in|ABEMA’s page could not be loaded)/);
       expect(await bar.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe('rgb(255, 255, 255)');
+      // The Translate checkbox (#1936), with the core's label, only where the
+      // text engine is built: off the first time, then remembered.
+      const translate = bar.getByRole('checkbox', { name: 'Translate', exact: true });
+      const targets: Record<string, string> = { 'linux-x64': 'linux-x86_64', 'darwin-arm64': 'darwin-arm64', 'win32-x64': 'windows-x86_64' };
+      const target = targets[`${process.platform}-${process.arch}`];
+      const engine = target && join(desktop, 'build', 'text-engine', target, process.platform === 'win32' ? 'tachiai-text-engine.exe' : 'tachiai-text-engine');
+      if (engine && existsSync(engine)) {
+        await expect(translate).toBeVisible();
+        await expect(translate).not.toBeChecked();
+        await translate.check();
+        await expect.poll(async () => JSON.parse(await readFile(join(userData, 'model-sign-in-settings.json'), 'utf8').catch(() => '{}')).translate)
+          .toBe(true);
+        await translate.uncheck();
+        await expect.poll(async () => JSON.parse(await readFile(join(userData, 'model-sign-in-settings.json'), 'utf8')).translate ?? false)
+          .toBe(false);
+      } else {
+        await expect(translate).toHaveCount(0);
+      }
       // Wide enough for ABEMA's desktop site, within the app window's display.
       const sizes = await app.evaluate(({ BaseWindow, screen }) => {
         const windows = BaseWindow.getAllWindows();

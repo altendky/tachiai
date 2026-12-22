@@ -479,8 +479,9 @@ sign-in page on the device for that purpose, within these limits:
   exported. Nothing is captured while it is off.
 - **Captures.** While it is checked, the page as shown is captured on the
   device: on the iPhone and iPad with WebKit's own `WKWebView` snapshot, on
-  Android by the `WebView` drawing its visible area into a bitmap in memory.
-  The shared core decides when: once the page has settled after loading,
+  Android by the `WebView` drawing its visible area into a bitmap in memory,
+  on desktop with Electron's capture of the page's own view. The
+  shared core decides when: once the page has settled after loading,
   scrolling, zooming or a change of size, and about every 2 s while nothing
   moves, at most one capture a second (`sign_in_text_schedule_*`). A capture
   is at most 1920 pixels on its long edge. A capture can show the email being
@@ -491,20 +492,30 @@ sign-in page on the device for that purpose, within these limits:
   has its own in-memory translation cache, which goes with everything else
   when the page closes or the checkbox is cleared. Text is recognized with
   the platform's existing on-device recognizer (on the iPhone the core's
-  PaddleOCR, on Android ML Kit's bundled Japanese recognizer) and translated with the on-device translator into the
+  PaddleOCR, on Android ML Kit's bundled Japanese recognizer, on desktop the
+  core's PaddleOCR in the local text engine process, which receives the
+  capture over its pipe and keeps nothing) and translated with the on-device translator into the
   provider-text target language, from the instance's Source language.
 - **No page access.** Nothing is injected into the page: no script, user
   script, message handler or bridge is added, and the page's DOM is never
   read. The chips are a separate view above the page that takes no touches,
   so every tap reaches the page; they are hidden from accessibility, as text
-  in the video's chips are.
+  in the video's chips are. On desktop the chips are Tachiai's own static
+  page in a view above the provider's, present only while chips show; it
+  hands the pointer's input it receives to the provider's view as input
+  there (no script runs in the provider's page), so every click still
+  reaches the page.
 - **Credentials.** Tachiai still never collects the password or the emailed
   code; the user types them into the provider's page.
 - **Models.** The first use may download the recognizer's and translator's
   models, as turning on Text in video or Translate provider text does, from
   the same sources and with the same checks
   ([Provider text translation](#provider-text-translation--643),
-  [Text in the video](#text-in-the-video--664)).
+  [Text in the video](#text-in-the-video--664)). On desktop the
+  recognizer's models download from ModelScope into the translator's model
+  cache over the translator models' own session; only for those files is
+  ModelScope's one redirect to its CDN followed, as the core allows, and the
+  redirect address is never logged or kept.
 - **Logs.** Debug builds log only the core's closed `TachiaiSignInText`
   lines: the running state, whether recognition ran or was skipped, block
   and chip counts, the translation's result, and capture or recognition
@@ -522,8 +533,8 @@ sign-in page on the device for that purpose, within these limits:
   exception covers only ML Kit's own logcat lines: Tachiai's own code still
   never logs, stores or sends the captured or recognized text.
 
-The iPhone and iPad were the first implementation, then Android; desktop
-follows with the same rules.
+The iPhone and iPad were the first implementation; Android and desktop
+followed with the same rules.
 
 ## ABEMA live channels on iPhone — 2026-12-15
 

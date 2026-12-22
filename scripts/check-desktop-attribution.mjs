@@ -112,6 +112,8 @@ const nativeFiles = new Set(fileRows.flatMap(row => quoted(row.File)));
 // --- Every file in resources.
 const goBinary = /^route-(sidecar|dispatcher|sidecar-native)(\.exe)?$/;
 const textEngine = /^tachiai-text-engine(\.exe)?$/;
+// ONNX Runtime's shared library, which the text engine loads (#950).
+const textEngineRuntime = /^(libonnxruntime\.(so|dylib)|onnxruntime\.dll)$/;
 // The text engine's notices, as scripts/build-desktop-text-engine.sh collects them.
 const textEngineNotices = join(nativeNotices, 'text-engine', 'tachiai-core-licenses');
 const library = /\.(so(\.\d+)*|dylib|dll)$/;
@@ -139,8 +141,12 @@ for (const name of readdirSync(resources)) {
       if (fields[0] === '=>') problem(`${name}: replaced Go module ${fields[1]}`);
     }
   } else if (textEngine.test(name)) {
-    for (const notice of ['rust/THIRD-PARTY-NOTICES.txt', 'bergamot/THIRD-PARTY-NOTICES.txt']) {
+    for (const notice of ['rust/THIRD-PARTY-NOTICES.txt', 'bergamot/THIRD-PARTY-NOTICES.txt', 'onnxruntime/THIRD-PARTY-NOTICES.txt']) {
       if (!existsSync(join(textEngineNotices, notice))) problem(`${name}: native-licenses/text-engine/tachiai-core-licenses/${notice} is missing`);
+    }
+  } else if (textEngineRuntime.test(name)) {
+    if (!existsSync(join(textEngineNotices, 'onnxruntime', 'THIRD-PARTY-NOTICES.txt'))) {
+      problem(`${name}: native-licenses/text-engine/tachiai-core-licenses/onnxruntime/THIRD-PARTY-NOTICES.txt is missing`);
     }
   } else if (library.test(name)) {
     if (!nativeFiles.has(name)) problem(`resources/${name} is not in native-licenses`);

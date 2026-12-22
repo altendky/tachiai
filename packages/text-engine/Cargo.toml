@@ -1,6 +1,6 @@
 [package]
 name = "tachiai-text-engine"
-description = "The desktop app's on-device text engine process: the shared Bergamot translator behind a pipe"
+description = "The desktop app's on-device text engine process: the shared Bergamot translator and text recognizer behind a pipe"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 tachiai-translator = { path = "../translator" }
+# ONNX Runtime's shared library is loaded at run time from beside the program.
+tachiai-ocr = { path = "../ocr", features = ["load-dynamic"] }
 
 [lints]
 workspace = true

@@ -13,6 +13,10 @@ links = "tachiai_onnxruntime"
 [features]
 # Generated Swift (and Kotlin) bindings, in their own UniFFI namespace.
 uniffi = ["dep:uniffi"]
+# The desktop text engine (#950): ONNX Runtime's shared library is loaded at
+# run time from the file `text_recognizer_runtime` names, rather than linked,
+# so the process still translates where it cannot be loaded.
+load-dynamic = ["ort/load-dynamic"]
 
 [dependencies]
 uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }

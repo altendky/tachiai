@@ -425,6 +425,19 @@ Local. Android only today (`A/feature/connections/ProviderTextTranslationStore.k
 - Sync exports `languages` as each provider's `sourceLanguage`, with `null` for
   the default (setup-sync D1). The switches stay local.
 
+### Sign-in settings
+
+Local: each device keeps its own, never synced
+([#1936](https://github.com/altendky/tachiai/issues/1936)).
+
+```json
+{ "translate": true }
+```
+
+- `translate`: the sign-in header's Translate checkbox, as the device last
+  left it. Absent, and with no document stored, it is off: the checkbox is
+  off the first time (`sign_in_settings_new`).
+
 ### Saved route profiles
 
 #### Inventory
@@ -898,6 +911,7 @@ Every document is UTF-8 JSON without a byte-order mark:
 | `StreamList` | `tachiai-stream-list` | one instance's streams | no |
 | `ViewerSelection` | `tachiai-viewer-selection` | A/B slots | no |
 | `ProviderTextSettings` | `tachiai-text-settings` | languages and switches | no |
+| `SignInSettings` | `tachiai-sign-in-settings` | the sign-in header's Translate checkbox | no |
 | `SetupBundle` | `tachiai-setup-bundle` | the four above in one document, for platforms that store setup as one record (the web) | no |
 | `RouteInventory` | `tachiai-route-inventory` | profiles | yes |
 | `PairOffsets` | `tachiai-pair-offsets` | records | no |

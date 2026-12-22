@@ -183,6 +183,8 @@ The provider page's My List and History are the account's own (#1838).
 | `AbemaRenewalLedger` | The renewal plans in an encrypted record (`model-abema-renewal-jobs`, the core's ledger document) |
 | `AbemaSignInScreen` (`Phone/`) | ABEMA's account page over the app, and its extension |
 | `AbemaRenewalPage` (`Phone/`) | The same browser out of sight, for a renewal |
+| `SignInTextReader` | The sign-in page's translation (#1936): the core's captures, reading and chips |
+| `SignInPageTranslation` (`Phone/`) | The header's Translate checkbox, the page's snapshots and the chips over it |
 
 The sign-in page is a `WKWebView` with the instance's own
 `WKWebsiteDataStore(forIdentifier:)`, so ABEMA's login is remembered per
@@ -209,6 +211,16 @@ the core, and verifies it with ABEMA when the user returns, as Android does.
 Nothing goes back to the page or the extension. The extension is unloaded when
 the page closes. Before iOS 18.4 the section says that sign-in needs iOS 18.4
 and offers no sign-in (UX-038).
+
+The header's Translate checkbox
+([#1936](https://github.com/altendky/tachiai/issues/1936),
+[security boundary](../../docs/src/project/security-and-privacy.md#sign-in-page-translation--2026-12-21))
+is off the first time and then as the device last left it
+(`model-sign-in-settings`). While it is checked, WebKit's snapshots of the
+page are read with the core's PaddleOCR and translated on the device, and the
+translations are drawn over the page by text in the video's chips, which take
+no touches. Nothing is added to the page for this; the snapshots and their
+text stay in memory.
 
 The device's log names each account request's step and HTTP status, each
 failure's category and each step of a sign-in page's observation, from the

@@ -1,0 +1,94 @@
+{
+  "function": "sign_in_text_schedule_event",
+  "description": "Loading and moving remove the chips and put the next capture off until the page settles; turning translation on removes nothing (#1936).",
+  "cases": [
+    {
+      "name": "started",
+      "input": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": null,
+          "capturedAtMs": null,
+          "changed": true
+        },
+        "event": "started",
+        "nowMs": 1000
+      },
+      "expected": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": 1000,
+          "capturedAtMs": null,
+          "changed": true
+        },
+        "clear": false
+      }
+    },
+    {
+      "name": "load started",
+      "input": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": 1000,
+          "capturedAtMs": 1600,
+          "changed": false
+        },
+        "event": "loadStarted",
+        "nowMs": 2000
+      },
+      "expected": {
+        "schedule": {
+          "loading": true,
+          "changedAtMs": 2000,
+          "capturedAtMs": 1600,
+          "changed": true
+        },
+        "clear": true
+      }
+    },
+    {
+      "name": "loaded",
+      "input": {
+        "schedule": {
+          "loading": true,
+          "changedAtMs": 2000,
+          "capturedAtMs": 1600,
+          "changed": true
+        },
+        "event": "loaded",
+        "nowMs": 2500
+      },
+      "expected": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": 2500,
+          "capturedAtMs": 1600,
+          "changed": true
+        },
+        "clear": true
+      }
+    },
+    {
+      "name": "moved while loading",
+      "input": {
+        "schedule": {
+          "loading": true,
+          "changedAtMs": 2000,
+          "capturedAtMs": 1600,
+          "changed": true
+        },
+        "event": "moved",
+        "nowMs": 2100
+      },
+      "expected": {
+        "schedule": {
+          "loading": true,
+          "changedAtMs": 2100,
+          "capturedAtMs": 1600,
+          "changed": true
+        },
+        "clear": true
+      }
+    }
+  ]
+}

@@ -100,6 +100,15 @@ public final class ProviderTextTranslation {
     @ObservationIgnored private var madeEngine: (any TextTranslationEngine)?
     /// Requests waiting for the translator, so a redraw asks only once.
     @ObservationIgnored private var asked: Set<TranslationRequest> = []
+    /// The sign-in header's Translate checkbox (#1936), as this device last
+    /// left it: off the first time.
+    public private(set) var signInTranslate = false
+    @ObservationIgnored private var signInSaving: Task<Void, Never>?
+    @ObservationIgnored private var signInReading: Task<Void, Never>?
+    @ObservationIgnored private var signInChanges = 0
+    /// The sign-in page's text recognizer: the core's, or a stand-in in UI
+    /// tests.
+    @ObservationIgnored var signInRecognizer: () -> any FrameTextRecognizing = { FrameTextOcr() }
 
     /// `engine` is made once a switch is on; `locale` is the device's first
     /// preferred language as a BCP-47 tag.
@@ -215,6 +224,8 @@ public final class ProviderTextTranslation {
     func settled() async {
         await reading?.value
         await saving?.value
+        await signInReading?.value
+        await signInSaving?.value
     }
 
     // MARK: What provider text shows
@@ -304,6 +315,51 @@ public final class ProviderTextTranslation {
             engine: sharedEngine(), enabled: { true }, cacheEntries: Int(frameTextTuning().cacheEntries), publish: { _ in })
         frameInstance = translator
         return FrameTextTranslation(translation: self, translator: translator, source: source)
+    }
+
+    /// A sign-in page's translation (#1936): `source`'s Source language into
+    /// the device's, as for text in the video, with a translator and cache
+    /// of its own for each time it starts, dropped when it stops or the page
+    /// closes, since the page's text can include the email being typed. It runs only while the header's
+    /// Translate checkbox is checked, which allows its models to download.
+    public func signInReader(_ source: ProviderTextSource, show: @escaping (FrameTextShown?) -> Void) -> SignInTextReader {
+        let engine = sharedEngine()
+        return SignInTextReader(
+            recognizer: signInRecognizer(),
+            translator: { [unowned self] in
+                let translator = ProviderTextTranslator(
+                    engine: engine, enabled: { true }, cacheEntries: Int(frameTextTuning().cacheEntries), publish: { _ in })
+                return FrameTextTranslation(translation: self, translator: translator, source: source)
+            }, show: show)
+    }
+
+    // MARK: The sign-in page's checkbox (#1936)
+
+    /// Reads the stored Translate checkbox again, as when a sign-in page
+    /// opens. An unreadable record leaves it off.
+    public func refreshSignIn() {
+        let changes = signInChanges
+        signInReading = Task { [signInSaving, records] in
+            await signInSaving?.value
+            let stored = try? await records.read(.signInSettings)
+            let settings = stored.flatMap { try? signInSettingsFromJson(json: $0) } ?? signInSettingsNew()
+            // A choice made meanwhile is newer than what was read.
+            if signInChanges == changes { signInTranslate = settings.translate }
+        }
+    }
+
+    /// The user checked or cleared the checkbox: the device remembers it.
+    public func setSignInTranslate(_ on: Bool) {
+        signInTranslate = on
+        signInChanges += 1
+        signInSaving = Task { [signInSaving, records] in
+            await signInSaving?.value
+            _ = try? await records.update(.signInSettings) {
+                (stored: Result<Data?, RecordError>) throws -> (Data?, Bool) in
+                let current = try stored.get().map { try signInSettingsFromJson(json: $0) } ?? signInSettingsNew()
+                return (try signInSettingsToJson(settings: signInSettingsSetTranslate(settings: current, on: on)), on)
+            }
+        }
     }
 
     private func sharedEngine() -> any TextTranslationEngine {

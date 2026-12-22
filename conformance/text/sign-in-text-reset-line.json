@@ -1,0 +1,20 @@
+{
+  "function": "sign_in_text_reset_line",
+  "description": "The chips were removed (#1936).",
+  "cases": [
+    {
+      "name": "load",
+      "input": {
+        "eventKind": "loadStarted"
+      },
+      "expected": "TachiaiSignInText RESET cause=LOAD"
+    },
+    {
+      "name": "move",
+      "input": {
+        "eventKind": "moved"
+      },
+      "expected": "TachiaiSignInText RESET cause=MOVE"
+    }
+  ]
+}

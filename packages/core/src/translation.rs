@@ -3,8 +3,8 @@
 //! video (#664), the glossary of fixed English forms (#1752), the shared
 //! translator's and text recognizer's models (#1751), language
 //! identification for the translator, the translator's state: its
-//! cache, texts in flight and models, and the models' lifecycle on a
-//! device.
+//! cache, texts in flight and models, the models' lifecycle on a device,
+//! and the translation of a provider's sign-in page (#1936).
 
 mod frame;
 mod frame_models;
@@ -17,6 +17,7 @@ mod models;
 mod names;
 mod provider;
 mod reading;
+mod sign_in;
 mod sumo_names;
 mod sumo_names_update;
 mod sumo_terms;
@@ -32,6 +33,7 @@ pub use models::*;
 pub use names::*;
 pub use provider::*;
 pub use reading::*;
+pub use sign_in::*;
 pub use sumo_names::*;
 pub use sumo_names_update::*;
 pub use sumo_terms::*;

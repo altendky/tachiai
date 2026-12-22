@@ -1,4 +1,5 @@
 import Accelerate
+import CoreGraphics
 import CoreVideo
 import Foundation
 import TachiaiCore
@@ -37,6 +38,29 @@ struct FrameTextPixels: Sendable {
             data: base, height: vImagePixelCount(CVPixelBufferGetHeight(buffer)),
             width: vImagePixelCount(CVPixelBufferGetWidth(buffer)), rowBytes: CVPixelBufferGetBytesPerRow(buffer))
         guard let data = Self.scale(&source, width: width, height: height) else { return nil }
+        self.init(data: data, width: width, height: height)
+    }
+
+    /// `image` drawn at `width` × `height`, as a sign-in page's capture is
+    /// read (#1936); a transparent page reads as white.
+    init?(_ image: CGImage, width: Int, height: Int) {
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var data = Data(count: width * height * 4)
+        let drawn = data.withUnsafeMutableBytes { raw -> Bool in
+            guard
+                let context = CGContext(
+                    data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                    space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            else { return false }
+            let rect = CGRect(x: 0, y: 0, width: width, height: height)
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(rect)
+            context.interpolationQuality = .high
+            context.draw(image, in: rect)
+            return true
+        }
+        guard drawn else { return nil }
         self.init(data: data, width: width, height: height)
     }
 

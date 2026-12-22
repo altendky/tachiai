@@ -1,0 +1,20 @@
+{
+  "function": "sign_in_translation_text",
+  "description": "The sign-in header's Translate checkbox (#1936).",
+  "cases": [
+    {
+      "name": "choice",
+      "input": {
+        "line": "choice"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Translate"
+          }
+        ]
+      }
+    }
+  ]
+}

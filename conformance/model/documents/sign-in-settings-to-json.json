@@ -1,0 +1,36 @@
+{
+  "function": "sign_in_settings_to_json",
+  "description": "Writing the sign-in page's settings (#1936).",
+  "cases": [
+    {
+      "name": "on",
+      "input": {
+        "settings": {
+          "translate": true,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "{\"format\":\"tachiai-sign-in-settings\",\"schema\":{\"major\":1,\"minor\":0},\"translate\":true}"
+        }
+      }
+    },
+    {
+      "name": "off",
+      "input": {
+        "settings": {
+          "translate": false,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "{\"format\":\"tachiai-sign-in-settings\",\"schema\":{\"major\":1,\"minor\":0},\"translate\":false}"
+        }
+      }
+    }
+  ]
+}

@@ -795,6 +795,18 @@ again and the page takes its new proxies, since the app closes route engines
 iOS may have suspended. As on desktop, a closing page's grant is verified at
 once.
 
+On iPad, WebKit asks for desktop sites by default, with a Mac's user agent,
+and ABEMA then serves its desktop site: on 2026-12-22, `https://abema.tv/account`
+answered that user agent with its `app` script chunks, and Android WebView's
+phone and tablet user agents, the iPhone's and the iPad's mobile one with its
+`app-mobile` chunks. So the sign-in page, its renewals and the app's and the
+Share extension's out-of-sight ABEMA pages ask for mobile content
+(`WKWebpagePreferences.preferredContentMode = .mobile`), on iPhone too, where
+it changes nothing
+([#1956](https://github.com/altendky/tachiai/issues/1956)). The user agent is
+WebKit's own iPad one; Android's ABEMA sign-in and page browsers also keep
+their WebView's default.
+
 A saved ABEMA account is renewed there as on Android
 ([#1777](https://github.com/altendky/tachiai/issues/1777)), by desktop's port
 (`abema-account.ts`) of Android's timer, job, readiness and renewal

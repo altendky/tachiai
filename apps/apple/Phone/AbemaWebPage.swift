@@ -49,6 +49,9 @@ private final class AbemaWebPage: NSObject, AbemaPage {
         settings.websiteDataStore = store
         settings.mediaTypesRequiringUserActionForPlayback = .all
         settings.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // As a phone, as Android's and the iPhone's pages ask: an iPad would
+        // otherwise ask as a Mac (#1956).
+        settings.defaultWebpagePreferences.preferredContentMode = .mobile
         for script in contents.scripts {
             settings.userContentController.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))

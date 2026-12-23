@@ -151,11 +151,57 @@ enum Orientation {
 
     private static func turn(to orientation: UIInterfaceOrientationMask) {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            // The viewer's status bar window too, which is above the app's.
+            for window in scene.windows { window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
             // iOS may refuse while the app leaves the screen, and calls this
             // on a queue of its own.
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { @Sendable _ in }
         }
+    }
+}
+
+/// The status bar's time and icons are light while the viewer is open, over
+/// its black, as Android's viewer paints the system bars black with light
+/// icons (#1956); other screens keep the system's. SwiftUI gives a view no say
+/// over the status bar, so a window of its own above the app's, which shows
+/// nothing and takes no touches, asks for it.
+@MainActor
+enum ViewerStatusBar {
+    private static var window: UIWindow?
+
+    static func show() {
+        guard window == nil, let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first(where: { $0.keyWindow != nil })
+        else { return }
+        let window = Window(windowScene: scene)
+        window.windowLevel = .normal + 1
+        window.isUserInteractionEnabled = false
+        window.accessibilityElementsHidden = true
+        window.rootViewController = Light()
+        window.isHidden = false
+        self.window = window
+    }
+
+    static func hide() {
+        window?.isHidden = true
+        window = nil
+    }
+
+    /// Touches, and accessibility's, go to the app's window beneath.
+    private final class Window: UIWindow {
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+    }
+
+    private final class Light: UIViewController {
+        override func loadView() {
+            view = UIView()
+            view.backgroundColor = .clear
+            view.isUserInteractionEnabled = false
+        }
+
+        override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+        /// The topmost window may decide the screen's orientation.
+        override var supportedInterfaceOrientations: UIInterfaceOrientationMask { Orientation.allowed }
     }
 }
 

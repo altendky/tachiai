@@ -749,6 +749,14 @@ change the same records, so each change holds a lock on a file beside them
 (`records.lock`) from its read to its write; Android's share entry runs in
 the app's own process.
 
+While its viewer is open, the status bar's time and icons are light over the
+viewer's black, as Android paints the system bars black with light icons
+([#1956](https://github.com/altendky/tachiai/issues/1956)). SwiftUI gives a
+view no say over the status bar, so the viewer shows a window of its own
+above the app's, which draws nothing, takes no touches and asks for light
+content (`ViewerStatusBar`); Android sets its window's bar colours and icon
+appearance.
+
 The iPhone and iPad Share extension is Android's `AbemaShareActivity` and the
 Manage streams it hands the item to, in one process of its own
 ([#1841](https://github.com/altendky/tachiai/issues/1841), UX-046). It starts

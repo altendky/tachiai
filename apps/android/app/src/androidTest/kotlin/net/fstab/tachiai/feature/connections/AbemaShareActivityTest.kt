@@ -38,7 +38,7 @@ class AbemaShareActivityTest {
         val matches = candidates(Intent.ACTION_SEND, "text/plain")
         assertEquals(1, matches.size)
         assertTrue(matches.single().activityInfo.exported)
-        assertEquals("Add public ABEMA item to Tachiai", matches.single().loadLabel(manager).toString())
+        assertEquals("Add to Tachiai", matches.single().loadLabel(manager).toString())
         assertTrue(candidates(Intent.ACTION_SEND_MULTIPLE, "text/plain").isEmpty())
         assertTrue(candidates(Intent.ACTION_VIEW, "text/plain").isEmpty())
         assertTrue(candidates(Intent.ACTION_SEND, "text/html").isEmpty())

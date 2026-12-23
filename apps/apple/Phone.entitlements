@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The iPhone app's ad-hoc signature in CI's device build (#1841). The tool
-     that re-signs it renames the group with the app (AppGroup.swift). -->
+<!-- The iPhone app's and its Share extension's ad-hoc signatures in CI's
+     device build (#1841). The tool that re-signs them renames the group with
+     the app (AppGroup.swift). -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.application-groups</key>

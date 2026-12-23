@@ -65,6 +65,12 @@ public final class StreamManagement {
     @ObservationIgnored private var write: Task<Void, Never>?
     @ObservationIgnored private var lengthRead: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    /// An item shared from another app, shown in Find streams once the
+    /// streams and their lists are read (#1841), and what is told whether it
+    /// was.
+    @ObservationIgnored private var sharing: (entry: FindStreamsEntry, shown: (Bool) -> Void)?
+    /// How many events are being applied, one within another.
+    @ObservationIgnored private var applying = 0
 
     /// Nil for a service this version does not support.
     init?(
@@ -215,8 +221,26 @@ public final class StreamManagement {
         apply(link.title == nil ? .resolveLink(link: linkInput(input: input), nowMs: wallMs()) : .addLink)
     }
 
+    /// Shows an item shared from another app in Find streams, in place of
+    /// what is listed, once the streams and the first listing have been read
+    /// (Android's `SharedCatalogPreviewHandoff`). `shown` is told whether
+    /// it was: not when the streams cannot be read, or the session refuses
+    /// it, for example without a route.
+    func preview(_ entry: FindStreamsEntry, shown: @escaping (Bool) -> Void) {
+        sharing = (entry, shown)
+        previewWhenRead()
+    }
+
+    private func previewWhenRead() {
+        guard let sharing, !session.loading, !session.saving else { return }
+        self.sharing = nil
+        let readable = session.streams != nil && !session.streamsUnreadable
+        sharing.shown(readable && apply(.preview(entry: sharing.entry)))
+    }
+
     /// The page closed. An accepted write goes on.
     public func close() {
+        sharing = nil
         apply(.close)
         waiting?.cancel()
     }
@@ -228,7 +252,10 @@ public final class StreamManagement {
 
     func nowWallMs() -> Int64 { wallMs() }
 
-    func apply(_ event: FindStreamsEvent) {
+    /// Whether the session accepted the event.
+    @discardableResult
+    func apply(_ event: FindStreamsEvent) -> Bool {
+        applying += 1
         let update = findStreamsNext(state: session, event: event)
         if update.state.parents.count < session.parents.count { left = session.shown }
         if update.state.privacy != session.privacy { searched = "" }
@@ -239,6 +266,10 @@ public final class StreamManagement {
         for effect in update.effects { perform(effect) }
         awaitRetry()
         if event != .nearEnd { readOn() }
+        applying -= 1
+        // Once the effects of every event are under way.
+        if applying == 0 { previewWhenRead() }
+        return update.accepted
     }
 
     private func perform(_ effect: FindStreamsEffect) {

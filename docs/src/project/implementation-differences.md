@@ -749,6 +749,17 @@ change the same records, so each change holds a lock on a file beside them
 (`records.lock`) from its read to its write; Android's share entry runs in
 the app's own process.
 
+The iPhone and iPad Share extension is Android's `AbemaShareActivity` and the
+Manage streams it hands the item to, in one process of its own
+([#1841](https://github.com/altendky/tachiai/issues/1841), UX-046). It starts
+its own routes and ABEMA pages, reads the saved ABEMA account for My List and
+History without renewing it, and writes only the chosen provider's streams.
+Its failures are not written to the app's failure journal. Its ABEMA public
+code and translation models, when provider text is on, are kept in the
+extension's own caches and Application Support, apart from the app's. The app
+reads the streams again when it comes to the front, as it does after any
+return.
+
 One process owns an instance's Twitch account there, so its checks, Connect and
 Forget take turns in memory, where Android also locks a file against its other
 processes. As on Android, a Forget's cleared record keeps its token until it is

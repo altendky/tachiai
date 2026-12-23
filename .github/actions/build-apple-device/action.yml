@@ -130,7 +130,8 @@ runs:
 
     # Ad-hoc signed with its entitlements, so that the tool that re-signs it
     # registers its App Group (#1841): that tool keeps only the entitlements
-    # it finds in the app's signature.
+    # it finds in the app's signature. The Share extension, which shares the
+    # group, is signed with them before the app that holds it.
     - name: Ad-hoc sign the iPhone build with its entitlements
       if: inputs.device == 'phone'
       shell: bash -e {0}
@@ -142,9 +143,14 @@ runs:
         if [ -d "$app/Frameworks" ]; then
           find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
         fi
+        share="$app/PlugIns/Tachiai-iOS-Share.appex"
+        test -d "$share"
+        codesign -f -s - --entitlements Phone.entitlements "$share"
         codesign -f -s - --entitlements Phone.entitlements "$app"
         codesign --verify --deep --strict "$app"
-        codesign -d --entitlements - --xml "$app" | plutil -p -
+        for bundle in "$share" "$app"; do
+          codesign -d --entitlements - --xml "$bundle" | plutil -p -
+        done
 
     # The iPhone build, otherwise unsigned for sideloading: it is re-signed and
     # installed off CI with the user's own Apple ID (#1538).

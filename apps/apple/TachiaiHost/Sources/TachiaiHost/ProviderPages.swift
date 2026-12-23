@@ -134,26 +134,16 @@ public final class ProviderPages {
         let attempt: ViewerRoutes.Attempt
         let catalog: (ListingsAccess) -> any StreamCatalog
         if service == .abema {
-            let channels = AbemaChannels(instance: instance, routes: paths, connection: abema.connection, wallMs: clock.wallMs)
             account = nil
             abemaAccount = AbemaAccountModel(
                 instance: instance, store: AbemaGrantStore(instance: instance, records: records),
                 exchange: RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) }, clock: clock,
                 available: abemaSignIn, signInStart: abemaSignInStart, renewals: abemaRenewals)
-            attempt = { _ in await channels.attempt() }
-            let lists = { [records, clock, renewals = abemaRenewals] in
-                // The account's My List and History (#1838), with the account
-                // validated as a feed's is, over the page's routes.
-                AbemaAccountLists(
-                    instance: instance,
-                    accounts: AbemaAccountAccess(
-                        records: records, exchange: RoutedAbemaAccount(routes: paths), clock: clock, log: AbemaAccountLists.debugLog),
-                    exchange: RoutedAbemaCollections(routes: paths), clock: clock,
-                    renew: { await renewals.renewsExpired($0) })
-            }
-            catalog = { [abema, clock] in
-                abema.listings(instance, paths, channels, refused: $0 == .refused, clock, lists: $0 == .checked ? lists() : nil)
-            }
+            let parts = abema.page(
+                instance, paths, records: records, clock: clock,
+                renew: { [renewals = abemaRenewals] in await renewals.renewsExpired($0) })
+            attempt = parts.attempt
+            catalog = parts.catalog
         } else {
             account = TwitchAccountModel(instance: instance, accounts: accounts, failures: paths.failures)
             attempt = { [accounts] in await accounts.startup($0) }
@@ -202,6 +192,28 @@ public struct AbemaParts: Sendable {
             })
     }
 
+    /// What an instance's page tries its routes with, and what its lists read
+    /// over `paths`: with the account's My List and History (#1838) when the
+    /// page checks the account, validated as a feed's is. `renew` renews an
+    /// expired saved account first; nil renews none.
+    func page(
+        _ instance: String, _ paths: ProviderRoutes, records: RecordStore, clock: AccountClock,
+        renew: (@Sendable (String) async -> Bool)?
+    ) -> (attempt: ViewerRoutes.Attempt, catalog: (ListingsAccess) -> any StreamCatalog) {
+        let channels = AbemaChannels(instance: instance, routes: paths, connection: connection, wallMs: clock.wallMs)
+        let lists = {
+            AbemaAccountLists(
+                instance: instance,
+                accounts: AbemaAccountAccess(
+                    records: records, exchange: RoutedAbemaAccount(routes: paths), clock: clock, log: AbemaAccountLists.debugLog),
+                exchange: RoutedAbemaCollections(routes: paths), clock: clock, renew: renew)
+        }
+        return (
+            { _ in await channels.attempt() },
+            { [self] in listings(instance, paths, channels, refused: $0 == .refused, clock, lists: $0 == .checked ? lists() : nil) }
+        )
+    }
+
     /// `lists`: the account's My List and History, when the page checks the
     /// account.
     func listings(
@@ -241,6 +253,10 @@ public final class ProviderPage {
     public let connection: ProviderConnection
     /// Its Provider text and Source language.
     public let text: ProviderTextPage?
+    /// Opened for an item shared from another app (#1841): Android's Manage
+    /// streams without the provider's details, which previews the item and
+    /// whose Back is Done.
+    public let shared: Bool
     /// What its routes do.
     public private(set) var connectionStatus = routeStartupStatusText(status: .waitingForRoute).render()
     /// The instance's names; nil until it is read.
@@ -274,14 +290,19 @@ public final class ProviderPage {
     /// Whether the account is checked again once that action ended.
     @ObservationIgnored private var checksAgain = true
     @ObservationIgnored private var foreground = false
+    /// The shared item, until its streams are first read.
+    @ObservationIgnored private var sharing: FindStreamsEntry?
 
     init(
         instance: String, service: RouteService, account: TwitchAccountModel?, abemaAccount: AbemaAccountModel? = nil,
         records: RecordStore, lengths: ReplayLengths,
         routes: ProviderRoutes, clock: AccountClock, attempt: @escaping ViewerRoutes.Attempt,
-        catalog: @escaping (ListingsAccess) -> any StreamCatalog, text: ProviderTextPage? = nil
+        catalog: @escaping (ListingsAccess) -> any StreamCatalog, text: ProviderTextPage? = nil,
+        sharing: FindStreamsEntry? = nil
     ) {
         self.text = text
+        self.sharing = sharing
+        shared = sharing != nil
         self.instance = instance
         self.account = account
         self.abemaAccount = abemaAccount
@@ -328,9 +349,11 @@ public final class ProviderPage {
         }
     }
 
-    /// The app left the screen. A sign-in goes on when the app returns.
+    /// The app left the screen. A sign-in goes on when the app returns. A
+    /// shared item not yet previewed is discarded, as on Android.
     public func leave() {
         foreground = false
+        sharing = nil
         account?.leave()
         abemaAccount?.leave()
         if account?.busy != true, abemaAccount?.holds != true { acting = false }
@@ -449,6 +472,7 @@ public final class ProviderPage {
             self.streams = streams
             message = nil
             streams.load()
+            if let entry = sharing { preview(entry, in: streams) }
             accountRead = true
             if checksAccount { account?.enter(checked: search.admitted) } else { account?.showSaved() }
             abemaAccount?.enter(checks: checksAccount)
@@ -457,6 +481,17 @@ public final class ProviderPage {
             routes.failures.report(.configuredSourcesRead, settings: error)
             reading = false
             message = settingsText(line: .streamSettingsUnreadable).render()
+        }
+    }
+
+    /// Shows the shared item once the streams are read, as Android's handoff
+    /// does once: a page read again later lists as usual.
+    private func preview(_ entry: FindStreamsEntry, in streams: StreamManagement) {
+        sharing = nil
+        streams.preview(entry) { [weak self, weak streams] shown in
+            guard !shown, let self, let streams, self.streams === streams else { return }
+            closeStreams()
+            message = settingsText(line: .sharedPreviewFailed).render()
         }
     }
 

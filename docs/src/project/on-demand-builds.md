@@ -10,7 +10,9 @@ target cannot be built locally (the iPhone or Apple TV app on Linux) or no
 local build is set up for it. Its `iphone-tests` target runs CI's iPhone tests
 on their own ([#1806](https://github.com/altendky/tachiai/issues/1806)), for
 iterating on Swift, which cannot be built or tested on Linux; see
-[testing iPhone changes](#testing-iphone-changes).
+[testing iPhone changes](#testing-iphone-changes). Its `ipad-tests` target runs
+the same tests on an iPad Simulator, which CI does not
+([#1956](https://github.com/altendky/tachiai/issues/1956)).
 
 An on-demand build or test run is for checking a change before full CI only.
 It does not affect merging: full CI and the merge queue still decide what
@@ -22,6 +24,7 @@ merges.
 | --- | --- | --- | --- | --- |
 | `iphone` | The unsigned iPhone device build | `tachiai-ios-unsigned-<commit>` | `Tachiai-iOS-unsigned.ipa` | 7 days |
 | `iphone-tests` | CI's **Apple / Device tests (phone)** job: the Simulator build, the unit and UI tests on an iPhone Simulator, and the unsigned iPhone device build | `tachiai-ios-unsigned-<commit>`; on failure also `apple-device-test-output-phone-<commit>` | `Tachiai-iOS-unsigned.ipa`; the tests' `.xcresult` bundle | 7 days |
+| `ipad-tests` | The same Simulator build and unit and UI tests on an iPad Simulator (iPad Pro 11-inch), and the unsigned device build, which it does not upload | `apple-device-test-output-ipad-<commit>`, whether the tests pass or fail | The tests' `.xcresult` bundle, with the UI tests' screenshots | 7 days |
 | `android` | The debug app for phones and TVs, signed with the shared development certificate and checked against it | `tachiai-prerelease-<commit>` | `tachiai.apk` | 30 days |
 
 `<commit>` is the full hash of the commit the run built: the branch's head when
@@ -29,11 +32,13 @@ the run was requested. The artifacts are named and built as CI's own: the build
 steps are composite actions under [`.github/actions/`](../../../.github/actions/)
 that CI's jobs also use, so the two cannot drift. Each target builds only its
 prerequisites; the iPhone build, for example, builds the core's device slice
-but not its Simulator slice. Apart from `iphone-tests`, no test jobs run,
+but not its Simulator slice. Apart from `iphone-tests` and `ipad-tests`, no test jobs run,
 though the build scripts' own checks do (the route library script also runs
 its Go tests). `iphone-tests` uses the same build and test actions as CI's
 iPhone test job; it uploads the unsigned iPhone build before the tests start,
-so naming `iphone` with it adds nothing. The runs restore
+so naming `iphone` with it adds nothing. `ipad-tests` leaves that upload to
+`iphone` or `iphone-tests`, so that the two do not upload the same artifact.
+The runs restore
 the build caches CI saves on `main` and do not save them.
 
 Apple TV, desktop (Linux, macOS and Windows) and web targets are not offered
@@ -56,6 +61,7 @@ Name one or more targets, separated by spaces or commas:
 gh workflow run build.yml --ref <branch> -f targets=iphone
 gh workflow run build.yml --ref <branch> -f targets=android
 gh workflow run build.yml --ref <branch> -f targets=iphone-tests
+gh workflow run build.yml --ref <branch> -f targets=ipad-tests
 gh workflow run build.yml --ref <branch> -f targets='iphone android'
 ```
 
@@ -67,6 +73,7 @@ gh run watch <run-id>
 gh run download <run-id> --name tachiai-ios-unsigned-<commit>
 gh run download <run-id> --name tachiai-prerelease-<commit>
 gh run download <run-id> --name apple-device-test-output-phone-<commit>
+gh run download <run-id> --name apple-device-test-output-ipad-<commit>
 ```
 
 ## Working pattern
@@ -107,3 +114,7 @@ tested. A failed run uploads the tests' result bundle
 (`apple-device-test-output-phone-<commit>`); open it in Xcode or read it with
 `xcrun xcresulttool`. The run tests the iPhone only, not Apple TV or the other
 platforms, so it does not replace full CI.
+
+To check a change on iPad, which CI does not test, run `ipad-tests` the same
+way, alone or beside `iphone-tests`. Its result bundle is uploaded whether the
+tests pass or fail, so that the UI tests' screenshots of the iPad can be read.

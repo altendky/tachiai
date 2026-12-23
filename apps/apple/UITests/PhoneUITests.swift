@@ -129,7 +129,11 @@ final class PhoneUITests: XCTestCase {
         let pause = app.buttons["Pause"]
         XCTAssertTrue(pause.waitForExistence(timeout: 30))
         let window = app.windows.firstMatch
+        /// An iPhone turns with the viewer's layout; an iPad window keeps its
+        /// shape, and the layout changes inside it (UX-032).
+        let turns = UIDevice.current.userInterfaceIdiom == .phone
         func turned(landscape: Bool) -> Bool {
+            guard turns else { return true }
             for _ in 0..<50 where (window.frame.width > window.frame.height) != landscape { usleep(100_000) }
             return (window.frame.width > window.frame.height) == landscape
         }

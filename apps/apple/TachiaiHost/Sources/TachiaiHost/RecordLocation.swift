@@ -27,9 +27,7 @@ public struct RecordLocation: Sendable {
             log("PLACE", [name(.outcome, "PRIVATE"), name(.reason, "NO_APP_GROUP")])
             return own
         }
-        let shared = RecordLocation(
-            directory: group.container.appending(path: "Library/Application Support/records"),
-            keys: KeychainRecordKeys(accessGroup: group.identifier))
+        let shared = inGroup(group)
         let outcome = RecordMove.run(
             from: own.directory, to: shared.directory, keys: KeychainRecordKeyMove(group: group.identifier)
         ) { store, error in
@@ -54,6 +52,40 @@ public struct RecordLocation: Sendable {
         }
         log("PLACE", [name(.outcome, "APP_GROUP")])
         return shared
+    }
+
+    /// The app's records as its Share extension reads and changes them: in
+    /// the App Group, once the app has moved them there. Nil until then, and
+    /// without a group: only the app moves its records, and the extension
+    /// neither reads their old place nor creates the new one, which would
+    /// make the app's move take the records for moved.
+    public static func share(group: AppGroup? = AppGroup.app) -> RecordLocation? {
+        guard let group else {
+            debugLog("PLACE", [name(.outcome, "NONE"), name(.reason, "NO_APP_GROUP")])
+            return nil
+        }
+        let shared = inGroup(group)
+        // The move's rename makes the directory; there is none before it.
+        guard FileManager.default.fileExists(atPath: shared.directory.path) else {
+            debugLog("PLACE", [name(.outcome, "NONE"), name(.reason, "NOT_MOVED")])
+            return nil
+        }
+        debugLog("PLACE", [name(.outcome, "APP_GROUP")])
+        return shared
+    }
+
+    /// The files in the group's container, the keys in its access group.
+    private static func inGroup(_ group: AppGroup) -> RecordLocation {
+        RecordLocation(
+            directory: group.container.appending(path: "Library/Application Support/records"),
+            keys: KeychainRecordKeys(accessGroup: group.identifier))
+    }
+
+    /// As `log`, in Debug builds only.
+    private static func debugLog(_ event: String, _ fields: [DiagnosticField]) {
+        #if DEBUG
+        log(event, fields)
+        #endif
     }
 
     private static func name(_ key: DiagnosticKey, _ value: String) -> DiagnosticField {

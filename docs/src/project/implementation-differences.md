@@ -744,7 +744,10 @@ the group's container and the keys in the group's Keychain access group, since
 xtool's signing gives each target a Keychain group of its own. The app moves
 them there once from its own Application Support and Keychain group, and keeps
 them where they were while its signing has no group. Android's are in the
-app's own storage.
+app's own storage. The app and its Share extension are two processes that
+change the same records, so each change holds a lock on a file beside them
+(`records.lock`) from its read to its write; Android's share entry runs in
+the app's own process.
 
 One process owns an instance's Twitch account there, so its checks, Connect and
 Forget take turns in memory, where Android also locks a file against its other

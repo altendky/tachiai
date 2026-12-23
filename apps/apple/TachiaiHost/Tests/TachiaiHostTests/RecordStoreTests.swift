@@ -175,6 +175,46 @@ final class RecordStoreTests: XCTestCase {
         XCTAssertNil(content)
     }
 
+    /// Another process's change, such as the Share extension's (#1841),
+    /// holds the lock beside the directory; a change here waits for it.
+    func testAChangeWaitsForAnotherProcessToFinishItsChange() async throws {
+        let parent = directory.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let held = open(parent.appendingPathComponent("records.lock").path, O_RDWR | O_CREAT, 0o600)
+        XCTAssertGreaterThanOrEqual(held, 0)
+        XCTAssertEqual(flock(held, LOCK_EX), 0)
+        let (store, record) = (store!, record)
+        let writing = Task { try await store.write(Data("after".utf8), to: record) }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file(record).path))
+        close(held)
+        try await writing.value
+        let content = try await store.read(record)
+        XCTAssertEqual(content, Data("after".utf8))
+    }
+
+    /// The app's and its Share extension's updates of one record each build
+    /// on the other's, and their first key is made once.
+    func testUpdatesFromTwoProcessesLoseNothing() async throws {
+        let stores = [store!, RecordStore(directory: directory, keys: keys)]
+        let record = record
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for store in stores {
+                group.addTask {
+                    for _ in 0..<50 {
+                        try await store.update(record) { stored in
+                            let count = try stored.get().flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
+                            return (Data(String(count + 1).utf8), ())
+                        }
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        let content = try await store.read(record)
+        XCTAssertEqual(content.map { String(decoding: $0, as: UTF8.self) }, "100")
+    }
+
     func testTheClearingMarkOutlivesTheApp() async throws {
         try await store.setClearing(.textSettings, true)
         let next = RecordStore(directory: directory, keys: keys)

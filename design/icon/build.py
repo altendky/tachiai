@@ -3,6 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "cairosvg==2.9.1",
+#     "pillow==13.0.0",
 # ]
 # ///
 """Generate Tachiai's icon drafts and the Android icon resources from one geometry.
@@ -17,15 +18,19 @@ Outputs:
 - Android adaptive icon (variant A) and the TV banner under apps/android.
 - apps/desktop/packaging/icon.png: the desktop icon (variant A), 1024 px, and
   apps/desktop/packaging/linux-icons/: the same at the Linux icon theme's sizes.
+- The iPhone and iPad app icon (variant A), 1024 px, in the asset catalog under
+  apps/apple/Phone.
 
 The TV banner's text is rendered with the locally installed "Noto Sans"; the
 committed PNG is the reference.
 """
 
+import io
 import math
 from pathlib import Path
 
 import cairosvg
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "design" / "icon"
@@ -260,6 +265,15 @@ def desktop_svg(ring_color: str, tokudawara: bool) -> str:
     )
 
 
+def ios_svg(ring_color: str, tokudawara: bool) -> str:
+    """The mark on a full square of clay: iOS rounds the corners itself and
+    takes no transparency in an app icon."""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VIEW}" width="1024" height="1024">'
+        f"{svg_mark(ring_color, tokudawara)}</svg>\n"
+    )
+
+
 def main() -> None:
     (HERE / "drafts.html").write_text(drafts_page())
     for v, _, _, color, tok in VARIANTS:
@@ -291,6 +305,14 @@ def main() -> None:
             output_width=size,
             output_height=size,
         )
+    # Xcode makes every size iOS needs from the one 1024 px image, which must
+    # have no alpha channel.
+    rendered = cairosvg.svg2png(
+        bytestring=ios_svg(chosen[3], chosen[4]).encode(), output_width=1024, output_height=1024
+    )
+    Image.open(io.BytesIO(rendered)).convert("RGB").save(
+        ROOT / "apps" / "apple" / "Phone" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
+    )
 
 
 if __name__ == "__main__":

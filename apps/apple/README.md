@@ -98,9 +98,8 @@ cannot be read.
 
 ## Share extension
 
-`Tachiai-iOS-Share` is Android's share entry, **Add public ABEMA item to
-Tachiai** ([#1841](https://github.com/altendky/tachiai/issues/1841)). iOS
-offers it for shared text and web addresses; it takes one attachment, a web
+`Tachiai-iOS-Share` is Android's share entry, **Add to Tachiai**
+([#1841](https://github.com/altendky/tachiai/issues/1841)). iOS offers it for shared text and web addresses; it takes one attachment, a web
 address or plain text, and refuses files and rich text. The shared model's
 link rules (`SharedItem`) read it as one bare public ABEMA link, and only its
 identifiers and Tachiai's own title are kept. The sheet is Android's

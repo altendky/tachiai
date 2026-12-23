@@ -75,12 +75,18 @@ final class ShareModel {
         message = nil
         canRetry = false
         do {
-            guard let pages = sharePages() else { throw Unreadable() }
+            guard let pages = sharePages() else { throw NotMoved() }
             let read = try await pages.choices()
             guard revision == current else { return }
             choices = read
             loading = false
             ShareLog.line("CHOICES", [ShareLog.number(.count, read.count)])
+        } catch is NotMoved {
+            guard revision == current else { return }
+            loading = false
+            canRetry = true
+            message = settingsText(line: .openTachiaiFirst).render()
+            ShareLog.line("CHOICES", [ShareLog.name(.outcome, "NOT_MOVED")])
         } catch {
             guard revision == current else { return }
             loading = false
@@ -156,7 +162,8 @@ final class ShareModel {
         }
     }
 
-    private struct Unreadable: Error {}
+    /// The app has not yet moved its records where the extension can read them.
+    private struct NotMoved: Error {}
 }
 
 /// The sheet's pages.

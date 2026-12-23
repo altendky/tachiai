@@ -890,7 +890,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				INFOPLIST_FILE = "Share-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Add public ABEMA item to Tachiai";
+				INFOPLIST_KEY_CFBundleDisplayName = "Add to Tachiai";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -918,7 +918,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				INFOPLIST_FILE = "Share-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Add public ABEMA item to Tachiai";
+				INFOPLIST_KEY_CFBundleDisplayName = "Add to Tachiai";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

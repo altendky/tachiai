@@ -1,6 +1,7 @@
 #if canImport(Network)
 import Foundation
 import Network
+import TachiaiCore
 @testable import TachiaiHost
 import XCTest
 
@@ -49,6 +50,45 @@ final class LoneRequestTests: XCTestCase {
             XCTFail("It was sent")
         } catch { XCTAssertEqual((error as? URLError)?.code, .cancelled) }
         XCTAssertEqual(server.connections, 1)
+    }
+
+    /// A feed's gateway asks on the connection its start opened (#1749), and
+    /// asks nothing once its route ended the connections.
+    func testTheGatewayUsesTheConnectionOfItsStart() async throws {
+        let path = RoutePath.system.sharingConnections()
+        let address = url.appending(path: "200")
+        let answer = try await sendOnce(
+            URLRequest(url: address), through: path, timeoutMs: 5000, budgetMs: 5000, answerBytes: 100, reads: { _ in true })
+        XCTAssertEqual(answer.response.statusCode, 200)
+        let queue = DispatchQueue(label: "shared-upstream")
+        let upstream = GatewayUpstream(queue: queue, connections: path.connections) { _, _ in true }
+        for _ in 1...2 {
+            let outcome = await Self.get(upstream, address, on: queue)
+            XCTAssertNil(outcome.failure)
+            XCTAssertEqual(outcome.body, "answer")
+        }
+        XCTAssertEqual(server.connections, 1)
+        path.connections?.end()
+        let ended = await Self.get(upstream, address, on: queue)
+        XCTAssertEqual(ended.failure, .noAnswer)
+        XCTAssertEqual(server.connections, 1)
+        queue.sync { upstream.close() }
+    }
+
+    private struct Outcome {
+        var body = ""
+        var failure: LiveGatewayFailure?
+    }
+
+    private static func get(_ upstream: GatewayUpstream, _ address: URL, on queue: DispatchQueue) async -> Outcome {
+        await withCheckedContinuation { ended in
+            queue.async {
+                var body = Data()
+                _ = upstream.get(address, as: .segment) { body.append($0) } done: {
+                    ended.resume(returning: Outcome(body: String(decoding: body, as: UTF8.self), failure: $0))
+                }
+            }
+        }
     }
 
     func testOnlyWantedBodiesAreReadAndRedirectsAreNoAnswer() async {

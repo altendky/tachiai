@@ -553,8 +553,9 @@ TachiaiCachedAbema LIVE_SOURCE PREPARED ms=13021
 ```
 
 Through a route, `connect_ms` includes the route's own connection and its look
-up of the host. The requests of one start share their connections; the gateway
-plans the manifest the preparation read instead of reading it again.
+up of the host. The requests of one start share their connections, and the
+feed's gateway then uses them too; the gateway plans the manifest the
+preparation read instead of reading it again.
 
 This keeps the lines of the category `abema` and nothing else of the phone's
 log. The phone must be paired and attached over USB; no tunnel is needed for the

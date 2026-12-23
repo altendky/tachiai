@@ -219,14 +219,17 @@ public final class LiveGateway: @unchecked Sendable {
     /// address is asked for as a playlist. `configure` gives the session of
     /// all its requests the feed's route. A live feed has a rewind buffer
     /// (#1745); a replay, a static manifest's (#1747), none. `notes` is told
-    /// why the feed failed, as names.
+    /// why the feed failed, as names. With `connections`, its requests use
+    /// the connections that its start's requests opened (#1749).
     convenience init(
         dash feed: DashFeed, kind: FeedPlaybackKind = .live, configure: (URLSessionConfiguration) -> Void = { _ in },
+        connections: SharedConnections? = nil,
         wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
         notes: @escaping @Sendable (String) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
         self.init(
-            feed.manifest, maxBytes: Self.history(kind), live: kind == .live, configure: configure, wallMs: wallMs, notes: notes
+            feed.manifest, maxBytes: Self.history(kind), live: kind == .live, configure: configure, connections: connections,
+            wallMs: wallMs, notes: notes
         ) {
             $0.scheme == "https" && admit($0, $1)
         }
@@ -245,7 +248,8 @@ public final class LiveGateway: @unchecked Sendable {
 
     init(
         _ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, live: Bool = true, keys: HlsKeys = .refused,
-        configure: (URLSessionConfiguration) -> Void = { _ in }, reads: @escaping @Sendable (URL, String) -> Void = { _, _ in },
+        configure: (URLSessionConfiguration) -> Void = { _ in }, connections: SharedConnections? = nil,
+        reads: @escaping @Sendable (URL, String) -> Void = { _, _ in },
         wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
         notes: @escaping @Sendable (String) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
@@ -256,7 +260,7 @@ public final class LiveGateway: @unchecked Sendable {
         self.live = live
         self.keys = keys
         playlists = [address]
-        upstream = GatewayUpstream(queue: queue, configure: configure, admit: admit)
+        upstream = GatewayUpstream(queue: queue, configure: configure, connections: connections, admit: admit)
         store = LiveSegmentStore(maxBytes: maxBytes)
         server = LoopbackServer(queue: queue) { [weak self] in self?.answer($0, $1) }
         #if canImport(Darwin)

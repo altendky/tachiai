@@ -990,7 +990,9 @@ gateway serves the stream as HLS: the core plans each manifest refresh
 ([security](security-and-privacy.md#abema-live-channels-on-iphone--2026-12-15)).
 The gateway plans first the manifest that the preparation read, so ABEMA is
 asked for it once, as Android's player asks; the preparation's own requests
-share their connections for that start
+and then the gateway's share their connections until the feed's route is
+closed, as Android's route session keeps one connection pool, so the gateway's
+first requests reuse the connection that read the manifest
 ([#1749](https://github.com/altendky/tachiai/issues/1749)).
 Sound representations of one language are bitrate tiers there: only the
 highest is offered, so the player shows no language choice between them,

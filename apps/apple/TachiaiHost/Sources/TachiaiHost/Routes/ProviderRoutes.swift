@@ -20,7 +20,8 @@ public struct RoutePath: Sendable {
 
     /// The same path, whose own requests share their connections until
     /// `connections.end()`, which must come before its route is closed. For
-    /// one start, whose requests follow one another within seconds (#1749).
+    /// one start, whose requests follow one another within seconds, and the
+    /// gateway of the feed it starts (#1749).
     func sharingConnections() -> RoutePath {
         var path = self
         path.connections = SharedConnections()
@@ -48,12 +49,19 @@ final class SharedConnections: @unchecked Sendable {
 
     /// The session, which `make` makes the first time; nil once it ended.
     func session(_ make: () throws -> URLSession) rethrows -> URLSession? {
+        try using(make) { $0 }
+    }
+
+    /// What `use` gives with the session, which `make` makes the first time;
+    /// nil once it ended. It cannot end meanwhile, so a request `use` makes on
+    /// it is cancelled with it rather than made on a session that ended.
+    func using<T>(_ make: () throws -> URLSession, _ use: (URLSession) -> T) rethrows -> T? {
         try lock.withLock {
             guard !ended else { return nil }
-            if let session { return session }
+            if let session { return use(session) }
             let made = try make()
             session = made
-            return made
+            return use(made)
         }
     }
 
@@ -85,11 +93,17 @@ final class PlaybackRoute: Sendable {
     func holds() async -> Bool { await check() }
 
     /// Its requests fail from then on.
-    func close() { Task { await ended() } }
+    func close() {
+        // Its shared connections end before it does (#1749).
+        path.connections?.end()
+        Task { await ended() }
+    }
 
-    /// Closes it; whether that was confirmed.
+    /// Closes it, and first its shared connections; whether that was
+    /// confirmed.
     @discardableResult
     func ended() async -> Bool {
+        path.connections?.end()
         guard let route = path.route else { return true }
         // A repeated call reports the first one's outcome.
         do { try await route.close() } catch { return false }
@@ -189,17 +203,22 @@ public struct ProviderRoutes: Sendable {
 
     /// Prepares a feed of `instance` whose requests all use the provider's
     /// route until the feed is closed. `prepare` finds the media on that path,
-    /// and `serve` gives the player a source whose requests take it.
+    /// and `serve` gives the player a source whose requests take it. When
+    /// `sharingConnections`, the path's own requests and its gateway's share
+    /// their connections until the route is closed, as Android's route
+    /// session shares one pool (#1749).
     func playback(
-        _ instance: String, service: FeedProvider, prepare: @Sendable (RoutePath) async throws(FeedRefusal) -> FeedMedia,
+        _ instance: String, service: FeedProvider, sharingConnections: Bool = false,
+        prepare: @Sendable (RoutePath) async throws(FeedRefusal) -> FeedMedia,
         serve: @Sendable (FeedMedia, RoutePath) async throws(FeedRefusal) -> FeedMedia
     ) async throws(FeedRefusal) -> FeedMedia {
         guard let candidate = await claim(instance).check() else {
             let route = if let chosen = chosen[instance] { chosen } else { await pool(of: instance)?.candidates.first }
             throw Self.refusal(service, route?.name)
         }
-        let path: RoutePath
+        var path: RoutePath
         do { path = try await open(candidate, for: .playback) } catch { throw Self.refusal(service, candidate.name) }
+        if sharingConnections { path = path.sharingConnections() }
         let route = PlaybackRoute(path, failure: Self.refusal(service, candidate.name).failure) {
             await current(candidate, of: instance) != nil
         }

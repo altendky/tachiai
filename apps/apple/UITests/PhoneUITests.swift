@@ -30,6 +30,33 @@ final class PhoneUITests: XCTestCase {
         return try XCTUnwrap(context.data).load(as: UInt8.self)
     }
 
+    /// The darkest and brightest of the screen's pixels above `top`, in
+    /// points, from 0 to 255: the status bar's, above the app's safe area.
+    @MainActor
+    private func statusBar(_ screenshot: XCUIScreenshot, above top: CGFloat) throws -> ClosedRange<UInt8> {
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let scale = CGFloat(image.width) / screenshot.image.size.width
+        let strip = try XCTUnwrap(image.cropping(to: CGRect(
+            x: 0, y: 0, width: CGFloat(image.width), height: (top * scale).rounded(.down))))
+        let context = try XCTUnwrap(CGContext(data: nil, width: strip.width, height: strip.height, bitsPerComponent: 8,
+            bytesPerRow: strip.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(strip, in: CGRect(x: 0, y: 0, width: strip.width, height: strip.height))
+        let pixels = UnsafeBufferPointer(
+            start: try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self), count: strip.width * strip.height)
+        return try XCTUnwrap(pixels.min())...(try XCTUnwrap(pixels.max()))
+    }
+
+    /// Where the app's highest button or text starts, in points: below the
+    /// status bar.
+    @MainActor
+    private func contentTop(_ app: XCUIApplication) throws -> CGFloat {
+        func tops(_ element: any XCUIElementSnapshot) -> [CGFloat] {
+            let own = [XCUIElement.ElementType.button, .staticText, .slider].contains(element.elementType) && !element.frame.isEmpty
+            return (own ? [element.frame.minY] : []) + element.children.flatMap(tops)
+        }
+        return try XCTUnwrap(tops(try app.snapshot()).min())
+    }
+
     @MainActor
     func testTheEmptyStreamsScreenInLightAndDark() throws {
         for dark in [false, true] {
@@ -114,6 +141,51 @@ final class PhoneUITests: XCTestCase {
         XCTAssertFalse(again.alerts.firstMatch.exists)
     }
 
+    /// Over the viewer's black the status bar's time and icons are light, as
+    /// Android's are, even in light mode; back on the light streams screen
+    /// they are dark again (#1956). Before, they were black on black. An iPhone shows the status bar in the
+    /// portrait layout only.
+    @MainActor
+    func testTheStatusBarIsLightOverTheViewer() throws {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "light", "-test-viewer", replay.path]
+        app.launch()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 30))
+        app.buttons["More"].tap()
+        let portrait = app.buttons["Portrait / stacked layout"]
+        XCTAssertTrue(portrait.waitForExistence(timeout: 5))
+        portrait.tap()
+        let window = app.windows.firstMatch
+        for _ in 0..<50 where window.frame.width > window.frame.height { usleep(100_000) }
+        let feed = app.buttons["A · Twitch · Test A feed; tap floating feed to swap, drag to move"]
+        XCTAssertTrue(feed.waitForExistence(timeout: 5))
+        let top = try contentTop(app)
+        XCTAssertGreaterThan(top, 10)
+        let viewer = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: viewer)
+        attachment.name = "Viewer, light mode, status bar"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertGreaterThan(try statusBar(viewer, above: top).upperBound, 180, "No light status bar over the viewer")
+
+        // Leaving the app stops playback and closes the viewer, whether or
+        // not its controls show.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.staticTexts["Playback stopped while the app was in the background."].waitForExistence(timeout: 10))
+        let below = try contentTop(app)
+        XCTAssertGreaterThan(below, 10)
+        let streams = XCUIScreen.main.screenshot()
+        let again = XCTAttachment(screenshot: streams)
+        again.name = "Streams, light mode, status bar"
+        again.lifetime = .keepAlways
+        add(again)
+        XCTAssertLessThan(try statusBar(streams, above: below).lowerBound, 80, "No dark status bar over the streams screen")
+    }
+
     /// Two copies of the test replay, opened without Watch, which stays
     /// disabled without a chosen stream.
     @MainActor
@@ -129,7 +201,11 @@ final class PhoneUITests: XCTestCase {
         let pause = app.buttons["Pause"]
         XCTAssertTrue(pause.waitForExistence(timeout: 30))
         let window = app.windows.firstMatch
+        /// An iPhone turns with the viewer's layout; an iPad window keeps its
+        /// shape, and the layout changes inside it (UX-032).
+        let turns = UIDevice.current.userInterfaceIdiom == .phone
         func turned(landscape: Bool) -> Bool {
+            guard turns else { return true }
             for _ in 0..<50 where (window.frame.width > window.frame.height) != landscape { usleep(100_000) }
             return (window.frame.width > window.frame.height) == landscape
         }

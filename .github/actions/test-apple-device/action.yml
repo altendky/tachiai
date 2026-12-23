@@ -1,12 +1,13 @@
 name: Test the Apple app on a Simulator
-description: Boot the Simulator, run the unit and UI tests, and on failure upload the result bundle as apple-device-test-output-<device>-<commit>
+description: Boot the Simulator, run the unit and UI tests, and on failure (or always, when asked) upload the result bundle as apple-device-test-output-<device>-<commit>
 
-# Shared by CI's Apple / Device tests jobs and the on-demand Build workflow.
+# Shared by CI's Apple / Device tests jobs and the on-demand Build workflow,
+# whose iPad tests run the iPhone app's tests on an iPad Simulator.
 # The calling job runs ./.github/actions/build-apple-device first, which builds
 # the core's Simulator slice the tests link.
 inputs:
   device:
-    description: phone or tv
+    description: phone, ipad or tv; names the uploaded result bundle
     required: true
   scheme:
     description: The Xcode scheme
@@ -17,6 +18,10 @@ inputs:
   simulator:
     description: The Simulator device name
     required: true
+  keep-results:
+    description: Upload the result bundle, with the UI tests' screenshots, after passing tests too
+    required: false
+    default: "false"
 
 # Run steps use bash -e, the default shell of the jobs they came from.
 runs:
@@ -52,7 +57,7 @@ runs:
           CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
 
     - name: Upload device test output
-      if: failure()
+      if: failure() || inputs.keep-results == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: apple-device-test-output-${{ inputs.device }}-${{ github.sha }}

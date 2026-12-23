@@ -266,6 +266,9 @@ pub enum SettingsLine {
     SharedItemDiscarded,
     SharedItemUnsupported,
     AbemaProvidersUnreadable,
+    /// The iPhone Share extension before the updated app has been opened
+    /// once, so its records are not yet where the extension can read them.
+    OpenTachiaiFirst,
     SelectedProviderUnopenable,
 }
 
@@ -501,6 +504,9 @@ pub fn settings_text(line: SettingsLine) -> Text {
         L::AbemaProvidersUnreadable => {
             "ABEMA providers could not be read. Retry or cancel; nothing was saved.".to_owned()
         }
+        L::OpenTachiaiFirst => "Open Tachiai once to finish its update, then Retry. Nothing \
+            was saved."
+            .to_owned(),
         L::SelectedProviderUnopenable => "The selected provider could not be opened. Retry to \
             choose again; nothing was saved."
             .to_owned(),

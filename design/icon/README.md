@@ -28,8 +28,8 @@ Everything is drawn on Android's 108-unit adaptive-icon canvas:
 ## Regenerating
 
 [`build.py`](build.py) writes the drafts page, the standalone SVGs, the Android
-adaptive icon (background, foreground and monochrome layers), the TV banner
-and the desktop icon:
+adaptive icon (background, foreground and monochrome layers), the TV banner,
+the desktop icon and the iPhone and iPad app icon:
 
 ```sh
 ./design/icon/build.py
@@ -39,6 +39,12 @@ The desktop icon, `apps/desktop/packaging/icon.png`, is the rounded square on
 macOS's icon grid: 824 px of a 1024 px canvas. electron-builder makes the
 macOS and Windows icons from it. Linux uses `apps/desktop/packaging/linux-icons/`,
 the same image rendered at the icon theme's sizes (16 to 512 px).
+
+The iPhone and iPad app icon,
+`apps/apple/Phone/Assets.xcassets/AppIcon.appiconset/AppIcon.png`, is the
+platform as a full square of clay, 1024 px and without transparency: iOS
+rounds its corners and Xcode makes the smaller sizes from it. The Apple TV app
+has no icon yet.
 
 The banner's text uses the locally installed Noto Sans, so its pixels can
 differ between machines; the committed PNG is the reference.

@@ -1,7 +1,8 @@
 name: Build
 
 # On-demand builds of chosen targets for checking on a device, without CI's
-# tests (#1757), and CI's iPhone tests on their own (#1806). The build and test
+# tests (#1757), CI's iPhone tests on their own (#1806), and the same tests on
+# an iPad Simulator, which CI does not run (#1956). The build and test
 # steps are the composite actions CI's own jobs use, with the same caches; only
 # CI on main writes those caches. CI and the merge queue still decide what
 # merges. Usage: docs/src/project/on-demand-builds.md.
@@ -9,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: "Targets to build, separated by spaces or commas: iphone, iphone-tests, android"
+        description: "Targets to build, separated by spaces or commas: iphone, iphone-tests, ipad-tests, android"
         required: true
         type: string
 
@@ -29,6 +30,7 @@ jobs:
     outputs:
       iphone: ${{ steps.targets.outputs.iphone }}
       iphone-tests: ${{ steps.targets.outputs.iphone-tests }}
+      ipad-tests: ${{ steps.targets.outputs.ipad-tests }}
       android: ${{ steps.targets.outputs.android }}
     steps:
       - name: Check the chosen targets
@@ -36,7 +38,7 @@ jobs:
         env:
           TARGETS: ${{ inputs.targets }}
         run: |
-          known=(iphone iphone-tests android)
+          known=(iphone iphone-tests ipad-tests android)
           declare -A chosen=()
           IFS=', ' read -r -a requested <<< "$TARGETS"
           for target in "${requested[@]}"; do
@@ -106,6 +108,38 @@ jobs:
           scheme: Tachiai-iOS
           runtime: iOS
           simulator: iPhone 17
+
+  # The same unit and UI tests on an iPad Simulator, on demand only (#1956):
+  # the iPhone app also runs on iPad. Its result bundle, with the screenshots,
+  # is uploaded whether the tests pass or fail. The unsigned build it makes is
+  # the iPhone target's, which uploads it.
+  ipad-tests:
+    name: iPad / Device tests
+    needs: targets
+    if: needs.targets.outputs.ipad-tests == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-apple-device
+        with:
+          device: phone
+          scheme: Tachiai-iOS
+          runtime: iOS
+          rust-target: aarch64-apple-ios-sim
+          rust-device-target: aarch64-apple-ios
+          upload-ipa: "false"
+
+      - uses: ./.github/actions/test-apple-device
+        with:
+          device: ipad
+          scheme: Tachiai-iOS
+          runtime: iOS
+          simulator: iPad Pro 11-inch (M5)
+          keep-results: "true"
 
   routebridge:
     name: Android / Route library

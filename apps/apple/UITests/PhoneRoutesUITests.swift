@@ -118,7 +118,10 @@ final class PhoneRoutesUITests: XCTestCase {
         tap("Paste / enter manually", app)
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
         entry.tap()
-        let paste = app.descendants(matching: .any)["Paste"].firstMatch
+        // The edit menu's Paste. An iPad keyboard's shortcut bar also has
+        // one, but iOS asks before letting it paste another app's text.
+        let paste = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Paste' AND NOT (identifier BEGINSWITH 'assistantPaste')")).firstMatch
         for _ in 0..<3 where !paste.exists {
             entry.press(forDuration: 1.2)
             _ = paste.waitForExistence(timeout: 3)

@@ -136,6 +136,9 @@ final class AbemaSignInBrowser: NSObject {
         configuration.userContentController.add(rules)
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // ABEMA's mobile site, which Android's browser gets: an iPad would
+        // otherwise ask for desktop sites, as a Mac (#1956).
+        configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         if #available(iOS 18.4, *) {
             let observer: AbemaSignInObserver
             do { observer = try await AbemaSignInObserver(store: store, signIn: signIn) } catch {

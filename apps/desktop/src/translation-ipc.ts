@@ -74,6 +74,7 @@ type Request = (options: ClientRequestConstructorOptions) => {
   on(event: 'redirect', listener: (statusCode: number, method: string, redirectUrl: string) => void): unknown;
   on(event: 'error' | 'abort', listener: () => void): unknown;
   on(event: 'login', listener: (auth: unknown, callback: () => void) => void): unknown;
+  setHeader(name: string, value: string): void;
   followRedirect(): void;
   abort(): void;
   end(): void;
@@ -86,11 +87,14 @@ type Request = (options: ClientRequestConstructorOptions) => {
 // redirect is refused, so only the addresses the core names are fetched,
 // unless `redirect` accepts its target (the text recognizer's models, whose
 // address redirects once to its download CDN, #950); that address is never
-// logged or kept. No proxy sign-in is answered.
-export function electronModelFetch(request: Request, session: ClientRequestConstructorOptions['session']): ModelFetch & RecognitionModelFetch {
+// logged or kept. No proxy sign-in is answered. `userAgent` is the core's
+// (`translationModelLimits().userAgent`): Electron's default names Chrome,
+// which Mozilla's attachments CDN refuses with 406 (#1951).
+export function electronModelFetch(request: Request, session: ClientRequestConstructorOptions['session'], userAgent: string): ModelFetch & RecognitionModelFetch {
   return (url: string, signal: AbortSignal, redirect?: (to: string) => boolean) => new Promise((resolve, reject) => {
     const outgoing = request({ method: 'GET', url, session, redirect: redirect ? 'manual' : 'error', useSessionCookies: false, cache: 'no-store',
       referrerPolicy: 'no-referrer', credentials: 'omit' });
+    outgoing.setHeader('User-Agent', userAgent);
     let settled = false;
     const fail = () => { if (!settled) { settled = true; reject(Error('unavailable')); } try { outgoing.abort(); } catch { /* Done. */ } };
     if (signal.aborted) { fail(); return; }

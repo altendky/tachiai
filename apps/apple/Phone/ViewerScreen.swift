@@ -51,9 +51,13 @@ struct ViewerScreen: View {
         .onChange(of: model.wantsLandscape, initial: true) { _, landscape in
             Orientation.ask(landscape ? .landscape : .portrait)
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            ViewerStatusBar.show()
+        }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            ViewerStatusBar.hide()
             Orientation.release()
         }
     }

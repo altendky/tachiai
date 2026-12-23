@@ -15,10 +15,11 @@ the common Tachiai UX.
 | Part | Contents |
 | --- | --- |
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
-| `Phone/` | The iPhone and iPad app's screens, used the same way |
+| `Phone/` | The iPhone and iPad app's screens, used the same way. The Share extension compiles them too, except those its target lists as exceptions; a new screen that uses `UIApplication` needs to be added there |
+| `Share/`, `Share-Info.plist` | The iPhone and iPad app's [Share extension](#share-extension) |
 | `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in the iPhone and iPad app and the host's tests |
 | `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens |
-| `Phone.entitlements` | The iPhone and iPad app's App Group, which CI's device build signs ad hoc |
+| `Phone.entitlements` | The App Group of the iPhone and iPad app and its Share extension, which CI's device build signs ad hoc |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, routes, what the screens show, and playback, with their unit tests |
 | `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`, with the synthetic captions `frame-text-*.jpg` for the [text recognizer speed check](#text-recognizer-speed-check); no other app contains any |
 | `build/routebridge/apple` (generated) | `Routebridge.xcframework`, the Go route bridge for iPhone and iPad, and the notices of what it links |
@@ -94,6 +95,46 @@ unit tests use a stand-in for it. The app stores its routes, its Twitch and
 ABEMA accounts, each provider's streams and the feeds' choices. A write never replaces a record
 whose key is gone; only the user's Connect or Forget replaces an account that
 cannot be read.
+
+## Share extension
+
+`Tachiai-iOS-Share` is Android's share entry, **Add to Tachiai**
+([#1841](https://github.com/altendky/tachiai/issues/1841)). iOS offers it for shared text and web addresses; it takes one attachment, a web
+address or plain text, and refuses files and rich text. The shared model's
+link rules (`SharedItem`) read it as one bare public ABEMA link, and only its
+identifiers and Tachiai's own title are kept. The sheet is Android's
+`AbemaShareActivity`: the item, its availability line and the ABEMA
+providers to choose, then that provider's Manage streams (`SharePages`, the
+app's `ProviderInstancePage` without the provider's details) with the item
+previewed in Find streams once the streams are read. Add saves it; Done, once
+it is saved, and the share screen's Cancel close the sheet and return to the
+app that shared. iOS shows it as a sheet over that app (UX-046). As on
+Android, when the app that shared leaves the screen, a shared item not yet
+handed to a provider is discarded, and Manage streams closes its streams and
+routes and drops an item not yet previewed; it reads them again on return.
+
+The extension is its own process, with the app's records in the App Group
+(see [Stored records](#stored-records)), its own routes (the same Go bridge)
+and ABEMA's pages in its sheet's window. It reads the saved ABEMA account for
+My List and History but never renews or changes it, and it has no sign-in,
+Twitch or playback. Until the app has moved its records into the group, the
+providers cannot be read: the sheet says so, and Retry looks again. The app
+reads the streams again when it next comes to the front.
+
+A Debug build writes the extension's steps to the device's log, category
+`share`, never the shared text, a link or an account:
+
+```text
+TachiaiRecordStorage PLACE outcome=APP_GROUP
+TachiaiShare INPUT outcome=ITEM
+TachiaiShare CHOICES count=1
+TachiaiShare PAGE outcome=OPENED
+TachiaiShare END action=DONE peak=74
+```
+
+The first line is `outcome=NONE reason=NOT_MOVED` (or `NO_APP_GROUP`) while
+the records are not in the group. `peak` is the process's peak resident memory
+in MB: iOS ends a Share extension at about 120 MB.
 
 ## Twitch accounts
 
@@ -577,8 +618,8 @@ device slices of its platform, runs the unit and UI tests on an iPhone or Apple 
 Simulator and compiles an unsigned device build, checking that
 the app bundles the notices unchanged. Nothing is
 signed with a certificate or installed on hardware. The iPhone build is
-signed ad hoc with `Phone.entitlements`, so that the tool that re-signs it
-registers the app's App Group.
+signed ad hoc with `Phone.entitlements`, its Share extension first, so that
+the tool that re-signs them registers the App Group they share.
 
 The iPhone job also uploads that build as an unsigned `.ipa`
 (`tachiai-ios-unsigned-<commit>`, kept 7 days) for sideloading (#1538). On

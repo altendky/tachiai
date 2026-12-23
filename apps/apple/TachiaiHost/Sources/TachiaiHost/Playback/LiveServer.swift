@@ -99,6 +99,10 @@ final class LiveServer: @unchecked Sendable {
     /// When the oldest segment of the playlist starts.
     var oldest: Date { began.addingTimeInterval(Double(first)) }
 
+    /// When the oldest segment of the first playlist it answered with starts.
+    var firstListed: Date? { lock.withLock { listed }.map { began.addingTimeInterval(Double($0)) } }
+    private var listed: Int?
+
     private var now: Int { min(Int(Date().timeIntervalSince(began)), loops ? .max : segments.count - window) }
     private var first: Int { if case .finished(let first) = lock.withLock({ ending }) { first } else { now } }
 
@@ -160,6 +164,7 @@ final class LiveServer: @unchecked Sendable {
 
     private func playlist(of clip: String = "") -> String {
         let first = first
+        if clip.isEmpty { lock.withLock { listed = listed ?? first } }
         let dates = ISO8601DateFormatter()
         dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var lines = [

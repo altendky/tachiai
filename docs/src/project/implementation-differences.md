@@ -749,6 +749,25 @@ change the same records, so each change holds a lock on a file beside them
 (`records.lock`) from its read to its write; Android's share entry runs in
 the app's own process.
 
+While its viewer is open, the status bar's time and icons are light over the
+viewer's black, as Android paints the system bars black with light icons
+([#1956](https://github.com/altendky/tachiai/issues/1956)). SwiftUI gives a
+view no say over the status bar, so the viewer shows a window of its own
+above the app's, which draws nothing, takes no touches and asks for light
+content (`ViewerStatusBar`); Android sets its window's bar colours and icon
+appearance.
+
+The iPhone and iPad Share extension is Android's `AbemaShareActivity` and the
+Manage streams it hands the item to, in one process of its own
+([#1841](https://github.com/altendky/tachiai/issues/1841), UX-046). It starts
+its own routes and ABEMA pages, reads the saved ABEMA account for My List and
+History without renewing it, and writes only the chosen provider's streams.
+Its failures are not written to the app's failure journal. Its ABEMA public
+code and translation models, when provider text is on, are kept in the
+extension's own caches and Application Support, apart from the app's. The app
+reads the streams again when it comes to the front, as it does after any
+return.
+
 One process owns an instance's Twitch account there, so its checks, Connect and
 Forget take turns in memory, where Android also locks a file against its other
 processes. As on Android, a Forget's cleared record keeps its token until it is
@@ -783,6 +802,18 @@ When the app returns from another app, the sign-in page's route is started
 again and the page takes its new proxies, since the app closes route engines
 iOS may have suspended. As on desktop, a closing page's grant is verified at
 once.
+
+On iPad, WebKit asks for desktop sites by default, with a Mac's user agent,
+and ABEMA then serves its desktop site: on 2026-12-22, `https://abema.tv/account`
+answered that user agent with its `app` script chunks, and Android WebView's
+phone and tablet user agents, the iPhone's and the iPad's mobile one with its
+`app-mobile` chunks. So the sign-in page, its renewals and the app's and the
+Share extension's out-of-sight ABEMA pages ask for mobile content
+(`WKWebpagePreferences.preferredContentMode = .mobile`), on iPhone too, where
+it changes nothing
+([#1956](https://github.com/altendky/tachiai/issues/1956)). The user agent is
+WebKit's own iPad one; Android's ABEMA sign-in and page browsers also keep
+their WebView's default.
 
 A saved ABEMA account is renewed there as on Android
 ([#1777](https://github.com/altendky/tachiai/issues/1777)), by desktop's port

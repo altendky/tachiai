@@ -126,6 +126,11 @@
       "name": "the iPhone's records kept outside its App Group after a failed move",
       "input": {"tag":"recordStorage","event":"PLACE","fields":[{"key":"outcome","value":{"kind":"name","value":"PRIVATE"}},{"key":"reason","value":{"kind":"name","value":"MOVE_FAILED"}},{"key":"stage","value":{"kind":"name","value":"KEYS"}},{"key":"failure","value":{"kind":"name","value":"KEY_UNAVAILABLE"}}]},
       "expected": "TachiaiRecordStorage PLACE outcome=PRIVATE reason=MOVE_FAILED stage=KEYS failure=KEY_UNAVAILABLE"
+    },
+    {
+      "name": "the iPhone's Share extension ended with Done, with its peak memory",
+      "input": {"tag":"share","event":"END","fields":[{"key":"action","value":{"kind":"name","value":"DONE"}},{"key":"peak","value":{"kind":"number","value":74}}]},
+      "expected": "TachiaiShare END action=DONE peak=74"
     }
   ]
 }

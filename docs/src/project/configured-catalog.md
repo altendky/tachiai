@@ -348,7 +348,7 @@ native All/search, account lists or dynamic ABEMA playback.
 ### Android public-link sharing
 
 [Issue #118](https://github.com/altendky/tachiai/issues/118) adds a separate debug
-share target, **Add public ABEMA item to Tachiai**, for one bare public link sent
+share target, **Add to Tachiai**, for one bare public link sent
 as plain text. The user explicitly chooses an existing ABEMA provider instance,
 even when there is only one. The application rechecks that exact instance before
 opening a normalized preview in Manage streams. Nothing is saved until Add.

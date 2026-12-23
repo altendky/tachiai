@@ -105,6 +105,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				AbemaRenewalPage.swift,
+				Assets.xcassets,
 				BackgroundTime.swift,
 				EpisodesPage.swift,
 				FrameTextSpeedScreen.swift,

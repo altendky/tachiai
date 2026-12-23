@@ -316,7 +316,7 @@ if (!app.requestSingleInstanceLock()) {
     const textEngine = new TextEngine(textEnginePath, () => { models?.engineEnded(); recognition?.engineEnded(); });
     const modelSession = session.fromPartition('tachiai-translation-models', { cache: false });
     hardenSession(modelSession, core);
-    const fetchModel = modelFetch ? electronModelFetch(options => net.request(options), modelSession) : () => Promise.reject(Error('unavailable'));
+    const fetchModel = modelFetch ? electronModelFetch(options => net.request(options), modelSession, core.translationModelLimits().userAgent) : () => Promise.reject(Error('unavailable'));
     const translationModels = () => !textEngine.available ? undefined : models ??= new TranslationModels(core, modelCache(), fetchModel, textEngine);
     const signInTranslations = new SignInTranslations({
       core, model: () => model ??= loadModel(coreDirectory(app.isPackaged)),

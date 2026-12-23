@@ -13,7 +13,7 @@ import { zstdCompressSync } from 'node:zlib';
 import { loadCore } from '../dist/core.js';
 import { APP_ENTRY } from '../dist/policy.js';
 import { parseAnswer, requestFrame, TextEngine, TextEngineError } from '../dist/text-engine.js';
-import { installTranslationIpc, TRANSLATION_CHANNELS } from '../dist/translation-ipc.js';
+import { electronModelFetch, installTranslationIpc, TRANSLATION_CHANNELS } from '../dist/translation-ipc.js';
 import { TranslationModels } from '../dist/translation-models.js';
 
 // ---- The text engine
@@ -300,4 +300,24 @@ test('a file that does not match its record installs nothing', async () => {
     await assert.rejects(models.translate('相撲', 'ja', 'en'));
     assert.deepEqual(engine.calls, []);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('model downloads send the core\'s User-Agent, not a browser\'s', async () => {
+  // Mozilla's attachments CDN answers 406 to a User-Agent naming Chrome,
+  // Electron's default (#1951).
+  const core = loadCore();
+  const agent = core.translationModelLimits().userAgent;
+  assert.ok(agent.length > 0 && !agent.includes('Chrome/'));
+  const headers = new Map();
+  const request = () => {
+    const outgoing = new EventEmitter();
+    outgoing.setHeader = (name, value) => headers.set(name, value);
+    outgoing.followRedirect = () => {};
+    outgoing.abort = () => {};
+    outgoing.end = () => queueMicrotask(() => outgoing.emit('response', Object.assign(new PassThrough(), { statusCode: 200 })));
+    return outgoing;
+  };
+  const response = await electronModelFetch(request, undefined, agent)('https://example.test/model.zst', new AbortController().signal);
+  assert.equal(response.status, 200);
+  assert.equal(headers.get('User-Agent'), agent);
 });

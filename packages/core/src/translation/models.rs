@@ -47,6 +47,11 @@ const MODELS_DIRECTORY: &str = "translation-models";
 /// The records list the host last fetched, under its own storage.
 const RECORDS_PATH: &str = "translation-models/records.json";
 
+/// The User-Agent model downloads send: generic, with no app, device,
+/// account or personal details. Mozilla's attachments CDN answers 406 to any
+/// User-Agent naming `Chrome/`, which Electron sends by default (#1951).
+const USER_AGENT: &str = "translation-models/1 (on-device translation models)";
+
 /// Where the models come from and the bounds on what is fetched.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +76,9 @@ pub struct TranslationModelLimits {
     /// its storage; its time of fetching goes to
     /// `translation_model_records_due`.
     pub records_path: String,
+    /// The User-Agent a host sends with every model download, where its
+    /// network stack would otherwise name a browser (desktop).
+    pub user_agent: String,
 }
 
 /// Where the models come from and the bounds on what is fetched.
@@ -86,6 +94,7 @@ pub fn translation_model_limits() -> TranslationModelLimits {
         retry_after_ms: translation_limits().retry_after_ms,
         directory: MODELS_DIRECTORY.to_owned(),
         records_path: RECORDS_PATH.to_owned(),
+        user_agent: USER_AGENT.to_owned(),
     }
 }
 
@@ -871,6 +880,14 @@ pub fn translation_model_download_progress(
 mod tests {
     use super::*;
     use ruzstd::encoding::{CompressionLevel, compress_to_vec};
+
+    #[test]
+    fn downloads_name_no_browser() {
+        // The attachments CDN refuses a User-Agent naming Chrome (#1951).
+        let agent = translation_model_limits().user_agent;
+        assert!(!agent.is_empty());
+        assert!(!agent.contains("Chrome/") && !agent.contains("Mozilla/"));
+    }
 
     fn file(compressed: &[u8], decompressed: &[u8]) -> TranslationModelFile {
         TranslationModelFile {

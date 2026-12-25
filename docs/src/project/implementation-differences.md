@@ -992,6 +992,16 @@ needs three things Media3 does not:
   the network's speed. Media3 leaves them out of its measurement. Without enough
   recent transfers the last known speed stands in, until enough is measured
   anew or the player is back near live.
+  Transfers still under way count once they have run 2 s, so a slow
+  connection is limited before its first segment finishes
+  ([#1649](https://github.com/altendky/tachiai/issues/1649)).
+- When AVPlayer gives up on a provider that doesn't answer, it leaves the
+  gateway's request before the gateway's own 15 s limit, so the gateway counts
+  no failure. If a provider request still waiting, or left within the last
+  10 s, had waited 5 s or more without any answer, the feed's failure names the
+  provider's missing answer, as Android's player does
+  (`live_gateway_silent_failure`, #1649). A later answer to the same kind of
+  request clears what was left.
 
 An ABEMA episode is prepared with Android's page script
 (`native-bootstrap.js`), in a `WKWebView` as for the lists

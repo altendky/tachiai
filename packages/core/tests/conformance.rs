@@ -372,6 +372,7 @@ functions! {
     live_gateway_peak_bit_rate(input);
     live_gateway_stalled(input);
     live_gateway_stall_failure();
+    live_gateway_silent_failure(silent, live);
     // A live DASH manifest served as HLS (#1733).
     dash_hls_plan(input);
     dash_hls_multivariant(plan, addresses);

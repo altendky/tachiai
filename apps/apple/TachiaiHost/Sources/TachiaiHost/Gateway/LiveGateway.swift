@@ -47,6 +47,8 @@ public final class LiveGateway: @unchecked Sendable {
         var body = Data()
         var answers: [LoopbackServer.Answer]
         var task: URLSessionTask?
+        /// When the provider was last asked for it, on the upstream's clock.
+        var askedMs: Int64?
 
         /// Without an answer, for what the gateway itself waits for.
         init(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer?) {
@@ -177,6 +179,10 @@ public final class LiveGateway: @unchecked Sendable {
     private var waiting: [String] = []
     /// When the player last asked for a recorded segment, and for one still
     /// being produced.
+    /// The last provider request the player left before any of its answer
+    /// arrived: what it was, how long it had waited and when it was left
+    /// (#1649).
+    private var silent: (request: GatewayRequest, waitedMs: Int64, leftMs: Int64)?
     private var memoryReadMs: Int64?
     private var liveReadMs: Int64?
     private var peak: LiveGatewayPeak?
@@ -304,6 +310,18 @@ public final class LiveGateway: @unchecked Sendable {
     /// Why the feed failed, once a request could not be made good.
     public var failure: FeedFailure? { lock.withLock { failed?.failure } }
 
+    /// What a player's failure should name when the gateway counted none: a
+    /// provider that the player just gave up waiting for (#1649).
+    var silentFailure: FeedFailure? {
+        queue.sync {
+            liveGatewaySilentFailure(
+                silent: silent.map {
+                    LiveGatewaySilentRequest(request: $0.request, waitedMs: $0.waitedMs, leftMsAgo: upstream.nowMs - $0.leftMs)
+                },
+                live: live)
+        }
+    }
+
     /// How that request failed.
     var evidence: RequestEvidence? { lock.withLock { failed?.evidence } }
 
@@ -335,7 +353,7 @@ public final class LiveGateway: @unchecked Sendable {
                 peak = liveGatewayPeakBitRate(
                     input: LiveGatewayPeakInput(
                         speed: upstream.speed, nowMs: upstream.nowMs, memoryReadMs: memoryReadMs, liveReadMs: liveReadMs,
-                        peak: peak))
+                        peak: peak, underWay: upstream.underWay))
                 answer.resume(returning: peak.map { Double($0.bitsPerSecond) } ?? 0)
             }
         }
@@ -442,6 +460,9 @@ public final class LiveGateway: @unchecked Sendable {
             // An initialization may still be waited for by the gateway itself.
             guard load.answers.isEmpty, dash?.waiters[load.address] == nil else { return }
             loads[key] = nil
+            if load.body.isEmpty, let asked = load.askedMs {
+                silent = (load.request, upstream.nowMs - asked, upstream.nowMs)
+            }
             load.task?.cancel()
         }
         if let load = loads[key] {
@@ -486,6 +507,7 @@ public final class LiveGateway: @unchecked Sendable {
             }
             return
         }
+        load.askedMs = upstream.nowMs
         load.task = upstream.get(
             load.address, as: load.request, measured: load.request == .segment && finished(load.address.absoluteString)
         ) { [weak self] data in
@@ -494,7 +516,12 @@ public final class LiveGateway: @unchecked Sendable {
             if load.request == .segment, dash == nil { load.answers.forEach { self.pass(data, of: load, to: $0) } }
         } done: { [weak self] failure in
             guard let self, loads[load.key] === load else { return }
-            if let failure { failing(load, failure) } else { loaded(load) }
+            guard let failure else {
+                // The provider answers again.
+                silent = nil
+                return loaded(load)
+            }
+            failing(load, failure)
         }
     }
 

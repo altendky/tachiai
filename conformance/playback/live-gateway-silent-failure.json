@@ -1,0 +1,58 @@
+{
+  "function": "live_gateway_silent_failure",
+  "description": "What a live gateway's feed whose player failed should name when the gateway counted no failure itself (#1649): the provider, when the player had left a request within the last 10 s that went unanswered for 5 s or more; otherwise none.",
+  "cases": [
+    {
+      "name": "no request left",
+      "input": {
+        "silent": null,
+        "live": true
+      },
+      "expected": null
+    },
+    {
+      "name": "left too soon to tell",
+      "input": {
+        "silent": {
+          "request": "segment",
+          "waitedMs": 4999,
+          "leftMsAgo": 0
+        },
+        "live": true
+      },
+      "expected": null
+    },
+    {
+      "name": "left too long ago",
+      "input": {
+        "silent": {
+          "request": "segment",
+          "waitedMs": 5000,
+          "leftMsAgo": 10001
+        },
+        "live": true
+      },
+      "expected": null
+    },
+    {
+      "name": "a silent provider",
+      "input": {
+        "silent": {
+          "request": "segment",
+          "waitedMs": 5000,
+          "leftMsAgo": 10000
+        },
+        "live": true
+      },
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "networkFailed",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    }
+  ]
+}

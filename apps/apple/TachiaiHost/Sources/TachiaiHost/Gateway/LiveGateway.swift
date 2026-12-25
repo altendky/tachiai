@@ -177,12 +177,12 @@ public final class LiveGateway: @unchecked Sendable {
     private var troubles: [URL: Trouble] = [:]
     private var recordings: Set<String> = []
     private var waiting: [String] = []
+    /// The provider requests the player left before any of their answer
+    /// arrived, newest last: what each was, how long it had waited and when it
+    /// was left (#1649).
+    private var left: [(request: GatewayRequest, waitedMs: Int64, leftMs: Int64)] = []
     /// When the player last asked for a recorded segment, and for one still
     /// being produced.
-    /// The last provider request the player left before any of its answer
-    /// arrived: what it was, how long it had waited and when it was left
-    /// (#1649).
-    private var silent: (request: GatewayRequest, waitedMs: Int64, leftMs: Int64)?
     private var memoryReadMs: Int64?
     private var liveReadMs: Int64?
     private var peak: LiveGatewayPeak?
@@ -314,11 +314,16 @@ public final class LiveGateway: @unchecked Sendable {
     /// provider that the player just gave up waiting for (#1649).
     var silentFailure: FeedFailure? {
         queue.sync {
-            liveGatewaySilentFailure(
-                silent: silent.map {
-                    LiveGatewaySilentRequest(request: $0.request, waitedMs: $0.waitedMs, leftMsAgo: upstream.nowMs - $0.leftMs)
-                },
-                live: live)
+            let now = upstream.nowMs
+            // Those still waiting too: AVPlayer may fail before it leaves them.
+            let waiting = loads.values.compactMap { load -> LiveGatewaySilentRequest? in
+                guard load.body.isEmpty, let asked = load.askedMs else { return nil }
+                return LiveGatewaySilentRequest(request: load.request, waitedMs: now - asked, leftMsAgo: 0)
+            }
+            let gone = left.map {
+                LiveGatewaySilentRequest(request: $0.request, waitedMs: $0.waitedMs, leftMsAgo: now - $0.leftMs)
+            }
+            return liveGatewaySilentFailure(silent: gone + waiting, live: live)
         }
     }
 
@@ -461,7 +466,8 @@ public final class LiveGateway: @unchecked Sendable {
             guard load.answers.isEmpty, dash?.waiters[load.address] == nil else { return }
             loads[key] = nil
             if load.body.isEmpty, let asked = load.askedMs {
-                silent = (load.request, upstream.nowMs - asked, upstream.nowMs)
+                left.append((load.request, upstream.nowMs - asked, upstream.nowMs))
+                if left.count > 16 { left.removeFirst() }
             }
             load.task?.cancel()
         }
@@ -517,8 +523,8 @@ public final class LiveGateway: @unchecked Sendable {
         } done: { [weak self] failure in
             guard let self, loads[load.key] === load else { return }
             guard let failure else {
-                // The provider answers again.
-                silent = nil
+                // The provider answers this kind of request again.
+                left.removeAll { $0.request == load.request }
                 return loaded(load)
             }
             failing(load, failure)
@@ -573,6 +579,8 @@ public final class LiveGateway: @unchecked Sendable {
     private func failing(_ load: Load, _ failure: LiveGatewayFailure) {
         let key = load.address.absoluteString
         let attempts = (troubles[load.address]?.attempts ?? 0) + 1
+        // It was answered, or failed: no longer silent while it waits to retry.
+        load.askedMs = nil
         if let wait = liveGatewayRetryMs(
             request: load.playlist == nil ? .media : .manifest, failure: failure, failedAttempts: attempts)
         {

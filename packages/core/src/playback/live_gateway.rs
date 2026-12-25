@@ -1002,34 +1002,39 @@ mod tests {
 const SILENT_WAITED_MS: i64 = 5_000;
 const SILENT_LEFT_MS: i64 = 10_000;
 
-/// A provider request that the player left before any of its answer arrived.
+/// A provider request without any of its answer yet: still waiting, or left by
+/// the player.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LiveGatewaySilentRequest {
     pub request: LiveGatewayRequest,
-    /// How long it had waited for an answer when the player left it.
+    /// How long it had waited for an answer, until now or until the player
+    /// left it.
     pub waited_ms: i64,
-    /// How long ago the player left it.
+    /// How long ago the player left it; 0 while it still waits.
     pub left_ms_ago: i64,
 }
 
 /// What a feed whose player failed should name, when the gateway counted no
 /// failure itself. A player that gives up on a provider that does not answer
 /// leaves the gateway's request before the gateway's own time limit, so no
-/// failure is counted for it. When the request had waited a while without any
-/// of its answer, and the player left it shortly before, the provider is named
-/// as Android's player names it (#1649); otherwise none, and the player's own
-/// error is used. Requests the player leaves after a seek don't end a feed by
-/// themselves: this only names a failure once the player failed.
+/// failure is counted for it. When one of the provider requests still waiting,
+/// or left by the player shortly before, had waited a while without any of its
+/// answer, the provider is named as Android's player names it (#1649), by the
+/// one that waited longest; otherwise none, and the player's own error is used.
+/// Requests the player leaves after a seek don't end a feed by themselves: this
+/// only names a failure once the player failed.
 #[export]
 pub fn live_gateway_silent_failure(
-    silent: Option<LiveGatewaySilentRequest>,
+    silent: Vec<LiveGatewaySilentRequest>,
     live: bool,
 ) -> Option<FeedFailure> {
     silent
+        .into_iter()
         .filter(|silent| {
             silent.waited_ms >= SILENT_WAITED_MS && silent.left_ms_ago <= SILENT_LEFT_MS
         })
+        .max_by_key(|silent| silent.waited_ms)
         .map(|silent| live_gateway_feed_failure(silent.request, LiveGatewayFailure::NoAnswer, live))
 }
 
@@ -1085,26 +1090,40 @@ mod stall_tests {
 
     #[test]
     fn a_player_that_gave_up_on_a_silent_provider_names_it() {
-        let silent = |waited_ms, left_ms_ago| {
-            Some(LiveGatewaySilentRequest {
-                request: LiveGatewayRequest::Segment,
-                waited_ms,
-                left_ms_ago,
-            })
+        let silent = |request, waited_ms, left_ms_ago| LiveGatewaySilentRequest {
+            request,
+            waited_ms,
+            left_ms_ago,
         };
-        assert_eq!(live_gateway_silent_failure(None, true), None);
-        assert_eq!(live_gateway_silent_failure(silent(4_999, 0), true), None);
+        let segment = LiveGatewayRequest::Segment;
+        let playlist = LiveGatewayRequest::Playlist;
+        let named = |request| {
+            Some(live_gateway_feed_failure(
+                request,
+                LiveGatewayFailure::NoAnswer,
+                true,
+            ))
+        };
+        assert_eq!(live_gateway_silent_failure(vec![], true), None);
         assert_eq!(
-            live_gateway_silent_failure(silent(5_000, 10_001), true),
+            live_gateway_silent_failure(vec![silent(segment, 4_999, 0)], true),
             None
         );
         assert_eq!(
-            live_gateway_silent_failure(silent(5_000, 10_000), true),
-            Some(live_gateway_feed_failure(
-                LiveGatewayRequest::Segment,
-                LiveGatewayFailure::NoAnswer,
+            live_gateway_silent_failure(vec![silent(segment, 5_000, 10_001)], true),
+            None
+        );
+        assert_eq!(
+            live_gateway_silent_failure(vec![silent(segment, 5_000, 10_000)], true),
+            named(segment)
+        );
+        // The one that waited longest, whichever was left last.
+        assert_eq!(
+            live_gateway_silent_failure(
+                vec![silent(segment, 20_000, 3_000), silent(playlist, 6_000, 0)],
                 true
-            ))
+            ),
+            named(segment)
         );
     }
 

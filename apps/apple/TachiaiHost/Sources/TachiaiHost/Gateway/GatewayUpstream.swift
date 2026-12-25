@@ -13,9 +13,11 @@ public typealias GatewayRequest = LiveGatewayRequest
 /// The gateway's requests to the provider, in memory only, with the core's
 /// limits for media requests. Each address is asked for only when `admit`
 /// allows it, and a redirect is not followed. Everything runs on `queue`, and
-/// through one session, which `configure` gives the feed's route.
+/// through one session, which `configure` gives the feed's route: its own, or
+/// the one its start's requests shared (#1749).
 final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private struct Transfer {
+        let task: URLSessionTask
         let request: GatewayRequest
         let measured: Bool
         let data: (Data) -> Void
@@ -32,7 +34,12 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private let queue: DispatchQueue
     private let admit: @Sendable (URL, GatewayRequest) -> Bool
     private let limits: MediaRequestLimits
-    private var session: URLSession!
+    /// Its own session, or nil when it shares `connections`.
+    private var session: URLSession?
+    /// The connections of the feed's start, which its route ends (#1749).
+    private let connections: SharedConnections?
+    /// Makes the shared session if the start made none.
+    private let configuration: URLSessionConfiguration
     private var transfers: [Int: Transfer] = [:]
     /// What the measured transfers brought since the last one ended, as
     /// Media3's bandwidth meter counts it.
@@ -52,13 +59,15 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     init(
         queue: DispatchQueue, limits: MediaRequestLimits = mediaRequestLimits(), clock: (() -> Int64)? = nil,
-        configure: (URLSessionConfiguration) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
+        configure: (URLSessionConfiguration) -> Void = { _ in }, connections: SharedConnections? = nil,
+        admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
         let began = ContinuousClock.now
         self.clock = clock ?? { Int64((.now - began) / .milliseconds(1)) }
         self.queue = queue
         self.limits = limits
         self.admit = admit
+        self.connections = connections
         let configuration = URLSessionConfiguration.ephemeral
         configure(configuration)
         #if canImport(Network)
@@ -66,6 +75,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         #else
         usingProxy = false
         #endif
+        self.configuration = configuration
         super.init()
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
@@ -74,6 +84,7 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         // Each transfer's own deadline comes first.
         configuration.timeoutIntervalForRequest = Double(limits.headersMs) / 1000 * 2
+        guard connections == nil else { return }
         let operations = OperationQueue()
         operations.maxConcurrentOperationCount = 1
         operations.underlyingQueue = queue
@@ -94,8 +105,23 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         }
         var asking = URLRequest(url: address)
         asking.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let task = session.dataTask(with: asking)
-        transfers[task.taskIdentifier] = Transfer(request: request, measured: measured, data: data, done: done)
+        let task: URLSessionDataTask
+        if let session {
+            task = session.dataTask(with: asking)
+        } else {
+            // A shared session's limit is its first request's.
+            asking.timeoutInterval = configuration.timeoutIntervalForRequest
+            let configuration = configuration
+            guard let shared = connections?.using({ URLSession(configuration: configuration) }, { $0.dataTask(with: asking) })
+            else {
+                // Its route ended.
+                done(.noAnswer)
+                return nil
+            }
+            shared.delegate = SharedTaskDelegate(self, queue)
+            task = shared
+        }
+        transfers[task.taskIdentifier] = Transfer(task: task, request: request, measured: measured, data: data, done: done)
         wait(for: task, ms: limits.headersMs)
         task.resume()
         return task
@@ -107,8 +133,10 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
     func close() {
         closed = true
         transfers.values.forEach { $0.deadline?.cancel() }
+        // A shared session ends with its route.
+        if session == nil { transfers.values.forEach { $0.task.cancel() } }
         transfers = [:]
-        session.invalidateAndCancel()
+        session?.invalidateAndCancel()
     }
 
     private func wait(for task: URLSessionTask, ms: Int32) {
@@ -222,5 +250,60 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
         speed = liveGatewaySpeedAdd(speed: speed, bytes: measuredBytes, elapsedMs: now - measuredSince, nowMs: now)
         measuredSince = now
         measuredBytes = 0
+    }
+}
+
+/// Gives the gateway the callbacks of one of its requests on a shared
+/// session, on the gateway's queue and in their order (#1749). The shared
+/// session has no delegate of its own.
+private final class SharedTaskDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private weak var upstream: GatewayUpstream?
+    private let queue: DispatchQueue
+
+    init(_ upstream: GatewayUpstream, _ queue: DispatchQueue) {
+        self.upstream = upstream
+        self.queue = queue
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        nonisolated(unsafe) let task = task
+        nonisolated(unsafe) let response = response
+        queue.async { [self] in
+            guard let upstream else { return completionHandler(nil) }
+            upstream.urlSession(
+                session, task: task, willPerformHTTPRedirection: response, newRequest: request, completionHandler: completionHandler)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+    ) {
+        nonisolated(unsafe) let dataTask = dataTask
+        nonisolated(unsafe) let response = response
+        queue.async { [self] in
+            guard let upstream else { return completionHandler(.cancel) }
+            upstream.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        nonisolated(unsafe) let dataTask = dataTask
+        queue.async { [self] in upstream?.urlSession(session, dataTask: dataTask, didReceive: data) }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        nonisolated(unsafe) let task = task
+        nonisolated(unsafe) let metrics = metrics
+        queue.async { [self] in upstream?.urlSession(session, task: task, didFinishCollecting: metrics) }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        nonisolated(unsafe) let task = task
+        nonisolated(unsafe) let error = error
+        queue.async { [self] in upstream?.urlSession(session, task: task, didCompleteWithError: error) }
     }
 }

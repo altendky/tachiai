@@ -129,6 +129,13 @@ final class GatewayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     var nowMs: Int64 { clock() }
 
+    /// What the measured transfers still under way brought since the last one
+    /// ended, and over how long; none when none is under way (#1649).
+    var underWay: LiveGatewayUnderWay? {
+        guard measuring > 0 else { return nil }
+        return LiveGatewayUnderWay(bytes: measuredBytes, elapsedMs: nowMs - measuredSince)
+    }
+
     /// Ends every request; none calls back any more.
     func close() {
         closed = true

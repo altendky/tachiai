@@ -2,6 +2,16 @@ import TachiaiHost
 import UIKit
 import WebKit
 
+/// ABEMA's pages: the core's page without a browser (#1980). A debug build
+/// launched with `TACHIAI_ABEMA_PAGES=web` opens them in web views instead,
+/// to compare the two.
+func abemaPages() -> any AbemaPages {
+    #if DEBUG
+    if ProcessInfo.processInfo.environment["TACHIAI_ABEMA_PAGES"] == "web" { return AbemaWebPages() }
+    #endif
+    return AbemaScriptPages()
+}
+
 extension AbemaHelper {
     /// Android's page scripts, as the app's files hold them.
     static let bundled = AbemaHelper(

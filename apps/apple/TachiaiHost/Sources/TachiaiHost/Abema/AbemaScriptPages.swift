@@ -2,9 +2,8 @@ import Foundation
 import TachiaiCore
 
 /// ABEMA's pages without a web view (#1980): the same scripts, run by the
-/// core's page in QuickJS (`ScriptPage`), for Apple TV, which has no web
-/// view, and as a debug choice on the iPhone. Its requests are made here, on
-/// the page's route, and only those its policy allows, as a web view's are.
+/// core's page in QuickJS (`ScriptPage`). Its requests are made here, on the
+/// page's route, and only those its policy allows, as a web view's are.
 public struct AbemaScriptPages: AbemaPages {
     public init() {}
 

@@ -21,27 +21,18 @@ struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
         if Viewing.testAccounts != nil || Viewing.test != nil {
-            return withAbemaSignIn(.test(helper: .bundled, pages: AbemaWebPages()))
+            return withAbemaSignIn(.test(helper: .bundled, pages: abemaPages()))
         }
         #endif
         let pages = ProviderPages(
             records: records, routes: routes,
             abema: AbemaParts(
-                helper: .bundled, pages: abemaPages, connection: AbemaConnection(),
+                helper: .bundled, pages: abemaPages(), connection: AbemaConnection(),
                 directory: .cachesDirectory.appending(path: "abema")),
             background: .phone)
         if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
         return withAbemaSignIn(pages)
     }()
-    /// ABEMA's pages: in web views, or, in a debug build launched with
-    /// `TACHIAI_ABEMA_PAGES=script`, in the core's page without a browser,
-    /// Apple TV's (#1980), to compare the two on a phone.
-    private static var abemaPages: any AbemaPages {
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["TACHIAI_ABEMA_PAGES"] == "script" { return AbemaScriptPages() }
-        #endif
-        return AbemaWebPages()
-    }
     /// ABEMA's sign-in needs iOS 18.4 for its extension; before that it is
     /// not offered (#1777).
     private static func withAbemaSignIn(_ pages: ProviderPages) -> ProviderPages {

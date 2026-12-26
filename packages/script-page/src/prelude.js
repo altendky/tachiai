@@ -254,6 +254,13 @@
     vendor: 'Apple Computer, Inc.', maxTouchPoints: 5, onLine: true, cookieEnabled: true, hardwareConcurrency: 4,
   }));
 
+  // A console that keeps nothing: what a page would print may hold what it
+  // was given, which is not logged.
+  const quiet = () => {};
+  define('console', Object.freeze(Object.fromEntries(['assert', 'clear', 'count', 'countReset', 'debug', 'dir', 'dirxml',
+    'error', 'group', 'groupCollapsed', 'groupEnd', 'info', 'log', 'table', 'time', 'timeEnd', 'timeLog', 'trace', 'warn']
+    .map(name => [name, quiet]))));
+
   // Intl, which QuickJS has none of: only the locale and time zone a page
   // resolves, as a browser's own date format names them.
   if (typeof globalThis.Intl === 'undefined') {

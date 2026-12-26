@@ -97,7 +97,7 @@ const PAGE: &str = r#"
     errors: () => ({ errors: state.errors, rejections: state.rejections }),
     globals: () => ({ host: typeof __tachiaiHost, document: typeof document, fetch: typeof fetch, origin: location.origin,
       language: navigator.language, uuid: /^[0-9a-f-]{36}$/.test(crypto.randomUUID()),
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, console: typeof console.log }),
     args: (a, b, c) => [a, b, c],
   };
 })();
@@ -199,7 +199,7 @@ fn the_host_object_is_gone_and_the_browser_objects_are_there() {
     assert_eq!(
         call(&page, "globals", "[]").as_deref(),
         Some(
-            r#"{"host":"undefined","document":"undefined","fetch":"function","origin":"https://abema.tv","language":"en-US","uuid":true,"timeZone":"Asia/Tokyo"}"#
+            r#"{"host":"undefined","document":"undefined","fetch":"function","origin":"https://abema.tv","language":"en-US","uuid":true,"timeZone":"Asia/Tokyo","console":"function"}"#
         )
     );
     assert_eq!(

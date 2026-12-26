@@ -19,13 +19,14 @@ use crate::provider::strict::Strict;
 
 const INVALID: AbemaResponseError = AbemaResponseError::InvalidResponse;
 
-/// The runtime's reach for the timetable: 8 MiB, 300,000 values and 20,000
-/// elements in one array (local bounds, not the provider's).
+/// The runtime's reach for the timetable: 16 MiB, 600,000 values and 40,000
+/// elements in one array (local bounds, not the provider's). About twice
+/// the 8.6 MB answer of 2026-12-26, which outgrew 8 MiB (#1981).
 const TIMETABLE: Reach = Reach {
-    bytes: 8 * 1024 * 1024,
+    bytes: 16 * 1024 * 1024,
     depth: 24,
-    values: 300_000,
-    items: 20_000,
+    values: 600_000,
+    items: 40_000,
 };
 /// The runtime's reach for a search answer.
 const SEARCH: Reach = Reach {

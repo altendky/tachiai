@@ -318,8 +318,9 @@ the existing `slot` / `channelId/slotId` BROADCAST resource with UNKNOWN
 availability and no scheduled start. The existing exact-slot refresh and
 explicit URL import retain their separate behavior.
 
-The raw admission ceilings are explicitly local: 8 MiB, depth 24, 300,000 JSON
-values and 20,000 items per array. They do not describe provider maxima and need
+The raw admission ceilings are explicitly local: 16 MiB, depth 24, 600,000 JSON
+values and 40,000 items per array
+([#1981](https://github.com/altendky/tachiai/issues/1981)). They do not describe provider maxima and need
 an actual-response measurement. Projection retains at most 501 distinct rows
 in provider order, with a 256 KiB normalized IPC ceiling. Local pages contain
 100 rows and single-use snapshot continuations; restart, another query, lookup,

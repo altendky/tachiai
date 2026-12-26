@@ -2035,7 +2035,8 @@ with their tests turned into vectors under `conformance/provider`:
   24, 50,000 values) give at most 20 episodes and broadcast slots, without
   live events, with their titles and lengths, and whether 20 rows came.
 - **ABEMA timetable and search.** As Android's metadata runtime reads them
-  (#946). The timetable (8 MiB, depth 24, 300,000 values, 20,000 slots)
+  (#946). The timetable (16 MiB, depth 24, 600,000 values, 40,000 slots;
+  #1981)
   checks its channels, dates and slots and keeps the first 501 slots, of
   one channel when one is asked for, with a length from their times (1
   second to a week) and, for a channel, the times; a repeated slot refuses,

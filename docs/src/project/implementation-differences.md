@@ -954,19 +954,22 @@ requests, only that request is repeated with the new token, where Android reads
 the list again from its beginning.
 
 It reads ABEMA's lists with Android's page script (`metadata-runtime.js`) and
-the same public code, in a `WKWebView` for each read where Android has a
-process for them. A `WKWebView` answers no `https` request from the app, so the
-scripts are user scripts instead of files of the page, the page's text is the
-app's and the core's content security policy (`abema_metadata_csp`) is an
-element of it. Nor does it show the app its requests: the core admits each
-(`abema_metadata_admit`) before the app asks the page to send it, where Android
-checks what the page sends, and a CORS preflight is not seen. As a script the
-page loaded would not be seen either, its policy allows none
-(`abema_injected_scripts_csp`), where Android's allows the page's own files,
-which the app serves. WebKit's own user agent is used unchanged. All of a read's
-requests, the public code's included, take its provider's route
-(`abema_metadata_route_purpose`): the view's data store has the route's local
-proxy as its only way out, where Android sets the proxy of the process.
+the same public code, in the core's page without a browser (`ScriptPage`,
+[#1980](https://github.com/altendky/tachiai/issues/1980)) for each read, where
+Android has a WebView process for them. The page runs the scripts in QuickJS-ng
+on a thread of its own, with the browser objects they use (fetch, URL,
+TextEncoder, timers, Web Crypto's HMAC, a minimal `Intl` and a console that
+keeps nothing) written in JavaScript in the core. It loads nothing itself: the
+scripts are the app's and the pinned public code. Its fetch is the app's, which
+makes each request only where the core's content security policy
+(`abema_metadata_csp`) names the address in `connect-src`, as WebKit reads it,
+and follows a redirect only where the request allows one and the policy names
+its address. The page names itself with a user agent of WebKit's form. All of a
+read's requests take its provider's route (`abema_metadata_route_purpose`): the
+app's session for the page has the route as its only way out, where Android
+sets the proxy of the process. A debug build launched with
+`TACHIAI_ABEMA_PAGES=web` reads them in a `WKWebView` instead, to compare the
+two.
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
@@ -1004,12 +1007,12 @@ needs three things Media3 does not:
   request clears what was left.
 
 An ABEMA episode is prepared with Android's page script
-(`native-bootstrap.js`), in a `WKWebView` as for the lists
-([#1646](https://github.com/altendky/tachiai/issues/1646)). That script signs
+(`native-bootstrap.js`), in the core's page without a browser as for the lists
+([#1646](https://github.com/altendky/tachiai/issues/1646),
+[#1980](https://github.com/altendky/tachiai/issues/1980)). That script signs
 its guest in by itself, so the core admits that request
-(`abema_bootstrap_request_allowed`) before the app starts the script, which it
-does once the page has loaded with its policy; Android starts it with the page
-and checks the request when the page sends it. AVPlayer plays no
+(`abema_bootstrap_request_allowed`) before the app starts the script; Android
+starts it with the page and checks the request when the page sends it. AVPlayer plays no
 DASH, so the app names the replay streams it plays when it starts the script
 (`abema_replay_delivery_argument`): HLS with an ordinary key. Android leaves
 that out and plays DASH with Clear Key. ABEMA's own code chooses among those,

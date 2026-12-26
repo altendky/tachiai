@@ -97,6 +97,9 @@ fn source(expression: &str) -> Option<Source> {
         return None;
     }
     let (scheme, rest) = expression.split_once("://")?;
+    // As WebKit reads a source, its query and fragment are ignored: the
+    // path before them is matched.
+    let rest = &rest[..rest.find(['?', '#']).unwrap_or(rest.len())];
     let end = rest.find('/').unwrap_or(rest.len());
     let (authority, path) = rest.split_at(end);
     let (host, port) = match authority.rsplit_once(':') {
@@ -107,7 +110,7 @@ fn source(expression: &str) -> Option<Source> {
         Some(host) => (true, host),
         None => (false, host),
     };
-    if host.is_empty() || host.contains('*') || path.contains(['?', '#']) {
+    if host.is_empty() || host.contains('*') {
         return None;
     }
     Some(Source::Url {
@@ -215,6 +218,18 @@ mod tests {
         assert!(!policy.allows("https://api.example.com:8443/v1/users/abc"));
         assert!(!policy.allows("https://user@api.example.com/v1/users/abc"));
         assert!(!policy.allows("not a url"));
+    }
+
+    #[test]
+    fn a_sources_query_is_ignored_as_webkit_ignores_it() {
+        let policy = Policy::new(
+            PAGE,
+            "connect-src https://api.example.com/v1/media/slots/abc?include=x https://api.example.com/v1/search?q=a#f",
+        );
+        assert!(policy.allows("https://api.example.com/v1/media/slots/abc?include=x"));
+        assert!(policy.allows("https://api.example.com/v1/media/slots/abc?other=y"));
+        assert!(!policy.allows("https://api.example.com/v1/media/slots/abcd?include=x"));
+        assert!(policy.allows("https://api.example.com/v1/search?q=b"));
     }
 
     #[test]

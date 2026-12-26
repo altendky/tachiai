@@ -96,7 +96,8 @@ const PAGE: &str = r#"
     throwLater() { setTimeout(() => { throw new Error('late'); }, 0); Promise.reject(new Error('unhandled')); },
     errors: () => ({ errors: state.errors, rejections: state.rejections }),
     globals: () => ({ host: typeof __tachiaiHost, document: typeof document, fetch: typeof fetch, origin: location.origin,
-      language: navigator.language, uuid: /^[0-9a-f-]{36}$/.test(crypto.randomUUID()) }),
+      language: navigator.language, uuid: /^[0-9a-f-]{36}$/.test(crypto.randomUUID()),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
     args: (a, b, c) => [a, b, c],
   };
 })();
@@ -113,6 +114,7 @@ fn page(policy: &str) -> (Arc<ScriptPage>, Arc<Host>) {
             user_agent: "Test".into(),
             language: "en-US".into(),
             platform: "iPhone".into(),
+            time_zone: "Asia/Tokyo".into(),
         },
         host.clone(),
     );
@@ -197,7 +199,7 @@ fn the_host_object_is_gone_and_the_browser_objects_are_there() {
     assert_eq!(
         call(&page, "globals", "[]").as_deref(),
         Some(
-            r#"{"host":"undefined","document":"undefined","fetch":"function","origin":"https://abema.tv","language":"en-US","uuid":true}"#
+            r#"{"host":"undefined","document":"undefined","fetch":"function","origin":"https://abema.tv","language":"en-US","uuid":true,"timeZone":"Asia/Tokyo"}"#
         )
     );
     assert_eq!(

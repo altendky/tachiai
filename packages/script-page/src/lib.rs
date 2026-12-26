@@ -42,6 +42,9 @@ pub struct ScriptPageSetup {
     pub user_agent: String,
     pub language: String,
     pub platform: String,
+    /// The IANA time zone `Intl.DateTimeFormat` resolves, which QuickJS,
+    /// without `Intl`, cannot know.
+    pub time_zone: String,
 }
 
 /// A request or answer header.

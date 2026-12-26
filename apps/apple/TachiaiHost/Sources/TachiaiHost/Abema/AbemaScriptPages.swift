@@ -32,7 +32,8 @@ private final class AbemaScriptPage: AbemaPage, @unchecked Sendable {
         page = ScriptPage(
             setup: ScriptPageSetup(
                 address: contents.address, policy: contents.policy, scripts: contents.scripts, start: contents.start,
-                userAgent: Self.userAgent, language: Locale.preferredLanguages.first ?? "en-US", platform: Self.platform),
+                userAgent: Self.userAgent, language: Locale.preferredLanguages.first ?? "en-US", platform: Self.platform,
+                timeZone: TimeZone.current.identifier),
             host: requests)
         requests.page = page
         self.requests = requests

@@ -254,6 +254,18 @@
     vendor: 'Apple Computer, Inc.', maxTouchPoints: 5, onLine: true, cookieEnabled: true, hardwareConcurrency: 4,
   }));
 
+  // Intl, which QuickJS has none of: only the locale and time zone a page
+  // resolves, as a browser's own date format names them.
+  if (typeof globalThis.Intl === 'undefined') {
+    // Callable with or without `new`, as a browser's is.
+    function DateTimeFormat() {
+      return Object.freeze({
+        resolvedOptions: () => ({ locale: host.language, calendar: 'gregory', numberingSystem: 'latn', timeZone: host.timeZone }),
+      });
+    }
+    define('Intl', Object.freeze({ DateTimeFormat }));
+  }
+
   // Fetch: headers, bodies, requests, responses and aborting.
   class Headers {
     constructor(init) {

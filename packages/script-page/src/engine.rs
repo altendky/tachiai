@@ -345,6 +345,7 @@ fn install<'js>(
     object.set("userAgent", setup.user_agent.as_str())?;
     object.set("language", setup.language.as_str())?;
     object.set("platform", setup.platform.as_str())?;
+    object.set("timeZone", setup.time_zone.as_str())?;
 
     let (asked, requests, ended) = (host.clone(), state.clone(), closed.clone());
     let policy = policy.clone();

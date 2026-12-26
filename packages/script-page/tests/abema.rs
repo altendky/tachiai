@@ -85,6 +85,7 @@ fn the_guest_page_loads_the_bundles_and_asks_the_guest_login() {
                 .into(),
             language: "en-US".into(),
             platform: "iPhone".into(),
+            time_zone: "Asia/Tokyo".into(),
         },
         host.clone(),
     );

@@ -99,6 +99,10 @@ def main() -> None:
         help="The library links the shared translator: also retain its C++ components' texts",
     )
     parser.add_argument(
+        "--script-page", action="store_true",
+        help="The library links the page without a browser (#1980): also retain QuickJS-ng's text",
+    )
+    parser.add_argument(
         "--ocr", action="store_true",
         help="The library links the shared text recognizer: also retain ONNX Runtime's and the models' texts",
     )
@@ -118,6 +122,7 @@ def main() -> None:
                 *(argument for platform in platforms for argument in ("--filter-platform", platform)),
                 # The text recognizer's Rust dependencies (ort) are optional.
                 *(["--features", "tachiai-core-ffi/ocr"] if arguments.ocr else []),
+                *(["--features", "tachiai-core-ffi/script-page"] if arguments.script_page else []),
             ],
             cwd=root,
             text=True,
@@ -183,6 +188,13 @@ def main() -> None:
         # the release's tag (github.com/greyblake/whatlang-rs, v0.18.0).
         if not texts and (package["name"], package["version"]) == ("whatlang", "0.18.0"):
             texts.add(root / "packages/core-ffi/licenses/WHATLANG-0.18.0-MIT.txt")
+        # rquickjs's crates other than rquickjs itself leave out the LICENSE
+        # their repository has (github.com/DelSkayn/rquickjs, v0.15.0); the
+        # QuickJS-ng sources rquickjs-sys compiles in carry their own.
+        if (package["name"], package["version"]) in {("rquickjs-core", "0.15.0"), ("rquickjs-sys", "0.15.0")}:
+            texts.add(root / "packages/core-ffi/licenses/RQUICKJS-0.15.0-MIT.txt")
+            if package["name"] == "rquickjs-sys":
+                texts.add(source / "quickjs/LICENSE")
         if not texts:
             raise RuntimeError(f"No retained license text for {package['name']} {package['version']}")
         target = output / f"{package['name']}-{package['version']}"

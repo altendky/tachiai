@@ -21,10 +21,15 @@ tachiai-translator = { path = "../translator", features = ["uniffi"], optional =
 # The shared text recognizer (#1751), PaddleOCR through ONNX Runtime, in its
 # own UniFFI namespace. Only the Apple library links it, as the translator.
 tachiai-ocr = { path = "../ocr", features = ["uniffi"], optional = true }
+# A page without a browser for ABEMA's scripts (#1980), in QuickJS, its own
+# UniFFI namespace. Only the Apple library links it, for Apple TV, which has
+# no web view, and the iPhone's trial of it.
+tachiai-script-page = { path = "../script-page", features = ["uniffi"], optional = true }
 
 [features]
 translator = ["dep:tachiai-translator"]
 ocr = ["dep:tachiai-ocr"]
+script-page = ["dep:tachiai-script-page"]
 
 [lints]
 workspace = true

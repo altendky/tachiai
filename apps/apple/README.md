@@ -200,14 +200,15 @@ Android app's assets.
 | `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
 | `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |
 | `AbemaLiveChannels` | Prepares a live channel the same way: its DASH manifest and, from ABEMA's own licence helper, its key, kept in memory |
-| `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing, loads no script and starts its own once its policy applies |
+| `AbemaScriptPages` | The page: the core's page without a browser (`ScriptPage`, [#1980](https://github.com/altendky/tachiai/issues/1980)), which runs the scripts in QuickJS-ng; its requests are made here, on the route, where its policy allows them |
+| `AbemaWebPage` (`Phone/`) | The page in a `WKWebView`, which shows and keeps nothing, loads no script and starts its own once its policy applies; a Debug build launched with `TACHIAI_ABEMA_PAGES=web` uses it, to compare the two |
 
 A finished broadcast's length is read once and saved with its stream, as on
 Android. Nothing of a guest is logged or stored.
 
 In Debug builds, `TestPages.swift` also stands in for ABEMA under
 `-test-accounts`: a UI test opens a series' episodes and prepares one through
-the real web view and page scripts, with made-up code and answers inside the
+the real page and page scripts, with made-up code and answers inside the
 page.
 
 ## ABEMA accounts

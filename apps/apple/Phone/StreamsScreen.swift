@@ -21,13 +21,13 @@ struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
         if Viewing.testAccounts != nil || Viewing.test != nil {
-            return withAbemaSignIn(.test(helper: .bundled, pages: AbemaWebPages()))
+            return withAbemaSignIn(.test(helper: .bundled, pages: abemaPages()))
         }
         #endif
         let pages = ProviderPages(
             records: records, routes: routes,
             abema: AbemaParts(
-                helper: .bundled, pages: AbemaWebPages(), connection: AbemaConnection(),
+                helper: .bundled, pages: abemaPages(), connection: AbemaConnection(),
                 directory: .cachesDirectory.appending(path: "abema")),
             background: .phone)
         if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }

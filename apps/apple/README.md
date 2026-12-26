@@ -641,6 +641,12 @@ Apple ID's install expires after 7 days; re-signing a newer build starts
 another 7. xtool adds its own prefix to the bundle identifier of an app and its
 extensions, so the installed app's identifier differs from the build's.
 
+iOS won't replace an app that is open in the foreground. xtool then stops at
+"[Installing] 100%" and the old build stays installed, until the app leaves
+the foreground. Stop the app first (`ios kill <bundle-id>` with go-ios, below)
+or switch the phone to the home screen, and check that the install ended with
+"Successfully installed!".
+
 To get this build for a branch without running all of CI, run the on-demand
 Build workflow with `-f targets=iphone`; it uploads the same artifact. See
 [builds for checking on a device](../../docs/src/project/on-demand-builds.md).

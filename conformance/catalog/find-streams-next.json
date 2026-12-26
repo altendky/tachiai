@@ -14989,7 +14989,10 @@
                 "title": "Configured broadcast"
               },
               "id": "00000000-0000-4000-8000-000000000002",
-              "kind": "refresh"
+              "kind": "refresh",
+              "unread": [
+                "availability"
+              ]
             }
           },
           {
@@ -15132,7 +15135,10 @@
               "scheduledStartMs": null,
               "title": "Configured broadcast"
             },
-            "kind": "entry"
+            "kind": "refreshed",
+            "unread": [
+              "availability"
+            ]
           },
           "call": 4,
           "kind": "answer"

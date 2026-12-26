@@ -62,6 +62,17 @@ pub struct FindStreamsEntry {
     pub broadcast_times: Option<CatalogBroadcastTimes>,
 }
 
+/// A field of a stream's metadata that a refresh can leave unread (#1990);
+/// every refresh reads the title. The host saves the refresh by the shared
+/// model's merge rule (`stream_merge_read`), which keeps an unread field.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FindStreamsField {
+    Availability,
+    ScheduledStart,
+    Duration,
+}
+
 /// A configured stream of the session's provider instance.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -244,10 +255,12 @@ pub enum FindStreamsWrite {
     Reorder {
         ids: Vec<String>,
     },
-    /// Save a refreshed stream's metadata.
+    /// Save a refreshed stream's metadata; `unread` names the fields the
+    /// refresh did not read.
     Refresh {
         id: String,
         entry: FindStreamsEntry,
+        unread: Vec<FindStreamsField>,
     },
 }
 
@@ -391,9 +404,15 @@ pub enum FindStreamsAnswer {
         groups: Vec<FindStreamsGroup>,
         group: Option<String>,
     },
-    /// A lookup's or refresh's entry.
+    /// A lookup's entry.
     Entry {
         entry: FindStreamsEntry,
+    },
+    /// A refresh's entry; `unread` names the fields the refresh did not
+    /// read (#1990).
+    Refreshed {
+        entry: FindStreamsEntry,
+        unread: Vec<FindStreamsField>,
     },
     /// The request failed; a thrown error is temporary.
     Failed {
@@ -1563,7 +1582,10 @@ impl Session {
             (FindStreamsStep::Lookup, FindStreamsAnswer::Entry { entry }) => {
                 self.s.shown.entries = vec![entry];
             }
-            (FindStreamsStep::Refresh { id, key }, FindStreamsAnswer::Entry { entry }) => {
+            (
+                FindStreamsStep::Refresh { id, key },
+                FindStreamsAnswer::Refreshed { entry, unread },
+            ) => {
                 if entry.key == *key {
                     // A missing real length is asked again after the refresh.
                     self.s.lengths.configured.retain(|tried| tried != key);
@@ -1571,6 +1593,7 @@ impl Session {
                         FindStreamsWrite::Refresh {
                             id: id.clone(),
                             entry,
+                            unread,
                         },
                         Some(id.clone()),
                         true,

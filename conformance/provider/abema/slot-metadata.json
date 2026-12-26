@@ -1,6 +1,6 @@
 {
-  "function": "abema_slot_title",
-  "description": "A broadcast slot's title from its media-slot answer, as Android's metadata runtime slot operation read it before the page became a fetch wrapper (#1300).",
+  "function": "abema_slot_metadata",
+  "description": "A broadcast slot's title from its media-slot answer, as Android's metadata runtime slot operation read it before the page became a fetch wrapper (#1300), and its span endAt − startAt when it is 1 second to 7 days, as the timetable lists a slot's length (#1990).",
   "cases": [
     {
       "name": "the slot's title",
@@ -10,7 +10,10 @@
         "slotId": "slot-A"
       },
       "expected": {
-        "ok": "Slot 雪 😀"
+        "ok": {
+          "title": "Slot 雪 😀",
+          "durationSeconds": null
+        }
       }
     },
     {
@@ -21,7 +24,94 @@
         "slotId": "slot-B_2"
       },
       "expected": {
-        "ok": "Slot 雪 😀"
+        "ok": {
+          "title": "Slot 雪 😀",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "name": "the slot's span",
+      "input": {
+        "bodyText": "{\"slot\": {\"id\": \"slot-A\", \"channelId\": \"channel-A\", \"title\": \"Slot\", \"startAt\": 1700000000, \"endAt\": 1700007200}}",
+        "channelId": "channel-A",
+        "slotId": "slot-A"
+      },
+      "expected": {
+        "ok": {
+          "title": "Slot",
+          "durationSeconds": 7200
+        }
+      }
+    },
+    {
+      "name": "a 7-day span",
+      "input": {
+        "bodyText": "{\"slot\": {\"id\": \"slot-A\", \"channelId\": \"channel-A\", \"title\": \"Slot\", \"startAt\": 1700000000, \"endAt\": 1700604800}}",
+        "channelId": "channel-A",
+        "slotId": "slot-A"
+      },
+      "expected": {
+        "ok": {
+          "title": "Slot",
+          "durationSeconds": 604800
+        }
+      }
+    },
+    {
+      "name": "a span over 7 days",
+      "input": {
+        "bodyText": "{\"slot\": {\"id\": \"slot-A\", \"channelId\": \"channel-A\", \"title\": \"Slot\", \"startAt\": 1700000000, \"endAt\": 1700604801}}",
+        "channelId": "channel-A",
+        "slotId": "slot-A"
+      },
+      "expected": {
+        "ok": {
+          "title": "Slot",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "name": "an end at the start",
+      "input": {
+        "bodyText": "{\"slot\": {\"id\": \"slot-A\", \"channelId\": \"channel-A\", \"title\": \"Slot\", \"startAt\": 1700000000, \"endAt\": 1700000000}}",
+        "channelId": "channel-A",
+        "slotId": "slot-A"
+      },
+      "expected": {
+        "ok": {
+          "title": "Slot",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "name": "an end before the start",
+      "input": {
+        "bodyText": "{\"slot\": {\"id\": \"slot-A\", \"channelId\": \"channel-A\", \"title\": \"Slot\", \"startAt\": 1700007200, \"endAt\": 1700000000}}",
+        "channelId": "channel-A",
+        "slotId": "slot-A"
+      },
+      "expected": {
+        "ok": {
+          "title": "Slot",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "name": "no end",
+      "input": {
+        "bodyText": "{\"slot\": {\"id\": \"slot-A\", \"channelId\": \"channel-A\", \"title\": \"Slot\", \"startAt\": 1700000000}}",
+        "channelId": "channel-A",
+        "slotId": "slot-A"
+      },
+      "expected": {
+        "ok": {
+          "title": "Slot",
+          "durationSeconds": null
+        }
       }
     },
     {

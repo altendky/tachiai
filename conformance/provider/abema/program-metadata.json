@@ -1,6 +1,6 @@
 {
-  "function": "abema_program_title",
-  "description": "An episode's title from its program answer, as Android's metadata runtime parseEpisodeText read it before the page became a fetch wrapper (#1300).",
+  "function": "abema_program_metadata",
+  "description": "An episode's title from its program answer, as Android's metadata runtime parseEpisodeText read it before the page became a fetch wrapper (#1300), and its listed length info.duration when it is 1 second to 7 days (#1990).",
   "cases": [
     {
       "name": "the program's title",
@@ -9,7 +9,10 @@
         "episodeId": "394-72_s10_p8529"
       },
       "expected": {
-        "ok": "Fixture 😀"
+        "ok": {
+          "title": "Fixture 😀",
+          "durationSeconds": null
+        }
       }
     },
     {
@@ -19,7 +22,88 @@
         "episodeId": "394-72_s10_p8529"
       },
       "expected": {
-        "ok": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        "ok": {
+          "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "name": "the program's length",
+      "input": {
+        "bodyText": "{\"id\": \"394-72_s10_p8529\", \"episode\": {\"title\": \"Fixture\"}, \"info\": {\"duration\": 1440}}",
+        "episodeId": "394-72_s10_p8529"
+      },
+      "expected": {
+        "ok": {
+          "title": "Fixture",
+          "durationSeconds": 1440
+        }
+      }
+    },
+    {
+      "name": "a 7-day length",
+      "input": {
+        "bodyText": "{\"id\": \"394-72_s10_p8529\", \"episode\": {\"title\": \"Fixture\"}, \"info\": {\"duration\": 604800}}",
+        "episodeId": "394-72_s10_p8529"
+      },
+      "expected": {
+        "ok": {
+          "title": "Fixture",
+          "durationSeconds": 604800
+        }
+      }
+    },
+    {
+      "name": "a length over 7 days",
+      "input": {
+        "bodyText": "{\"id\": \"394-72_s10_p8529\", \"episode\": {\"title\": \"Fixture\"}, \"info\": {\"duration\": 604801}}",
+        "episodeId": "394-72_s10_p8529"
+      },
+      "expected": {
+        "ok": {
+          "title": "Fixture",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "name": "a zero length",
+      "input": {
+        "bodyText": "{\"id\": \"394-72_s10_p8529\", \"episode\": {\"title\": \"Fixture\"}, \"info\": {\"duration\": 0}}",
+        "episodeId": "394-72_s10_p8529"
+      },
+      "expected": {
+        "ok": {
+          "title": "Fixture",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "name": "a text length",
+      "input": {
+        "bodyText": "{\"id\": \"394-72_s10_p8529\", \"episode\": {\"title\": \"Fixture\"}, \"info\": {\"duration\": \"1440\"}}",
+        "episodeId": "394-72_s10_p8529"
+      },
+      "expected": {
+        "ok": {
+          "title": "Fixture",
+          "durationSeconds": null
+        }
+      }
+    },
+    {
+      "name": "info an array",
+      "input": {
+        "bodyText": "{\"id\": \"394-72_s10_p8529\", \"episode\": {\"title\": \"Fixture\"}, \"info\": [1440]}",
+        "episodeId": "394-72_s10_p8529"
+      },
+      "expected": {
+        "ok": {
+          "title": "Fixture",
+          "durationSeconds": null
+        }
       }
     },
     {
@@ -329,7 +413,10 @@
         "episodeId": "394-72_s10_p8529"
       },
       "expected": {
-        "ok": "Title"
+        "ok": {
+          "title": "Title",
+          "durationSeconds": null
+        }
       }
     },
     {

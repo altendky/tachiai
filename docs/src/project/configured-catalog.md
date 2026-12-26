@@ -195,10 +195,10 @@ in place of the span:
 - **Saving.** A length read this way is saved with its item in a separate
   locked write that only fills a missing length; it never recreates a removed
   item or changes order, metadata or quality.
-- **Refresh metadata** replaces the listed metadata, including the span, and
-  keeps a saved real length. A refresh that reads no span, such as an ABEMA
-  episode's or slot's, which reads only the title, keeps the saved span
-  ([#1983](https://github.com/altendky/tachiai/issues/1983)). A broadcast
+- **Refresh metadata** replaces the listed metadata it read, including the
+  span, and keeps a saved real length. A span the refresh did not read is
+  kept ([#1983](https://github.com/altendky/tachiai/issues/1983),
+  [#1990](https://github.com/altendky/tachiai/issues/1990)). A broadcast
   still without a real length is asked again.
 
 The length is display metadata only, as whole seconds; it is never used for
@@ -211,9 +211,17 @@ for an existing configured item when its provider advertises refresh access.
 It refreshes that item's exact public resource through the instance-bound adapter;
 it does not repeat Add or change provider favorites. Metadata, availability and
 the optional Scheduled date can change, while local UUID, current order, quality
-defaults and feed bindings remain intact. A Scheduled date or span the refresh
-does not read is kept as saved. A configured broadcast's saved real
-replay length is kept ([above](#replay-lengths-of-configured-broadcasts)).
+defaults and feed bindings remain intact. One shared model function,
+`stream_merge_read`, merges every refresh
+([#1990](https://github.com/altendky/tachiai/issues/1990)). The refresh names
+the fields it did not read (availability, Scheduled date, span), and those keep
+their saved values. Every other field takes the refresh's value, including none
+when the provider now states none, so a Twitch Scheduled date that has gone
+away is cleared. An ABEMA episode or slot refresh reads the title and, when
+ABEMA states one, the length: an episode's `info.duration` or a slot's
+`endAt` − `startAt`. It never reads availability or a Scheduled date. A
+configured broadcast's saved real replay length is kept
+([above](#replay-lengths-of-configured-broadcasts)).
 Unavailable items remain configured.
 There is no automatic polling or refresh-all operation.
 

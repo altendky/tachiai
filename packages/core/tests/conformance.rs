@@ -1212,8 +1212,9 @@ functions! {
     abema_slot_authority_check(authority, same_scope, wall, elapsed);
     abema_slot_authority_select(authority, selected, same_scope, wall, elapsed);
     abema_slot_available_until(authority, source_expires_at_ms);
-    abema_program_title(body_text, episode_id) -> Result;
-    abema_slot_title(body_text, channel_id, slot_id) -> Result;
+    abema_program_metadata(body_text, episode_id) -> Result;
+    abema_slot_metadata(body_text, channel_id, slot_id) -> Result;
+    abema_refreshed_unread(metadata);
     abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);

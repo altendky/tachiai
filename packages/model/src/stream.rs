@@ -66,6 +66,16 @@ impl Availability {
     }
 }
 
+/// A stream field a metadata read can leave unread (#1990). Every read
+/// reads the title.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StreamField {
+    Availability,
+    ScheduledStart,
+    Duration,
+}
+
 /// One configured stream.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -356,31 +366,21 @@ impl StreamList {
         next.checked()
     }
 
-    /// Replaces a stream's catalog metadata (title, availability, start and
-    /// listed duration) from `entry`, which must have the same ID and
-    /// resource. A known start, listed duration and replay length are each
-    /// kept unless `entry` has one; the quality preference and unknown fields
-    /// are kept.
-    pub fn refresh(&self, entry: ConfiguredStream) -> Result<Self, ModelError> {
+    /// Merges a newer read of a stream's metadata (`entry`, with the same ID
+    /// and resource) into it by [`merge_read`]; `unread` names the fields the
+    /// read did not read.
+    pub fn refresh(
+        &self,
+        entry: ConfiguredStream,
+        unread: &[StreamField],
+    ) -> Result<Self, ModelError> {
         let position = self.position(&entry.id)?;
         let mut next = self.clone();
         let existing = &mut next.streams[position];
         if existing.resource != entry.resource {
             return Err(ModelError::new("resource", Reason::NotFound));
         }
-        existing.title = entry.title;
-        existing.availability = entry.availability;
-        // A refresh that reads only a title (an ABEMA episode or slot) keeps
-        // the known start and length (#1983).
-        if entry.scheduled_start_ms.is_some() {
-            existing.scheduled_start_ms = entry.scheduled_start_ms;
-        }
-        if entry.duration_seconds.is_some() {
-            existing.duration_seconds = entry.duration_seconds;
-        }
-        if entry.replay_length_seconds.is_some() {
-            existing.replay_length_seconds = entry.replay_length_seconds;
-        }
+        *existing = merge_read(existing, &entry, unread);
         next.checked()
     }
 
@@ -554,15 +554,66 @@ pub fn stream_list_move(
     Ok(list.move_by(&id, delta)?)
 }
 
-/// Replaces a stream's catalog metadata from `entry` (same ID and resource),
-/// keeping its quality, and a known scheduled start, length and replay
-/// length unless `entry` has one (#1983).
+/// The one rule for merging a newer read of a stream's metadata into the
+/// stored stream (#1988, #1990), so that changing it changes every caller:
+///
+/// - The title is always the read's.
+/// - Availability, the scheduled start and the listed duration are each the
+///   read's, including none when the read found none, unless `unread` names
+///   it; an unread field keeps the stored value.
+/// - Metadata reads never read a real replay length: the stored one is kept
+///   unless `read` carries one.
+/// - The ID, resource, quality preference and unknown fields are the
+///   stored stream's.
+pub fn merge_read(
+    stored: &ConfiguredStream,
+    read: &ConfiguredStream,
+    unread: &[StreamField],
+) -> ConfiguredStream {
+    let kept = |field: StreamField| unread.contains(&field);
+    ConfiguredStream {
+        title: read.title.clone(),
+        availability: if kept(StreamField::Availability) {
+            stored.availability
+        } else {
+            read.availability
+        },
+        scheduled_start_ms: if kept(StreamField::ScheduledStart) {
+            stored.scheduled_start_ms
+        } else {
+            read.scheduled_start_ms
+        },
+        duration_seconds: if kept(StreamField::Duration) {
+            stored.duration_seconds
+        } else {
+            read.duration_seconds
+        },
+        replay_length_seconds: read.replay_length_seconds.or(stored.replay_length_seconds),
+        ..stored.clone()
+    }
+}
+
+/// [`merge_read`]: the stored stream with a newer read of its metadata
+/// merged in.
+#[export]
+pub fn stream_merge_read(
+    stored: ConfiguredStream,
+    read: ConfiguredStream,
+    unread: Vec<StreamField>,
+) -> ConfiguredStream {
+    merge_read(&stored, &read, &unread)
+}
+
+/// Merges a newer read of a stream's metadata (`entry`, same ID and
+/// resource) into the list by [`merge_read`]; `unread` names the fields the
+/// read did not read.
 #[export]
 pub fn stream_list_refresh(
     list: StreamList,
     entry: ConfiguredStream,
+    unread: Vec<StreamField>,
 ) -> Result<StreamList, RecordError> {
-    Ok(list.refresh(entry)?)
+    Ok(list.refresh(entry, &unread)?)
 }
 
 /// Sets a stream's quality preference.

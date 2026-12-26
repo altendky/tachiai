@@ -42,7 +42,8 @@ crate::functions! {
     stream_list_reorder(plain list, plain order) -> plain or error;
     stream_list_reorder_shown(plain list, plain order) -> plain or error;
     stream_list_move(plain list, plain id, plain delta) -> plain or error;
-    stream_list_refresh(plain list, plain entry) -> plain or error;
+    stream_list_refresh(plain list, plain entry, plain unread) -> plain or error;
+    stream_merge_read(plain stored, plain read, plain unread) -> plain;
     stream_list_set_quality(plain list, plain id, plain quality) -> plain or error;
     stream_list_record_replay_lengths(plain list, plain lengths) -> plain;
     stream_lists_id_problem(plain lists) -> plain;

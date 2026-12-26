@@ -168,7 +168,8 @@ class BoundAbemaRouteTest {
         for (fatal in listOf(false, true)) for (failed in listOf(false, true)) {
             val network = Egress(); val preparation = RoutePreparation()
             val backend = Backend(invalidPort = !fatal, fatalPort = fatal, failClose = failed)
-            assertThrows(if (fatal) AssertionError::class.java else IOException::class.java) {
+            val expected: Class<out Throwable> = if (fatal) AssertionError::class.java else IOException::class.java
+            assertThrows(expected) {
                 RouteSession.createBoundAbemaApprovalBrowser(null, network, preparation, createBackend = { _, _ -> backend })
             }
             assertEquals(1, backend.closes)

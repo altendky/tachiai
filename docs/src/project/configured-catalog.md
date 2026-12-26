@@ -196,7 +196,10 @@ in place of the span:
   locked write that only fills a missing length; it never recreates a removed
   item or changes order, metadata or quality.
 - **Refresh metadata** replaces the listed metadata, including the span, and
-  keeps a saved real length. A broadcast still without one is asked again.
+  keeps a saved real length. A refresh that reads no span, such as an ABEMA
+  episode's or slot's, which reads only the title, keeps the saved span
+  ([#1983](https://github.com/altendky/tachiai/issues/1983)). A broadcast
+  still without a real length is asked again.
 
 The length is display metadata only, as whole seconds; it is never used for
 playback, alignment or seeking, and no manifest, URL or token is saved.
@@ -208,7 +211,8 @@ for an existing configured item when its provider advertises refresh access.
 It refreshes that item's exact public resource through the instance-bound adapter;
 it does not repeat Add or change provider favorites. Metadata, availability and
 the optional Scheduled date can change, while local UUID, current order, quality
-defaults and feed bindings remain intact. A configured broadcast's saved real
+defaults and feed bindings remain intact. A Scheduled date or span the refresh
+does not read is kept as saved. A configured broadcast's saved real
 replay length is kept ([above](#replay-lengths-of-configured-broadcasts)).
 Unavailable items remain configured.
 There is no automatic polling or refresh-all operation.

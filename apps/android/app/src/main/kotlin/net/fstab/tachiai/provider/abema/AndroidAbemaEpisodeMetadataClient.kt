@@ -16,6 +16,8 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.AbemaRefreshedMetadata
+import net.fstab.tachiai.core.abemaRefreshedUnread
 import net.fstab.tachiai.core.catalogRetryAtMs
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
@@ -94,7 +96,7 @@ internal class AndroidAbemaEpisodeMetadataClient private constructor(
                     else AbemaSlotMetadataIpc.fields(message.data) }.getOrNull() ?: return
                 val value = if (slotRequest == null) AbemaEpisodeMetadataIpc.decodeResult(fields) ?: return
                     else AbemaSlotMetadataIpc.decodeResult(fields, slotRequest.slot)?.let {
-                        AbemaEpisodeMetadataIpc.Result(it.nonce, it.outcome, it.slotId, it.title)
+                        AbemaEpisodeMetadataIpc.Result(it.nonce, it.outcome, it.slotId, it.title, it.durationSeconds)
                     } ?: return
                 operation.accept(value)
             }
@@ -172,7 +174,11 @@ internal class AndroidAbemaEpisodeMetadataClient private constructor(
             val result = operation.workerResult(canRequest) { isCurrent(operation) }
                 ?: return CatalogResult.Failure(CatalogFailure.TEMPORARY)
             return when (result.outcome) {
-                "OK" -> CatalogResult.Value(CatalogEntry(resource, checkNotNull(result.title)))
+                "OK" -> {
+                    val metadata = AbemaRefreshedMetadata(checkNotNull(result.title), result.durationSeconds)
+                    CatalogResult.Value(CatalogEntry(resource, metadata.title, durationSeconds = metadata.durationSeconds,
+                        unread = abemaRefreshedUnread(metadata)))
+                }
                 "NOT_FOUND" -> CatalogResult.Failure(CatalogFailure.NOT_FOUND)
                 // ABEMA states no retry time here: the shared core's fallback (#991).
                 "RATE_LIMITED" -> CatalogResult.Failure(CatalogFailure.RATE_LIMITED, catalogRetryAtMs(null, System.currentTimeMillis()))

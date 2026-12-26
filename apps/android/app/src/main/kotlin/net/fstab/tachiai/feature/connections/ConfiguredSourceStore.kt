@@ -4,7 +4,9 @@ import android.content.Context
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.UUID
+import net.fstab.tachiai.core.FindStreamsField
 import net.fstab.tachiai.model.Service
+import net.fstab.tachiai.model.StreamField
 import net.fstab.tachiai.model.StreamList
 import net.fstab.tachiai.model.StreamReplayLength
 import net.fstab.tachiai.model.isResourceKind
@@ -101,15 +103,18 @@ internal class ConfiguredSourceStore(
         streamListMove(list, id, delta.toLong())
     }
 
-    fun refresh(id: String, entry: CatalogEntry, legacy: () -> List<ConfiguredSource>) = refresh(id, entry, null, legacy)
-    // A known real replay length is kept unless a newer one is given.
-    fun refresh(id: String, entry: CatalogEntry, replayLengthSeconds: Long?,
+    fun refresh(id: String, entry: CatalogEntry, legacy: () -> List<ConfiguredSource>) =
+        refresh(id, entry, entry.unread, null, legacy)
+    // Merged by the shared model's rule (#1990): the fields the refresh did
+    // not read, and a known real replay length unless a newer one is given,
+    // are kept.
+    fun refresh(id: String, entry: CatalogEntry, unread: List<FindStreamsField>, replayLengthSeconds: Long?,
         legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->
         val existing = list.streams.single { it.id == id }
         streamListRefresh(list, existing.copy(resource = entry.resource.model(), title = entry.title,
             availability = entry.availability.model(),
             scheduledStartMs = entry.scheduledStartEpochMs, durationSeconds = entry.durationSeconds,
-            replayLengthSeconds = replayLengthSeconds))
+            replayLengthSeconds = replayLengthSeconds), unread.map { StreamField.valueOf(it.name) })
     }
 
     // Saves real replay lengths read for configured broadcasts lacking one,

@@ -2,6 +2,7 @@ package net.fstab.tachiai.provider.abema
 
 import android.os.Bundle
 import net.fstab.tachiai.presentation.validProviderInstanceId
+import net.fstab.tachiai.provider.catalog.MAX_CATALOG_DURATION_SECONDS
 
 // Private same-UID Messenger protocol. Only these bounded primitive fields
 // cross processes; never a profile, URL, grant, arbitrary Parcelable or body.
@@ -19,7 +20,9 @@ internal object AbemaEpisodeMetadataIpc {
         val ownerProof: String, val deadline: Long) {
         override fun toString() = "AbemaEpisodeStart(redacted)"
     }
-    class Result(val nonce: String, val outcome: String, val id: String? = null, val title: String? = null) {
+    // `duration`: the listed length a refresh read, when it read one (#1990).
+    class Result(val nonce: String, val outcome: String, val id: String? = null, val title: String? = null,
+        val durationSeconds: Long? = null) {
         override fun toString() = "AbemaEpisodeResult(redacted)"
     }
     fun validNonce(value: String) = value.matches(Regex("[a-f0-9]{32}"))
@@ -41,15 +44,24 @@ internal object AbemaEpisodeMetadataIpc {
         val outcome = fields["outcome"] as? String ?: return null
         if (!validNonce(nonce) || outcome !in setOf("OK", "TEMPORARY", "NOT_FOUND", "RATE_LIMITED", "NOT_VERIFIED")) return null
         if (outcome != "OK") return if (fields.keys == setOf("nonce", "outcome")) Result(nonce, outcome) else null
-        if (fields.keys != setOf("nonce", "outcome", "id", "title")) return null
+        if (fields.keys != setOf("nonce", "outcome", "id", "title") &&
+            fields.keys != setOf("nonce", "outcome", "id", "title", "duration")) return null
         val id = fields["id"] as? String ?: return null
         val title = fields["title"] as? String ?: return null
+        val duration = durationField(fields) ?: return null
         if (!AbemaMetadataRuntimePolicy.validEpisodeId(id) || !safeAbemaSeriesText(title)) return null
-        return Result(nonce, outcome, id, title)
+        return Result(nonce, outcome, id, title, duration.value)
+    }
+    // An absent duration, or one of 1 second to 7 days; null when refused.
+    class Duration(val value: Long?)
+    fun durationField(fields: Map<String, Any?>): Duration? {
+        if ("duration" !in fields) return Duration(null)
+        val seconds = fields["duration"] as? Long ?: return null
+        return Duration(seconds.takeIf { it in 1..MAX_CATALOG_DURATION_SECONDS } ?: return null)
     }
     @Suppress("DEPRECATION")
     fun fields(bundle: Bundle): Map<String, Any?>? = runCatching {
-        if (bundle.size() > 5) return null
+        if (bundle.size() > 6) return null
         bundle.keySet().associateWith { bundle.get(it) }.takeIf { values ->
             values.values.all { it is String && it.length <= 256 || it is Long }
         }
@@ -62,6 +74,7 @@ internal object AbemaEpisodeMetadataIpc {
     fun result(value: Result) = Bundle().apply {
         putString("nonce", value.nonce); putString("outcome", value.outcome)
         value.id?.let { putString("id", it) }; value.title?.let { putString("title", it) }
+        value.durationSeconds?.let { putLong("duration", it) }
     }
 }
 

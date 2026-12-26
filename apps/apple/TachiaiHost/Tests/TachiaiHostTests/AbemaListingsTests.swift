@@ -526,6 +526,34 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertEqual(streams.notice, catalogFailureText(notice: catalogFailureNotice(failure: .notFound, retryAtEpochMs: nil)).render())
     }
 
+    /// A refresh saves the length it read, and keeps one it did not read
+    /// (#1990).
+    func testRefreshReadsTheLengthAndKeepsWhatItDidNotRead() async {
+        await page.enter()
+        await settle()
+        await add("https://abema.tv/video/episode/E1")
+        await add("https://abema.tv/channels/sumo/slots/S1")
+        let before = streams.rows!.map(\.details)
+        await abema.set(.program(episodeId: "E1"), #"{"id":"E1","episode":{"title":"Day one"},"info":{"duration":5400}}"#)
+        await abema.set(
+            .slot(slotId: "S1"),
+            #"{"slot":{"id":"S1","channelId":"sumo","title":"Day two","startAt":1700000000,"endAt":1700007200}}"#)
+        for row in streams.rows! {
+            streams.refresh(row.id)
+            await settle()
+        }
+        let read = streams.rows!.map(\.details)
+        XCTAssertNotEqual(read[0], before[0])
+        XCTAssertNotEqual(read[1], before[1])
+        await abema.set(.program(episodeId: "E1"), #"{"id":"E1","episode":{"title":"Day one"}}"#)
+        await abema.set(.slot(slotId: "S1"), #"{"slot":{"id":"S1","channelId":"sumo","title":"Day two"}}"#)
+        for row in streams.rows! {
+            streams.refresh(row.id)
+            await settle()
+        }
+        XCTAssertEqual(streams.rows!.map(\.details), read)
+    }
+
     // MARK: Replay lengths
 
     private func replayable(_ slot: String) -> String {

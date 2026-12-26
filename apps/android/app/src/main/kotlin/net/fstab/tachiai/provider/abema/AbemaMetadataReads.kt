@@ -3,9 +3,10 @@ package net.fstab.tachiai.provider.abema
 import net.fstab.tachiai.core.AbemaSeriesContentKind
 import net.fstab.tachiai.core.AbemaSeriesContents
 import net.fstab.tachiai.core.AbemaSeriesStructure
-import net.fstab.tachiai.core.abemaProgramTitle
+import net.fstab.tachiai.core.abemaProgramMetadata
+import net.fstab.tachiai.core.abemaRefreshedUnread
 import net.fstab.tachiai.core.abemaSearchModules
-import net.fstab.tachiai.core.abemaSlotTitle
+import net.fstab.tachiai.core.abemaSlotMetadata
 import net.fstab.tachiai.core.abemaTimetable
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
@@ -15,15 +16,16 @@ import net.fstab.tachiai.provider.catalog.*
 // web and desktop. Each read is null when the core refuses the answer.
 
 internal fun abemaEpisodeRead(text: String, episodeId: String): CatalogEntry? = runCatching {
-    val title = abemaProgramTitle(text, episodeId)
-    check(AbemaMetadataRuntimePolicy.validEpisodeId(episodeId) && safeAbemaSeriesText(title))
-    CatalogEntry(CatalogResource(ProviderId("abema"), "episode", episodeId, CatalogIntent.VIDEO), title)
+    val metadata = abemaProgramMetadata(text, episodeId)
+    check(AbemaMetadataRuntimePolicy.validEpisodeId(episodeId) && safeAbemaSeriesText(metadata.title))
+    CatalogEntry(CatalogResource(ProviderId("abema"), "episode", episodeId, CatalogIntent.VIDEO), metadata.title,
+        durationSeconds = metadata.durationSeconds, unread = abemaRefreshedUnread(metadata))
 }.getOrNull()
 
 internal fun abemaSlotRead(text: String, slot: AbemaSlotRequest): CatalogEntry? = runCatching {
-    val title = abemaSlotTitle(text, slot.channelId, slot.slotId)
-    check(safeAbemaSeriesText(title))
-    CatalogEntry(slot.resource, title)
+    val metadata = abemaSlotMetadata(text, slot.channelId, slot.slotId)
+    check(safeAbemaSeriesText(metadata.title))
+    CatalogEntry(slot.resource, metadata.title, durationSeconds = metadata.durationSeconds, unread = abemaRefreshedUnread(metadata))
 }.getOrNull()
 
 internal fun abemaScheduleRead(text: String, request: AbemaScheduleRequest): AbemaScheduleSnapshot? = runCatching {

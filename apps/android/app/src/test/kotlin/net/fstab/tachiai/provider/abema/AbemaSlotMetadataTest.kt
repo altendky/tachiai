@@ -119,6 +119,10 @@ class AbemaSlotMetadataTest {
         assertNull(AbemaSlotMetadataIpc.decodeResult(success, AbemaSlotRequest("other", "slot-A")))
         assertNull(AbemaSlotMetadataIpc.decodeResult(success + ("outcome" to "TEMPORARY"), start.slot))
         assertNull(AbemaSlotMetadataIpc.decodeResult(success + ("title" to "\u202eprivate"), start.slot))
+        // A refresh's slot span (#1990): absent, or 1 second to 7 days.
+        assertEquals(7200L, AbemaSlotMetadataIpc.decodeResult(success + ("duration" to 7200L), start.slot)?.durationSeconds)
+        assertNull(AbemaSlotMetadataIpc.decodeResult(success + ("duration" to 0L), start.slot))
+        assertNull(AbemaSlotMetadataIpc.decodeResult(success + ("duration" to 604_801L), start.slot))
     }
     @Test fun sharedClientFinalProtectedReadCannotOverrideCancelCloseForegroundOrExpiry() {
         for (mode in 0..3) {

@@ -1,6 +1,6 @@
 {
   "function": "stream_list_refresh",
-  "description": "Refreshing metadata keeps quality and a known replay length unless a new one is given.",
+  "description": "Refreshing metadata keeps quality, and a known scheduled start, length and replay length unless a new one is given.",
   "cases": [
     {
       "name": "keep replay and quality",
@@ -108,7 +108,7 @@
               },
               "title": "New title",
               "availability": "expired",
-              "scheduledStartMs": null,
+              "scheduledStartMs": 1700000000000,
               "durationSeconds": 60,
               "replayLengthSeconds": 7100,
               "quality": {
@@ -263,9 +263,319 @@
               },
               "title": "New title",
               "availability": "expired",
-              "scheduledStartMs": null,
+              "scheduledStartMs": 1700000000000,
               "durationSeconds": 60,
               "replayLengthSeconds": 7000,
+              "quality": {
+                "video": {
+                  "codec": {
+                    "kind": "hevc"
+                  },
+                  "bitrateBps": null,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "audio": {
+                  "codec": {
+                    "kind": "aac"
+                  },
+                  "bitrateBps": 128000,
+                  "channelCount": 2,
+                  "sampleRateHz": 48000
+                }
+              },
+              "extra": []
+            },
+            {
+              "id": "5b1d7c0a-2e3f-4a5b-9c6d-7e8f9a0b1c2d",
+              "resource": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8529",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "Day 12",
+              "availability": "unknown",
+              "scheduledStartMs": null,
+              "durationSeconds": null,
+              "replayLengthSeconds": null,
+              "quality": {
+                "video": null,
+                "audio": null
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "keep a known start and length",
+      "input": {
+        "list": {
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "provider": {
+            "kind": "abema"
+          },
+          "streams": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "resource": {
+                "kind": "slot",
+                "identity": "abema-sumo/abc123",
+                "intent": {
+                  "kind": "broadcast"
+                }
+              },
+              "title": "大相撲 十一月場所",
+              "availability": "available",
+              "scheduledStartMs": 1700000000000,
+              "durationSeconds": 7200,
+              "replayLengthSeconds": 7100,
+              "quality": {
+                "video": {
+                  "codec": {
+                    "kind": "hevc"
+                  },
+                  "bitrateBps": null,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "audio": {
+                  "codec": {
+                    "kind": "aac"
+                  },
+                  "bitrateBps": 128000,
+                  "channelCount": 2,
+                  "sampleRateHz": 48000
+                }
+              },
+              "extra": []
+            },
+            {
+              "id": "5b1d7c0a-2e3f-4a5b-9c6d-7e8f9a0b1c2d",
+              "resource": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8529",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "Day 12",
+              "availability": "unknown",
+              "scheduledStartMs": null,
+              "durationSeconds": null,
+              "replayLengthSeconds": null,
+              "quality": {
+                "video": null,
+                "audio": null
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "entry": {
+          "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "New title",
+          "availability": "expired",
+          "scheduledStartMs": null,
+          "durationSeconds": null,
+          "replayLengthSeconds": null,
+          "quality": {
+            "video": null,
+            "audio": null
+          },
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": {
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "provider": {
+            "kind": "abema"
+          },
+          "streams": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "resource": {
+                "kind": "slot",
+                "identity": "abema-sumo/abc123",
+                "intent": {
+                  "kind": "broadcast"
+                }
+              },
+              "title": "New title",
+              "availability": "expired",
+              "scheduledStartMs": 1700000000000,
+              "durationSeconds": 7200,
+              "replayLengthSeconds": 7100,
+              "quality": {
+                "video": {
+                  "codec": {
+                    "kind": "hevc"
+                  },
+                  "bitrateBps": null,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "audio": {
+                  "codec": {
+                    "kind": "aac"
+                  },
+                  "bitrateBps": 128000,
+                  "channelCount": 2,
+                  "sampleRateHz": 48000
+                }
+              },
+              "extra": []
+            },
+            {
+              "id": "5b1d7c0a-2e3f-4a5b-9c6d-7e8f9a0b1c2d",
+              "resource": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8529",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "Day 12",
+              "availability": "unknown",
+              "scheduledStartMs": null,
+              "durationSeconds": null,
+              "replayLengthSeconds": null,
+              "quality": {
+                "video": null,
+                "audio": null
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "newer start and length",
+      "input": {
+        "list": {
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "provider": {
+            "kind": "abema"
+          },
+          "streams": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "resource": {
+                "kind": "slot",
+                "identity": "abema-sumo/abc123",
+                "intent": {
+                  "kind": "broadcast"
+                }
+              },
+              "title": "大相撲 十一月場所",
+              "availability": "available",
+              "scheduledStartMs": 1700000000000,
+              "durationSeconds": 7200,
+              "replayLengthSeconds": 7100,
+              "quality": {
+                "video": {
+                  "codec": {
+                    "kind": "hevc"
+                  },
+                  "bitrateBps": null,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "audio": {
+                  "codec": {
+                    "kind": "aac"
+                  },
+                  "bitrateBps": 128000,
+                  "channelCount": 2,
+                  "sampleRateHz": 48000
+                }
+              },
+              "extra": []
+            },
+            {
+              "id": "5b1d7c0a-2e3f-4a5b-9c6d-7e8f9a0b1c2d",
+              "resource": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8529",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "Day 12",
+              "availability": "unknown",
+              "scheduledStartMs": null,
+              "durationSeconds": null,
+              "replayLengthSeconds": null,
+              "quality": {
+                "video": null,
+                "audio": null
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "entry": {
+          "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "New title",
+          "availability": "expired",
+          "scheduledStartMs": 1700003600000,
+          "durationSeconds": 3600,
+          "replayLengthSeconds": null,
+          "quality": {
+            "video": null,
+            "audio": null
+          },
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": {
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "provider": {
+            "kind": "abema"
+          },
+          "streams": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "resource": {
+                "kind": "slot",
+                "identity": "abema-sumo/abc123",
+                "intent": {
+                  "kind": "broadcast"
+                }
+              },
+              "title": "New title",
+              "availability": "expired",
+              "scheduledStartMs": 1700003600000,
+              "durationSeconds": 3600,
+              "replayLengthSeconds": 7100,
               "quality": {
                 "video": {
                   "codec": {

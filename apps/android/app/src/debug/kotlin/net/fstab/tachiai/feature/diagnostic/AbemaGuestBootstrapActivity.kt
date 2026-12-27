@@ -208,7 +208,7 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
         approval.removeAllViews()
         text("Before opening the link: the browser or ABEMA app that approves probably needs its own Japan connection, " +
             "and should already be signed in to the ABEMA account you want to try. This device's saved route is not used by its browser. " +
-            "Approving lets this one temporary trial sign in as that account.")
+            "Approving lets this one temporary trial sign in as that account and renew it once with the cookies ABEMA sets, kept only in memory.")
         text("Scan with the phone that will approve:")
         val qr = abemaDeviceLinkQr(challenge.verificationUri)
         val pixels = IntArray(qr.width * qr.height) { if (qr[it % qr.width, it / qr.width]) Color.BLACK else Color.WHITE }

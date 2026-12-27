@@ -1,0 +1,115 @@
+{
+  "function": "abema_device_link_cookies",
+  "description": "The cookies an ABEMA answer set, without their values (#1989).",
+  "cases": [
+    {
+      "name": "names and attributes (30 days is longer than under a month)",
+      "input": {
+        "setCookie": [
+          "CANARY-a=CANARY-value-1; Path=/api/auth; Domain=.abema.tv; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax",
+          "CANARY-b=CANARY-value-2; Path=/api/auth/oauth; HttpOnly",
+          "CANARY-c=CANARY-value-3; Domain=example.com; Path=/",
+          "CANARY-d=CANARY-value-4; Max-Age=0; Path=/",
+          "CANARY-e=CANARY-value-5",
+          "CANARY-f=CANARY-value-6; path=/; expires=Wed, 01 Jan 2031 00:00:00 GMT"
+        ]
+      },
+      "expected": [
+        {
+          "name": "CANARY-a",
+          "httpOnly": true,
+          "secure": true,
+          "sameSite": "Lax",
+          "domain": ".abema.tv",
+          "path": "/api/auth",
+          "maxAge": "longer",
+          "expires": false,
+          "renewal": true
+        },
+        {
+          "name": "CANARY-b",
+          "httpOnly": true,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": "/api/auth/oauth",
+          "maxAge": null,
+          "expires": false,
+          "renewal": false
+        },
+        {
+          "name": "CANARY-c",
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": "example.com",
+          "path": "/",
+          "maxAge": null,
+          "expires": false,
+          "renewal": false
+        },
+        {
+          "name": "CANARY-d",
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": "/",
+          "maxAge": "expired",
+          "expires": false,
+          "renewal": false
+        },
+        {
+          "name": "CANARY-e",
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": null,
+          "maxAge": null,
+          "expires": false,
+          "renewal": false
+        },
+        {
+          "name": "CANARY-f",
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": "/",
+          "maxAge": null,
+          "expires": true,
+          "renewal": true
+        }
+      ]
+    },
+    {
+      "name": "no cookies",
+      "input": {
+        "setCookie": []
+      },
+      "expected": []
+    },
+    {
+      "name": "a header without a name",
+      "input": {
+        "setCookie": [
+          "=CANARY-value; Path=/"
+        ]
+      },
+      "expected": [
+        {
+          "name": null,
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": "/",
+          "maxAge": null,
+          "expires": false,
+          "renewal": false
+        }
+      ]
+    }
+  ]
+}

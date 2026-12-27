@@ -1,0 +1,30 @@
+{
+  "function": "abema_device_link_cookie_header",
+  "description": "The renewal request's Cookie header from an ABEMA answer's cookies (#1989).",
+  "cases": [
+    {
+      "name": "only the cookies for the renewal",
+      "input": {
+        "setCookie": [
+          "CANARY-a=CANARY-value-1; Path=/api/auth; Domain=.abema.tv; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax",
+          "CANARY-b=CANARY-value-2; Path=/api/auth/oauth; HttpOnly",
+          "CANARY-c=CANARY-value-3; Domain=example.com; Path=/",
+          "CANARY-d=CANARY-value-4; Max-Age=0; Path=/",
+          "CANARY-e=CANARY-value-5",
+          "CANARY-f=CANARY-value-6; path=/; expires=Wed, 01 Jan 2031 00:00:00 GMT"
+        ]
+      },
+      "expected": "CANARY-a=CANARY-value-1; CANARY-f=CANARY-value-6"
+    },
+    {
+      "name": "none apply",
+      "input": {
+        "setCookie": [
+          "CANARY-b=CANARY-value-2; Path=/api/auth/oauth; HttpOnly",
+          "CANARY-e=CANARY-value-5"
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

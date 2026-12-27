@@ -1050,6 +1050,12 @@ functions! {
     abema_device_link_next(requested_ms, expires_in, now_ms, unanswered);
     abema_device_link_answer(status, body, guest_id, now_ms);
     reveal_abema_device_link_value(body, guest_id, now_ms, field) -> Result;
+    abema_device_link_same_device(guest_bearer, guest_id, approved, now_ms);
+    abema_device_link_renewal_url();
+    abema_device_link_renewal_body(approved, guest_id, now_ms) -> Result;
+    abema_device_link_cookies(set_cookie);
+    abema_device_link_cookie_header(set_cookie);
+    abema_device_link_renewal(status, body, approved, guest_id, now_ms);
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);

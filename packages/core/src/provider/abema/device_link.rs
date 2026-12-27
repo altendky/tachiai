@@ -2,12 +2,20 @@
 //! trial (#196): when to ask for the token, what each answer shows and
 //! whether the grant is one the email sign-in would accept.
 //!
-//! The host sends the requests and keeps the device code, bearers and IDs in
-//! memory. Everything returned but `reveal_abema_device_link_value` is a
-//! closed word, a flag or a count; provider text and field names never leave.
+//! The host sends the requests and keeps the device code, bearers, cookies
+//! and IDs in memory. Everything returned but `reveal_abema_device_link_value`,
+//! the renewal request's body and its `Cookie` header is a closed word, a
+//! flag, a count or a cookie's name and attributes; provider text, field
+//! names and cookie values never leave.
+//!
+//! After an approval the trial tries one renewal as ABEMA's web client does
+//! it (#1989): `POST /api/auth/accessToken` with the bearer's device ID and
+//! the cookies the approved answer set, without the bearer.
 
 use super::AbemaAccountError::{self, Expired, Refused};
-use super::account::{abema_bearer_device_id, abema_bearer_expiry_ms, account_id, object};
+use super::account::{
+    abema_bearer_device_id, abema_bearer_expiry_ms, account_id, object, printable,
+};
 use super::guest::{AbemaDeviceTokenRefusal, AbemaGuestField, abema_device_token_refusal};
 use crate::export;
 use crate::provider::strict::Strict;
@@ -20,6 +28,17 @@ const MAX_UNANSWERED: i32 = 3;
 /// The longest token answer read.
 const ANSWER_BYTES: usize = 65536;
 const HOUR_MS: i64 = 3_600_000;
+/// ABEMA's web client's bearer renewal.
+const RENEWAL_URL: &str = "https://abema.tv/api/auth/accessToken";
+const RENEWAL_PATH: &str = "/api/auth/accessToken";
+/// The default cookie path of the device-token answer
+/// (`/api/auth/oauth/device/token`), RFC 6265 section 5.1.4.
+const TOKEN_DEFAULT_PATH: &str = "/api/auth/oauth/device";
+/// The most `Set-Cookie` headers and bytes of each that are read.
+const MAX_COOKIES: usize = 32;
+const COOKIE_BYTES: usize = 8192;
+/// The longest attribute value reported.
+const ATTRIBUTE_CHARS: usize = 64;
 
 /// What a waiting device authorization does next.
 #[export]
@@ -153,8 +172,20 @@ fn accepted<'a>(
     Ok((user, bearer, expires))
 }
 
-fn grant(value: &Strict, guest_id: &str, now_ms: i64) -> AbemaDeviceLinkGrant {
+fn lifetime(expiry: Result<i64, AbemaAccountError>, now_ms: i64) -> AbemaDeviceLinkLifetime {
     use AbemaDeviceLinkLifetime as Lifetime;
+    match expiry.map(|expires| expires - now_ms) {
+        Err(Expired) => Lifetime::Expired,
+        Err(Refused) => Lifetime::Unreadable,
+        Ok(left) if left <= 0 => Lifetime::Expired,
+        Ok(left) if left < HOUR_MS => Lifetime::UnderHour,
+        Ok(left) if left < 24 * HOUR_MS => Lifetime::UnderDay,
+        Ok(left) if left < 30 * 24 * HOUR_MS => Lifetime::UnderMonth,
+        Ok(_) => Lifetime::Longer,
+    }
+}
+
+fn grant(value: &Strict, guest_id: &str, now_ms: i64) -> AbemaDeviceLinkGrant {
     let user = filled(value, "user_id");
     let bearer = filled(value, "access_token");
     let expiry = match (user, bearer) {
@@ -184,14 +215,7 @@ fn grant(value: &Strict, guest_id: &str, now_ms: i64) -> AbemaDeviceLinkGrant {
         expires_in: value.get("expires_in").is_some(),
         // At most 4096 values are read.
         other_fields: others as i32,
-        lifetime: match expiry.map(|expires| expires - now_ms) {
-            Err(Expired) => Lifetime::Expired,
-            Err(Refused) => Lifetime::Unreadable,
-            Ok(left) if left < HOUR_MS => Lifetime::UnderHour,
-            Ok(left) if left < 24 * HOUR_MS => Lifetime::UnderDay,
-            Ok(left) if left < 30 * 24 * HOUR_MS => Lifetime::UnderMonth,
-            Ok(_) => Lifetime::Longer,
-        },
+        lifetime: lifetime(expiry, now_ms),
         guest: user == Some(guest_id),
         accepted: accepted.is_ok(),
         playback_device: accepted.is_ok_and(|(user, bearer, expires)| {
@@ -252,4 +276,253 @@ pub fn reveal_abema_device_link_value(
         AbemaGuestField::AccessToken => bearer,
     }
     .to_owned())
+}
+
+/// The device ID an accepted approved body's bearer names.
+fn approved_device(
+    approved: &str,
+    guest_id: &str,
+    now_ms: i64,
+) -> Option<(String, String, String)> {
+    let value = object(approved, ANSWER_BYTES).ok()?;
+    let (user, bearer, expires) = accepted(&value, guest_id, now_ms).ok()?;
+    let device =
+        abema_bearer_device_id(bearer.to_owned(), user.to_owned(), expires, now_ms).ok()?;
+    Some((user.to_owned(), bearer.to_owned(), device))
+}
+
+/// Whether an accepted approved body's bearer names the same device as the
+/// guest's bearer `guest_bearer` for `guest_id`; false when either is unreadable.
+#[export]
+pub fn abema_device_link_same_device(
+    guest_bearer: String,
+    guest_id: String,
+    approved: String,
+    now_ms: i64,
+) -> bool {
+    let guest = abema_bearer_expiry_ms(guest_bearer.clone(), guest_id.clone(), now_ms).and_then(
+        |expires| abema_bearer_device_id(guest_bearer, guest_id.clone(), expires, now_ms),
+    );
+    match (guest, approved_device(&approved, &guest_id, now_ms)) {
+        (Ok(guest), Some((_, _, device))) => guest == device,
+        _ => false,
+    }
+}
+
+/// The renewal request's URL.
+#[export]
+pub fn abema_device_link_renewal_url() -> String {
+    RENEWAL_URL.to_owned()
+}
+
+/// The renewal request's JSON body (secret), naming the device of an
+/// accepted approved body's bearer; refused otherwise.
+#[export]
+pub fn abema_device_link_renewal_body(
+    approved: String,
+    guest_id: String,
+    now_ms: i64,
+) -> Result<String, AbemaAccountError> {
+    let (_, _, device) = approved_device(&approved, &guest_id, now_ms).ok_or(Refused)?;
+    if !printable(&device, 1, 256) || device.contains(['"', '\\']) {
+        return Err(Refused);
+    }
+    Ok(format!("{{\"device_id\":\"{device}\"}}"))
+}
+
+/// A cookie an answer set, without its value.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaDeviceLinkCookie {
+    /// The name, when it is 1 to 64 printable characters without `=`.
+    pub name: Option<String>,
+    pub http_only: bool,
+    pub secure: bool,
+    /// `SameSite`, `Domain` and `Path`, when present with 1 to 64 printable
+    /// characters.
+    pub same_site: Option<String>,
+    pub domain: Option<String>,
+    pub path: Option<String>,
+    /// `Max-Age` coarsely, when it is an integer.
+    pub max_age: Option<AbemaDeviceLinkLifetime>,
+    /// `Expires` is present; its date is not read.
+    pub expires: bool,
+    /// It would be sent with the renewal request.
+    pub renewal: bool,
+}
+
+struct Cookie<'a> {
+    summary: AbemaDeviceLinkCookie,
+    pair: Option<&'a str>,
+}
+
+fn attribute(value: &str) -> Option<String> {
+    printable(value, 1, ATTRIBUTE_CHARS).then(|| value.to_owned())
+}
+
+fn cookie(header: &str) -> Cookie<'_> {
+    let mut parts = header.split(';');
+    let pair = parts.next().unwrap_or("").trim();
+    let (name, value) = pair.split_once('=').unwrap_or(("", ""));
+    let (name, value) = (name.trim(), value.trim());
+    let name = (printable(name, 1, ATTRIBUTE_CHARS) && !name.contains('=')).then_some(name);
+    let mut summary = AbemaDeviceLinkCookie {
+        name: name.map(str::to_owned),
+        http_only: false,
+        secure: false,
+        same_site: None,
+        domain: None,
+        path: None,
+        max_age: None,
+        expires: false,
+        renewal: false,
+    };
+    let mut path_attribute = None;
+    let mut domain_attribute = None;
+    for part in parts {
+        let (key, value) = part.split_once('=').unwrap_or((part, ""));
+        let (key, value) = (key.trim().to_ascii_lowercase(), value.trim());
+        match key.as_str() {
+            "httponly" => summary.http_only = true,
+            "secure" => summary.secure = true,
+            "samesite" => summary.same_site = attribute(value),
+            "domain" => {
+                summary.domain = attribute(value);
+                domain_attribute = Some(value);
+            }
+            "path" => {
+                summary.path = attribute(value);
+                path_attribute = Some(value);
+            }
+            "max-age" => {
+                summary.max_age = value
+                    .parse::<i64>()
+                    .ok()
+                    .map(|seconds| lifetime(Ok(seconds.saturating_mul(1000)), 0));
+            }
+            "expires" => summary.expires = true,
+            _ => {}
+        }
+    }
+    let domain = domain_attribute.is_none_or(|domain| {
+        let domain = domain.strip_prefix('.').unwrap_or(domain);
+        domain.eq_ignore_ascii_case("abema.tv")
+    });
+    let path = match path_attribute.filter(|path| path.starts_with('/')) {
+        Some(path) => path_matches(path),
+        None => path_matches(TOKEN_DEFAULT_PATH),
+    };
+    let live = summary.max_age != Some(AbemaDeviceLinkLifetime::Expired);
+    let value_valid = value.len() <= COOKIE_BYTES
+        && value
+            .bytes()
+            .all(|byte| (0x21..=0x7E).contains(&byte) && byte != b';');
+    summary.renewal = name.is_some() && value_valid && domain && path && live;
+    Cookie {
+        pair: summary.renewal.then_some(pair),
+        summary,
+    }
+}
+
+/// RFC 6265 section 5.1.4's path-match of the renewal path.
+fn path_matches(path: &str) -> bool {
+    RENEWAL_PATH == path
+        || RENEWAL_PATH.starts_with(path)
+            && (path.ends_with('/') || RENEWAL_PATH[path.len()..].starts_with('/'))
+}
+
+fn cookies(set_cookie: &[String]) -> impl Iterator<Item = Cookie<'_>> {
+    set_cookie
+        .iter()
+        .take(MAX_COOKIES)
+        .filter(|header| header.len() <= COOKIE_BYTES)
+        .map(|header| cookie(header))
+}
+
+/// The cookies an answer's `Set-Cookie` headers set: at most 32 headers of
+/// at most 8 KiB each are read.
+#[export]
+pub fn abema_device_link_cookies(set_cookie: Vec<String>) -> Vec<AbemaDeviceLinkCookie> {
+    cookies(&set_cookie).map(|cookie| cookie.summary).collect()
+}
+
+/// The renewal request's `Cookie` header (secret): the name and value of
+/// each cookie set by `set_cookie` that applies to `abema.tv` and the
+/// renewal path, in order; `None` when there is none.
+#[export]
+pub fn abema_device_link_cookie_header(set_cookie: Vec<String>) -> Option<String> {
+    let pairs: Vec<_> = cookies(&set_cookie)
+        .filter_map(|cookie| cookie.pair)
+        .collect();
+    (!pairs.is_empty()).then(|| pairs.join("; "))
+}
+
+/// What the renewal answered, without its values.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaDeviceLinkRenewal {
+    /// For another status than 200 whose body the host read.
+    pub refusal: Option<AbemaDeviceTokenRefusal>,
+    /// A 200 whose body is an object with a non-empty `access_token`.
+    pub access_token: bool,
+    /// How many other fields that body has.
+    pub other_fields: i32,
+    /// The new bearer names the approved account, with an expiry ahead.
+    pub same_account: bool,
+    /// It names the approved bearer's device.
+    pub same_device: bool,
+    /// It is not the approved bearer.
+    pub fresh: bool,
+    pub lifetime: AbemaDeviceLinkLifetime,
+}
+
+/// Reads the renewal's answer for the approved body `approved` of the guest
+/// `guest_id` at wall time `now_ms`. `body` is `None` when the host did not
+/// read it.
+#[export]
+pub fn abema_device_link_renewal(
+    status: i32,
+    body: Option<String>,
+    approved: String,
+    guest_id: String,
+    now_ms: i64,
+) -> AbemaDeviceLinkRenewal {
+    let mut renewal = AbemaDeviceLinkRenewal {
+        refusal: None,
+        access_token: false,
+        other_fields: 0,
+        same_account: false,
+        same_device: false,
+        fresh: false,
+        lifetime: AbemaDeviceLinkLifetime::Unreadable,
+    };
+    if status != 200 {
+        renewal.refusal = body.map(abema_device_token_refusal);
+        return renewal;
+    }
+    let Some(value) = body.and_then(|body| object(&body, ANSWER_BYTES).ok()) else {
+        return renewal;
+    };
+    renewal.other_fields = value
+        .keys()
+        .iter()
+        .filter(|key| **key != "access_token")
+        .count() as i32;
+    let Some(bearer) = filled(&value, "access_token") else {
+        return renewal;
+    };
+    renewal.access_token = true;
+    let Some((user, approved_bearer, device)) = approved_device(&approved, &guest_id, now_ms)
+    else {
+        return renewal;
+    };
+    let expiry = abema_bearer_expiry_ms(bearer.to_owned(), user.clone(), now_ms);
+    renewal.lifetime = lifetime(expiry, now_ms);
+    renewal.same_account = expiry.is_ok();
+    renewal.same_device = expiry.is_ok_and(|expires| {
+        abema_bearer_device_id(bearer.to_owned(), user, expires, now_ms)
+            .is_ok_and(|named| named == device)
+    });
+    renewal.fresh = bearer != approved_bearer;
+    renewal
 }

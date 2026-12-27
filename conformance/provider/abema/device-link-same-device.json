@@ -1,0 +1,46 @@
+{
+  "function": "abema_device_link_same_device",
+  "description": "Whether an approved ABEMA device-token answer's bearer names the guest's device (#1989).",
+  "cases": [
+    {
+      "name": "same device",
+      "input": {
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "guestId": "guest-1",
+        "approved": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "nowMs": 1700000000000
+      },
+      "expected": true
+    },
+    {
+      "name": "another device",
+      "input": {
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMiJ9.CANARY-signature",
+        "guestId": "guest-1",
+        "approved": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "nowMs": 1700000000000
+      },
+      "expected": false
+    },
+    {
+      "name": "the approved bearer names no device",
+      "input": {
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "guestId": "guest-1",
+        "approved": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMH0.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "nowMs": 1700000000000
+      },
+      "expected": false
+    },
+    {
+      "name": "the guest bearer is not the guest's",
+      "input": {
+        "guestBearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "guestId": "guest-1",
+        "approved": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "nowMs": 1700000000000
+      },
+      "expected": false
+    }
+  ]
+}

@@ -133,6 +133,44 @@ pub fn abema_device_renewal_retryable(renewal: AbemaDeviceRenewal) -> bool {
     renewal == AbemaDeviceRenewal::Temporary
 }
 
+/// A device renewal's answer once the TV has read its `Set-Cookie` headers
+/// (`reveal_abema_device_session_cookie`, `session_kept` when a session
+/// cookie is left to save): a renewed bearer whose answer deleted the
+/// session cookie is signed out, as nothing could renew it again, so the TV
+/// saves none of it and the user signs in again. Any other answer stays.
+#[export]
+pub fn abema_device_renewal_session(
+    renewal: AbemaDeviceRenewal,
+    session_kept: bool,
+) -> AbemaDeviceRenewal {
+    if renewal == AbemaDeviceRenewal::Renewed && !session_kept {
+        AbemaDeviceRenewal::SignedOut
+    } else {
+        renewal
+    }
+}
+
+/// Whether a device session's renewal, saved as soon as ABEMA answered (its
+/// newest cookie may be the only one that still works), is undone when a
+/// later step of verifying it ends the renewal
+/// (`abema_renewal_candidate_verdict`): only when ABEMA refused the renewed
+/// bearer for the account, its profile rejected or naming another account,
+/// or its email unregistered or rejected. An inconclusive check, a failed
+/// request and a step that goes on keep it.
+#[export]
+pub fn abema_device_renewal_undone(step: AbemaRenewalCandidateStep) -> bool {
+    use AbemaAccountCheck as C;
+    use AbemaRenewalCandidateStep as S;
+    matches!(
+        step,
+        S::Profile {
+            check: C::ProfileRejected | C::IdentityMismatch,
+        } | S::Email {
+            check: C::EmailUnregistered | C::EmailRejected,
+        }
+    )
+}
+
 /// One accepted grant: its generation number and when it was accepted and
 /// naturally expires (epoch milliseconds). Public scheduling metadata only.
 #[export]

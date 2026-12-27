@@ -968,6 +968,8 @@ functions! {
     abema_renewal_candidate_verdict(step);
     abema_renewal_method(device_session);
     abema_device_renewal_retryable(renewal);
+    abema_device_renewal_session(renewal, session_kept);
+    abema_device_renewal_undone(step);
     abema_renewal_ledger_decode(#[bytes] document) -> Result;
     abema_renewal_ledger_encode(records) -> Result bytes;
     abema_renewal_ledger_limits();

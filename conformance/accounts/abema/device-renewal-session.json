@@ -1,0 +1,70 @@
+{
+  "function": "abema_device_renewal_session",
+  "description": "A device renewal's answer once its Set-Cookie headers are read (#1989): a renewed bearer whose answer deleted the session cookie is signed out, so nothing of it is saved; any other answer stays.",
+  "cases": [
+    {
+      "name": "renewed, a session cookie kept",
+      "input": {
+        "renewal": "renewed",
+        "sessionKept": true
+      },
+      "expected": "renewed"
+    },
+    {
+      "name": "renewed, the session cookie deleted",
+      "input": {
+        "renewal": "renewed",
+        "sessionKept": false
+      },
+      "expected": "signedOut"
+    },
+    {
+      "name": "signedOut, a session cookie kept",
+      "input": {
+        "renewal": "signedOut",
+        "sessionKept": true
+      },
+      "expected": "signedOut"
+    },
+    {
+      "name": "signedOut, the session cookie deleted",
+      "input": {
+        "renewal": "signedOut",
+        "sessionKept": false
+      },
+      "expected": "signedOut"
+    },
+    {
+      "name": "temporary, a session cookie kept",
+      "input": {
+        "renewal": "temporary",
+        "sessionKept": true
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "temporary, the session cookie deleted",
+      "input": {
+        "renewal": "temporary",
+        "sessionKept": false
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "refused, a session cookie kept",
+      "input": {
+        "renewal": "refused",
+        "sessionKept": true
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "refused, the session cookie deleted",
+      "input": {
+        "renewal": "refused",
+        "sessionKept": false
+      },
+      "expected": "refused"
+    }
+  ]
+}

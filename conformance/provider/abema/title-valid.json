@@ -1,0 +1,142 @@
+{
+  "function": "abema_title_valid",
+  "description": "Whether a text is an ABEMA title (160 UTF-16 units) or name (64) as Android's catalog pages check one (safeAbemaSeriesText, #1554).",
+  "cases": [
+    {
+      "name": "a title",
+      "input": {
+        "text": "Grand Sumo 雪 😀",
+        "kind": "title"
+      },
+      "expected": true
+    },
+    {
+      "name": "a title of 160 units",
+      "input": {
+        "text": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+        "kind": "title"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a title of 161 units",
+      "input": {
+        "text": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "a title of 80 supplementary characters",
+      "input": {
+        "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "kind": "title"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a title of 81 supplementary characters",
+      "input": {
+        "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an empty title",
+      "input": {
+        "text": "",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a title with leading space",
+      "input": {
+        "text": " Title",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a title with a trailing ideographic space",
+      "input": {
+        "text": "Title　",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a title with a trailing information separator",
+      "input": {
+        "text": "Title\u001f",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a title with a control character",
+      "input": {
+        "text": "Ti\ntle",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a title with a BMP format character",
+      "input": {
+        "text": "Ti​tle",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a title with a supplementary format character",
+      "input": {
+        "text": "Ti󠀁tle",
+        "kind": "title"
+      },
+      "expected": false
+    },
+    {
+      "name": "inner spaces are kept",
+      "input": {
+        "text": "Grand  Sumo",
+        "kind": "title"
+      },
+      "expected": true
+    },
+    {
+      "name": "a name of 64 units",
+      "input": {
+        "text": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "kind": "name"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a name of 65 units",
+      "input": {
+        "text": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "kind": "name"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an empty name",
+      "input": {
+        "text": "",
+        "kind": "name"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a name with surrounding space",
+      "input": {
+        "text": "Name ",
+        "kind": "name"
+      },
+      "expected": false
+    }
+  ]
+}

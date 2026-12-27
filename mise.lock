@@ -1386,20 +1386,6 @@ conda_deps = [
     "pthread-stubs-0.4-h7cc23a3_1004@5ccb58a007fe5626d5765256a0c18b6f",
 ]
 
-[[tools."github:CLARATION/Impactor"]]
-version = "2.7.3"
-backend = "github:CLARATION/Impactor"
-specifiers = ["2.7.3"]
-
-[tools."github:CLARATION/Impactor".options]
-asset_pattern = "plumesign-linux-x86_64"
-
-[tools."github:CLARATION/Impactor"."platforms.linux-x64"]
-checksum = "sha256:d7d631d04fd80bf134fef9a7c71f704e9ae92f3d8f7e4895f10de4236acdc177"
-checksum_source = "mise-versions"
-url = "https://github.com/claration/impactor/releases/download/v2.7.3/plumesign-linux-x86_64"
-url_api = "https://api.github.com/repos/claration/impactor/releases/assets/757162155"
-
 [[tools."github:danielpaulus/go-ios"]]
 version = "1.3.2"
 backend = "github:danielpaulus/go-ios"
@@ -1413,6 +1399,52 @@ checksum = "sha256:a55fdb4c507391c0548252e01d1deb6ae3c7fd99cfbce842c6f80569cc125
 checksum_source = "mise-versions"
 url = "https://github.com/danielpaulus/go-ios/releases/download/v1.3.2/go-ios-linux.zip"
 url_api = "https://api.github.com/repos/danielpaulus/go-ios/releases/assets/510375110"
+
+[tools."github:danielpaulus/go-ios"."platforms.linux-x64-musl"]
+checksum = "sha256:a55fdb4c507391c0548252e01d1deb6ae3c7fd99cfbce842c6f80569cc125604"
+checksum_source = "mise-versions"
+url = "https://github.com/danielpaulus/go-ios/releases/download/v1.3.2/go-ios-linux.zip"
+url_api = "https://api.github.com/repos/danielpaulus/go-ios/releases/assets/510375110"
+
+[[tools."github:jkcoxson/netmuxd"]]
+version = "0.4.4"
+backend = "github:jkcoxson/netmuxd"
+specifiers = ["0.4.4"]
+
+[tools."github:jkcoxson/netmuxd".options]
+asset_pattern = "netmuxd-x86_64-unknown-linux-gnu.tar.gz"
+
+[tools."github:jkcoxson/netmuxd"."platforms.linux-x64"]
+checksum = "sha256:1ee72c2fa39b2d92d0c0691765bddbdc8c926b15d1284025a99214aacfe69da8"
+checksum_source = "mise-versions"
+url = "https://github.com/jkcoxson/netmuxd/releases/download/v0.4.4/netmuxd-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/jkcoxson/netmuxd/releases/assets/752202770"
+
+[tools."github:jkcoxson/netmuxd"."platforms.linux-x64-musl"]
+checksum = "sha256:1ee72c2fa39b2d92d0c0691765bddbdc8c926b15d1284025a99214aacfe69da8"
+checksum_source = "mise-versions"
+url = "https://github.com/jkcoxson/netmuxd/releases/download/v0.4.4/netmuxd-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/jkcoxson/netmuxd/releases/assets/752202770"
+
+[[tools."github:xtool-org/xtool"]]
+version = "1.26.0"
+backend = "github:xtool-org/xtool"
+specifiers = ["1.26.0"]
+
+[tools."github:xtool-org/xtool".options]
+asset_pattern = "xtool-x86_64.AppImage"
+
+[tools."github:xtool-org/xtool"."platforms.linux-x64"]
+checksum = "sha256:1db531d39dcc96e18d7365b990f4803b896b20bbb5c2b4c9aac4da860460f26d"
+checksum_source = "mise-versions"
+url = "https://github.com/xtool-org/xtool/releases/download/1.26.0/xtool-x86_64.AppImage"
+url_api = "https://api.github.com/repos/xtool-org/xtool/releases/assets/914865477"
+
+[tools."github:xtool-org/xtool"."platforms.linux-x64-musl"]
+checksum = "sha256:1db531d39dcc96e18d7365b990f4803b896b20bbb5c2b4c9aac4da860460f26d"
+checksum_source = "mise-versions"
+url = "https://github.com/xtool-org/xtool/releases/download/1.26.0/xtool-x86_64.AppImage"
+url_api = "https://api.github.com/repos/xtool-org/xtool/releases/assets/914865477"
 
 [[tools.go]]
 version = "1.27.5"
@@ -1519,6 +1551,12 @@ backend = "pipx:pre-commit"
 specifiers = ["4.7.0"]
 uv = { path = ".mise/locks/pipx-pre-commit/4.7.0", digest = "sha256:d3b6ab6020734a179e44f0de6d12af323110b69f2c06f64c9e0527d3a56d1cc9" }
 
+[[tools."pipx:pymobiledevice3"]]
+version = "11.80.0"
+backend = "pipx:pymobiledevice3"
+specifiers = ["11.80.0"]
+uv = { path = ".mise/locks/pipx-pymobiledevice3/11.80.0", digest = "sha256:041c2d788869870eebbce978b01abfa0fba66078c9a0e8cc6898832ac50f0c94" }
+
 [[tools.python]]
 version = "3.14.11"
 backend = "core:python"
@@ -1565,48 +1603,48 @@ backend = "core:rust"
 specifiers = ["1.100.1"]
 
 [[tools.uv]]
-version = "0.13.14"
+version = "0.14.0"
 backend = "aqua:astral-sh/uv"
-specifiers = ["0.13.14"]
+specifiers = ["0.14.0"]
 
 [tools.uv."platforms.linux-arm64"]
-checksum = "sha256:491d65a789c851fd4c05d7bcd053086bcfd0c949f4bacf80dff267da2d2b16bc"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/860951053"
+checksum = "sha256:8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898257719"
 provenance = "github-attestations"
 
 [tools.uv."platforms.linux-arm64-musl"]
-checksum = "sha256:1ab3f15aa9ab8bb856dc183edd2348e4e0f6ec26733d89e3ebd1de4f4611c66f"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/860951071"
+checksum = "sha256:b2e6fd5c9810c7a510850c23d53b673c46c38cbdf88c20c20a4e2f2fcc6c699c"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898257758"
 provenance = "github-attestations"
 
 [tools.uv."platforms.linux-x64"]
-checksum = "sha256:7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/860951552"
+checksum = "sha256:5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898258101"
 provenance = "github-attestations"
 
 [tools.uv."platforms.linux-x64-musl"]
-checksum = "sha256:9d643b9d7195db774996f9d1eaf6a3ca9e0a48dded21572014cc0b24ef551c26"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/860951594"
+checksum = "sha256:faea6f7a44be208b108a0356a889cad02491e558920276c8622cf8c9d2caca08"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898258131"
 provenance = "github-attestations"
 
 [tools.uv."platforms.macos-arm64"]
-checksum = "sha256:698daab0890891db80485b6f400c1952b322c651f0a2a0213ce933da91e6a368"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/860951007"
+checksum = "sha256:9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898257654"
 provenance = "github-attestations"
 
 [tools.uv."platforms.macos-x64"]
-checksum = "sha256:6d070845aa31c6733cc1e6e1900ffbbbfbaad6069a5a52a6ce5f745f179c9c3b"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/860951469"
+checksum = "sha256:07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898258066"
 provenance = "github-attestations"
 
 [tools.uv."platforms.windows-x64"]
-checksum = "sha256:6590eab7ee7abf178b34ac8213e3b9ecff61c79c04a4f84cc381481cd0269113"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/860951524"
+checksum = "sha256:4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898258082"
 provenance = "github-attestations"

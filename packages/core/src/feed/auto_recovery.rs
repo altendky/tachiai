@@ -7,6 +7,7 @@
 //! Members (the player sessions a feed plays through) are compared by
 //! host-unique ids; requests carry host-unique ids too.
 
+use crate::timing::TimingSample;
 use crate::{TransportExceptionKind, TransportRecord, export};
 
 use super::failure::{
@@ -78,6 +79,43 @@ pub struct FeedPlaybackSample {
     pub decoder_generation: Option<i64>,
 }
 
+/// A feed's player as automatic recovery samples it now, from what the viewer
+/// reads of it. `ended` and `failed` are the player's own; a live feed's clock
+/// is its content's, a replay's its position. Drawn frames are not counted.
+#[export]
+pub fn feed_playback_sample(
+    sample: Option<TimingSample>,
+    ended: bool,
+    failed: bool,
+    now_ms: i64,
+) -> FeedPlaybackSample {
+    FeedPlaybackSample {
+        observed_at_ms: now_ms,
+        sample_age_ms: 0,
+        released: false,
+        activity: match sample {
+            _ if ended => PlayerActivity::Ended,
+            None => PlayerActivity::Idle,
+            Some(sample) if sample.ready => PlayerActivity::Ready,
+            Some(_) => PlayerActivity::Buffering,
+        },
+        playing: sample.is_some_and(|sample| sample.playing),
+        play_when_ready: sample.is_some_and(|sample| sample.play_requested),
+        suppressed: false,
+        error: failed,
+        clock_ms: sample.and_then(|sample| {
+            if sample.live || sample.dynamic {
+                sample.content_time_ms()
+            } else {
+                sample.position_ms.filter(|position| *position >= 0)
+            }
+        }),
+        live_clock: sample.map(|sample| sample.live || sample.dynamic),
+        rendered_frames: None,
+        decoder_generation: None,
+    }
+}
+
 /// Where a media request failed.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -100,8 +138,7 @@ pub enum TransportFailure {
 }
 
 /// A transport failure's underlying exception kind, as far as recovery uses
-/// it. Android maps IO, ROUTE_REFUSED, the TLS kinds and INTERRUPTED_IO; every
-/// other kind is `Other`.
+/// it ([`media_transport_evidence`]).
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransportCause {
@@ -110,6 +147,8 @@ pub enum TransportCause {
     RouteRefused,
     Tls,
     Interrupted,
+    /// The connection broke or ended early.
+    ConnectionLost,
     Other,
 }
 
@@ -122,6 +161,32 @@ pub struct MediaTransportEvidence {
     pub failure: TransportFailure,
     pub cause: TransportCause,
     pub local_cancellation: bool,
+}
+
+/// A failed request's record as the feed's recovery takes it, `age_ms` after
+/// it failed (Android's `FeedAutoRecoveryState`).
+#[export]
+pub fn media_transport_evidence(
+    record: TransportRecord,
+    stage: MediaFailureStage,
+    age_ms: i64,
+) -> MediaTransportEvidence {
+    use TransportExceptionKind as K;
+    MediaTransportEvidence {
+        stage,
+        age_ms,
+        failure: record.failure,
+        cause: match record.exception_kind {
+            K::Io => TransportCause::Io,
+            K::RouteRefused => TransportCause::RouteRefused,
+            K::TlsHandshake | K::TlsPeer | K::TlsOther => TransportCause::Tls,
+            K::InterruptedIo => TransportCause::Interrupted,
+            // Protocol: how a body shorter than declared is reported.
+            K::Socket | K::Eof | K::Protocol => TransportCause::ConnectionLost,
+            _ => TransportCause::Other,
+        },
+        local_cancellation: record.local_cancellation,
+    }
 }
 
 /// The latest media HTTP failure of a feed.
@@ -288,17 +353,22 @@ fn refusing_transport(transport: &MediaTransportEvidence) -> bool {
         )
 }
 
-fn network_failure(evidence: &FeedFailureEvidence) -> bool {
+/// A connection that breaks is a network failure only on a live feed and once
+/// the answer had started (#1665).
+fn network_failure(evidence: &FeedFailureEvidence, live: bool) -> bool {
     recent_transport(evidence).is_some_and(|transport| {
         request_stage(transport.stage)
             && (matches!(
                 transport.failure,
                 TransportFailure::Dns | TransportFailure::Connect | TransportFailure::Timeout
             ) || transport.failure == TransportFailure::Unknown
-                && matches!(
-                    transport.cause,
-                    TransportCause::Io | TransportCause::RouteRefused
-                ))
+                && match transport.cause {
+                    TransportCause::Io | TransportCause::RouteRefused => true,
+                    TransportCause::ConnectionLost => {
+                        live && transport.stage == MediaFailureStage::RequestRead
+                    }
+                    _ => false,
+                })
     })
 }
 
@@ -390,13 +460,13 @@ fn eligible(
     }
     let category = failure.player_category();
     match failure.reason {
-        R::NetworkFailed => network_failure(evidence),
+        R::NetworkFailed => network_failure(evidence, live),
         R::HttpRejected => transient_http(failure.http_status),
         R::MediaNotFound | R::LiveWindowExpired | R::LivePositionFailed => live,
         R::PlayerFailed => {
             live && category == Some(PlayerFailureCategory::BehindLiveWindow)
                 || category == Some(PlayerFailureCategory::IoUnspecified)
-                    && (network_failure(evidence) || retryable_http_failure(evidence, live))
+                    && (network_failure(evidence, live) || retryable_http_failure(evidence, live))
                 || live && period_boundary_failure(failure, evidence)
         }
         R::PreparationTimeout => continuation,

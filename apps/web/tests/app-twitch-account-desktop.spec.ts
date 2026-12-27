@@ -98,14 +98,10 @@ test('former IndexedDB records move to main once and the database is deleted; ma
   });
   expect(result.read).toEqual({ state: 'ready', access: 'PRIVATE_LEGACY' });
   expect(result.keptRead).toEqual(result.protectedRecord);
-  // A record the model refuses is never sent to main and stays (#991 Q9).
-  expect(result).toMatchObject({ brokenRead: null, legacy: [result.broken], migrations: 2 });
-  // Forget still removes a refused record, which nothing could revoke.
-  expect(await page.evaluate(async broken => {
-    const t = (window as any).desktopTest, store = new t.module.DesktopTwitchAccountStore(t.bridge);
-    const cleared = await store.clear(broken); return { unknown: cleared.unknown, legacy: await t.legacyKeys() };
-  }, result.broken)).toEqual({ unknown: true, legacy: [] });
-  // A later store in the page does not migrate again, even with a refused record left.
+  // A record the model refuses is never sent to main; on desktop it is deleted
+  // with the database and the account reads as not connected (#1858).
+  expect(result).toMatchObject({ brokenRead: null, legacy: null, migrations: 2 });
+  // A later store in the page does not migrate again.
   expect(await page.evaluate(async () => {
     const t = (window as any).desktopTest; t.calls.length = 0;
     await new t.module.DesktopTwitchAccountStore(t.bridge).read(crypto.randomUUID()); return t.calls;
@@ -136,6 +132,23 @@ test('a failed move keeps the former record for the next attempt, and Forget rem
   expect(result.later).toEqual({ state: 'ready', access: 'PRIVATE_LEGACY' });
   expect(result.forgotten).toEqual({ state: 'cleared', access: null });
   expect(result.legacy).toBeNull();
+});
+
+test('a storage failure deletes nothing, not even a record the model refuses; a later attempt deletes it', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const t = (window as any).desktopTest, broken = crypto.randomUUID();
+    await t.seed([[broken, { schema: 1, instanceId: broken, revision: crypto.randomUUID(), grant: { malformed: true } }]]);
+    // The former database cannot be listed, so nothing is read or deleted.
+    const databases = indexedDB.databases;
+    indexedDB.databases = () => Promise.reject(Error('Owned fixture'));
+    const store = new t.module.DesktopTwitchAccountStore(t.bridge);
+    let failed: unknown;
+    try { failed = await store.read(broken) ?? null; } finally { indexedDB.databases = databases; }
+    const kept = await t.legacyKeys();
+    const later = await store.read(broken) ?? null;
+    return { failed, kept, later, broken, legacy: await t.legacyKeys(), migrations: t.calls.filter((call: string) => call === 'migrate').length };
+  });
+  expect(result).toEqual({ failed: null, kept: [result.broken], later: null, broken: result.broken, legacy: null, migrations: 0 });
 });
 
 test('main\'s INVALID_RECORD answer reaches the controller as an unreadable record', async ({ page }) => {

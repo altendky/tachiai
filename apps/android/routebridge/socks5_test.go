@@ -233,7 +233,7 @@ func TestSocks5ConfigFailsClosed(t *testing.T) {
 	for _, bad := range []string{"socks5://fixture%3Auser:p%40ss%2Bword@proxy.example.test:1080", `{"host":"proxy.example.test","port":1080}`,
 		`{"host":"proxy.example.test","port":1080,"username":"u","password":null}`, `{"host":"proxy.example.test","port":0,"username":null,"password":null}`,
 		`{"host":"","port":1080,"username":null,"password":null}`, `{"host":"PRIVATE","port":1080,"username":null,"password":null,"extra":1}`,
-		strings.Repeat("x", headerLimit+1)} {
+		strings.Repeat("x", headerLimit()+1)} {
 		if _, err := NewSocks5(bad, localUser, localPassword, localRealm, "origin.invalid"); err != errConfig {
 			t.Fatal("Invalid SOCKS values accepted or error not redacted")
 		}

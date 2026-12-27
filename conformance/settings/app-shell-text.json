@@ -87,20 +87,6 @@
       }
     },
     {
-      "name": "playbackUnavailable",
-      "input": {
-        "line": "playbackUnavailable"
-      },
-      "expected": {
-        "parts": [
-          {
-            "kind": "literal",
-            "text": "Playback is not connected yet."
-          }
-        ]
-      }
-    },
-    {
       "name": "playbackStartFailed",
       "input": {
         "line": "playbackStartFailed"

@@ -14,7 +14,7 @@ import { wellFormed } from './app-model';
 import { loadAppModel } from './app-model-loader';
 import type { QualityKind, QualityPreferences, QualityRequest, QualityTrack } from './quality';
 import type { QualityDefaults } from './quality-store';
-import type { AudioCodec, ConfiguredStream, EpisodeChoice, FeedChoice, QualityPreference, Resource, RouteRef, SetupBundle, StreamList,
+import type { AudioCodec, ConfiguredStream, EpisodeChoice, FeedChoice, ProviderTextSettings, QualityPreference, Resource, RouteRef, SetupBundle, StreamList,
   VideoCodec } from '../../../build/core/node/tachiai_model_web.js';
 
 export type AppService = 'abema' | 'twitch';
@@ -222,6 +222,11 @@ export interface AppSetupEdit {
   reorderStreams(instanceId: string, order: readonly string[]): void;
   setAssignments(assignments: AppConfig['assignments']): void;
   setQuality(instanceId: string, streamId: string, kind: QualityKind, request: QualityRequest): void;
+  // A provider instance's Translate provider text switch (#765) and Source
+  // language (a choice's tag), by the model's text settings rules, as on
+  // Android (ProviderTextTranslationSettings).
+  setProviderText(instanceId: string, on: boolean): void;
+  setSourceLanguage(instanceId: string, tag: string): void;
   // A whole setup in the page's view, through the model's web conversion
   // (test fixtures): unknown fields, quality and text settings are not kept.
   replace(config: AppConfig): void;
@@ -300,6 +305,17 @@ class SetupEdit implements AppSetupEdit {
     const list = this.list(instanceId), stream = list.streams.find(item => item.id === streamId);
     if (!stream || request && request.kind !== kind) throw refused();
     this.setList(this.model.streamListSetQuality(list, streamId, { ...stream.quality, [kind]: request && modelRequest(kind, request) }));
+  }
+  // The registry's instances, whose choices the text settings may keep.
+  private instanceIds() { return this.bundle.registry.instances.map(instance => instance.id); }
+  setProviderText(instanceId: string, on: boolean) {
+    this.instance(instanceId);
+    this.bundle.textSettings = this.model.textSettingsSetProviderText(this.bundle.textSettings, instanceId, on, this.instanceIds());
+  }
+  setSourceLanguage(instanceId: string, tag: string) {
+    const instance = this.instance(instanceId), language = this.model.sourceLanguageFromTag(tag);
+    if (!language) throw refused();
+    this.bundle.textSettings = this.model.textSettingsSetLanguage(this.bundle.textSettings, instanceId, instance.service, language, this.instanceIds());
   }
   replace(config: AppConfig) {
     // The web conversion keeps no saved replay lengths.
@@ -403,6 +419,8 @@ export class AppConfigStore {
   async read(): Promise<AppConfig> { await this.pending; return view(await this.transaction()); }
   // Every shown stream's quality preferences other than Auto, keyed `instance:stream`.
   async quality(): Promise<QualityDefaults> { await this.pending; return qualityView(await this.transaction()); }
+  // The text settings: each instance's Translate switches and Source language.
+  async textSettings(): Promise<ProviderTextSettings> { await this.pending; return (await this.transaction()).textSettings; }
   change(update: (edit: AppSetupEdit) => void): Promise<AppConfig> {
     const work = this.pending.then(() => this.transaction(update));
     this.pending = work.then(() => {}, () => {});

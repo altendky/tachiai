@@ -15,7 +15,8 @@
         "routeInventory": 262144,
         "abemaGrant": 16384,
         "twitchGrant": 16384,
-        "setupBundle": 1048576
+        "setupBundle": 1048576,
+        "signInSettings": 4096
       }
     }
   ]

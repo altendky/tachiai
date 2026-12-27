@@ -1,12 +1,13 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.CatalogBroadcastTimes
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 import org.junit.Assert.*
 import org.junit.Test
 
-// #560: slot times only beside channel-filtered schedule projections, and the
-// catalog's "scheduled now / next program" answer for a channel.
+// #560: slot times beside schedule projections, and the catalog's "scheduled
+// now / next program" answer for a channel; #1754: the rows' times.
 class AbemaChannelAiringTest {
     private val id = "12345678-1234-1234-1234-123456789abc"
     private val channelA = AbemaScheduleRequest("channel-A")
@@ -19,14 +20,15 @@ class AbemaChannelAiringTest {
     private fun entry(name: String) = CatalogEntry(AbemaSlotRequest("channel-A", name).resource, "Title $name")
     private fun channel(value: String = "channel-A") = CatalogResource(ProviderId("abema"), "channel", value, CatalogIntent.CHANNEL)
 
-    @Test fun filteredProjectionRequiresParallelTimesAndBrowsableProjectionRefusesThem() {
+    @Test fun projectionsRequireParallelTimes() {
         val decoded = decodeAbemaScheduleProjection(filtered(slot("slot-A", timed(1000, 2800), 1800), slot("slot-B", untimed)), channelA)!!
         assertEquals(listOf(AbemaSlotTimes(1000, 2800), null), decoded.times)
         // Times never reach the entries themselves.
         assertTrue(decoded.entries.all { it.scheduledStartEpochMs == null && it.availability == CatalogAvailability.UNKNOWN })
         assertEquals(listOf(1800L, null), decoded.entries.map { it.durationSeconds })
-        assertTrue(decodeAbemaScheduleProjection(browsable(slot("slot-A", duration = 1800)))!!.times.isEmpty())
-        // Missing, one-sided, browsable or inconsistent times are refused.
+        assertEquals(listOf(AbemaSlotTimes(1000, 2800), null), decodeAbemaScheduleProjection(
+            browsable(slot("slot-A", timed(1000, 2800), 1800), slot("slot-B", untimed)))!!.times)
+        // Missing, one-sided or inconsistent times are refused.
         for (text in listOf(filtered(slot("slot-A")), filtered(slot("slot-A", ",\"startAt\":1000", 1800)),
             filtered(slot("slot-A", ",\"startAt\":1000,\"endAt\":null")), filtered(slot("slot-A", ",\"startAt\":null,\"endAt\":2800")),
             filtered(slot("slot-A", timed(1000, 2800))), filtered(slot("slot-A", timed(1000, 2800), 1799)),
@@ -39,15 +41,15 @@ class AbemaChannelAiringTest {
             filtered(slot("slot-A", timed(1000, 605_801))),
             filtered(slot("slot-A", timed(1000, 2800) + ",\"startAt\":1000", 1800))))
             assertNull(text, decodeAbemaScheduleProjection(text, channelA))
-        assertNull(decodeAbemaScheduleProjection(browsable(slot("slot-A", untimed))))
-        assertNull(decodeAbemaScheduleProjection(browsable(slot("slot-A", timed(1000, 2800), 1800))))
+        assertNull(decodeAbemaScheduleProjection(browsable(slot("slot-A", duration = 1800))))
+        assertNull(decodeAbemaScheduleProjection(browsable(slot("slot-A", timed(1000, 2800)))))
     }
 
-    @Test fun snapshotTimesStayParallelAndOnlyForAChannel() {
+    @Test fun snapshotTimesStayParallel() {
         assertEquals(listOf(null), AbemaScheduleSnapshot(listOf(entry("slot-A")), request = channelA).times)
-        assertTrue(AbemaScheduleSnapshot(listOf(entry("slot-A"))).times.isEmpty())
+        assertEquals(listOf(null), AbemaScheduleSnapshot(listOf(entry("slot-A"))).times)
         assertThrows(IllegalArgumentException::class.java) {
-            AbemaScheduleSnapshot(listOf(entry("slot-A")), times = listOf(AbemaSlotTimes(1, 2)))
+            AbemaScheduleSnapshot(listOf(entry("slot-A")), times = emptyList())
         }
         assertThrows(IllegalArgumentException::class.java) {
             AbemaScheduleSnapshot(listOf(entry("slot-A")), request = channelA, times = emptyList())
@@ -57,7 +59,7 @@ class AbemaChannelAiringTest {
         assertThrows(IllegalArgumentException::class.java) { AbemaSlotTimes(1, 1 + MAX_CATALOG_DURATION_SECONDS + 1) }
     }
 
-    @Test fun timesSurviveTheMetadataIpcProjectionOnlyForAChannel() {
+    @Test fun timesSurviveTheMetadataIpcProjection() {
         val snapshot = decodeAbemaScheduleProjection(filtered(slot("slot-A", timed(1000, 2800), 1800), slot("slot-B", untimed)), channelA)!!
         val projection = AbemaScheduleMetadataIpc.projection(snapshot)
         val crossed = decodeAbemaScheduleProjection(projection, channelA)!!
@@ -66,8 +68,8 @@ class AbemaChannelAiringTest {
         val result = AbemaScheduleMetadataIpc.decodeResult(mapOf("nonce" to "a".repeat(32), "outcome" to "OK",
             "snapshot" to projection), channelA)!!
         assertEquals(listOf(AbemaSlotTimes(1000, 2800), null), result.snapshot!!.times)
-        val global = AbemaScheduleMetadataIpc.projection(decodeAbemaScheduleProjection(browsable(slot("slot-A", duration = 1800)))!!)
-        assertFalse(global.contains("startAt")); assertFalse(global.contains("endAt"))
+        val global = decodeAbemaScheduleProjection(browsable(slot("slot-A", timed(1000, 2800), 1800), slot("slot-B", untimed)))!!
+        assertEquals(global.times, decodeAbemaScheduleProjection(AbemaScheduleMetadataIpc.projection(global))!!.times)
     }
 
     private val start = 1_700_000_000L
@@ -119,7 +121,7 @@ class AbemaChannelAiringTest {
         val requests = mutableListOf<AbemaScheduleRequest>()
         var response: (AbemaScheduleRequest) -> CatalogResult<AbemaScheduleSnapshot> = { request ->
             CatalogResult.Value(AbemaScheduleSnapshot(listOf(entry("slot-A"), entry("slot-B")), request = request,
-                times = if (request.channelId == null) null else listOf(AbemaSlotTimes(start - 600, start + 1200), AbemaSlotTimes(start + 1800, start + 3600))))
+                times = listOf(AbemaSlotTimes(start - 600, start + 1200), AbemaSlotTimes(start + 1800, start + 3600))))
         }
         val catalog = AbemaScheduleCatalog(delegate, { admitted -> object : AbemaScheduleTransport {
             override fun fetch(request: AbemaScheduleRequest): CatalogResult<AbemaScheduleSnapshot> {
@@ -130,7 +132,7 @@ class AbemaChannelAiringTest {
         } }, { allowed })
     }
 
-    @Test fun catalogAnswersFromOneFreshChannelSnapshotAndKeepsTimesOffBrowsableRows() {
+    @Test fun catalogAnswersFromOneFreshChannelSnapshotAndBrowsableRowsShowTheTimes() {
         val f = Fixture()
         val answer = (f.catalog.airing(channel(), start * 1000) as CatalogResult.Value).value
         assertEquals(program("slot-A", start - 600, start + 1200), answer.current)
@@ -138,9 +140,14 @@ class AbemaChannelAiringTest {
         assertEquals(listOf(channelA), f.requests); assertEquals(1, f.closes); assertEquals(0, f.delegate.calls)
         // Each question is a fresh snapshot; nothing is cached in the catalog.
         f.catalog.airing(channel(), start * 1000); assertEquals(2, f.requests.size)
-        // Browsing the same channel's programs still shows no times.
-        val page = (f.catalog.browse(CatalogQuery(parent = channel())) as CatalogResult.Value).value
-        assertTrue(page.entries.all { it.scheduledStartEpochMs == null })
+        // Browsing the same channel's programs shows their times on the rows
+        // (#1754), and the Schedule tab its slots' times; none is a scheduled start.
+        for (query in listOf(CatalogQuery(parent = channel()), CatalogQuery(collectionId = "schedule"))) {
+            val page = (f.catalog.browse(query) as CatalogResult.Value).value
+            assertTrue(page.entries.all { it.scheduledStartEpochMs == null })
+            assertEquals(listOf(CatalogBroadcastTimes((start - 600) * 1000, (start + 1200) * 1000),
+                CatalogBroadcastTimes((start + 1800) * 1000, (start + 3600) * 1000)), page.entries.map { it.broadcastTimes })
+        }
         // Wrappers forward the question unchanged.
         val wrapped = AbemaSearchCatalog(AbemaSeriesChildrenCatalog(f.catalog, null), null)
         assertEquals(CatalogResult.Value(answer), wrapped.airing(channel(), start * 1000))

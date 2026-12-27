@@ -106,6 +106,43 @@ pub struct LicenseFile {
     pub label: String,
 }
 
+/// A shipped notice file by its path under the app's licenses: listed under
+/// its tree's name, labelled by its path below it. `desktop/` holds the
+/// desktop package's own notices, whose `native` tree is named
+/// `native-licenses`.
+#[export]
+pub fn license_file(path: String) -> LicenseFile {
+    let (desktop, below) = match path.strip_prefix("desktop/") {
+        Some(below) => (true, below),
+        None => (false, path.as_str()),
+    };
+    let (root, label) = match below.split_once('/') {
+        Some((root, label)) if !label.is_empty() => (root, label),
+        _ => (below, below),
+    };
+    let group = if desktop && root == "native" {
+        "native-licenses"
+    } else {
+        root
+    };
+    LicenseFile {
+        group: group.to_owned(),
+        label: label.to_owned(),
+        path,
+    }
+}
+
+/// A notice's label outside its group: Tachiai's own license files
+/// ([`license_source`]) by their file name, any other by [`license_file`].
+#[export]
+pub fn license_label(path: String) -> String {
+    if license_source().own.contains(&path) {
+        path.rsplit('/').next().unwrap_or(&path).to_owned()
+    } else {
+        license_file(path).label
+    }
+}
+
 /// A group of notices, in the order shown.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

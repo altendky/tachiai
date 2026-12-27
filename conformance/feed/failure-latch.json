@@ -6824,6 +6824,31 @@
         "playerFailureObserved": true,
         "reported": "specific"
       }
+    },
+    {
+      "name": "a live stream's 404 stays the cause of the player failure that follows (#1639)",
+      "input": {"state":null,"events":[{"kind":"remember","failure":{"reason":"mediaNotFound","httpStatus":404,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberMediaGaveUp","failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}]},
+      "expected": {"first":{"reason":"mediaNotFound","httpStatus":404,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"terminal":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"specific":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"playerFailureObserved":true,"reported":"specific"}
+    },
+    {
+      "name": "a live stream's 404 stays the cause of a player failure observed as terminal (#1639)",
+      "input": {"state":null,"events":[{"kind":"remember","failure":{"reason":"mediaNotFound","httpStatus":404,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberMediaGaveUp","failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberTerminal","failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"ioUnspecified","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"fromInactivePlayerBudget":false}]},
+      "expected": {"first":{"reason":"mediaNotFound","httpStatus":404,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"terminal":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"specific":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"playerFailureObserved":true,"reported":"specific"}
+    },
+    {
+      "name": "a live stream's 404 after a network failure that was retried (#1639)",
+      "input": {"state":null,"events":[{"kind":"remember","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"remember","failure":{"reason":"mediaNotFound","httpStatus":404,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberMediaGaveUp","failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}]},
+      "expected": {"first":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"terminal":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"specific":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"playerFailureObserved":true,"reported":"specific"}
+    },
+    {
+      "name": "a live stream's 404 never hides a refusal observed first (#1639)",
+      "input": {"state":null,"events":[{"kind":"remember","failure":{"reason":"httpRejected","httpStatus":403,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberMediaGaveUp","failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}]},
+      "expected": {"first":{"reason":"httpRejected","httpStatus":403,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"terminal":null,"specific":{"reason":"httpRejected","httpStatus":403,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"playerFailureObserved":true,"reported":"first"}
+    },
+    {
+      "name": "a replay's 404 leaves the player failure without a cause (#1639)",
+      "input": {"state":null,"events":[{"kind":"remember","failure":{"reason":"mediaNotFound","httpStatus":404,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"rememberPlayerFailure","player":{"category":"ioUnspecified","code":2000}}]},
+      "expected": {"first":{"reason":"mediaNotFound","httpStatus":404,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"terminal":{"reason":"playerFailed","httpStatus":null,"player":{"category":"ioUnspecified","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"specific":{"reason":"playerFailed","httpStatus":null,"player":{"category":"ioUnspecified","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"playerFailureObserved":true,"reported":"specific"}
     }
   ]
 }

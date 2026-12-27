@@ -38,6 +38,9 @@ Issue [#163](https://github.com/altendky/tachiai/issues/163) adds a distinct exp
 pre-approval device-token response observation. It makes one request and discards
 the response; it does not implement an account connection or a polling loop.
 
+The iPhone/iPad app runs the same page script and operations, signed out only:
+see [Other implementations](implementation-differences.md#other-implementations).
+
 ## Implemented boundary
 
 `AbemaGuestBootstrapActivity` uses its own `:abema_guest_bootstrap` process and
@@ -411,11 +414,23 @@ receipt before confirming cleanup. These corrections close an existing retention
 on the runtime path Schedule reuses; central poisoning and cleanup budgets
 continue to prevent publication or replacement after uncertainty.
 
-Schedule-specific raw limits preserve the older metadata parser bounds. Local
-admission is 8 MiB, depth 24, 300,000 values and 20,000 items per array; these
-are implementation ceilings awaiting real-response measurement. Slots,
+Schedule-specific raw limits are local admission bounds: 16 MiB, depth 24,
+600,000 values and 40,000 items per array; these are implementation ceilings.
+One real answer, measured on 2026-12-18 through
+the `tachiai-dev` emulator (API 36, windscribe Tokyo route, saved account),
+was 7,644,990 bytes with 174,218 values, nesting 4 below the root, 6,532 slots,
+59 channels and 15 available dates
+([#1822](https://github.com/altendky/tachiai/issues/1822)). On 2026-12-26 the
+answer through the iPhone (iOS 26, Windscribe Tokyo route, saved account) was
+8,617,030 bytes, past the earlier 8 MiB ceiling, so Schedule and every
+channel's Browse programs failed with `GUEST_SCHEDULE_RESPONSE`; the ceilings
+were doubled, about twice that answer
+([#1981](https://github.com/altendky/tachiai/issues/1981)). Slots,
 channels and `yyyyMMdd` available-date arrays require strict types, unique IDs
-and unambiguous JSON. At most 501 exact BROADCAST identities/titles are retained,
+and unambiguous JSON. A slot whose string title cannot be shown (blank, over
+160 units, or holding a control or format character) is left out, since one
+such title, a U+200B in that measured answer, otherwise refused every channel's
+schedule (#1822). At most 501 exact BROADCAST identities/titles are retained,
 with explicit prefix truncation and a 256 KiB normalized IPC ceiling. UNKNOWN
 availability and omitted timestamps avoid treating schedule membership as live
 playback, regional availability or entitlement. See

@@ -381,8 +381,8 @@ test('explicit case set and provider media origins reject lookalikes and arbitra
   expect(allowedTwitchMedia(core, 'https://usher.ttvnw.net/a?token=synthetic', false)).toBe(true);
   // An explicit port 443, as Android accepts it.
   expect(allowedTwitchMedia(core, 'https://usher.ttvnw.net:443/a', false)).toBe(true);
-  expect(allowedTwitchMedia(core, 'https://dgeft87wbj63p.cloudfront.net/a', true)).toBe(true);
-  expect(allowedTwitchMedia(core, 'https://dgeft87wbj63p.cloudfront.net/a', false)).toBe(false);
+  // A replay's storage needs its playlists (TwitchMediaScope).
+  for (const replay of [true, false]) expect(allowedTwitchMedia(core, 'https://dgeft87wbj63p.cloudfront.net/a', replay)).toBe(false);
   for (const value of ['https://ttvnw.net.other.example/a', 'https://notttvnw.net/a', 'http://usher.ttvnw.net/a',
     'https://user@usher.ttvnw.net/a', 'https://usher.ttvnw.net:8443/a', 'https://usher.ttvnw.net/a#x',
     'https://other.cloudfront.net/a', 'https://gql.twitch.tv/gql', 'file:///a', 'https://usher.ttvnw.net/\ud800'])

@@ -11,6 +11,9 @@ import net.fstab.tachiai.platform.media.DASH_MANIFEST
 internal val ABEMA_REQUEST_MS = abemaRequestLimits().requestMs
 // The longest one metadata or account setup run takes.
 internal val ABEMA_METADATA_RUN_MS = abemaRequestLimits().metadataRunMs.toLong()
+// A native ABEMA request's connection and read waits (#1560).
+internal val ABEMA_CONNECT_MS = abemaRequestLimits().connectMs
+internal val ABEMA_READ_MS = abemaRequestLimits().readMs
 // The most of an answer the app reads for a metadata or setup request (#991).
 internal fun abemaResponseLimit(operation: AbemaRequestOperation): Int = checkNotNull(abemaResponseBytes(operation))
 

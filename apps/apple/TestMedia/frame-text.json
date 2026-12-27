@@ -1,0 +1,35 @@
+{
+  "comment": "Synthetic frames for the text recognizer speed check (#1751), from scripts/frame-text-speed-images.py: each image's known text lines, white space removed.",
+  "frames": [
+    {
+      "image": "frame-text-bout-bar.jpg",
+      "lines": [
+        "豊昇龍（横綱）vs大の里（横綱）",
+        "十一月場所十四日目"
+      ]
+    },
+    {
+      "image": "frame-text-readings.jpg",
+      "lines": [
+        "ほうしょうりゅう",
+        "豊昇龍",
+        "おおのさと",
+        "大の里"
+      ]
+    },
+    {
+      "image": "frame-text-name-plate.jpg",
+      "lines": [
+        "横綱大の里",
+        "前頭七枚目若元春8勝5敗"
+      ]
+    },
+    {
+      "image": "frame-text-headline.jpg",
+      "lines": [
+        "大相撲十一月場所千秋楽",
+        "琴櫻が王鵬を寄り切り"
+      ]
+    }
+  ]
+}

@@ -40,7 +40,11 @@
         "cleanupFailed",
         "stopped",
         "providerRemoved",
-        "streamRemoved"
+        "streamRemoved",
+        "abemaNotFree",
+        "abemaWindowEnded",
+        "abemaRegionRefused",
+        "abemaRestricted"
       ]
     }
   ]

@@ -198,7 +198,8 @@ class AbemaScheduleShapeObservationTest {
     }
     private fun projection(total: Int): JSONObject {
         val projected = minOf(total, 501); val displayed = minOf(total, 500)
-        val slots = org.json.JSONArray().apply { repeat(projected) { put(JSONObject().put("id", "fixture-$it").put("channelId", "fixture-channel").put("title", "Fixture")) } }
+        val slots = org.json.JSONArray().apply { repeat(projected) { put(JSONObject().put("id", "fixture-$it").put("channelId", "fixture-channel").put("title", "Fixture")
+            .put("startAt", JSONObject.NULL).put("endAt", JSONObject.NULL)) } }
         val marker = JSONObject().put("version", 1).put("rawRows", total).put("projectedRows", projected).put("displayedRows", displayed)
             .put("channelCount", 1).put("dateCount", 0).put("truncated", total > projected).put("displayTruncated", total > 500)
             .put("all", rows(total)).put("projected", rows(projected)).put("displayed", rows(displayed))

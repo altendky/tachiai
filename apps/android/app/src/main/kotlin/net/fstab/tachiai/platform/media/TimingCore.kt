@@ -4,16 +4,16 @@ import net.fstab.tachiai.core.FeedSample
 import net.fstab.tachiai.core.FeedSide
 import net.fstab.tachiai.core.HlsTimelineSample
 import net.fstab.tachiai.core.PairSkipPlan
-import net.fstab.tachiai.core.PlaybackSpeed
 import net.fstab.tachiai.core.SeekOutcome
 import net.fstab.tachiai.core.SkipTarget
 import net.fstab.tachiai.core.TimelineEvidence
 import net.fstab.tachiai.core.TimingSample
 import net.fstab.tachiai.core.TimingStepResult
+import net.fstab.tachiai.core.playbackSpeed
 
 // Conversions between Android's timing types and the shared core's timing
-// engine (#991 phase 3). Media3 states and float speeds become neutral
-// categories here; the rules themselves live in tachiai-core.
+// engine (#991 phase 3). Media3 states become neutral categories here; the
+// rules themselves live in tachiai-core.
 
 internal fun NativeTimingSnapshot.core(): TimingSample = TimingSample(
     positionMs = positionMs,
@@ -31,11 +31,7 @@ internal fun NativeTimingSnapshot.core(): TimingSample = TimingSample(
     ready = state == 3,
     playRequested = playWhenReady,
     playing = playing,
-    speed = when {
-        speed == 1f -> PlaybackSpeed.NORMAL
-        speed.isFinite() && speed > 0f -> PlaybackSpeed.CHANGED
-        else -> PlaybackSpeed.STOPPED
-    },
+    speed = playbackSpeed(speed.toDouble()),
 )
 
 internal fun NativeMixedSide.core(): FeedSide = when (this) {

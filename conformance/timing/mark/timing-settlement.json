@@ -1,0 +1,45 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "deltaMs": 5000,
+        "revision": 1
+      },
+      "input": {
+        "deltaMs": 5000,
+        "last": null
+      },
+      "name": "the first settlement is revision 1"
+    },
+    {
+      "expected": {
+        "deltaMs": -1000,
+        "revision": 5
+      },
+      "input": {
+        "deltaMs": -1000,
+        "last": {
+          "deltaMs": 5000,
+          "revision": 4
+        }
+      },
+      "name": "the next revision with its own movement"
+    },
+    {
+      "expected": {
+        "deltaMs": 5000,
+        "revision": 5
+      },
+      "input": {
+        "deltaMs": 5000,
+        "last": {
+          "deltaMs": 5000,
+          "revision": 4
+        }
+      },
+      "name": "the same movement is a new revision"
+    }
+  ],
+  "description": "The settlement a pair records as a timing transaction settles (#1558), Android's NativeMixedPair.recordSettlement.",
+  "function": "timing_settlement"
+}

@@ -135,7 +135,7 @@ internal class PrototypeTwitchSession(
                 else -> Unit
             }
         }, rememberTerminal = ::rememberTerminal,
-        rememberGaveUp = { outcome -> if (!closed.get() && active()) firstFailure.rememberMediaGaveUp(outcome) })
+        rememberGaveUp = { outcome -> if (!closed.get() && active()) firstFailure.rememberMediaGaveUp(outcome, live = !replay) })
 
     override fun prepare(budget: NativePlaybackBudget) {
         check(started.compareAndSet(false, true))
@@ -195,8 +195,9 @@ internal class PrototypeTwitchSession(
                         return@post
                     }
                     try {
+                        val media = TwitchMediaScope(replay)
                         val created = BoundedNativePlayer(context, budget, preparation.acceptanceDeadlineMs,
-                            allowedUri = { allowedTwitchMediaUri(it, observedReplayCdn = replay) },
+                            allowedUri = media::admits, onPlaylist = media::read,
                             handleAudioFocus = false, canRequest = { !closed.get() && active() && preparation.checkStored() },
                             openConnection = openConnection,
                             onCleanupOwner = { nativeCleanup = it },

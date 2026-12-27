@@ -16,10 +16,7 @@ import net.fstab.tachiai.provider.catalog.CatalogResource
 internal val ABEMA_CHANNEL_RESPONSE_LIMIT = abemaResponseLimits().responseBytes
 internal val ABEMA_CHANNEL_ENTRY_LIMIT = abemaResponseLimits().channels
 
-internal enum class AbemaChannelFailure {
-    INVALID_RESPONSE, RESPONSE_LIMIT, POLICY_REFUSED, COOKIE_HANDLER_REFUSED,
-    CANCELLED, TIME_LIMIT_REACHED, NETWORK_FAILED, CLEANUP_FAILED,
-}
+internal typealias AbemaChannelFailure = net.fstab.tachiai.core.AbemaChannelFailure
 
 // Only closed categories escape; never retain a response, URL or original cause.
 internal class AbemaChannelException(val category: AbemaChannelFailure,

@@ -79,7 +79,7 @@ function createProviderContext(assetDirectory = '/proof', navigator, sourceCompa
       }
     }
     function load(id) {
-      if (__episodeMode && [14405, 2833, 44680, 47994, 58482, 89206].includes(Number(id))) {
+      if (__episodeMode && [40557, 2833, 44680, 40162, 51695, 80126].includes(Number(id))) {
         __episodeRefuse();
       }
       if (Object.hasOwn(cache, id)) return cache[id].exports;

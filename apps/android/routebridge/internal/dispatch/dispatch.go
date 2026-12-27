@@ -25,7 +25,9 @@ import (
 	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
-const headerLimit = 8192
+// headerLimit bounds the request and reply headers the dispatcher reads: the
+// core's route_transport_limits.
+func headerLimit() int { return int(transportlimits.Current().HeaderBytes) }
 
 // MaxConnections bounds authenticated client connections. Chromium opens at
 // most 32 sockets to one proxy; the rest is headroom.
@@ -294,10 +296,10 @@ func (d *Dispatcher) accept() {
 
 func readHeaders(reader *bufio.Reader) (*http.Request, error) {
 	var text strings.Builder
-	for text.Len() <= headerLimit {
+	for text.Len() <= headerLimit() {
 		bytes, err := reader.ReadSlice('\n')
 		line := string(bytes)
-		if err != nil || len(line)+text.Len() > headerLimit || !strings.HasSuffix(line, "\r\n") {
+		if err != nil || len(line)+text.Len() > headerLimit() || !strings.HasSuffix(line, "\r\n") {
 			return nil, ErrConfig
 		}
 		text.WriteString(line)
@@ -325,7 +327,7 @@ func (d *Dispatcher) serve(client net.Conn) {
 	}
 	defer release()
 	client.SetDeadline(time.Now().Add(PendingTimeout))
-	reader := bufio.NewReaderSize(client, headerLimit+1)
+	reader := bufio.NewReaderSize(client, headerLimit()+1)
 	if _, err := reader.Peek(1); err != nil {
 		return
 	}
@@ -415,7 +417,7 @@ func chain(ctx context.Context, rule Rule, target string) (net.Conn, error) {
 		upstream.Close()
 		return nil, err
 	}
-	buffered := bufio.NewReaderSize(upstream, headerLimit+1)
+	buffered := bufio.NewReaderSize(upstream, headerLimit()+1)
 	response, err := http.ReadResponse(buffered, &http.Request{Method: http.MethodConnect})
 	if err != nil || response.StatusCode != http.StatusOK || buffered.Buffered() != 0 {
 		upstream.Close()

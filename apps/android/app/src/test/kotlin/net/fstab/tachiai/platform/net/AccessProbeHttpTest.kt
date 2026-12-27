@@ -167,6 +167,22 @@ class AccessProbeHttpTest {
         }
     }
 
+    @Test fun `the core refuses an oversized body or a malformed credential before a connection opens`() {
+        val http = AccessProbeHttp(open = { throw AssertionError("refused request opened") })
+        assertThrows(IllegalArgumentException::class.java) {
+            http.exchange(AccessProbeEndpoint.TWITCH_ACCESS, twitch, ByteArray(4097), clientId = client) { _, _ -> Unit }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            http.exchange(AccessProbeEndpoint.TWITCH_ACCESS, twitch, token = "has space", clientId = client) { _, _ -> Unit }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            http.exchange(AccessProbeEndpoint.TWITCH_ACCESS, twitch, clientId = "short") { _, _ -> Unit }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            http.exchange(AccessProbeEndpoint.TWITCH_ACCESS, twitch, token = "\uD800", clientId = client) { _, _ -> Unit }
+        }
+    }
+
     @Test fun `redirects and denied responses are not read or followed`() {
         listOf(302, 401, 403).forEach { status ->
             val connection = Connection(twitch.toURL(), status, "private provider body".toByteArray())

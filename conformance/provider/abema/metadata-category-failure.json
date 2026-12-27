@@ -1,0 +1,398 @@
+{
+  "function": "abema_metadata_category_failure",
+  "description": "A failed ABEMA metadata read's catalog failure from the guest's result category: Android's abemaMetadataReadOutcome and the Apple app's guest reads.",
+  "cases": [
+    {
+      "name": "SERIES 404",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_HTTP_404"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "SERIES 410",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_HTTP_410"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "SERIES 429",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_HTTP_429"
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "SERIES 401",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_HTTP_401"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SERIES 5XX",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_HTTP_5XX"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SERIES OTHER",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_HTTP_OTHER"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SERIES answered but unusable",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_RESPONSE"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "EPISODE 404",
+      "input": {
+        "read": "episode",
+        "category": "GUEST_EPISODE_HTTP_404"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "EPISODE 410",
+      "input": {
+        "read": "episode",
+        "category": "GUEST_EPISODE_HTTP_410"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "EPISODE 429",
+      "input": {
+        "read": "episode",
+        "category": "GUEST_EPISODE_HTTP_429"
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "EPISODE 401",
+      "input": {
+        "read": "episode",
+        "category": "GUEST_EPISODE_HTTP_401"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "EPISODE 5XX",
+      "input": {
+        "read": "episode",
+        "category": "GUEST_EPISODE_HTTP_5XX"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "EPISODE OTHER",
+      "input": {
+        "read": "episode",
+        "category": "GUEST_EPISODE_HTTP_OTHER"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "EPISODE answered but unusable",
+      "input": {
+        "read": "episode",
+        "category": "GUEST_EPISODE_RESPONSE"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SLOT 404",
+      "input": {
+        "read": "slot",
+        "category": "GUEST_SLOT_HTTP_404"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "SLOT 410",
+      "input": {
+        "read": "slot",
+        "category": "GUEST_SLOT_HTTP_410"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "SLOT 429",
+      "input": {
+        "read": "slot",
+        "category": "GUEST_SLOT_HTTP_429"
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "SLOT 401",
+      "input": {
+        "read": "slot",
+        "category": "GUEST_SLOT_HTTP_401"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SLOT 5XX",
+      "input": {
+        "read": "slot",
+        "category": "GUEST_SLOT_HTTP_5XX"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SLOT OTHER",
+      "input": {
+        "read": "slot",
+        "category": "GUEST_SLOT_HTTP_OTHER"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SLOT answered but unusable",
+      "input": {
+        "read": "slot",
+        "category": "GUEST_SLOT_RESPONSE"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SCHEDULE 404",
+      "input": {
+        "read": "schedule",
+        "category": "GUEST_SCHEDULE_HTTP_404"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "SCHEDULE 410",
+      "input": {
+        "read": "schedule",
+        "category": "GUEST_SCHEDULE_HTTP_410"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "SCHEDULE 429",
+      "input": {
+        "read": "schedule",
+        "category": "GUEST_SCHEDULE_HTTP_429"
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "SCHEDULE 401",
+      "input": {
+        "read": "schedule",
+        "category": "GUEST_SCHEDULE_HTTP_401"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SCHEDULE 5XX",
+      "input": {
+        "read": "schedule",
+        "category": "GUEST_SCHEDULE_HTTP_5XX"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SCHEDULE OTHER",
+      "input": {
+        "read": "schedule",
+        "category": "GUEST_SCHEDULE_HTTP_OTHER"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SCHEDULE answered but unusable",
+      "input": {
+        "read": "schedule",
+        "category": "GUEST_SCHEDULE_RESPONSE"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SEARCH 404",
+      "input": {
+        "read": "search",
+        "category": "GUEST_SEARCH_HTTP_404"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "SEARCH 410",
+      "input": {
+        "read": "search",
+        "category": "GUEST_SEARCH_HTTP_410"
+      },
+      "expected": "notFound"
+    },
+    {
+      "name": "SEARCH 429",
+      "input": {
+        "read": "search",
+        "category": "GUEST_SEARCH_HTTP_429"
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "SEARCH 401",
+      "input": {
+        "read": "search",
+        "category": "GUEST_SEARCH_HTTP_401"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SEARCH 5XX",
+      "input": {
+        "read": "search",
+        "category": "GUEST_SEARCH_HTTP_5XX"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SEARCH OTHER",
+      "input": {
+        "read": "search",
+        "category": "GUEST_SEARCH_HTTP_OTHER"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "SEARCH answered but unusable",
+      "input": {
+        "read": "search",
+        "category": "GUEST_SEARCH_RESPONSE"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "REPLAY 404",
+      "input": {
+        "read": "replayLengths",
+        "category": "GUEST_REPLAY_HTTP_404"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "REPLAY 410",
+      "input": {
+        "read": "replayLengths",
+        "category": "GUEST_REPLAY_HTTP_410"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "REPLAY 429",
+      "input": {
+        "read": "replayLengths",
+        "category": "GUEST_REPLAY_HTTP_429"
+      },
+      "expected": "rateLimited"
+    },
+    {
+      "name": "REPLAY 401",
+      "input": {
+        "read": "replayLengths",
+        "category": "GUEST_REPLAY_HTTP_401"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "REPLAY 5XX",
+      "input": {
+        "read": "replayLengths",
+        "category": "GUEST_REPLAY_HTTP_5XX"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "REPLAY OTHER",
+      "input": {
+        "read": "replayLengths",
+        "category": "GUEST_REPLAY_HTTP_OTHER"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "REPLAY answered but unusable",
+      "input": {
+        "read": "replayLengths",
+        "category": "GUEST_REPLAY_RESPONSE"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "another read's 404",
+      "input": {
+        "read": "slot",
+        "category": "GUEST_EPISODE_HTTP_404"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "another read's 429",
+      "input": {
+        "read": "episode",
+        "category": "GUEST_SLOT_HTTP_429"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "the guest's own sign-in",
+      "input": {
+        "read": "series",
+        "category": "GUEST_HTTP"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "more digits than a status",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_HTTP_4040"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "no GUEST_",
+      "input": {
+        "read": "series",
+        "category": "SERIES_HTTP_404"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "a prefix only",
+      "input": {
+        "read": "series",
+        "category": "GUEST_SERIES_HTTP_"
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "no category",
+      "input": {
+        "read": "series",
+        "category": ""
+      },
+      "expected": "temporary"
+    }
+  ]
+}

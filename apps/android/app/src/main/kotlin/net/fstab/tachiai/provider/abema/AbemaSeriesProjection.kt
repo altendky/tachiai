@@ -6,7 +6,8 @@ import net.fstab.tachiai.provider.catalog.*
 
 // Strict normalized projection, not a raw provider DTO. JS validates each full
 // contentlist document before discarding all unrelated metadata/source fields.
-// The shared core reads the projection (#991); the page checks stay here.
+// The shared core reads the projection (#991); the page checks here apply
+// its identity, title and paging rules (#1554).
 internal fun decodeAbemaSeriesProjection(text: String, request: AbemaSeriesPageRequest): AbemaSeriesPage? = try {
     abemaSeriesProjection(text)?.let { value ->
         AbemaSeriesPage(value.seriesId, value.seasonId, value.seasonName, value.groups?.map { AbemaSeriesGroup(it.id, it.name) },

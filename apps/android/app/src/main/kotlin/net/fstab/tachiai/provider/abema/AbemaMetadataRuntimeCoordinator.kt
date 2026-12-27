@@ -6,6 +6,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.AbemaRequestOperation
+import net.fstab.tachiai.core.AbemaSeriesChain
+import net.fstab.tachiai.core.AbemaSeriesChainStep
 import net.fstab.tachiai.core.AbemaSeriesContents
 import net.fstab.tachiai.core.AbemaSeriesStructure
 import net.fstab.tachiai.core.abemaManifestSeconds
@@ -13,6 +15,7 @@ import net.fstab.tachiai.core.abemaMetadataRefusal
 import net.fstab.tachiai.core.abemaRequestUrl
 import net.fstab.tachiai.core.abemaReplayLengthManifest
 import net.fstab.tachiai.core.abemaReplayLengthSlot
+import net.fstab.tachiai.core.abemaSeriesChainStep
 import net.fstab.tachiai.core.abemaSeriesContents
 import net.fstab.tachiai.core.abemaSeriesSections
 import net.fstab.tachiai.core.abemaSeriesStructure
@@ -446,34 +449,38 @@ internal class AbemaMetadataRuntimeCoordinator(
                     step(text, { abemaSearchRead(it, search) }) { reply -> finish("SEARCH_PAGE") { active.searchReply = reply } }
                 }
             }
-            // Only the series chain, in order: the structure and the chosen
-            // group's sections on a first page, then that group's contents.
+            // Only the series chain, in the shared core's order (#1554): the
+            // structure and the chosen group's sections on a first page, then
+            // that group's contents.
             AbemaMetadataRuntimeOperation.FETCH_SERIES -> {
                 val series = checkNotNull(request.seriesRequest)
-                fun contents(structure: AbemaSeriesStructure?, season: String?, group: String?, types: List<Int>) {
-                    fun page(contents: AbemaSeriesContents?) {
-                        val page = abemaSeriesPage(series, structure, types, contents) ?: return stop(active, refused)
-                        finish("EXACT_SERIES_PAGE") { active.seriesPage = page }
-                    }
-                    if (types.isEmpty() || group == null || season == null) page(null)
-                    else get(series.contentsUrl(group, season, types), abemaResponseLimit(AbemaRequestOperation.SERIES_CONTENTS)) { text ->
-                        step(text, ::abemaSeriesContents, ::page)
-                    }
+                var structure: AbemaSeriesStructure? = null
+                fun page(chain: AbemaSeriesChain, contents: AbemaSeriesContents?) {
+                    val page = abemaSeriesPage(series, structure, chain.viewingTypes.orEmpty(), contents) ?: return stop(active, refused)
+                    finish("EXACT_SERIES_PAGE") { active.seriesPage = page }
                 }
-                val types = series.viewingTypes
-                if (types != null) contents(null, series.seasonId, series.groupId, types)
-                else get(series.seriesUrl(), abemaResponseLimit(AbemaRequestOperation.SERIES_STRUCTURE)) { text ->
-                    step(text, { abemaSeriesStructure(it, series.seriesId, series.seasonId, series.groupId) }) { structure ->
-                        val group = structure.groupId
-                        val season = structure.seasonId
-                        if (group == null || season == null) contents(structure, season, group, emptyList())
-                        else get(series.sectionsUrl(group, season), abemaResponseLimit(AbemaRequestOperation.SERIES_SECTIONS)) { sections ->
-                            step(sections, ::abemaSeriesSections) { found ->
-                                contents(structure, season, group, found)
+                fun advance(chain: AbemaSeriesChain) {
+                    when (val next = abemaSeriesChainStep(chain)) {
+                        is AbemaSeriesChainStep.Structure ->
+                            get(series.seriesUrl(), abemaResponseLimit(AbemaRequestOperation.SERIES_STRUCTURE)) { text ->
+                                step(text, { abemaSeriesStructure(it, series.seriesId, series.seasonId, series.groupId) }) { read ->
+                                    structure = read
+                                    advance(AbemaSeriesChain(read.seasonId, read.groupId, null, true))
+                                }
                             }
-                        }
+                        is AbemaSeriesChainStep.Sections ->
+                            get(series.sectionsUrl(next.groupId, next.seasonId), abemaResponseLimit(AbemaRequestOperation.SERIES_SECTIONS)) { text ->
+                                step(text, ::abemaSeriesSections) { found -> advance(chain.copy(viewingTypes = found)) }
+                            }
+                        is AbemaSeriesChainStep.Contents ->
+                            get(series.contentsUrl(next.groupId, next.seasonId, next.viewingTypes),
+                                abemaResponseLimit(AbemaRequestOperation.SERIES_CONTENTS)) { text ->
+                                step(text, ::abemaSeriesContents) { contents -> page(chain, contents) }
+                            }
+                        is AbemaSeriesChainStep.Page -> page(chain, null)
                     }
                 }
+                advance(AbemaSeriesChain(series.seasonId, series.groupId, series.viewingTypes, false))
             }
             AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS -> replayLengths(active, view, checkNotNull(request.replayRequest), refused) { lengths ->
                 finish("REPLAY_LENGTHS") { active.replayLengths = lengths }
@@ -710,21 +717,5 @@ internal class AbemaMetadataRuntimeCoordinator(
         private const val BODY_RAW = 8192 * 6 + 2
         // One body chunk's page result: 262,144 units, each escaped at most 6 characters.
         private const val REPLY_CHUNK_RAW = 262_144 * 6 + 2
-        fun safeEpisodeTitle(title: String): Boolean {
-            if (title.length !in 1..160 || title != title.trim()) return false
-            var at = 0
-            while (at < title.length) {
-                val character = title[at++]
-                val codePoint = if (Character.isHighSurrogate(character)) {
-                    if (at == title.length || !Character.isLowSurrogate(title[at])) return false
-                    Character.toCodePoint(character, title[at++])
-                } else {
-                    if (Character.isLowSurrogate(character)) return false
-                    character.code
-                }
-                if (Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT.toInt()) return false
-            }
-            return true
-        }
     }
 }

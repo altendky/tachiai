@@ -152,6 +152,18 @@ pub fn media_retry_gave_up_reason(outcome: MediaAttemptOutcome) -> Option<FeedFa
     }
 }
 
+/// Whether the manifest or media request the rule gave up on says that its
+/// live stream is missing: the provider answered 404, as it does once a
+/// channel is offline. The player failure that follows then has the category
+/// [`crate::PlayerFailureCategory::LiveStreamMissing`], so the feed says that
+/// the stream was not found, while every recovery rule still takes it as that
+/// player failure (user decision on 2026-12-13, #1639). A replay's 404 keeps
+/// the player failure's text, which does not speak of a live channel.
+#[export]
+pub fn live_stream_missing(outcome: MediaAttemptOutcome, live: bool) -> bool {
+    live && outcome == MediaAttemptOutcome::Answered { http_status: 404 }
+}
+
 /// A failed attempt's outcome other than an HTTP answer, as a retry table
 /// lists it.
 #[export]

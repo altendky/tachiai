@@ -1,0 +1,121 @@
+{
+  "function": "feed_prepare_seek_failure",
+  "description": "The failure a preparation seek's plan causes (#1557, Android's prepareViewerSlot): a resume must be requested at exactly its target, or already be there, else the player failed; the live move must be requested or need none, else the live position failed.",
+  "cases": [
+    {
+      "name": "a requested resume goes on",
+      "input": {
+        "step": {
+          "kind": "seekResume",
+          "targetMs": 30000
+        },
+        "outcome": "requested",
+        "targetMs": 30000
+      },
+      "expected": null
+    },
+    {
+      "name": "a resume already at its target goes on",
+      "input": {
+        "step": {
+          "kind": "seekResume",
+          "targetMs": 30000
+        },
+        "outcome": "noChange",
+        "targetMs": 30000
+      },
+      "expected": null
+    },
+    {
+      "name": "a clamped resume fails the player",
+      "input": {
+        "step": {
+          "kind": "seekResume",
+          "targetMs": 30000
+        },
+        "outcome": "clamped",
+        "targetMs": 29000
+      },
+      "expected": "playerFailed"
+    },
+    {
+      "name": "a resume requested elsewhere fails the player",
+      "input": {
+        "step": {
+          "kind": "seekResume",
+          "targetMs": 30000
+        },
+        "outcome": "requested",
+        "targetMs": 29000
+      },
+      "expected": "playerFailed"
+    },
+    {
+      "name": "an unavailable resume fails the player",
+      "input": {
+        "step": {
+          "kind": "seekResume",
+          "targetMs": 30000
+        },
+        "outcome": "unavailable",
+        "targetMs": null
+      },
+      "expected": "playerFailed"
+    },
+    {
+      "name": "a requested live move goes on",
+      "input": {
+        "step": {
+          "kind": "seekLiveDefault"
+        },
+        "outcome": "requested",
+        "targetMs": 55000
+      },
+      "expected": null
+    },
+    {
+      "name": "a live move with nothing to change goes on",
+      "input": {
+        "step": {
+          "kind": "seekLiveDefault"
+        },
+        "outcome": "noChange",
+        "targetMs": 55000
+      },
+      "expected": null
+    },
+    {
+      "name": "an unsupported live move fails the live position",
+      "input": {
+        "step": {
+          "kind": "seekLiveDefault"
+        },
+        "outcome": "unsupported",
+        "targetMs": null
+      },
+      "expected": "livePositionFailed"
+    },
+    {
+      "name": "an advertisement blocking the live move fails it",
+      "input": {
+        "step": {
+          "kind": "seekLiveDefault"
+        },
+        "outcome": "adBlocked",
+        "targetMs": null
+      },
+      "expected": "livePositionFailed"
+    },
+    {
+      "name": "other steps seek nothing",
+      "input": {
+        "step": {
+          "kind": "prepared"
+        },
+        "outcome": "unavailable",
+        "targetMs": null
+      },
+      "expected": null
+    }
+  ]
+}

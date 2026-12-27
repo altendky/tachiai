@@ -29,11 +29,13 @@ export interface AbemaAccountGrant { userId: string; bearer: string; expiresAtMs
 // The core functions the account rules use.
 export type AbemaAccountCore = Pick<TachiaiCore, 'abemaAccountContentType' | 'abemaBearerExpiryMs' |
   'abemaEmailRegistration' | 'abemaProfileAnswer' | 'abemaProfileUserId' | 'abemaAccountValueValid' | 'abemaAccountBytes' |
-  'abemaAccountProfileCheck' | 'abemaAccountEmailCheck' | 'abemaAccountCheckFailure' | 'abemaRequestUrl' | AbemaApprovalCoreFunction>;
+  'abemaAccountProfileCheck' | 'abemaAccountEmailCheck' | 'abemaAccountCheckFailure' | 'abemaRequestUrl' | 'abemaSignInEndedUnsavedFields' |
+  AbemaApprovalCoreFunction>;
 // The core functions the sign-in window's rules use (#991).
 export type AbemaApprovalCoreFunction = 'abemaApprovalPolicy' | 'abemaApprovalNavigationAllowed' | 'abemaApprovalResourceAllowed' |
   'abemaApprovalRequestAllowed' | 'abemaApprovalTrustedEmailPage' | 'abemaEmailRegistrationId' | 'revealAbemaEmailCandidateBearer' |
-  'abemaEmailRequestOriginsAllowed' | 'abemaApprovalRegionRequestAllowed' | 'abemaApprovalRegionReply' | 'abemaApprovalText';
+  'abemaEmailRequestOriginsAllowed' | 'abemaApprovalRegionRequestAllowed' | 'abemaApprovalRegionReply' | 'abemaApprovalText' |
+  'signInTranslationText';
 export type AbemaApprovalCore = Pick<TachiaiCore, AbemaApprovalCoreFunction>;
 
 // The core's refusal as this flow's; nothing from the value is carried.
@@ -175,6 +177,8 @@ const literal = (text: Text) => text.parts.map(part => part.kind === 'literal' ?
 export function approvalText(core: Pick<TachiaiCore, 'abemaApprovalText'>): ApprovalText {
   return Object.freeze(Object.fromEntries(Object.entries(APPROVAL_LINES).map(([key, line]) => [key, literal(core.abemaApprovalText(line))]))) as ApprovalText;
 }
+// The sign-in header's Translate checkbox's label (#1936).
+export const signInTranslateLabel = (core: Pick<TachiaiCore, 'signInTranslationText'>) => literal(core.signInTranslationText('choice'));
 
 // The sign-in window: wide enough for ABEMA's desktop site, at most 90% of
 // the display's work area each way (never below its minimum), centred on it.

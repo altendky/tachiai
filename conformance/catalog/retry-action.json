@@ -14,7 +14,8 @@
           "capabilitiesKnown": true,
           "lookupFailed": false,
           "pageFailed": false,
-          "continuationStale": false
+          "continuationStale": false,
+          "noRoute": false
         }
       },
       "expected": null
@@ -31,7 +32,8 @@
           "capabilitiesKnown": true,
           "lookupFailed": false,
           "pageFailed": true,
-          "continuationStale": false
+          "continuationStale": false,
+          "noRoute": false
         }
       },
       "expected": null
@@ -48,7 +50,8 @@
           "capabilitiesKnown": true,
           "lookupFailed": false,
           "pageFailed": false,
-          "continuationStale": false
+          "continuationStale": false,
+          "noRoute": false
         }
       },
       "expected": "load"
@@ -65,7 +68,8 @@
           "capabilitiesKnown": true,
           "lookupFailed": false,
           "pageFailed": false,
-          "continuationStale": false
+          "continuationStale": false,
+          "noRoute": false
         }
       },
       "expected": "load"
@@ -82,7 +86,8 @@
           "capabilitiesKnown": false,
           "lookupFailed": false,
           "pageFailed": false,
-          "continuationStale": false
+          "continuationStale": false,
+          "noRoute": false
         }
       },
       "expected": "refresh"
@@ -99,7 +104,8 @@
           "capabilitiesKnown": false,
           "lookupFailed": true,
           "pageFailed": true,
-          "continuationStale": false
+          "continuationStale": false,
+          "noRoute": false
         }
       },
       "expected": "load"
@@ -116,7 +122,8 @@
           "capabilitiesKnown": true,
           "lookupFailed": true,
           "pageFailed": true,
-          "continuationStale": false
+          "continuationStale": false,
+          "noRoute": false
         }
       },
       "expected": "lookup"
@@ -133,7 +140,8 @@
           "capabilitiesKnown": true,
           "lookupFailed": false,
           "pageFailed": true,
-          "continuationStale": true
+          "continuationStale": true,
+          "noRoute": false
         }
       },
       "expected": "retryPage"
@@ -150,7 +158,8 @@
           "capabilitiesKnown": true,
           "lookupFailed": false,
           "pageFailed": false,
-          "continuationStale": true
+          "continuationStale": true,
+          "noRoute": false
         }
       },
       "expected": "nextPage"
@@ -167,10 +176,65 @@
           "capabilitiesKnown": true,
           "lookupFailed": false,
           "pageFailed": false,
-          "continuationStale": false
+          "continuationStale": false,
+          "noRoute": false
         }
       },
       "expected": "reload"
+    },
+    {
+      "name": "no working route before anything the provider is asked",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": true,
+          "capabilitiesKnown": false,
+          "lookupFailed": true,
+          "pageFailed": false,
+          "continuationStale": false,
+          "noRoute": true
+        }
+      },
+      "expected": "findRoute"
+    },
+    {
+      "name": "unreadable streams before a missing route",
+      "input": {
+        "state": {
+          "busy": false,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": true,
+          "refreshFailed": true,
+          "capabilitiesKnown": false,
+          "lookupFailed": true,
+          "pageFailed": false,
+          "continuationStale": false,
+          "noRoute": true
+        }
+      },
+      "expected": "load"
+    },
+    {
+      "name": "busy without a route",
+      "input": {
+        "state": {
+          "busy": true,
+          "waiting": false,
+          "streamsRead": true,
+          "streamsUnreadable": false,
+          "refreshFailed": true,
+          "capabilitiesKnown": false,
+          "lookupFailed": true,
+          "pageFailed": false,
+          "continuationStale": false,
+          "noRoute": true
+        }
+      },
+      "expected": null
     }
   ]
 }

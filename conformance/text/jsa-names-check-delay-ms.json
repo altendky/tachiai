@@ -1,0 +1,149 @@
+{
+  "function": "jsa_names_check_delay_ms",
+  "description": "The milliseconds until the next check for a new JSA names list (#1752): at once without a previous check, a day after a completed one, and after one that did not complete 1 h, doubled for each further one, at most a day. A last check in the future (the clock moved back) makes one due now.",
+  "cases": [
+    {
+      "name": "never checked: due now",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": null,
+          "failures": 0
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 0
+    },
+    {
+      "name": "never checked, after failures: due now",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": null,
+          "failures": 3
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 0
+    },
+    {
+      "name": "completed an hour ago: a day after it",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1799996400000,
+          "failures": 0
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 82800000
+    },
+    {
+      "name": "completed a day ago: due now",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1799913600000,
+          "failures": 0
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 0
+    },
+    {
+      "name": "completed two days ago: due now",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1799827200000,
+          "failures": 0
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 0
+    },
+    {
+      "name": "one check not completed: 1 h after it",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 1
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 3600000
+    },
+    {
+      "name": "two not completed: 2 h",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 2
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 7200000
+    },
+    {
+      "name": "three not completed: 4 h",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 3
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 14400000
+    },
+    {
+      "name": "five not completed: 16 h",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 5
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 57600000
+    },
+    {
+      "name": "six not completed: at most a day",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 6
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 86400000
+    },
+    {
+      "name": "many not completed: at most a day",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 2147483647
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 86400000
+    },
+    {
+      "name": "a retry partly waited",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1799998200000,
+          "failures": 1
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 1800000
+    },
+    {
+      "name": "the last check in the future (clock moved back): due now",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1800003600000,
+          "failures": 0
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": 0
+    }
+  ]
+}

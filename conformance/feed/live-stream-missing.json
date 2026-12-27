@@ -1,0 +1,111 @@
+{
+  "function": "live_stream_missing",
+  "description": "Whether the manifest or media request that ended a feed says that its live stream is missing (#1639): the provider answered 404. The feed then names the missing stream; recovery is the player failure's.",
+  "cases": [
+    {
+      "name": "a live stream's 404",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 404
+        },
+        "live": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a replay's 404",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 404
+        },
+        "live": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a live stream's 403",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 403
+        },
+        "live": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a live stream's 410",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 410
+        },
+        "live": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a live stream's 503 after its retries",
+      "input": {
+        "outcome": {
+          "kind": "answered",
+          "httpStatus": 503
+        },
+        "live": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a live request without an answer",
+      "input": {
+        "outcome": {
+          "kind": "noAnswer"
+        },
+        "live": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a live request cut short",
+      "input": {
+        "outcome": {
+          "kind": "partialBody"
+        },
+        "live": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a refusal of the app's own",
+      "input": {
+        "outcome": {
+          "kind": "refused"
+        },
+        "live": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a cancelled request",
+      "input": {
+        "outcome": {
+          "kind": "cancelled"
+        },
+        "live": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a stale live manifest",
+      "input": {
+        "outcome": {
+          "kind": "stale"
+        },
+        "live": true
+      },
+      "expected": false
+    }
+  ]
+}

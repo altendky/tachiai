@@ -216,7 +216,7 @@ internal class BoundedDashManifestParser(
             fun add(reference: RangedUri?, base: String) {
                 if (reference == null) return
                 stage = DashManifestPolicyStage.RANGED_URI
-                require(canRun() && ++generated <= DASH_ADMISSION.files * 2 && paths.size < DASH_ADMISSION.files)
+                require(canRun() && ++generated <= DASH_ADMISSION.generatedReferences && paths.size < DASH_ADMISSION.files)
                 paths.add(reference.resolveUriString(base))
             }
             val nowMs = wallMs()

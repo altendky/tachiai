@@ -17,14 +17,24 @@
 //!   [`FindStreamsEvent::Answer`] and its `call`, `Cancelled` when the host
 //!   stopped it after [`FindStreamsEffect::Cancel`]. Answers that are no
 //!   longer current are ignored.
+//! - A host whose page tries the provider's routes tells the session with
+//!   [`FindStreamsEvent::NoRoute`] that none worked. Only then does Retry ask
+//!   for [`FindStreamsEffect::FindRoute`], answered like a read with
+//!   [`FindStreamsAnswer::Route`] (#1709).
 //! - `Write` is answered with [`FindStreamsEvent::Written`],
 //!   `ReadLengths` with [`FindStreamsEvent::LengthsAnswered`] and
 //!   `StoreLengths` with [`FindStreamsEvent::LengthsStored`].
 //! - `LookUpLengths` is answered at once, before any other event, with
 //!   [`FindStreamsEvent::KnownLengths`]: the lengths the host's replay-length
 //!   cache knows for those keys.
+//! - A host whose configured streams can change elsewhere, such as the web
+//!   app's provider screen, passes them with
+//!   [`FindStreamsEvent::StreamsChanged`]. Changed capabilities are read
+//!   again with [`FindStreamsEvent::Load`], as Android's controller does.
 
-use crate::{CatalogAccess, CatalogNotice, SettingsLine, StreamAvailability, export};
+use crate::{
+    CatalogAccess, CatalogBroadcastTimes, CatalogNotice, SettingsLine, StreamAvailability, export,
+};
 
 use super::find_streams::child_heading;
 use super::{
@@ -48,6 +58,8 @@ pub struct FindStreamsEntry {
     pub scheduled_start_ms: Option<i64>,
     /// Display length; a known real replay length replaces a listed span.
     pub duration_seconds: Option<i64>,
+    /// A listed broadcast's times, for its row only (#1754).
+    pub broadcast_times: Option<CatalogBroadcastTimes>,
 }
 
 /// A configured stream of the session's provider instance.
@@ -180,6 +192,9 @@ pub struct FindStreamsLink {
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FindStreamsStep {
+    /// Looking for a working route again; `failure` is shown again when none
+    /// works.
+    Route { failure: Option<FindStreamsFailure> },
     /// Reading the configured streams, then the capabilities; `reload` is
     /// listed unless this is the session's first listing.
     Streams { reload: FindStreamsQuery },
@@ -316,6 +331,9 @@ pub struct FindStreamsState {
     pub streams: Option<Vec<FindStreamsStream>>,
     /// The configured streams could not be read; nothing may change.
     pub streams_unreadable: bool,
+    /// None of the provider's routes worked when last tried, so nothing can
+    /// be listed until Retry finds one (#1709).
+    pub no_route: bool,
     pub capabilities: Option<FindStreamsCapabilities>,
     pub loading: bool,
     pub saving: bool,
@@ -353,6 +371,10 @@ pub struct FindStreamsState {
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FindStreamsAnswer {
+    /// Whether a route works.
+    Route {
+        found: bool,
+    },
     Streams {
         streams: Vec<FindStreamsStream>,
     },
@@ -400,6 +422,9 @@ pub enum FindStreamsLengthAnswer {
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FindStreamsEvent {
+    /// None of the provider's routes worked as its page opened; passed before
+    /// [`FindStreamsEvent::Load`].
+    NoRoute,
     /// Read the configured streams and the capabilities, then list.
     Load,
     /// Choose a tab: the browse list's or a collection's.
@@ -482,6 +507,11 @@ pub enum FindStreamsEvent {
     LengthsStored {
         saved: Option<Vec<FindStreamsStream>>,
     },
+    /// The configured streams changed outside the session, such as on
+    /// another screen; ignored until the session has read them.
+    StreamsChanged {
+        streams: Vec<FindStreamsStream>,
+    },
     Close,
 }
 
@@ -497,6 +527,11 @@ pub struct FindStreamsStreamLength {
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FindStreamsEffect {
+    /// Try the provider's saved routes again, in their order. The reads that
+    /// follow use the one that works.
+    FindRoute {
+        call: i64,
+    },
     /// Wait for accepted writes, then read the configured streams.
     ReadStreams {
         call: i64,
@@ -570,6 +605,7 @@ pub fn find_streams_start(setup: FindStreamsSetup) -> FindStreamsState {
         closed: false,
         streams: None,
         streams_unreadable: false,
+        no_route: false,
         capabilities: None,
         loading: false,
         saving: false,
@@ -1321,6 +1357,7 @@ impl Session {
         };
         self.accepted = true;
         match read.step {
+            FindStreamsStep::Route { failure } => self.route_answer(failure, answer),
             FindStreamsStep::Streams { reload } => self.streams_answer(reload, answer),
             FindStreamsStep::Capabilities { reload } => self.capabilities_answer(reload, answer),
             step => {
@@ -1330,6 +1367,31 @@ impl Session {
                     self.end_read(&step);
                 }
             }
+        }
+    }
+
+    /// Retry without a working route: the lists wait for the search.
+    fn find_route(&mut self) {
+        self.cancel_browse();
+        self.s.loading = true;
+        self.s.notice = None;
+        let failure = self.s.shown.failure.take();
+        let call = self.call();
+        self.s.read = Some(FindStreamsRead {
+            call,
+            step: FindStreamsStep::Route { failure },
+        });
+        self.effects.push(FindStreamsEffect::FindRoute { call });
+    }
+
+    fn route_answer(&mut self, failure: Option<FindStreamsFailure>, answer: FindStreamsAnswer) {
+        if matches!(answer, FindStreamsAnswer::Route { found: true }) {
+            self.s.no_route = false;
+            self.load();
+        } else {
+            self.s.read = None;
+            self.s.loading = false;
+            self.s.shown.failure = failure;
         }
     }
 
@@ -1372,7 +1434,8 @@ impl Session {
                         ..FindStreamsQuery::default()
                     }
                 };
-                self.s.initial_chosen = true;
+                // Without a route these are not the provider's own lists.
+                self.s.initial_chosen |= !self.s.no_route;
                 self.s.capabilities = Some(capabilities);
                 self.s.shown.query = query.clone();
                 self.clear_listing();
@@ -1704,6 +1767,15 @@ impl Session {
         }
     }
 
+    fn streams_changed(&mut self, streams: Vec<FindStreamsStream>) {
+        if self.s.closed || self.s.streams.is_none() {
+            return;
+        }
+        self.s.streams = Some(streams);
+        // A configured broadcast may still need its real length.
+        self.fetch_lengths();
+    }
+
     // User actions.
 
     fn load(&mut self) {
@@ -2006,9 +2078,11 @@ impl Session {
             lookup_failed: shown.lookup.is_some(),
             page_failed: shown.page_failure.is_some(),
             continuation_stale: shown.next_cursor.is_some() && self.s.stale.contains(&shown.id),
+            no_route: self.s.no_route,
         });
         match action {
             None => {}
+            Some(CatalogRetryAction::FindRoute) => self.find_route(),
             Some(CatalogRetryAction::Load) => self.load(),
             Some(CatalogRetryAction::Refresh) => {
                 if let Some(id) = self.s.last_refresh.clone() {
@@ -2309,8 +2383,10 @@ impl Session {
             FindStreamsEvent::KnownLengths { lengths } => self.known_lengths(&lengths),
             FindStreamsEvent::LengthsAnswered { run, answer } => self.lengths_answered(run, answer),
             FindStreamsEvent::LengthsStored { saved } => self.lengths_stored(saved),
+            FindStreamsEvent::StreamsChanged { streams } => self.streams_changed(streams),
             // A closed session changes no more.
             _ if closed => {}
+            FindStreamsEvent::NoRoute => self.s.no_route = true,
             FindStreamsEvent::Load => self.load(),
             FindStreamsEvent::SelectTab { tab } => self.select_tab(tab),
             FindStreamsEvent::Search { text } => self.search(text),
@@ -2355,9 +2431,9 @@ impl Session {
 /// tab listing; each catalog call may discard the continuations of every
 /// shown and kept listing, so their next page rebuilds them from the first;
 /// child lists keep their Back steps and tabs their listings (the shared
-/// navigation and paging rules); Retry follows the shared retry order; and
-/// replay lengths are asked in the background only while no catalog call
-/// runs.
+/// navigation and paging rules); Retry follows the shared retry order, which
+/// looks for a working route first when none worked; and replay lengths are
+/// asked in the background only while no catalog call runs.
 #[export]
 pub fn find_streams_next(state: FindStreamsState, event: FindStreamsEvent) -> FindStreamsUpdate {
     let known = matches!(event, FindStreamsEvent::KnownLengths { .. });

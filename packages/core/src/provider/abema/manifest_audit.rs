@@ -167,6 +167,7 @@ pub fn abema_request_initialization(document: String) -> AbemaInitialization {
                 return Ok(());
             }
             XmlEvent::Start(element) => element,
+            XmlEvent::Text(_) => return Ok(()),
         };
         counts.elements += 1;
         if counts.elements > max_elements {
@@ -345,6 +346,7 @@ fn protection_audit(document: &str) -> Option<Audit> {
                 return Ok(());
             }
             XmlEvent::Start(element) => element,
+            XmlEvent::Text(_) => return Ok(()),
         };
         // The reader never recurses; this bounds its frames as the
         // initialization's audit does.

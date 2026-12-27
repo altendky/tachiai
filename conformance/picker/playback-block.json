@@ -1,0 +1,92 @@
+{
+  "function": "picker_playback_block",
+  "description": "What holds the picker's playback (Android's PrototypeActivity.updateRecoveryState): a recovery incident's line and Recovery options, a stopping route's line, and the host's setup saves holding Watch without a line.",
+  "cases": [
+    {
+      "name": "nothing holds playback",
+      "input": {
+        "recoveryCode": null,
+        "stopping": false,
+        "saving": false
+      },
+      "expected": {
+        "line": null,
+        "recoveryOptions": false,
+        "playbackAvailable": true
+      }
+    },
+    {
+      "name": "a recovery incident blocks playback and offers its options",
+      "input": {
+        "recoveryCode": "PLAYBACK_CLEANUP_UNCONFIRMED",
+        "stopping": false,
+        "saving": false
+      },
+      "expected": {
+        "line": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Playback blocked. Recovery category: PLAYBACK_CLEANUP_UNCONFIRMED."
+            }
+          ]
+        },
+        "recoveryOptions": true,
+        "playbackAvailable": false
+      }
+    },
+    {
+      "name": "a recovery incident's line comes before a stopping route's",
+      "input": {
+        "recoveryCode": "ROUTE_CLEANUP_UNCONFIRMED",
+        "stopping": true,
+        "saving": false
+      },
+      "expected": {
+        "line": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Playback blocked. Recovery category: ROUTE_CLEANUP_UNCONFIRMED."
+            }
+          ]
+        },
+        "recoveryOptions": true,
+        "playbackAvailable": false
+      }
+    },
+    {
+      "name": "a stopping route says to wait",
+      "input": {
+        "recoveryCode": null,
+        "stopping": true,
+        "saving": false
+      },
+      "expected": {
+        "line": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "The previous route is still stopping. Please wait."
+            }
+          ]
+        },
+        "recoveryOptions": false,
+        "playbackAvailable": false
+      }
+    },
+    {
+      "name": "setup saves hold Watch without a line",
+      "input": {
+        "recoveryCode": null,
+        "stopping": false,
+        "saving": true
+      },
+      "expected": {
+        "line": null,
+        "recoveryOptions": false,
+        "playbackAvailable": false
+      }
+    }
+  ]
+}

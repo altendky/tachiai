@@ -5,11 +5,11 @@
 //! trimmed.
 //!
 //! Hosts request the URL [`crate::abema_request_url`] builds and pass the
-//! 200 body. Only the title comes out.
+//! 200 body. Only the title comes out. [`abema_title_valid`] is the title
+//! and name rule Android's catalog pages apply to what they list (#1554).
 
-use super::reply;
 use super::source::ANSWER;
-use super::{AbemaResponseError, valid_id};
+use super::{AbemaResponseError, projection, reply, valid_id};
 use crate::export;
 use crate::provider::strict::Strict;
 use crate::provider::text;
@@ -17,6 +17,33 @@ use crate::provider::text;
 const INVALID: AbemaResponseError = AbemaResponseError::InvalidResponse;
 /// A title's length, in UTF-16 units.
 const MAX_TITLE_UNITS: usize = 160;
+/// A group's name, in UTF-16 units.
+const MAX_NAME_UNITS: usize = 64;
+
+/// What an ABEMA text names, for [`abema_title_valid`].
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaTitleKind {
+    /// An episode's, slot's, season's or search hit's title, or a search
+    /// query: at most 160 UTF-16 units.
+    Title,
+    /// An episode group's or a search result group's name: at most 64.
+    Name,
+}
+
+/// Whether `text` is a title of `kind` as Android's catalog pages check one
+/// (`safeAbemaSeriesText`): 1 to 160 UTF-16 units (a name 64), not
+/// surrounded by white space as Kotlin's `trim` finds it, without a control
+/// or format character in any plane. A host whose strings may hold a lone
+/// surrogate refuses such text itself.
+#[export]
+pub fn abema_title_valid(text: String, kind: AbemaTitleKind) -> bool {
+    let max = match kind {
+        AbemaTitleKind::Title => MAX_TITLE_UNITS,
+        AbemaTitleKind::Name => MAX_NAME_UNITS,
+    };
+    projection::safe_text(&text, max)
+}
 
 /// A string of 1 to 160 UTF-16 units, without a control or format
 /// character, that JavaScript's `trim` leaves unchanged.

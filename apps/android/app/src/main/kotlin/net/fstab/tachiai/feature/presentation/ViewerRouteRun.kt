@@ -2,6 +2,7 @@ package net.fstab.tachiai.feature.presentation
 
 import net.fstab.tachiai.core.FeedFailure
 import net.fstab.tachiai.core.OwnerRead
+import net.fstab.tachiai.core.PlayerFailureCategory
 import net.fstab.tachiai.core.RouteAnswer
 import net.fstab.tachiai.core.routeFeedMoving
 import net.fstab.tachiai.core.RouteCandidate
@@ -18,6 +19,7 @@ import net.fstab.tachiai.core.RunScope
 import net.fstab.tachiai.platform.network.RouteCaller
 import net.fstab.tachiai.platform.network.RouteEffectOwner
 import net.fstab.tachiai.platform.network.RouteOwnershipEngine
+import net.fstab.tachiai.platform.network.RunFollower
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.toPrototype
@@ -160,7 +162,7 @@ internal class ViewerRouteRun(
 // check first passes a fresh settings read to the run, so a changed or removed
 // route starts its switch before the operation is refused. Worker only.
 internal fun ViewerRouteRun.ownerCheck(slot: Int, instanceId: String, choice: RouteChoice, configuration: String,
-    read: () -> OwnerRead): () -> Boolean? = {
+    read: () -> OwnerRead): RunFollower = RunFollower(this) {
     when (observeSettings(read)) {
         OwnerRead.Cancelled -> null
         OwnerRead.Failed -> false
@@ -175,7 +177,7 @@ internal fun FeedFailure.toPrototype(startup: ProviderStartupRejection? = null):
     PrototypeFeedFailure(reason, httpStatus, player?.code, transientPreparation, scheduledStartEpochMs,
         routes.map { it.toPrototype() }, this.startup?.let { reason ->
             startup?.takeIf { it.reason == reason } ?: ProviderStartupRejection(reason)
-        })
+        }, liveStreamMissing = player?.category == PlayerFailureCategory.LIVE_STREAM_MISSING)
 
 // The engine's status line and pane for a feed, in the core's English.
 internal fun RouteAnswer.Feed?.statusText(): String? = this?.status?.let(::viewerRouteStatusLine)

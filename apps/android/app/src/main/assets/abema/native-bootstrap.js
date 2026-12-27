@@ -473,7 +473,14 @@
     'REPLAY_TERMS', 'SLOT_FREE', 'SLOT_RESTRICTIONS', 'SLOT_WINDOW', 'SLOT_NOT_STARTED', 'SOURCE',
     'CHANNEL_ENVELOPE_REFUSED', 'CHANNEL_SELECTION_REFUSED', 'CHANNEL_UNAVAILABLE', 'CHANNEL_PLAYLIST_REFUSED',
     'CHANNEL_DRM_REFUSED', 'CHANNEL_ALTERNATE_REFUSED']);
-  window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback, requestedIsolateHelper, requestedAccountDeferred) => {
+  // The kinds of replay stream the host's player plays, by the shared core's
+  // names (abemaReplayDeliveryArgument, #1646). Without the argument, as on
+  // Android, it is DASH with the custom Clear Key system; an unknown name is none.
+  const replayDeliveries = new Map([
+    ['dashCustomClearKey', { technology: 'dash', rawKey: false }],
+    ['hlsCustomRawKey', { technology: 'hls', rawKey: true }],
+  ]);
+  window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback, requestedIsolateHelper, requestedAccountDeferred, requestedReplayDeliveries = ['dashCustomClearKey']) => {
     const configured = requestedEpisode !== undefined;
     const configuredChannel = requestedChannel !== undefined;
     const configuredSlot = requestedSlot !== undefined;
@@ -483,6 +490,9 @@
     if (requestedChannelDiagnostic !== undefined && typeof requestedChannelDiagnostic !== 'boolean') return;
     if (requestedIsolateHelper !== undefined && typeof requestedIsolateHelper !== 'boolean') return;
     if (requestedAccountDeferred !== undefined && typeof requestedAccountDeferred !== 'boolean') return;
+    if (!Array.isArray(requestedReplayDeliveries)) return;
+    const playable = requestedReplayDeliveries.map(name => replayDeliveries.get(name)).filter(Boolean);
+    const playableAs = technology => playable.filter(delivery => delivery.technology === technology);
     // A deferred host receives its saved-account result, or GUEST, once via
     // account(). Diagnostic channel modes still require it at start.
     const deferred = requestedAccountDeferred === true;
@@ -525,9 +535,14 @@
       if (typeof value !== 'string' || !value || value.length > 4096) throw new Error();
       return value;
     };
-    const fetchChannels = url => {
+    // So is each answer's byte limit (#1554).
+    const answerLimit = value => {
+      if (!Number.isSafeInteger(value) || value < 1 || value > 1024 * 1024) throw new Error();
+      return value;
+    };
+    const fetchChannels = (url, maximum) => {
       if (channelDiagnostic) phase = 'CHANNEL_REQUEST';
-      return answer(url, { credentials: 'omit' }, configuredChannel || channelSlot ? 512 * 1024 : 1024 * 1024)
+      return answer(url, { credentials: 'omit' }, maximum)
         .then(text => { next('channelSource'); return text; });
     };
     const ready = () => { alive(); phase = 'READY'; state = 'READY'; return 'READY'; };
@@ -584,9 +599,9 @@
         return entry.text.slice(offset, to);
       },
       release: handle => { replies.delete(handle); },
-      token: url => run('token', () => {
+      token: (url, maximum) => run('token', () => {
         // No refresh is attempted; only this foreground bootstrap owns the grant.
-        return hold(answer(requestURL(url), { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, 65536)
+        return hold(answer(requestURL(url), { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, answerLimit(maximum))
           .then(text => { next('mediaToken'); return text; }));
       }),
       // The token Kotlin read from the token answer, and the app version the
@@ -622,27 +637,27 @@
         return 'ACCEPTED';
       }),
       // The public region page, for the slot or the modern channel context.
-      region: url => run('region', () => {
+      region: (url, maximum) => run('region', () => {
         // The caller owns this role. Provider data cannot supply phase names.
         phase = regionStep() + '_REGION_PAGE';
-        return hold(answer(requestURL(url), { credentials: 'omit', cache: 'no-store' }, 512 * 1024, true)
+        return hold(answer(requestURL(url), { credentials: 'omit', cache: 'no-store' }, answerLimit(maximum), true)
           .then(text => { next('regionCheck', afterRegion()); return text; }));
       }),
       // Provider status=true requires this additional CDN check. Requiring200
       // rather than its transport-error fallback is a stricter local refusal;
       // this status alone is never treated as returned Japan/country evidence.
-      regionCheck: cdnURL => run('regionCheck', () => {
+      regionCheck: (cdnURL, maximum) => run('regionCheck', () => {
         const url = requestURL(cdnURL);
         phase = regionStep() + '_REGION_CDN';
-        return hold(fetchBytes(url, { credentials: 'omit', cache: 'no-store' }, 4096)
+        return hold(fetchBytes(url, { credentials: 'omit', cache: 'no-store' }, answerLimit(maximum))
           .then(checked => { checked.fill(0); alive(); next(afterRegion()); return ''; }));
       }),
-      slot: url => run('slot', () => {
+      slot: (url, maximum) => run('slot', () => {
         alive();
         phase = 'CONTENT';
         return hold(answer(requestURL(url), {
           credentials: 'omit', cache: 'no-store', headers: { Authorization: 'Bearer ' + user.accessToken },
-        }, 512 * 1024).then(text => { next('linear', 'slotSource'); return text; }));
+        }, answerLimit(maximum)).then(text => { next('linear', 'slotSource'); return text; }));
       }),
       // An airing slot plays its live channel. Linear viewing is a deliberate
       // mode chosen from the fresh occurrence, not Chase entitlement or a
@@ -688,8 +703,8 @@
             dtid: deviceTypeId === undefined ? null : String(deviceTypeId) });
         })());
       }),
-      modernChannels: url => run('modernChannels', () => hold(fetchChannels(requestURL(url)))),
-      channels: url => run('channels', () => hold(fetchChannels(requestURL(url)))),
+      modernChannels: (url, maximum) => run('modernChannels', () => hold(fetchChannels(requestURL(url), answerLimit(maximum)))),
+      channels: (url, maximum) => run('channels', () => hold(fetchChannels(requestURL(url), answerLimit(maximum)))),
       // The selected channel object Kotlin read from the channel list; the
       // provider's selector picks its source.
       channelSource: channelText => run('channelSource', () => {
@@ -717,10 +732,10 @@
         next('license');
         return stringify({ uri: selected, dtid: modernContext && deviceTypeId !== undefined ? String(deviceTypeId) : null });
       }),
-      program: url => run('program', () => {
+      program: (url, maximum) => run('program', () => {
         return hold(answer(requestURL(url), {
           credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken },
-        }, 512 * 1024).then(text => { next('programSource'); return text; }));
+        }, answerLimit(maximum)).then(text => { next('programSource'); return text; }));
       }),
       // The program answer still held, with what Kotlin read from it: the
       // provider's DTO and gateway choose the stream.
@@ -747,33 +762,35 @@
         return hold((async () => {
           const useCase = 'vod';
           phase = 'SOURCE';
-          const providerFilter = new (load(18278).WebStreamFilter)(clientInfo, content.source, flags);
-          const mapping = load(43306);
-          // This native host supports protected DASH with the provider's custom
-          // Clear Key configuration, not Widevine/FairPlay or raw-key streams. Filter
-          // only real playback capabilities before unchanged provider ad ordering.
+          const providerFilter = new (load(55886).WebStreamFilter)(clientInfo, content.source, flags);
+          const mapping = load(85682);
+          // This native host supports the provider's custom system in the deliveries
+          // it plays, not Widevine/FairPlay. Filter only real playback capabilities
+          // before unchanged provider ad ordering.
           const nativeFilter = {
-            isAvailableStream: async (stream, kind) =>
-              mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology] === 'dash' &&
-              stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom && !mapping.isRawKeyStream(stream) &&
-              await providerFilter.isAvailableStream(stream, kind),
+            isAvailableStream: async (stream, kind) => {
+              const deliveries = playableAs(mapping.STREAMING_TECHNOLOGY_MAPPING[stream.streamingTechnology]);
+              return deliveries.length > 0 && stream.drm?.systemId === mapping.DRM_SYSTEMID_MAPPING.custom &&
+                deliveries.some(delivery => delivery.rawKey === !!mapping.isRawKeyStream(stream)) &&
+                await providerFilter.isAvailableStream(stream, kind);
+            },
             isAvailableManifest: (manifest, kind) => providerFilter.isAvailableManifest(manifest, kind),
           };
-          const gateway = new (load(17046).PlaybackResourceGateway)(content,
+          const gateway = new (load(55902).PlaybackResourceGateway)(content,
             nativeFilter,
-            new (load(29067).WebManifestComparator)(), load(87).DOMAINS);
+            new (load(88099).WebManifestComparator)(), load(69823).DOMAINS);
           const streams = await gateway.fetchAvailableStreams(useCase);
           alive();
           if (!Array.isArray(streams) || !streams.length) throw new Error();
           stream = streams[0];
-          if (stream.streamingTechnology !== 'dash' || stream.drm !== 'custom' || stream.isRawKey ||
+          if (!playableAs(stream.streamingTechnology).some(delivery => delivery.rawKey === !!stream.isRawKey) || stream.drm !== 'custom' ||
             !Array.isArray(stream.manifestChain) || !stream.manifestChain.length) throw new Error();
           const manifest = stream.manifestChain[0];
           // Do not search for a different/ad-free source. CSAI orchestrates a separate
           // client ad player; its presence is not evidence of a server access gate.
           // The user requested removing our adapter prerequisite for this experiment.
           // Keep the original selected content URL and query/configuration builders.
-          const modes = load(45808).PlaybackResourceAdInsertionMode;
+          const modes = load(31496).PlaybackResourceAdInsertionMode;
           const directModes = [modes.AD_INSERTION_MODE_NONE, modes.AD_INSERTION_MODE_CSAI,
             modes.AD_INSERTION_MODE_ABEMA_DEFAULT].filter(mode => mode !== undefined);
           if (!directModes.includes(manifest.adInsertion?.mode)) {
@@ -785,13 +802,13 @@
             throw new Error();
           }
           const url = new URL(manifest.url), manifestQuery = [];
-          for (const [name, value] of load(32025).getManifestQuery({ useCase, isAdEnabled: true,
+          for (const [name, value] of load(16385).getManifestQuery({ useCase, isAdEnabled: true,
             appType: clientInfo.app.type, stream, manifest, contentSourceType: content.source.type,
             safariMaxHeight: undefined })) if (value !== undefined) {
             url.searchParams.append(name, value);
             manifestQuery.push({ name: String(name), value: String(value) });
           }
-          selected = load(65364).createMediaURL({ playbackURL: url.href, content,
+          selected = load(53580).createMediaURL({ playbackURL: url.href, content,
             query: { t: user.mediaToken, enc: 'clear', dtid: content.source.deviceTypeId } });
           if (typeof selected !== 'string' || selected.length > 2048 || typeof manifest.url !== 'string' ||
             manifest.url.length > 2048 || manifestQuery.length > 64) throw new Error();
@@ -860,9 +877,9 @@
           if (linearSlot) { selectedSlot = slotRequest[1]; selectedLinear = true; }
         } else {
           if (url !== null) throw new Error();
-          const configuration = load(73418).createConfiguration(stream.drm, stream.licenseTemplateURL,
+          const configuration = load(96482).createConfiguration(stream.drm, stream.licenseTemplateURL,
             stream.certificateTemplateURL, clientInfo, content);
-          if (configuration?.keySystemId !== load(75284).CUSTOM_KEY_SYSTEM_ID ||
+          if (configuration?.keySystemId !== load(18876).CUSTOM_KEY_SYSTEM_ID ||
             typeof configuration.licenseUrl !== 'string') throw new Error();
           selectedEpisode = episodeId;
           license = requestURL(configuration.licenseUrl);
@@ -897,7 +914,7 @@
         load = loadModules();
         if ((configured || configuredChannel || configuredSlot) && load(74284).kt?.api !== 'https://api.p-c3-e.abema-tv.com') throw new Error();
         const utilities = load(27594);
-        const helper = load(14405);
+        const helper = load(40557);
         operation = (helper.__esModule ? helper.default : helper)(utilities.__esModule ? utilities.default : utilities);
         if (typeof operation !== 'function') throw new Error();
         if (deferred) {

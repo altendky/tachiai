@@ -158,7 +158,7 @@ test('after a feed retry the saved offset is reapplied once as an estimate, as A
   session.unbind();
   expect(session.state.message).toBe('Offset baseline changed; saved preference retained.');
   const second = {};
-  session.bind(second); session.invalidate(second, 'Waiting to restore the previous offset after feed recovery.');
+  session.bind(second); session.invalidate(second, { kind: 'restoreAfterRecovery' });
   expect(session.state).toMatchObject({ appliedOffsetMs: null, enabledApplied: false, available: false,
     message: 'Waiting to restore the previous offset after feed recovery.' });
   expect(session.planStartup(second)).toBeUndefined();
@@ -223,6 +223,24 @@ test('a moved feed\'s recovery restores the applied relationship without saving,
   toggled.saveCompleted(toggled.pendingSave!.id, true);
   expect(toggled.state.enabledApplied).toBe(false);
   expect(toggled.planRecovery(token, 4000)).toBeUndefined();
+});
+
+test('Play ends the held command, whose movement is unconfirmed, as Android\'s cancelPending (#1599)', () => {
+  const token = {}, session = new PairOffsetSession(core, { offsetMs: 1500, enabled: true });
+  session.bind(token);
+  session.settle(session.planStartup(token)!, 'completed');
+  // Nothing held: the applied offset stands.
+  session.cancelPending(token);
+  expect(session.state).toMatchObject({ appliedOffsetMs: 1500, enabledApplied: true, busy: false });
+  const manual = session.planManual(token, 100)!;
+  session.cancelPending(token);
+  const canceled = { appliedOffsetMs: null, enabledApplied: false, busy: false, preference: { offsetMs: 1500, enabled: true },
+    message: 'Offset adjustment canceled; saved preference retained.' };
+  expect(session.state).toMatchObject(canceled);
+  // The step's own end changes nothing more.
+  session.settle(manual, 'uncertain');
+  expect(session.state).toMatchObject(canceled);
+  expect(session.pendingSave).toBeUndefined();
 });
 
 // The deviation guard over the core's rules, sampled every 200 ms as
@@ -396,12 +414,13 @@ test('an automatic retry restores the saved offset only if it was applied when t
   expect(pending.startupSkipped).toBe(false);
   pending.retryRequested(true, false, 'automatic');
   expect(pending.startupSkipped).toBe(false);
-  // A Pause or timing action clears the incident; a pair skip keeps it.
+  // A Pause or timing action cancels the retry bursts, which clears the
+  // incident; a pair skip keeps it.
   const paused = await open(true);
-  paused.feedFailed(); paused.skipStartup(true);
+  paused.feedFailed(); paused.skipStartup();
   paused.retryRequested(true, false, 'automatic');
   expect(paused.startupSkipped).toBe(false);
-  paused.skipStartup();
+  paused.burstsCancelled(); paused.skipStartup();
   paused.retryRequested(true, false, 'automatic');
   expect(paused.startupSkipped).toBe(true);
 });

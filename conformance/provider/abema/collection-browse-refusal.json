@@ -1,0 +1,38 @@
+{
+  "function": "abema_collection_browse_refusal",
+  "description": "An account list's refusal of a browse (Android's AbemaAccountCollectionsCatalog.browse, #1838): it has no search and no children.",
+  "cases": [
+    {
+      "name": "the list itself",
+      "input": {
+        "search": false,
+        "parent": false
+      },
+      "expected": null
+    },
+    {
+      "name": "a search",
+      "input": {
+        "search": true,
+        "parent": false
+      },
+      "expected": "unsupported"
+    },
+    {
+      "name": "a parent's children",
+      "input": {
+        "search": false,
+        "parent": true
+      },
+      "expected": "unsupported"
+    },
+    {
+      "name": "both",
+      "input": {
+        "search": true,
+        "parent": true
+      },
+      "expected": "unsupported"
+    }
+  ]
+}

@@ -29,12 +29,12 @@ class AbemaCatalogDurationProjectionTest {
 
     @Test fun scheduleSlotsCarryAnOptionalBoundedDuration() {
         val decoded = decodeAbemaScheduleProjection(schedule(
-            """{"id":"slot-A","channelId":"channel-A","title":"Day one","durationSeconds":1800},""" +
-                """{"id":"slot-B","channelId":"channel-A","title":"Day two"}"""))!!
+            """{"id":"slot-A","channelId":"channel-A","title":"Day one","durationSeconds":1800,"startAt":null,"endAt":null},""" +
+                """{"id":"slot-B","channelId":"channel-A","title":"Day two","startAt":null,"endAt":null}"""))!!
         assertEquals(listOf(1800L, null), decoded.entries.map { it.durationSeconds })
         for (value in listOf("0", "-1", "604801", "\"1800\"", "1800.0")) {
             assertNull(value, decodeAbemaScheduleProjection(schedule(
-                """{"id":"slot-A","channelId":"channel-A","title":"Day one","durationSeconds":$value}""")))
+                """{"id":"slot-A","channelId":"channel-A","title":"Day one","durationSeconds":$value,"startAt":null,"endAt":null}""")))
         }
     }
 
@@ -43,8 +43,8 @@ class AbemaCatalogDurationProjectionTest {
         val crossed = decodeAbemaSeriesProjection(AbemaSeriesMetadataIpc.projection(page), series)!!
         assertEquals(listOf(584L, 17100L, null), crossed.entries.map { it.durationSeconds })
         val snapshot = decodeAbemaScheduleProjection(schedule(
-            """{"id":"slot-A","channelId":"channel-A","title":"Day one","durationSeconds":1800},""" +
-                """{"id":"slot-B","channelId":"channel-A","title":"Day two"}"""))!!
+            """{"id":"slot-A","channelId":"channel-A","title":"Day one","durationSeconds":1800,"startAt":null,"endAt":null},""" +
+                """{"id":"slot-B","channelId":"channel-A","title":"Day two","startAt":null,"endAt":null}"""))!!
         val slots = decodeAbemaScheduleProjection(AbemaScheduleMetadataIpc.projection(snapshot))!!
         assertEquals(listOf(1800L, null), slots.entries.map { it.durationSeconds })
     }

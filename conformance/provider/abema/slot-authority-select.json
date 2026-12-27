@@ -1,0 +1,294 @@
+{
+  "function": "abema_slot_authority_select",
+  "description": "A slot run's source binding selecting its mode, then its authority checked; any refusal is the account's (Android's selected-source check, #1813).",
+  "cases": [
+    {
+      "name": "an airing slot's live channel",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "selected": "linear",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "linear",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "a catch-up with Premium",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "selected": "ordinary",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1300,
+            "minimumElapsed": 30,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "a Free catch-up",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "selected": "ordinary",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "Chase with its receipt",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "unselected",
+          "continuous": true
+        },
+        "selected": "chase",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1300,
+            "minimumElapsed": 30,
+            "refused": false
+          },
+          "mode": "chase",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "Chase without a receipt is the account's refusal",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "selected": "chase",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "account"
+      }
+    },
+    {
+      "name": "a lapsed Premium is the account's refusal",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "selected": "ordinary",
+        "sameScope": true,
+        "wall": 5000,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 5000,
+            "minimumElapsed": 30,
+            "refused": true
+          },
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "account"
+      }
+    },
+    {
+      "name": "a live channel outside a continuous run",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": false
+        },
+        "selected": "linear",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "refused",
+          "continuous": false
+        },
+        "refusal": "account"
+      }
+    },
+    {
+      "name": "a second, different selection",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "selected": "linear",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "account"
+      }
+    },
+    {
+      "name": "the same selection again",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "selected": "ordinary",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "refusal": null
+      }
+    },
+    {
+      "name": "unselected is not a selection",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "selected": "unselected",
+        "sameScope": true,
+        "wall": 1300,
+        "elapsed": 30
+      },
+      "expected": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "refused",
+          "continuous": true
+        },
+        "refusal": "account"
+      }
+    }
+  ]
+}

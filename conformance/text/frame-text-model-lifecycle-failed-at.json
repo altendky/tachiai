@@ -1,0 +1,16 @@
+{
+  "function": "frame_text_model_lifecycle_failed_at",
+  "description": "When the text recognizer's last download failed, or null since one succeeded (#950, #991).",
+  "cases": [
+    {
+      "name": "nothing tried yet",
+      "input": {
+        "state": {
+          "$call": "frame_text_model_lifecycle_new",
+          "input": {}
+        }
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,351 @@
+{
+  "function": "frame_text_requests_hold",
+  "description": "A sample's held blocks: each held text without a literal is translated once, unless cached, already asked or kept as its original while held.",
+  "cases": [
+    {
+      "name": "new texts are asked",
+      "input": {
+        "state": {
+          "held": [],
+          "pending": [],
+          "originals": []
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "十四日目",
+            "bounds": {
+              "left": 100,
+              "top": 100,
+              "width": 160,
+              "height": 40
+            },
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 2,
+            "text": "王鵬",
+            "bounds": {
+              "left": 300,
+              "top": 300,
+              "width": 80,
+              "height": 40
+            },
+            "lineHeight": 40,
+            "literal": "Ōhō",
+            "misses": 0
+          },
+          {
+            "id": 3,
+            "text": "序ノ口優勝",
+            "bounds": {
+              "left": 100,
+              "top": 200,
+              "width": 200,
+              "height": 40
+            },
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "cached": []
+      },
+      "expected": {
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 100,
+                "width": 160
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "十四日目"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 300,
+                "top": 300,
+                "width": 80
+              },
+              "id": 2,
+              "lineHeight": 40,
+              "literal": "Ōhō",
+              "misses": 0,
+              "text": "王鵬"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 200,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "序ノ口優勝"
+            }
+          ],
+          "originals": [],
+          "pending": [
+            "十四日目",
+            "序ノ口優勝"
+          ]
+        },
+        "translate": [
+          "十四日目",
+          "序ノ口優勝"
+        ]
+      }
+    },
+    {
+      "name": "cached and pending are not asked again",
+      "input": {
+        "state": {
+          "held": [
+            {
+              "id": 1,
+              "text": "十四日目",
+              "bounds": {
+                "left": 100,
+                "top": 100,
+                "width": 160,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "pending": [
+            "十四日目"
+          ],
+          "originals": []
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "十四日目",
+            "bounds": {
+              "left": 100,
+              "top": 100,
+              "width": 160,
+              "height": 40
+            },
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 3,
+            "text": "序ノ口優勝",
+            "bounds": {
+              "left": 100,
+              "top": 200,
+              "width": 200,
+              "height": 40
+            },
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "cached": [
+          "序ノ口優勝"
+        ]
+      },
+      "expected": {
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 100,
+                "width": 160
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "十四日目"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 200,
+                "width": 200
+              },
+              "id": 3,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "序ノ口優勝"
+            }
+          ],
+          "originals": [],
+          "pending": [
+            "十四日目"
+          ]
+        },
+        "translate": []
+      }
+    },
+    {
+      "name": "an original stays while held",
+      "input": {
+        "state": {
+          "held": [
+            {
+              "id": 1,
+              "text": "十四日目",
+              "bounds": {
+                "left": 100,
+                "top": 100,
+                "width": 160,
+                "height": 40
+              },
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "pending": [],
+          "originals": [
+            "十四日目",
+            "前の字幕"
+          ]
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "十四日目",
+            "bounds": {
+              "left": 100,
+              "top": 100,
+              "width": 160,
+              "height": 40
+            },
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "cached": []
+      },
+      "expected": {
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 100,
+                "width": 160
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "十四日目"
+            }
+          ],
+          "originals": [
+            "十四日目"
+          ],
+          "pending": []
+        },
+        "translate": []
+      }
+    },
+    {
+      "name": "the same text twice is asked once",
+      "input": {
+        "state": {
+          "held": [],
+          "pending": [],
+          "originals": []
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "十四日目",
+            "bounds": {
+              "left": 100,
+              "top": 100,
+              "width": 160,
+              "height": 40
+            },
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 5,
+            "text": "十四日目",
+            "bounds": {
+              "left": 500,
+              "top": 100,
+              "width": 160,
+              "height": 40
+            },
+            "lineHeight": 40,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "cached": []
+      },
+      "expected": {
+        "state": {
+          "held": [
+            {
+              "bounds": {
+                "height": 40,
+                "left": 100,
+                "top": 100,
+                "width": 160
+              },
+              "id": 1,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "十四日目"
+            },
+            {
+              "bounds": {
+                "height": 40,
+                "left": 500,
+                "top": 100,
+                "width": 160
+              },
+              "id": 5,
+              "lineHeight": 40,
+              "literal": null,
+              "misses": 0,
+              "text": "十四日目"
+            }
+          ],
+          "originals": [],
+          "pending": [
+            "十四日目"
+          ]
+        },
+        "translate": [
+          "十四日目"
+        ]
+      }
+    }
+  ]
+}

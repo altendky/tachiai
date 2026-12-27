@@ -1,5 +1,6 @@
 package net.fstab.tachiai.platform.network
 
+import androidx.media3.common.C
 import java.io.BufferedInputStream
 import java.io.FilterInputStream
 import java.io.IOException
@@ -35,6 +36,7 @@ import okio.buffer
 import org.junit.Assert.*
 import org.junit.Test
 import net.fstab.tachiai.core.routedRequestLimits
+import net.fstab.tachiai.platform.media.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.*
 import net.fstab.tachiai.provider.catalog.*
@@ -178,7 +180,8 @@ class RoutedHttpsConnectionTest {
         private val slowBody: Boolean = false, private val blockHeaders: Boolean = false,
         private val originHost: String = "127.0.0.1", private val responseBody: String = "ok",
         private val responseType: String = "text/plain", private val responseStatus: Int = 200,
-        private val requestCount: Int = 1, private val connectStatus: Int? = null) : AutoCloseable {
+        private val requestCount: Int = 1, private val connectStatus: Int? = null,
+        private val cutBody: Boolean = false) : AutoCloseable {
         private val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
         val port get() = server.localPort
         val accepted = CountDownLatch(1)
@@ -234,7 +237,7 @@ class RoutedHttpsConnectionTest {
                 body.set(received)
                 if (blockHeaders) { while (originInput.read() >= 0) Unit; return@Thread }
                 val response = if (redirect) "HTTP/1.1 302 Found\r\nLocation: https://other.example/never\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    else "HTTP/1.1 $responseStatus ${if (responseStatus == 200) "OK" else "Fixture"}\r\nContent-Type: $responseType\r\nContent-Length: ${responseBody.toByteArray().size}\r\nConnection: close\r\n\r\n" + if (slowBody) "" else responseBody
+                    else "HTTP/1.1 $responseStatus ${if (responseStatus == 200) "OK" else "Fixture"}\r\nContent-Type: $responseType\r\nContent-Length: ${responseBody.toByteArray().size + if (cutBody) 10 else 0}\r\nConnection: close\r\n\r\n" + if (slowBody) "" else responseBody
                 tls.getOutputStream().write(response.toByteArray())
                 tls.getOutputStream().flush()
                 if (slowBody) while (originInput.read() >= 0) { /* Wait for the cancelled client to close. */ }
@@ -860,6 +863,29 @@ class RoutedHttpsConnectionTest {
                 assertEquals(RoutedHttpsFailureCategory.SOCKET_TIMEOUT, checkNotNull(connection.failureDiagnostic).category)
                 assertNotNull(fixture.originHeaders.get())
             } finally { connection.disconnect() }
+        }
+    }
+
+    @Test fun aLiveFeedRecoversFromAConnectionThatBreaksDuringItsBody() {
+        for (live in listOf(true, false)) ProxyFixture(cutBody = true).use { fixture ->
+            var failure: NativePlaybackTransportFailure? = null
+            val source = BoundedMediaRequests(NativePlaybackBudget(120_000, { true }), { true }, { _, _ -> },
+                openConnection = { RoutedHttpsConnection(it, fixture.client(), { true }, allowProgressingMediaBody = true,
+                    setupDeadlineFactory = SetupAlarm()::create) }, onFailure = { stage, error ->
+                    failure = (error as NativeMediaRequestException).transportEvidence?.let { NativePlaybackTransportFailure(stage, 0, it) }
+                }).create(C.DATA_TYPE_MEDIA)
+            source.openUri(url.toURI())
+            assertThrows(IOException::class.java) { while (source.read(ByteArray(8), 0, 8) >= 0) Unit }
+            val broken = checkNotNull(failure)
+            assertEquals(NativeFailureStage.MEDIA_REQUEST_READ, broken.stage)
+            assertEquals(ProviderTransportExceptionKind.PROTOCOL, broken.evidence.exceptionKind)
+            assertFalse(broken.evidence.localCancellationRequested)
+            val state = FeedAutoRecoveryState(); val member = Any()
+            state.observe(member, NativePlaybackDiagnosticSnapshot(0, 0, false, true, true, 3, 0, null,
+                20_000, live, 1, 0, 1, 0, null, null, null), 0)
+            assertEquals(if (live) FeedAutoRecoveryDecision.SCHEDULED else FeedAutoRecoveryDecision.SKIPPED,
+                state.failed(member, PrototypeFeedFailure(PrototypeFailureReason.NETWORK_FAILED), broken, live = live,
+                    allowRecovery = true, restoreOffset = true, nowMs = 1))
         }
     }
 

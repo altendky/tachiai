@@ -1,6 +1,6 @@
 {
   "function": "twitch_media_admitted",
-  "description": "Whether a Twitch feed may request a media URL (Android allowedTwitchMediaUri; web and desktop media admission): https, no user information or fragment, no port but 443, the ttvnw.net and twitchcdn.net families, and the observed replay CDN only for a replay.",
+  "description": "Whether a Twitch feed may request a media URL whatever its playlists say (Android allowedTwitchMediaUri; web media admission): https, no user information or fragment, no port but 443, and the ttvnw.net and twitchcdn.net families. A replay's storage hosts need its playlists (twitch_replay_media_admitted).",
   "cases": [
     {
       "name": "usher playlist (live)",
@@ -115,12 +115,12 @@
       "expected": true
     },
     {
-      "name": "the replay CDN for a replay",
+      "name": "the replay CDN for a replay, without its playlists",
       "input": {
         "kind": "replay",
         "url": "https://dgeft87wbj63p.cloudfront.net/abc/chunked/index-dvr.m3u8"
       },
-      "expected": true
+      "expected": false
     },
     {
       "name": "the replay CDN for a live feed",
@@ -131,12 +131,12 @@
       "expected": false
     },
     {
-      "name": "the replay CDN on port 443",
+      "name": "the replay CDN on port 443, without its playlists",
       "input": {
         "kind": "replay",
         "url": "https://dgeft87wbj63p.cloudfront.net:443/a"
       },
-      "expected": true
+      "expected": false
     },
     {
       "name": "http (live)",

@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
 import java.util.concurrent.Executors
+import net.fstab.tachiai.core.AbemaBootstrapSlotAccount
 
 /**
  * Kotlin's driver for an owned bootstrap page in a test WebView (#1300): the

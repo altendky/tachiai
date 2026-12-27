@@ -1,0 +1,84 @@
+{
+  "function": "abema_viewing_types_valid",
+  "description": "Whether viewing types are a content list's (Android's validAbemaViewingTypes, #1554): 1 to 4 distinct values from 1 to 99.",
+  "cases": [
+    {
+      "name": "one type",
+      "input": {
+        "viewingTypes": [
+          1
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "four types in any order",
+      "input": {
+        "viewingTypes": [
+          99,
+          3,
+          1,
+          2
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: none",
+      "input": {
+        "viewingTypes": []
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: five",
+      "input": {
+        "viewingTypes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a repeated type",
+      "input": {
+        "viewingTypes": [
+          1,
+          1
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: zero",
+      "input": {
+        "viewingTypes": [
+          0
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: 100",
+      "input": {
+        "viewingTypes": [
+          100
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: negative",
+      "input": {
+        "viewingTypes": [
+          -1
+        ]
+      },
+      "expected": false
+    }
+  ]
+}

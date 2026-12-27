@@ -454,6 +454,12 @@ test('Open-source licenses lists the shipped notices and opens their full text',
   await expect(page.locator('.license-text')).toContainText('Apache License');
   await page.getByRole('button', { name: 'Back to open-source licenses', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Open-source licenses', exact: true })).toBeVisible();
+  // As on Android, the notices list Tachiai's own files below their tree (#1593).
+  const notices = page.locator('#app-settings .settings-section').filter({ has: page.getByRole('heading', { level: 2, name: 'Third-party notices', exact: true }) });
+  await expect(notices.getByRole('button', { name: 'tachiai/LICENSE-APACHE', exact: true })).toBeVisible();
+  await notices.getByRole('button', { name: 'tachiai/LICENSE-MIT', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'tachiai/LICENSE-MIT', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to open-source licenses', exact: true }).click();
   await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Tachiai', exact: true })).toBeVisible();
   // A path the build doesn't ship is never fetched as a notice.

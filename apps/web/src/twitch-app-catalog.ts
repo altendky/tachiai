@@ -20,8 +20,11 @@ const refused = () => Error('Twitch resource unavailable.');
 // Why a live channel has no playable stream, as Android's catalog begin():
 // no such broadcaster, or one that isn't live now (#587). The message is the
 // same fail-closed text.
+// An offline broadcaster names its ID, for its schedule (#587).
 export class TwitchLiveUnavailable extends Error {
-  constructor(readonly kind: 'missing' | 'offline') { super('Twitch resource unavailable.'); this.name = 'TwitchLiveUnavailable'; }
+  constructor(readonly kind: 'missing' | 'offline', readonly broadcasterId?: string) {
+    super('Twitch resource unavailable.'); this.name = 'TwitchLiveUnavailable';
+  }
 }
 // The shared core's public ID and login rules (#1372). The binding would
 // replace a lone surrogate, so such text is refused here.
@@ -38,7 +41,8 @@ const login = (core: PublicCore, value: unknown): value is string => typeof valu
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchFollowingStart' | 'twitchFollowingStep' | 'twitchHelixCursorStep' |
   'catalogRetryGateBlocks' | 'catalogRetryGateDeadline' | 'twitchNotLiveReason' | 'twitchPlaybackAccessLimits' |
-  'twitchHelixExactUser' | 'twitchHelixExactVideo' | 'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixLiveCheck' | 'twitchHelixOperation' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
+  'twitchHelixExactUser' | 'twitchHelixExactVideo' | 'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixLiveCheck' | 'twitchHelixOperation' | 'twitchHelixRetryAtMs' |
+  'twitchHelixScheduleStart' | 'twitchHelixSearch' | 'feedFailureLimits' |
   'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep' |
   'twitchPlaybackAccessAnswer' | 'twitchPlaybackAccessRequest' | 'revealTwitchPlaybackUri' |
   'providerMediaFailureReason' | 'twitchAccountPreparationStep' | 'twitchCatalogFeedFailureReason' | 'twitchCatalogAccountFailure' | 'twitchPreparationFailureReason' | 'twitchPublicIdValid' | 'twitchPublicLoginValid' |
@@ -278,6 +282,14 @@ export class TwitchAppCatalog {
     // canonical lookup must be explicit rather than rewriting its identity.
     throw refused();
   }
+  // A broadcaster's earliest published scheduled start after now, from one
+  // schedule page (Android's exactBroadcasterEntry schedule read; the shared
+  // core reads it): none when the channel publishes no schedule. Context
+  // only: it never changes the channel's availability.
+  async scheduleStart(broadcasterId: string, signal?: AbortSignal): Promise<number | undefined> {
+    const { core, status, body } = await this.read({ kind: 'schedule', broadcasterId, startEpochMs: Date.now() }, signal);
+    return parsed(() => core.twitchHelixScheduleStart(status, body, broadcasterId, Date.now())) ?? undefined;
+  }
   async liveIdentity(resource: AppResource, signal?: AbortSignal): Promise<{ id: string; login: string }> {
     if (resource.intent !== 'CHANNEL' || !['channel', 'broadcaster'].includes(resource.kind)) throw refused();
     const user = await this.user(resource.kind === 'channel' ? 'login' : 'broadcaster', resource.identity, signal);
@@ -286,7 +298,7 @@ export class TwitchAppCatalog {
     // holds the one stream (#887); Android accepts it too. An empty page
     // proves the channel offline only without a further page.
     const live = core.twitchHelixLiveCheck(parsed(() => core.twitchHelixStreams(status, body)), user.id, user.login);
-    if (live === 'offline') throw new TwitchLiveUnavailable('offline');
+    if (live === 'offline') throw new TwitchLiveUnavailable('offline', user.id);
     if (live !== 'live') throw refused();
     return user;
   }

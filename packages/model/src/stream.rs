@@ -358,8 +358,9 @@ impl StreamList {
 
     /// Replaces a stream's catalog metadata (title, availability, start and
     /// listed duration) from `entry`, which must have the same ID and
-    /// resource. A known replay length is kept unless `entry` has one; the
-    /// quality preference and unknown fields are kept.
+    /// resource. A known start, listed duration and replay length are each
+    /// kept unless `entry` has one; the quality preference and unknown fields
+    /// are kept.
     pub fn refresh(&self, entry: ConfiguredStream) -> Result<Self, ModelError> {
         let position = self.position(&entry.id)?;
         let mut next = self.clone();
@@ -369,8 +370,14 @@ impl StreamList {
         }
         existing.title = entry.title;
         existing.availability = entry.availability;
-        existing.scheduled_start_ms = entry.scheduled_start_ms;
-        existing.duration_seconds = entry.duration_seconds;
+        // A refresh that reads only a title (an ABEMA episode or slot) keeps
+        // the known start and length (#1983).
+        if entry.scheduled_start_ms.is_some() {
+            existing.scheduled_start_ms = entry.scheduled_start_ms;
+        }
+        if entry.duration_seconds.is_some() {
+            existing.duration_seconds = entry.duration_seconds;
+        }
         if entry.replay_length_seconds.is_some() {
             existing.replay_length_seconds = entry.replay_length_seconds;
         }
@@ -548,7 +555,8 @@ pub fn stream_list_move(
 }
 
 /// Replaces a stream's catalog metadata from `entry` (same ID and resource),
-/// keeping its quality and a known replay length unless `entry` has one.
+/// keeping its quality, and a known scheduled start, length and replay
+/// length unless `entry` has one (#1983).
 #[export]
 pub fn stream_list_refresh(
     list: StreamList,

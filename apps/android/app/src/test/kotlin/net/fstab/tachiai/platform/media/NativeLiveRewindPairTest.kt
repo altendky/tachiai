@@ -67,7 +67,9 @@ class NativeLiveRewindPairTest {
     @Test fun `an unseekable or refused feed still takes the stale path`() {
         val unseekable = Member(live.copy(positionMs = -20_000, seekable = false))
         val stale = mutableListOf<Set<NativeMixedSide>>()
-        assertFalse(pair(unseekable, Member(live)).play(onStaleLive = { stale += it; false }))
+        assertFalse(pair(unseekable, Member(live)).play(onStaleLive = { update ->
+            stale += update.state.stale.map { it.native() }.toSet(); false
+        }))
         assertEquals(listOf(setOf(NativeMixedSide.A)), stale)
         assertTrue(unseekable.seeks.isEmpty())
 

@@ -1,0 +1,46 @@
+{
+  "function": "translation_model_records_due",
+  "description": "Whether a stored model list is fetched again (#1751): there is none, it is a week old, or it is dated after now.",
+  "cases": [
+    {
+      "name": "none stored",
+      "input": {
+        "fetchedAtMs": null,
+        "nowMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "just fetched",
+      "input": {
+        "fetchedAtMs": 1000,
+        "nowMs": 1000
+      },
+      "expected": false
+    },
+    {
+      "name": "a week less a millisecond",
+      "input": {
+        "fetchedAtMs": 1000,
+        "nowMs": 604800999
+      },
+      "expected": false
+    },
+    {
+      "name": "a week",
+      "input": {
+        "fetchedAtMs": 1000,
+        "nowMs": 604801000
+      },
+      "expected": true
+    },
+    {
+      "name": "dated after now",
+      "input": {
+        "fetchedAtMs": 5000,
+        "nowMs": 4999
+      },
+      "expected": true
+    }
+  ]
+}

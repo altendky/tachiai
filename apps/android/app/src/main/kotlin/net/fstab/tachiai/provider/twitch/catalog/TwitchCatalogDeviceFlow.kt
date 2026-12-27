@@ -30,8 +30,17 @@ internal sealed interface TwitchCatalogAuthorizationResult {
 private val catalogPollWait: suspend (Long) -> Unit = { delay(it) }
 
 // A request's answer, or `null` with whether a pause held it.
-private inline fun answer(request: () -> DeviceAuthResponse): Pair<DeviceAuthResponse?, Boolean> =
-    try { request() to false } catch (error: IOException) { null to (error is DeviceRequestPaused) }
+private inline fun answer(onFailure: (IOException) -> Unit = {},
+    request: () -> DeviceAuthResponse): Pair<DeviceAuthResponse?, Boolean> =
+    try { request() to false } catch (error: IOException) { onFailure(error); null to (error is DeviceRequestPaused) }
+
+// Whether a poll did not reach Twitch, or its connection broke: the network
+// may come back later than the app does, and the core repeats such a poll
+// (#1618). A refused certificate or a stopped request is not that.
+private fun pollUnreached(error: IOException): Boolean =
+    ((error as? TwitchCatalogNetworkException)?.category ?: deviceNetworkFailure(error)) in setOf(
+        DeviceNetworkFailure.DNS, DeviceNetworkFailure.TIMEOUT, DeviceNetworkFailure.CONNECTION,
+        DeviceNetworkFailure.BUDGET, DeviceNetworkFailure.IO)
 
 // Worker-only result: only progress and allowlisted activation instructions may enter UI.
 // The transport belongs to this attempt and is always closed, including cancellation.
@@ -94,12 +103,18 @@ internal suspend fun requestTwitchCatalogAuthorization(
                     apply(TwitchSignInEvent.Tick(at()))
                 }
                 TwitchSignInAction.Poll -> {
-                    val (response, held) = answer { transport.poll(checkNotNull(challenge).deviceCode) }
+                    var unreached = false
+                    val (response, held) = answer(onFailure = { unreached = pollUnreached(it) }) {
+                        transport.poll(checkNotNull(challenge).deviceCode)
+                    }
                     currentCoroutineContext().ensureActive()
                     granted = response
-                    if (response == null) apply(TwitchSignInEvent.PollUnanswered(at(), held))
-                    else apply(TwitchSignInEvent.PollAnswer(at(), response.status,
-                        response.fields.codeField("error"), response.fields.codeField("message")))
+                    apply(when {
+                        response != null -> TwitchSignInEvent.PollAnswer(at(), response.status,
+                            response.fields.codeField("error"), response.fields.codeField("message"))
+                        unreached -> TwitchSignInEvent.PollUnreached(at())
+                        else -> TwitchSignInEvent.PollUnanswered(at(), held)
+                    })
                 }
                 TwitchSignInAction.ReadToken -> {
                     val response = checkNotNull(granted)

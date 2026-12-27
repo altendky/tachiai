@@ -1,0 +1,187 @@
+#if DEBUG && canImport(Network)
+import Foundation
+import Network
+
+/// A live HLS stream on this device, for the tests and `PairStartTrial`:
+/// one-second segments of the test clip in a window that moves on each second.
+/// Beside it, at `recording`, the whole clip as a finished recording.
+final class LiveServer: @unchecked Sendable {
+    /// How many segments the window holds, unless a test asks for more.
+    static let window = 15
+    private let window: Int
+    private(set) var segments: [Data]
+    /// A segment of three seconds instead of one.
+    private let longer: Int?
+    /// Whether a segment is gone once it left the playlist a moment ago.
+    private let forgets: Bool
+    /// Whether the clip starts over at its end, instead of the window staying
+    /// there.
+    private let loops: Bool
+    private let queue = DispatchQueue(label: "live-server")
+    private let listener: NWListener
+    private let began: Date
+    private let lock = NSLock()
+    private var ending = Ending.none
+    /// What else it answers with, by path.
+    private var others: [String: (type: String, body: Data)] = [:]
+    /// Another clip's segments, live in the same window at `/large-live.m3u8`.
+    private var large: [Data] = []
+
+    /// How the stream ends.
+    enum Ending {
+        case none
+        /// The playlist says so, at the segments it holds by then.
+        case finished(first: Int)
+        /// Every request is answered with this status.
+        case refused(Int)
+    }
+
+    func finish() { lock.withLock { ending = .finished(first: now) } }
+    func refuse(_ status: Int) { lock.withLock { ending = .refused(status) } }
+    func serve(_ path: String, _ type: String, _ body: Data) { lock.withLock { others[path] = (type, body) } }
+    func serveLarge(_ segments: [Data]) { lock.withLock { large = segments } }
+
+    /// Serves the live clip in `clips`. `first` is the window's oldest segment
+    /// when it starts.
+    init(
+        clips: URL, window: Int = LiveServer.window, first: Int = 0, longer: Int? = nil, forgets: Bool = false,
+        loops: Bool = false
+    ) throws {
+        self.window = window
+        self.forgets = forgets
+        self.loops = loops
+        self.longer = longer
+        began = Date().addingTimeInterval(-Double(first))
+        let media = try Data(contentsOf: clips.appending(path: "live.mpegts"))
+        let playlist = try String(contentsOf: clips.appending(path: "live.m3u8"), encoding: .utf8)
+        segments = playlist.split(separator: "\n").compactMap { line in
+            guard let range = line.split(separator: ":").last, line.hasPrefix("#EXT-X-BYTERANGE:") else { return nil }
+            let parts = range.split(separator: "@").compactMap { Int($0) }
+            return media.subdata(in: parts[1]..<parts[0] + parts[1])
+        }
+        if let longer {
+            segments[longer] += segments[longer + 1] + segments[longer + 2]
+            segments.removeSubrange(longer + 1...longer + 2)
+        }
+        let parameters = NWParameters.tcp
+        parameters.requiredInterfaceType = .loopback
+        listener = try NWListener(using: parameters)
+    }
+
+    /// Starts it and gives its playlist's address.
+    func start() async throws -> URL {
+        listener.newConnectionHandler = { [self] connection in
+            connection.start(queue: queue)
+            receive(connection, Data())
+        }
+        try await withCheckedThrowingContinuation { (started: CheckedContinuation<Void, any Error>) in
+            listener.stateUpdateHandler = { [listener] state in
+                switch state {
+                case .ready: started.resume()
+                case .failed(let error): started.resume(throwing: error)
+                default: return
+                }
+                listener.stateUpdateHandler = nil
+            }
+            listener.start(queue: queue)
+        }
+        return URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/live.m3u8")!
+    }
+
+    /// The whole clip, finished.
+    var recording: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/recording.m3u8")! }
+
+    /// A choice of two variants, each of which is that recording.
+    var variants: URL { recording.deletingLastPathComponent().appending(path: "variants.m3u8") }
+
+    func stop() { listener.cancel() }
+
+    /// When the oldest segment of the playlist starts.
+    var oldest: Date { began.addingTimeInterval(Double(first)) }
+
+    /// When the oldest segment of the first playlist it answered with starts.
+    var firstListed: Date? { lock.withLock { listed }.map { began.addingTimeInterval(Double($0)) } }
+    private var listed: Int?
+
+    private var now: Int { min(Int(Date().timeIntervalSince(began)), loops ? .max : segments.count - window) }
+    private var first: Int { if case .finished(let first) = lock.withLock({ ending }) { first } else { now } }
+
+    private func receive(_ connection: NWConnection, _ received: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, done, error in
+            let received = received + (data ?? Data())
+            if let end = received.range(of: Data("\r\n\r\n".utf8)) {
+                let request = String(decoding: received[..<end.lowerBound], as: UTF8.self)
+                let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+                connection.send(content: answer(path), isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+            } else if done || error != nil {
+                connection.cancel()
+            } else {
+                receive(connection, received)
+            }
+        }
+    }
+
+    private func answer(_ path: String) -> Data {
+        if case .refused(let status) = lock.withLock({ ending }) { return refusal(status) }
+        if let other = lock.withLock({ others[path] }) { return ok(other.type, other.body) }
+        if path.hasPrefix("/live.m3u8") { return ok("application/vnd.apple.mpegurl", Data(playlist().utf8)) }
+        if path == "/large-live.m3u8" { return ok("application/vnd.apple.mpegurl", Data(playlist(of: "large-").utf8)) }
+        if path == "/recording.m3u8" {
+            let lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
+                + segments.indices.flatMap { ["#EXTINF:1.000,", "\($0).ts"] } + ["#EXT-X-ENDLIST"]
+            return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
+        }
+        if path == "/variants.m3u8" {
+            let sizes = [(1_200_000, "1920x1080"), (600_000, "160x90")]
+            let lines = ["#EXTM3U"] + sizes.flatMap { bandwidth, size in
+                [
+                    "#EXT-X-STREAM-INF:BANDWIDTH=\(bandwidth),RESOLUTION=\(size),CODECS=\"avc1.42C00C,mp4a.40.2\"",
+                    "recording.m3u8",
+                ]
+            }
+            return ok("application/vnd.apple.mpegurl", Data((lines.joined(separator: "\n") + "\n").utf8))
+        }
+        if path == "/empty.m3u8" { return ok("application/vnd.apple.mpegurl", Data("nothing".utf8)) }
+        let isLarge = path.hasPrefix("/large-")
+        let segments = isLarge ? lock.withLock { large } : segments
+        let name = path.dropFirst(isLarge ? 7 : 1).split(separator: ".")
+        guard let number = name.first.flatMap({ Int($0) }) else { return refusal(404) }
+        // A playlist named after a status is answered with it.
+        guard name.last == "ts", loops || segments.indices.contains(number) else { return refusal(number) }
+        if forgets, number < first - 2 { return refusal(404) }
+        return ok("video/mp2t", segments[number % segments.count])
+    }
+
+    private func refusal(_ status: Int) -> Data {
+        Data("HTTP/1.1 \(status) Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+    }
+
+    private func ok(_ type: String, _ body: Data) -> Data {
+        Data(
+            "HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+                .utf8) + body
+    }
+
+    private func playlist(of clip: String = "") -> String {
+        let first = first
+        if clip.isEmpty { lock.withLock { listed = listed ?? first } }
+        let dates = ISO8601DateFormatter()
+        dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var lines = [
+            "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:\(longer == nil ? 1 : 3)",
+            "#EXT-X-MEDIA-SEQUENCE:\(first)",
+        ]
+        if loops { lines.append("#EXT-X-DISCONTINUITY-SEQUENCE:\(max(0, first - 1) / segments.count)") }
+        for index in first..<first + window {
+            let startsOver = index > 0 && index % segments.count == 0
+            if startsOver { lines.append("#EXT-X-DISCONTINUITY") }
+            if startsOver || index == first {
+                lines.append("#EXT-X-PROGRAM-DATE-TIME:\(dates.string(from: began.addingTimeInterval(Double(index))))")
+            }
+            lines += ["#EXTINF:\(index == longer ? 3 : 1).000,", "\(clip)\(index).ts"]
+        }
+        if case .finished = lock.withLock({ ending }) { lines.append("#EXT-X-ENDLIST") }
+        return lines.joined(separator: "\n") + "\n"
+    }
+}
+#endif

@@ -102,7 +102,7 @@ func TestOpenConnectPreparedAPIRejectsBeforeNetwork(t *testing.T) {
 			case "allowlist":
 				allowed = "*.owned-route.test"
 			case "profile-bound":
-				profile.key = strings.Repeat("x", headerLimit)
+				profile.key = strings.Repeat("x", nativeProfileLimit)
 			case "bootstrap-nul":
 				profile.bootstrap = "127.0.0.1\x00x"
 			case "pre-cancel":

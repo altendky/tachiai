@@ -38,6 +38,7 @@ export interface RouteManagerCore extends RouteCore, RouteHostCore, RouteSwitchC
   routeStartupLimits(): RouteStartupLimits;
   routeDispatchLimits(): RouteDispatchLimits;
   routeTransportLimits(): RouteTransportLimits;
+  routeCredentialValid(value: string): boolean;
   routeStartupStatusFinal(status: RouteStartupStatus): boolean;
   routeDisplayName(choice: RouteChoice, savedName: string | null): string;
   routeSidecarRecord(line: string): RouteSidecarRecord | null;
@@ -380,7 +381,7 @@ export class RouteManager {
 
   private async launch(transport: Transport): Promise<boolean> {
     if (this.transports.get(transport.key) !== transport || this.closing) { transport.state = 'failed'; return false; }
-    const credentials = freshCredentials();
+    const credentials = freshCredentials(value => this.core.routeCredentialValid(value));
     let process: RouteProcess | undefined;
     const path = this.native.includes(transport.kind) ? this.paths.nativeSidecar?.() : this.paths.sidecar();
     // One saved route may carry both providers: its sidecar admits both
@@ -532,7 +533,7 @@ export class RouteManager {
 
   private async startDispatcher(): Promise<boolean> {
     if (this.closing || this.dispatcher) return !!this.dispatcher;
-    const credentials = freshCredentials();
+    const credentials = freshCredentials(value => this.core.routeCredentialValid(value));
     let started: RouteProcess | undefined;
     started = await RouteProcess.start(this.paths.dispatcher(), credentials, this.transportLimits, () => this.dispatcherEnded(started), this.sidecarRecord);
     const dispatcherEvent = (event: string) => this.log(diagnosticFields([['process', 'DISPATCHER'], ['event', event]]));

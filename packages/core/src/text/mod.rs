@@ -92,13 +92,15 @@ pub enum TextPart {
     },
 }
 
-/// One piece of a [`TextPart::LocalDay`] choice.
+/// One piece of a [`TextPart::LocalDay`] choice. `Date` is a short local
+/// month and day without the year, in the locale's order, such as "Dec 8".
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TextDayPart {
     Literal { text: String },
     Time { epoch_ms: i64 },
     Weekday { epoch_ms: i64 },
+    Date { epoch_ms: i64 },
 }
 
 impl Text {
@@ -180,6 +182,26 @@ pub(crate) fn time_or_weekday_time(epoch_ms: i64, now_epoch_ms: i64) -> TextPart
         now_epoch_ms,
         same_day: vec![TextDayPart::Time { epoch_ms }],
         other_day: weekday_time(epoch_ms),
+    }
+}
+
+/// "9:30 PM" on the same local day as `now_epoch_ms`, else "Sat Dec 5
+/// 9:30 PM": a day a week away has the same weekday (#1754).
+pub(crate) fn time_or_dated_time(epoch_ms: i64, now_epoch_ms: i64) -> TextPart {
+    let space = || TextDayPart::Literal {
+        text: " ".to_owned(),
+    };
+    TextPart::LocalDay {
+        epoch_ms,
+        now_epoch_ms,
+        same_day: vec![TextDayPart::Time { epoch_ms }],
+        other_day: vec![
+            TextDayPart::Weekday { epoch_ms },
+            space(),
+            TextDayPart::Date { epoch_ms },
+            space(),
+            TextDayPart::Time { epoch_ms },
+        ],
     }
 }
 

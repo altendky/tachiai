@@ -185,17 +185,17 @@ func newOCGateway(t *testing.T, mode, label string) *ocGateway {
 				}
 				secure := tls.Server(connection, &tls.Config{Certificates: []tls.Certificate{gateway.certificate}, ClientCAs: roots, ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS12})
 				secure.SetDeadline(time.Now().Add(8 * time.Second))
-				reader := bufio.NewReaderSize(secure, headerLimit)
+				reader := bufio.NewReaderSize(secure, headerLimit())
 				for {
 					request, err := http.ReadRequest(reader)
 					if err != nil {
 						return
 					}
-					if request.ContentLength < 0 || request.ContentLength > headerLimit {
+					if request.ContentLength < 0 || request.ContentLength > int64(headerLimit()) {
 						request.Body.Close()
 						return
 					}
-					_, err = io.Copy(io.Discard, io.LimitReader(request.Body, headerLimit+1))
+					_, err = io.Copy(io.Discard, io.LimitReader(request.Body, int64(headerLimit())+1))
 					request.Body.Close()
 					if err != nil {
 						return

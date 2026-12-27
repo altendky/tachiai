@@ -1,0 +1,94 @@
+{
+  "function": "abema_series_child_valid",
+  "description": "Whether an ID is a season or episode group under its series (Android's boundAbemaSeriesChild, #1554).",
+  "cases": [
+    {
+      "name": "a season",
+      "input": {
+        "seriesId": "394-72",
+        "id": "394-72_s10"
+      },
+      "expected": true
+    },
+    {
+      "name": "an episode group",
+      "input": {
+        "seriesId": "394-72",
+        "id": "394-72_eg1"
+      },
+      "expected": true
+    },
+    {
+      "name": "any suffix after the prefix",
+      "input": {
+        "seriesId": "394-72",
+        "id": "394-72_x"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: the series itself",
+      "input": {
+        "seriesId": "394-72",
+        "id": "394-72"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: the bare prefix",
+      "input": {
+        "seriesId": "394-72",
+        "id": "394-72_"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: another series",
+      "input": {
+        "seriesId": "394-72",
+        "id": "394-73_s10"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: no separator",
+      "input": {
+        "seriesId": "394-72",
+        "id": "394-72s10"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a longer series sharing the prefix",
+      "input": {
+        "seriesId": "394-7",
+        "id": "394-72_s10"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: outside the identity grammar",
+      "input": {
+        "seriesId": "394-72",
+        "id": "394-72_s/10"
+      },
+      "expected": false
+    },
+    {
+      "name": "a season of 128 characters",
+      "input": {
+        "seriesId": "s",
+        "id": "s_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a season of 129 characters",
+      "input": {
+        "seriesId": "s",
+        "id": "s_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": false
+    }
+  ]
+}

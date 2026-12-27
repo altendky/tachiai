@@ -58,6 +58,18 @@ pub enum FeedFailureReason {
     /// The feed's stream was removed from the setup (user decision
     /// 2026-12-03). No recovery action.
     StreamRemoved,
+    /// ABEMA doesn't offer this broadcast or replay free to this viewer
+    /// (#1753). No recovery action.
+    AbemaNotFree,
+    /// The broadcast's or replay's viewing period on ABEMA has ended (#1753).
+    /// No recovery action.
+    AbemaWindowEnded,
+    /// ABEMA's region check did not place this connection in Japan (#1753).
+    /// No recovery action.
+    AbemaRegionRefused,
+    /// ABEMA restricts how this broadcast or replay may be watched, in a way
+    /// Tachiai doesn't play (#1753). No recovery action.
+    AbemaRestricted,
 }
 
 /// A player failure, normalized by the host from its player's own error.
@@ -77,6 +89,11 @@ pub struct PlayerFailure {
 /// unspecified, 1001 remote, 1002 behind the live window, 1003 timeout, 2000
 /// unspecified I/O, 2001 connection failed, 2002 connection timeout; every
 /// other code is `Other`.
+///
+/// `LiveStreamMissing` is an unspecified I/O failure whose cause is known: a
+/// live stream's playlist or segment answered 404
+/// ([`crate::live_stream_missing`]). Only the text tells it apart; recovery
+/// takes it as `IoUnspecified` (#1639).
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PlayerFailureCategory {
@@ -87,6 +104,7 @@ pub enum PlayerFailureCategory {
     IoUnspecified,
     IoConnectionFailed,
     IoConnectionTimeout,
+    LiveStreamMissing,
     Other,
 }
 
@@ -169,8 +187,19 @@ impl FeedFailure {
         }
     }
 
+    /// The player failure's category, as recovery takes it.
     pub(crate) fn player_category(&self) -> Option<PlayerFailureCategory> {
-        self.player.map(|player| player.category)
+        self.player.map(|player| match player.category {
+            PlayerFailureCategory::LiveStreamMissing => PlayerFailureCategory::IoUnspecified,
+            category => category,
+        })
+    }
+
+    fn live_stream_missing(&self) -> bool {
+        self.reason == FeedFailureReason::PlayerFailed
+            && self
+                .player
+                .is_some_and(|player| player.category == PlayerFailureCategory::LiveStreamMissing)
     }
 }
 
@@ -218,7 +247,7 @@ pub fn feed_failure_limits() -> FeedFailureLimits {
 }
 
 /// Every reason, in declaration order.
-const FEED_FAILURE_REASONS: [FeedFailureReason; 35] = {
+const FEED_FAILURE_REASONS: [FeedFailureReason; 39] = {
     use FeedFailureReason as R;
     [
         R::LoginMissing,
@@ -256,6 +285,10 @@ const FEED_FAILURE_REASONS: [FeedFailureReason; 35] = {
         R::Stopped,
         R::ProviderRemoved,
         R::StreamRemoved,
+        R::AbemaNotFree,
+        R::AbemaWindowEnded,
+        R::AbemaRegionRefused,
+        R::AbemaRestricted,
     ]
 };
 
@@ -341,7 +374,8 @@ pub fn feed_recovery_action(failure: FeedFailure) -> Option<FeedRecoveryAction> 
                 | P::Timeout
                 | P::IoUnspecified
                 | P::IoConnectionFailed
-                | P::IoConnectionTimeout,
+                | P::IoConnectionTimeout
+                | P::LiveStreamMissing,
             ) => Some(FeedRecoveryAction::Retry),
             Some(P::Other) => None,
         },
@@ -396,8 +430,10 @@ pub struct FeedFailureMessage {
 
 /// The structured text for a failure. `viewer` selects the viewer pane's
 /// shorter wording for a player behind the live window and for network
-/// failures. `checked_at_epoch_ms` is given for an off-air channel refusal
-/// (#557) that names when it was last checked.
+/// failures. A player that failed because its live stream is missing has the
+/// text of a missing stream with its status, not the player's (#1639).
+/// `checked_at_epoch_ms` is given for an off-air channel refusal (#557) that
+/// names when it was last checked.
 #[export]
 pub fn feed_failure_message(
     failure: FeedFailure,
@@ -410,6 +446,14 @@ pub fn feed_failure_message(
         player_code: None,
         checked_at_epoch_ms,
     };
+    if failure.live_stream_missing() {
+        return FeedFailureMessage {
+            http_status: Some(404),
+            ..plain(FeedFailureLine::Reason {
+                reason: FeedFailureReason::MediaNotFound,
+            })
+        };
+    }
     if viewer {
         if failure.reason == FeedFailureReason::PlayerFailed
             && failure.player_category() == Some(PlayerFailureCategory::BehindLiveWindow)
@@ -637,6 +681,10 @@ mod tests {
             R::Stopped => 32,
             R::ProviderRemoved => 33,
             R::StreamRemoved => 34,
+            R::AbemaNotFree => 35,
+            R::AbemaWindowEnded => 36,
+            R::AbemaRegionRefused => 37,
+            R::AbemaRestricted => 38,
         }
     }
 

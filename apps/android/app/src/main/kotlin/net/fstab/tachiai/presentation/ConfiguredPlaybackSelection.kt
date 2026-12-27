@@ -3,13 +3,9 @@ package net.fstab.tachiai.presentation
 import java.util.Collections
 import net.fstab.tachiai.core.FeedPlaybackKind
 import net.fstab.tachiai.core.configuredFeedSourceName
+import net.fstab.tachiai.core.pickerFeedPlayback
 import net.fstab.tachiai.model.serviceFromToken
-import net.fstab.tachiai.provider.abema.supportedConfiguredAbemaEpisode
-import net.fstab.tachiai.provider.abema.supportedConfiguredAbemaChannel
-import net.fstab.tachiai.provider.abema.supportedConfiguredAbemaSlot
 import net.fstab.tachiai.provider.catalog.CatalogResource
-import net.fstab.tachiai.provider.twitch.supportedConfiguredTwitchBroadcaster
-import net.fstab.tachiai.provider.twitch.supportedConfiguredTwitchVideo
 
 // Frozen public identity and local ownership. Signed sources and authorization
 // belong to the provider session, never this viewer selection or its recovery.
@@ -26,17 +22,10 @@ internal data class ConfiguredPlaybackFeed(
 ) {
     init {
         require((collection == null) == (episodeTitle == null))
-        require(collection == null || service == PrototypeService.ABEMA && kind == PrototypePlaybackKind.REPLAY &&
-            (supportedConfiguredAbemaEpisode(resource) || supportedConfiguredAbemaSlot(resource)) &&
-            net.fstab.tachiai.provider.abema.supportedConfiguredAbemaCollection(collection))
-        require(serviceFromToken(resource.providerId.value) == service.model())
-        require(service == PrototypeService.ABEMA &&
-            (kind == PrototypePlaybackKind.REPLAY &&
-                (supportedConfiguredAbemaEpisode(resource) || supportedConfiguredAbemaSlot(resource)) ||
-                kind == PrototypePlaybackKind.LIVE && supportedConfiguredAbemaChannel(resource)) ||
-            service == PrototypeService.TWITCH &&
-                (kind == PrototypePlaybackKind.REPLAY && supportedConfiguredTwitchVideo(resource) ||
-                    kind == PrototypePlaybackKind.LIVE && supportedConfiguredTwitchBroadcaster(resource)))
+        // The shared core's paths (#991): the identity, or a chosen episode
+        // under its collection, plays through this service as this kind.
+        val playback = requireNotNull(pickerFeedPlayback(resource.coreKey(), collection?.coreKey()))
+        require(playback.service() == service && playback.kind() == kind)
     }
 
     val instanceId: String get() = choice.instanceId

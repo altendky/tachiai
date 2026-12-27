@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account, Twitch account, pair offsets, replay positions, updates, window, keep-awake, recovery and diagnostics bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, ABEMA playback account, Twitch account, pair offsets, replay positions, updates, window, keep-awake, translation, recovery and diagnostics bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -22,9 +22,19 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
   ipcRenderer.on('tachiai:abema-account:changed', () => {
     for (const listener of accountListeners) { try { listener(); } catch {} }
   });
+  // ABEMA playback's renewing notices and ended leases (#1856).
+  const playbackListeners = new Set<(kind: 'renewing' | 'ended', value: string) => void>();
+  for (const kind of ['renewing', 'ended'] as const) ipcRenderer.on(`tachiai:abema-playback:${kind}`, (_event, value: unknown) => {
+    if (typeof value !== 'string') return;
+    for (const listener of playbackListeners) { try { listener(kind, value); } catch {} }
+  });
   ipcRenderer.on('tachiai:twitch-account:changed', (_event, instanceId: unknown) => {
     if (typeof instanceId !== 'string') return;
     for (const listener of twitchListeners) { try { listener(instanceId); } catch {} }
+  });
+  const glossaryListeners = new Set<() => void>();
+  ipcRenderer.on('tachiai:translation:glossary-changed', () => {
+    for (const listener of glossaryListeners) { try { listener(); } catch {} }
   });
   contextBridge.exposeInMainWorld('tachiaiDesktop', {
     routes: {
@@ -86,6 +96,25 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
         return () => { accountListeners.delete(call); };
       },
     },
+    // ABEMA playback with the saved account (abema-playback-account.ts,
+    // #1856): readiness before Watch, and for a feed only an opaque lease,
+    // the account's user ID, the bearer's device ID and a media token, in
+    // memory for playback. The bearer stays in main.
+    abemaPlayback: {
+      readiness: (instanceId: unknown, token: unknown) => ipcRenderer.invoke('tachiai:abema-playback:readiness', instanceId, token),
+      cancel: (token: unknown) => ipcRenderer.invoke('tachiai:abema-playback:cancel', token),
+      acquire: (instanceId: unknown, language: unknown, timeZone: unknown) =>
+        ipcRenderer.invoke('tachiai:abema-playback:acquire', instanceId, language, timeZone),
+      program: (lease: unknown, episodeId: unknown) => ipcRenderer.invoke('tachiai:abema-playback:program', lease, episodeId),
+      slot: (lease: unknown, channelId: unknown, slotId: unknown) => ipcRenderer.invoke('tachiai:abema-playback:slot', lease, channelId, slotId),
+      release: (lease: unknown) => ipcRenderer.invoke('tachiai:abema-playback:release', lease),
+      listen: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = (kind: 'renewing' | 'ended', value: string) => { (listener as (kind: string, value: string) => void)(kind, value); };
+        playbackListeners.add(call);
+        return () => { playbackListeners.delete(call); };
+      },
+    },
     // Saved Twitch grant records (twitch-account-store.ts), one provider
     // instance's at a time; changes elsewhere arrive as that instance's id.
     twitchAccount: {
@@ -136,6 +165,26 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
     // Keeps the display awake while the viewer is open (keep-awake-ipc.ts).
     keepAwake: {
       set: (wanted: unknown) => ipcRenderer.invoke('tachiai:keep-awake:set', wanted),
+    },
+    // Translation of provider text (translation-ipc.ts): the engine and its
+    // models stay in main; text and translations pass in memory only.
+    translation: {
+      supportsTarget: (target: unknown, enabled: unknown) => ipcRenderer.invoke('tachiai:translation:supports-target', target, enabled),
+      supportsPair: (source: unknown, target: unknown, enabled: unknown) =>
+        ipcRenderer.invoke('tachiai:translation:supports-pair', source, target, enabled),
+      prepare: (source: unknown, target: unknown, enabled: unknown) => ipcRenderer.invoke('tachiai:translation:prepare', source, target, enabled),
+      translate: (text: unknown, source: unknown, target: unknown) => ipcRenderer.invoke('tachiai:translation:translate', text, source, target),
+      // The sumo glossary's stored JSA names lists, and their changes (#1906).
+      glossaryLists: () => ipcRenderer.invoke('tachiai:translation:glossary-lists'),
+      // The stored text settings, whose Source languages main translates a
+      // provider's sign-in page from (#1936).
+      textSettings: (settings: unknown) => { ipcRenderer.send('tachiai:translation:text-settings', settings); },
+      subscribeGlossary: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = () => { (listener as () => void)(); };
+        glossaryListeners.add(call);
+        return () => { glossaryListeners.delete(call); };
+      },
     },
     // Structured diagnostic events for the diagnostics file (diagnostic-log.ts);
     // main formats and redacts them with the shared core.

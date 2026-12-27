@@ -1,0 +1,239 @@
+{
+  "function": "jsa_names_store_encode",
+  "description": "The stored text of the last check and the fetched lists (#1752): canonical JSON, keeping only the two most recent basho among the shipped and given lists, without those the shipped copy has, and only valid names-only entries. Lists are synthetic, with editions newer than any shipped list.",
+  "cases": [
+    {
+      "name": "a check and two lists",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": 1800000000000,
+            "failures": 0
+          },
+          "lists": [
+            {
+              "edition": 100001,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                },
+                {
+                  "id": 900002,
+                  "source": "乙山",
+                  "reading": "おつやま",
+                  "english": "Otsuyama"
+                },
+                {
+                  "id": 900003,
+                  "source": "丙山",
+                  "reading": "へいやま",
+                  "english": "Heiyama"
+                }
+              ]
+            },
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                },
+                {
+                  "id": 900002,
+                  "source": "乙海",
+                  "reading": "おつうみ",
+                  "english": "Otsuumi"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "{\"check\":{\"checkedAtEpochMs\":1800000000000,\"failures\":0},\"lists\":[{\"edition\":100001,\"entries\":[{\"id\":900001,\"source\":\"甲山\",\"reading\":\"こうやま\",\"english\":\"Koyama\"},{\"id\":900002,\"source\":\"乙山\",\"reading\":\"おつやま\",\"english\":\"Otsuyama\"},{\"id\":900003,\"source\":\"丙山\",\"reading\":\"へいやま\",\"english\":\"Heiyama\"}]},{\"edition\":100000,\"entries\":[{\"id\":900001,\"source\":\"甲山\",\"reading\":\"こうやま\",\"english\":\"Koyama\"},{\"id\":900002,\"source\":\"乙海\",\"reading\":\"おつうみ\",\"english\":\"Otsuumi\"}]}]}"
+    },
+    {
+      "name": "nothing stored yet",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": null,
+            "failures": 0
+          },
+          "lists": []
+        }
+      },
+      "expected": "{\"check\":{\"checkedAtEpochMs\":null,\"failures\":0},\"lists\":[]}"
+    },
+    {
+      "name": "only the two most recent basho",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": 1800000000000,
+            "failures": 1
+          },
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                },
+                {
+                  "id": 900002,
+                  "source": "乙海",
+                  "reading": "おつうみ",
+                  "english": "Otsuumi"
+                }
+              ]
+            },
+            {
+              "edition": 100002,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            },
+            {
+              "edition": 100001,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                },
+                {
+                  "id": 900002,
+                  "source": "乙山",
+                  "reading": "おつやま",
+                  "english": "Otsuyama"
+                },
+                {
+                  "id": 900003,
+                  "source": "丙山",
+                  "reading": "へいやま",
+                  "english": "Heiyama"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "{\"check\":{\"checkedAtEpochMs\":1800000000000,\"failures\":1},\"lists\":[{\"edition\":100002,\"entries\":[{\"id\":900001,\"source\":\"甲山\",\"reading\":\"こうやま\",\"english\":\"Koyama\"}]},{\"edition\":100001,\"entries\":[{\"id\":900001,\"source\":\"甲山\",\"reading\":\"こうやま\",\"english\":\"Koyama\"},{\"id\":900002,\"source\":\"乙山\",\"reading\":\"おつやま\",\"english\":\"Otsuyama\"},{\"id\":900003,\"source\":\"丙山\",\"reading\":\"へいやま\",\"english\":\"Heiyama\"}]}]}"
+    },
+    {
+      "name": "a list without entries is not stored",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": 1800000000000,
+            "failures": 1
+          },
+          "lists": [
+            {
+              "edition": 100002,
+              "entries": []
+            },
+            {
+              "edition": 100001,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                },
+                {
+                  "id": 900002,
+                  "source": "乙山",
+                  "reading": "おつやま",
+                  "english": "Otsuyama"
+                },
+                {
+                  "id": 900003,
+                  "source": "丙山",
+                  "reading": "へいやま",
+                  "english": "Heiyama"
+                }
+              ]
+            },
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                },
+                {
+                  "id": 900002,
+                  "source": "乙海",
+                  "reading": "おつうみ",
+                  "english": "Otsuumi"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "{\"check\":{\"checkedAtEpochMs\":1800000000000,\"failures\":1},\"lists\":[{\"edition\":100001,\"entries\":[{\"id\":900001,\"source\":\"甲山\",\"reading\":\"こうやま\",\"english\":\"Koyama\"},{\"id\":900002,\"source\":\"乙山\",\"reading\":\"おつやま\",\"english\":\"Otsuyama\"},{\"id\":900003,\"source\":\"丙山\",\"reading\":\"へいやま\",\"english\":\"Heiyama\"}]},{\"edition\":100000,\"entries\":[{\"id\":900001,\"source\":\"甲山\",\"reading\":\"こうやま\",\"english\":\"Koyama\"},{\"id\":900002,\"source\":\"乙海\",\"reading\":\"おつうみ\",\"english\":\"Otsuumi\"}]}]}"
+    },
+    {
+      "name": "an invalid entry is left out",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": 1800000000000,
+            "failures": 0
+          },
+          "lists": [
+            {
+              "edition": 100001,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "コウヤマ",
+                  "english": "Koyama"
+                },
+                {
+                  "id": 900002,
+                  "source": "乙山",
+                  "reading": "otsuyama",
+                  "english": "Otsuyama"
+                },
+                {
+                  "id": 900003,
+                  "source": "丙山",
+                  "reading": null,
+                  "english": "Heiyama"
+                },
+                {
+                  "id": 0,
+                  "source": "丁山",
+                  "reading": "ていやま",
+                  "english": "Teiyama"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": "{\"check\":{\"checkedAtEpochMs\":1800000000000,\"failures\":0},\"lists\":[{\"edition\":100001,\"entries\":[{\"id\":900001,\"source\":\"甲山\",\"reading\":\"コウヤマ\",\"english\":\"Koyama\"}]}]}"
+    }
+  ]
+}

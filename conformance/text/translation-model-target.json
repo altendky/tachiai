@@ -1,0 +1,125 @@
+{
+  "function": "translation_model_target",
+  "description": "The model collection's tag (#1751) for the device language as the translation target, from its locale's BCP-47 tag: Chinese is Traditional with the Hant script or, without a script, in Taiwan, Hong Kong or Macao; null when the locale has no plain language.",
+  "cases": [
+    {
+      "name": "\"en-US\"",
+      "input": {
+        "localeTag": "en-US"
+      },
+      "expected": "en"
+    },
+    {
+      "name": "\"ja-JP\"",
+      "input": {
+        "localeTag": "ja-JP"
+      },
+      "expected": "ja"
+    },
+    {
+      "name": "\"zh\"",
+      "input": {
+        "localeTag": "zh"
+      },
+      "expected": "zh-Hans"
+    },
+    {
+      "name": "\"zh-CN\"",
+      "input": {
+        "localeTag": "zh-CN"
+      },
+      "expected": "zh-Hans"
+    },
+    {
+      "name": "\"zh-Hans-CN\"",
+      "input": {
+        "localeTag": "zh-Hans-CN"
+      },
+      "expected": "zh-Hans"
+    },
+    {
+      "name": "\"zh-Hans-HK\"",
+      "input": {
+        "localeTag": "zh-Hans-HK"
+      },
+      "expected": "zh-Hans"
+    },
+    {
+      "name": "\"zh-Hant\"",
+      "input": {
+        "localeTag": "zh-Hant"
+      },
+      "expected": "zh-Hant"
+    },
+    {
+      "name": "\"zh-Hant-CN\"",
+      "input": {
+        "localeTag": "zh-Hant-CN"
+      },
+      "expected": "zh-Hant"
+    },
+    {
+      "name": "\"zh-TW\"",
+      "input": {
+        "localeTag": "zh-TW"
+      },
+      "expected": "zh-Hant"
+    },
+    {
+      "name": "\"zh-HK\"",
+      "input": {
+        "localeTag": "zh-HK"
+      },
+      "expected": "zh-Hant"
+    },
+    {
+      "name": "\"zh-MO\"",
+      "input": {
+        "localeTag": "zh-MO"
+      },
+      "expected": "zh-Hant"
+    },
+    {
+      "name": "\"nb-NO\"",
+      "input": {
+        "localeTag": "nb-NO"
+      },
+      "expected": "nb"
+    },
+    {
+      "name": "\"no\"",
+      "input": {
+        "localeTag": "no"
+      },
+      "expected": "nb"
+    },
+    {
+      "name": "\"nn-NO\"",
+      "input": {
+        "localeTag": "nn-NO"
+      },
+      "expected": "nn"
+    },
+    {
+      "name": "\"iw-IL\"",
+      "input": {
+        "localeTag": "iw-IL"
+      },
+      "expected": "he"
+    },
+    {
+      "name": "\"und\"",
+      "input": {
+        "localeTag": "und"
+      },
+      "expected": null
+    },
+    {
+      "name": "\"x-private\"",
+      "input": {
+        "localeTag": "x-private"
+      },
+      "expected": null
+    }
+  ]
+}

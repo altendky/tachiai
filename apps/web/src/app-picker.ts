@@ -17,12 +17,12 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // and playback notices (Android's StreamManagementScreen, CollectionEpisodes
 // and PrototypeActivity).
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerPlaybackKind' | 'pickerCollectionEpisodes' |
-  'pickerStatusLines' | 'playbackLimits' | 'viewerSourceLabel' | 'configuredStreamRemoved' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
+  'pickerStatusLines' | 'pickerMessages' | 'pickerPlaybackBlock' | 'pickerRecoveryBody' | 'pickerStreamRow' | 'collectionEpisodesLines' | 'playbackLimits' | 'viewerSourceLabel' | 'configuredStreamRemoved' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
   'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText' | 'catalogFailureNotice' | 'catalogFailureText' |
   'catalogMetadataRefreshText' | 'catalogNoticeText' | 'playbackNoticeText' | 'playbackStoppedText' | 'viewerStopNotice' | 'watchBackground' | 'watchNavigation' |
   'pickerLiveApply' | 'pickerLiveLookup' | 'catalogLinkNotice' | 'pickerLiveStatusText' | 'twitchLiveBatches' | 'collectionEpisodesApply' | 'collectionEpisodesFooter' |
   'replayLengthNext' | 'replayLengthAccepted' | 'replayLengthFinish' | 'replayLengthLimits' |
-  'licensesText' | 'appShellText' | 'desktopUpdateText' | 'licenseSource' | 'licenseGroups' | 'correspondingSourceUrl' |
+  'licensesText' | 'appShellText' | 'desktopUpdateText' | 'licenseSource' | 'licenseFile' | 'licenseLabel' | 'licenseGroups' | 'correspondingSourceUrl' |
   'collectionEpisodesFooterText' | 'abemaChannelLookupId' | 'pickerText' | 'providerInlineName' | 'configuredStreamDisplayTitle' | 'settingsText' | 'routeSettingsText' | 'routeSetupUrl' | 'accountActionsPendingText' | 'catalogEntryDetailsText'> & AbemaAccountTextCore;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus, PlaybackNotice };
 

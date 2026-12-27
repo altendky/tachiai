@@ -1,0 +1,751 @@
+{
+  "function": "jsa_names_update",
+  "description": "The stored lists after a check that read all six banzuke divisions and the profiles it could (#1752): the basho's names-only list beside the stored lists, the two most recent basho kept, a basho already stored replaced. Complete when every rikishi on the banzuke has a name. Missing divisions, or divisions from different basho, leave the stored lists as they are, not complete. Lists, banzuke and profiles are synthetic, with editions newer than any shipped list.",
+  "cases": [
+    {
+      "name": "a new basho, every name read",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900002,
+            "name": {
+              "shikona": "乙山",
+              "reading": "おつやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙山",
+              "reading": "へいやま"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙山",
+                "reading": "おつやま",
+                "english": "Otsuyama"
+              },
+              {
+                "id": 900003,
+                "source": "丙山",
+                "reading": "へいやま",
+                "english": "Heiyama"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "complete": true
+      }
+    },
+    {
+      "name": "a profile could not be read: stored without it, not complete",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙山",
+              "reading": "へいやま"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900003,
+                "source": "丙山",
+                "reading": "へいやま",
+                "english": "Heiyama"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "complete": false
+      }
+    },
+    {
+      "name": "the same basho again replaces the stored one",
+      "input": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900003,
+                "source": "丙山",
+                "reading": "へいやま",
+                "english": "Heiyama"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900002,
+            "name": {
+              "shikona": "乙山",
+              "reading": "おつやま"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙山",
+                "reading": "おつやま",
+                "english": "Otsuyama"
+              },
+              {
+                "id": 900003,
+                "source": "丙山",
+                "reading": "へいやま",
+                "english": "Heiyama"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "complete": true
+      }
+    },
+    {
+      "name": "a third basho drops the oldest",
+      "input": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙山",
+                "reading": "おつやま",
+                "english": "Otsuyama"
+              },
+              {
+                "id": 900003,
+                "source": "丙山",
+                "reading": "へいやま",
+                "english": "Heiyama"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100002,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100002,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100002,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100002,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100002,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100002,
+            "rikishi": []
+          }
+        ],
+        "profiles": []
+      },
+      "expected": {
+        "lists": [
+          {
+            "edition": 100002,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              }
+            ]
+          },
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙山",
+                "reading": "おつやま",
+                "english": "Otsuyama"
+              },
+              {
+                "id": 900003,
+                "source": "丙山",
+                "reading": "へいやま",
+                "english": "Heiyama"
+              }
+            ]
+          }
+        ],
+        "complete": true
+      }
+    },
+    {
+      "name": "an invalid name is left out",
+      "input": {
+        "lists": [],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900004,
+                "shikona": "Teiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900004,
+            "name": {
+              "shikona": "丁山",
+              "reading": "ていやま\u0007"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "lists": [],
+        "complete": false
+      }
+    },
+    {
+      "name": "a division missing",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900002,
+            "name": {
+              "shikona": "乙山",
+              "reading": "おつやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙山",
+              "reading": "へいやま"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "complete": false
+      }
+    },
+    {
+      "name": "divisions from different basho",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100002,
+            "rikishi": []
+          }
+        ],
+        "profiles": [
+          {
+            "rikishiId": 900002,
+            "name": {
+              "shikona": "乙山",
+              "reading": "おつやま"
+            }
+          },
+          {
+            "rikishiId": 900003,
+            "name": {
+              "shikona": "丙山",
+              "reading": "へいやま"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "complete": false
+      }
+    }
+  ]
+}

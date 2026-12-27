@@ -164,10 +164,14 @@ pub struct RouteTransportLimits {
     pub dispatcher_startup_ms: i64,
     /// How long a client connection may take to send its request headers.
     pub header_ms: i64,
+    /// The most bytes of a request's or a reply's headers a route reads.
+    pub header_bytes: i64,
     /// One upstream connection's dial, and a forwarded request's send.
     pub dial_ms: i64,
     /// A WireGuard endpoint name's lookup.
     pub endpoint_dns_ms: i64,
+    /// One DNS query's exchange inside a WireGuard tunnel.
+    pub packet_dns_query_ms: i64,
     /// How long a tunnel lasts with no progress in either direction.
     pub tunnel_idle_ms: i64,
     /// A route's concurrent client connections.
@@ -178,6 +182,12 @@ pub struct RouteTransportLimits {
     pub dispatcher_pending: i64,
     /// How long one of those may take.
     pub dispatcher_pending_ms: i64,
+    /// How often a route summarizes one repeated refusal for the diagnostic
+    /// lines: the first is reported at once, its repeats once a window.
+    pub refusal_window_ms: i64,
+    /// The distinct refused hosts a route tracks in one window; further ones
+    /// are counted together without their host.
+    pub refusal_keys: i64,
     /// The desktop's wait for a route process to report ready: above the
     /// native startup.
     pub ready_ms: i64,
@@ -191,10 +201,12 @@ pub struct RouteTransportLimits {
 
 /// The route processes' limits: 5 s for input, 20 s to start a route (35 s
 /// for a native route, whose preparation has 30 s), 5 s to clean up, 5 s to
-/// start the dispatcher, 15 s for request headers, 30 s to dial, 15 s for a
-/// WireGuard endpoint lookup, 5 min of tunnel idleness, 16 connections a
-/// route and 64 for the dispatcher with 16 pending for 5 s; the desktop waits
-/// 40 s for ready, 5 s for an acknowledgement and 7 s for an exit.
+/// start the dispatcher, 15 s and 8192 bytes for request headers, 30 s to
+/// dial, 15 s for a WireGuard endpoint lookup and 3 s for each DNS query in
+/// its tunnel, 5 min of tunnel idleness, 16 connections a route and 64 for
+/// the dispatcher with 16 pending for 5 s, and a refusal summary every 30 s
+/// for up to 32 hosts; the desktop waits 40 s for ready, 5 s for an
+/// acknowledgement and 7 s for an exit.
 #[export]
 pub fn route_transport_limits() -> RouteTransportLimits {
     RouteTransportLimits {
@@ -205,17 +217,36 @@ pub fn route_transport_limits() -> RouteTransportLimits {
         cleanup_ms: 5_000,
         dispatcher_startup_ms: 5_000,
         header_ms: 15_000,
+        header_bytes: 8_192,
         dial_ms: 30_000,
         endpoint_dns_ms: 15_000,
+        packet_dns_query_ms: 3_000,
         tunnel_idle_ms: 300_000,
         route_connections: 16,
         dispatcher_connections: 64,
         dispatcher_pending: 16,
         dispatcher_pending_ms: 5_000,
+        refusal_window_ms: 30_000,
+        refusal_keys: 32,
         ready_ms: 40_000,
         apply_ms: 5_000,
         stop_ms: 7_000,
     }
+}
+
+/// The shortest and longest local proxy credential a route process accepts.
+const ROUTE_CREDENTIAL_LENGTH: std::ops::RangeInclusive<usize> = 16..=128;
+
+/// Whether `value` is a route process's local proxy credential (its
+/// username, password or realm): 16 to 128 of `A-Za-z0-9_-`, the base64url
+/// alphabet. The host makes them fresh for each process; the Go route
+/// bridge's own check is pinned to these vectors.
+#[export]
+pub fn route_credential_valid(value: String) -> bool {
+    ROUTE_CREDENTIAL_LENGTH.contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 /// The desktop route dispatcher's limits: 3 restarts, a 15 s probe, 60 s of

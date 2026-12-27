@@ -8,7 +8,7 @@ java = "temurin-21"
 node = "24.21.0"
 python = "3.14.11"
 rust = "1.100.1"
-uv = "0.13.14"
+uv = "0.14.0"
 "pipx:pre-commit" = "4.7.0"
 "cargo:mdbook" = "0.5.4"
 "cargo:wasm-bindgen-cli" = "0.2.130"
@@ -19,12 +19,19 @@ uv = "0.13.14"
 # x86_64 Linux only.
 "conda:rpm-tools" = { version = "6.1.0", os = ["linux/x64"] }
 "conda:createrepo_c" = { version = "1.2.6", os = ["linux/x64"] }
-# Impactor's CLI, plumesign: re-signs the unsigned iPhone build with your own
-# Apple ID and installs it over USB (#1538). Linux x86_64 only here.
-"github:CLARATION/Impactor" = { version = "2.7.3", bin = "plumesign", asset_pattern = "plumesign-linux-x86_64", os = ["linux/x64"] }
+# xtool: re-signs the unsigned iPhone build with your own Apple ID and installs
+# it over USB (#1538). Replaces Impactor's plumesign, archived upstream (#1845).
+# An AppImage; without FUSE, set APPIMAGE_EXTRACT_AND_RUN=1. Linux x86_64 only here.
+"github:xtool-org/xtool" = { version = "1.26.0", bin = "xtool", asset_pattern = "xtool-x86_64.AppImage", os = ["linux/x64"] }
 # go-ios: mounts the developer disk image and runs a userspace tunnel (no root),
 # so iOS 17+ developer services such as screenshots work from Linux (#1551).
 "github:danielpaulus/go-ios" = { version = "1.3.2", bin = "ios", asset_pattern = "go-ios-linux.zip", os = ["linux/x64"] }
+# netmuxd: a usbmuxd that also finds the iPhone over Wi-Fi, so xtool and go-ios
+# reach it without the cable. Linux x86_64 only here.
+"github:jkcoxson/netmuxd" = { version = "0.4.4", bin = "netmuxd", asset_pattern = "netmuxd-x86_64-unknown-linux-gnu.tar.gz", os = ["linux/x64"] }
+# pymobiledevice3: turns on the phone's Wi-Fi connections, and opens the iOS 17+
+# tunnel over Wi-Fi (go-ios tunnels over USB only) for screenshots and launching.
+"pipx:pymobiledevice3" = { version = "11.80.0", os = ["linux/x64"] }
 
 [tasks.docs]
 description = "Build the project documentation"
@@ -47,9 +54,17 @@ run = "bash scripts/check-core.sh"
 description = "Build the shared native library and generate Kotlin/Swift bindings"
 run = "bash scripts/build-core-bindings.sh"
 
+[tasks.jsa-names]
+description = "Refresh the shipped names-only rikishi lists from the Japan Sumo Association's site (network; manual only)"
+run = "cargo run --locked -p tachiai-jsa-names --"
+
 [tasks.core-apple]
 description = "Build the shared native library as an Apple XCFramework (macOS)"
 run = "bash scripts/build-core-apple.sh"
+
+[tasks.routebridge-apple]
+description = "Build the Go route bridge for the iPhone and iPad app (macOS)"
+run = "bash scripts/build-apple-routebridge.sh"
 
 [tasks.web]
 description = "Build and test the controlled browser playback harness"

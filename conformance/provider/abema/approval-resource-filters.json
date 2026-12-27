@@ -1,0 +1,19 @@
+{
+  "function": "abema_approval_resource_filters",
+  "description": "The approval browser's resource rule as WebKit content-rule url-filter patterns, on iPhone and iPad (#1777).",
+  "cases": [
+    {
+      "name": "the filters",
+      "input": {},
+      "expected": [
+        "^https://abema\\.tv/",
+        "^https://auth\\.abema\\.tv/",
+        "^https://[^/?#@:]+\\.abema-tv\\.com/",
+        "^https://ds-glb-linear-abematv\\.akamaized\\.net/region$",
+        "^https://ds-linear-abematv\\.akamaized\\.net/region$",
+        "^data:",
+        "^blob:"
+      ]
+    }
+  ]
+}

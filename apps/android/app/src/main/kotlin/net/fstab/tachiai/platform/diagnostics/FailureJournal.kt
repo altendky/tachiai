@@ -13,19 +13,27 @@ import java.util.IdentityHashMap
 import java.util.UUID
 import net.fstab.tachiai.core.FailureJournalFailure
 import net.fstab.tachiai.core.FailureJournalStackElement
+import net.fstab.tachiai.core.failureJournalAbemaAccountCategory
+import net.fstab.tachiai.core.failureJournalAbemaChannelCategory
 import net.fstab.tachiai.core.failureJournalApply
 import net.fstab.tachiai.core.failureJournalDecode
 import net.fstab.tachiai.core.failureJournalEncode
 import net.fstab.tachiai.core.failureJournalFrames
 import net.fstab.tachiai.core.failureJournalLimits
+import net.fstab.tachiai.core.failureJournalMediaCategory
 import net.fstab.tachiai.core.failureJournalStartupCategory
 import net.fstab.tachiai.core.failureJournalTransportCategory
+import net.fstab.tachiai.core.failureJournalTwitchAuthCategory
+import net.fstab.tachiai.core.failureJournalTwitchHelixCategory
+import net.fstab.tachiai.core.failureJournalTwitchNetworkCategory
+import net.fstab.tachiai.core.failureJournalTwitchStoreCategory
 import net.fstab.tachiai.core.failureJournalVocabulary
 import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.platform.media.NativeMediaRequestException
 import net.fstab.tachiai.platform.media.NativeMediaRequestFailure
 import net.fstab.tachiai.platform.media.NativeFailureStage
 import net.fstab.tachiai.platform.media.NativePlayerReleaseTimeoutException
+import net.fstab.tachiai.platform.media.mediaLoadFailure
 import net.fstab.tachiai.platform.network.ProviderStartupFailure
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
@@ -34,19 +42,15 @@ import net.fstab.tachiai.platform.network.ProviderTransportExceptionKind
 import net.fstab.tachiai.platform.network.toCore
 import net.fstab.tachiai.presentation.toCore
 import net.fstab.tachiai.provider.abema.AbemaChannelException
-import net.fstab.tachiai.provider.abema.AbemaChannelFailure
-import net.fstab.tachiai.provider.twitch.DeviceNetworkFailure
 import net.fstab.tachiai.provider.twitch.TwitchPlaybackForbiddenException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthException
-import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogNetworkException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreException
-import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixException
-import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixNetworkException
+import net.fstab.tachiai.provider.twitch.catalog.core
 import net.fstab.tachiai.provider.abema.account.AbemaAccountException
-import net.fstab.tachiai.provider.abema.account.AbemaAccountFailure
+import net.fstab.tachiai.provider.abema.account.core
 
 // The failure journal's vocabulary, records, text format, retention and
 // stack-frame allowlist are the shared core's (#1380), under Android's names.
@@ -74,83 +78,9 @@ internal fun safeFailure(category: FailureCategory, causes: List<FailureCategory
 private fun transportCategory(value: ProviderTransportEvidence): FailureCategory =
     failureJournalTransportCategory(value.toCore())
 
-private fun mediaCategory(value: NativeMediaRequestFailure): FailureCategory = when (value) {
-    NativeMediaRequestFailure.DNS -> FailureCategory.TRANSPORT_DNS
-    NativeMediaRequestFailure.CONNECT -> FailureCategory.TRANSPORT_CONNECT
-    NativeMediaRequestFailure.TIMEOUT -> FailureCategory.TRANSPORT_TIMEOUT
-    NativeMediaRequestFailure.TLS -> FailureCategory.TRANSPORT_TLS
-    NativeMediaRequestFailure.TRANSPORT_CANCELLED -> FailureCategory.TRANSPORT_CANCELLED
-    NativeMediaRequestFailure.TRANSPORT_UNKNOWN -> FailureCategory.TRANSPORT_UNKNOWN
-    NativeMediaRequestFailure.REQUEST_DEADLINE -> FailureCategory.MEDIA_REQUEST_DEADLINE
-    NativeMediaRequestFailure.REQUEST_ADMISSION_REFUSED -> FailureCategory.MEDIA_REQUEST_ADMISSION_REFUSED
-    NativeMediaRequestFailure.PLAYBACK_INACTIVE -> FailureCategory.MEDIA_PLAYBACK_INACTIVE
-    NativeMediaRequestFailure.HTTP_REJECTED -> FailureCategory.MEDIA_HTTP_REJECTED
-    NativeMediaRequestFailure.RANGE_NOT_HONORED -> FailureCategory.MEDIA_RANGE_NOT_HONORED
-    NativeMediaRequestFailure.RESPONSE_LIMIT -> FailureCategory.MEDIA_RESPONSE_LIMIT
-    NativeMediaRequestFailure.IO -> FailureCategory.IO
-    NativeMediaRequestFailure.ILLEGAL_STATE -> FailureCategory.ILLEGAL_STATE
-    NativeMediaRequestFailure.ILLEGAL_ARGUMENT -> FailureCategory.ILLEGAL_ARGUMENT
-    NativeMediaRequestFailure.SECURITY -> FailureCategory.SECURITY
-    NativeMediaRequestFailure.CANCELLED -> FailureCategory.CANCELLED
-    NativeMediaRequestFailure.NETWORK_ON_MAIN_THREAD -> FailureCategory.NETWORK_ON_MAIN_THREAD
-    NativeMediaRequestFailure.OTHER -> FailureCategory.OTHER
-}
-
-// Map typed, closed adapter values explicitly; provider strings and grant
-// fields never become diagnostic vocabulary.
-private fun providerCategory(value: AbemaAccountFailure): FailureCategory = when (value) {
-    AbemaAccountFailure.REFUSED -> FailureCategory.ABEMA_ACCOUNT_REFUSED
-    AbemaAccountFailure.NOT_VERIFIED -> FailureCategory.ABEMA_ACCOUNT_NOT_VERIFIED
-    AbemaAccountFailure.TEMPORARY -> FailureCategory.ABEMA_ACCOUNT_TEMPORARY
-    AbemaAccountFailure.TIME_LIMIT_REACHED -> FailureCategory.ABEMA_ACCOUNT_TIME_LIMIT_REACHED
-    AbemaAccountFailure.EXPIRED -> FailureCategory.ABEMA_ACCOUNT_EXPIRED
-    AbemaAccountFailure.CANCELLED -> FailureCategory.ABEMA_ACCOUNT_CANCELLED
-    AbemaAccountFailure.CLEANUP_FAILED -> FailureCategory.ABEMA_ACCOUNT_CLEANUP_FAILED
-    AbemaAccountFailure.STORAGE_FAILED -> FailureCategory.ABEMA_ACCOUNT_STORAGE_FAILED
-}
-
-private fun providerCategory(value: AbemaChannelFailure): FailureCategory = when (value) {
-    AbemaChannelFailure.INVALID_RESPONSE -> FailureCategory.ABEMA_CHANNEL_INVALID_RESPONSE
-    AbemaChannelFailure.RESPONSE_LIMIT -> FailureCategory.ABEMA_CHANNEL_RESPONSE_LIMIT
-    AbemaChannelFailure.POLICY_REFUSED -> FailureCategory.ABEMA_CHANNEL_POLICY_REFUSED
-    AbemaChannelFailure.COOKIE_HANDLER_REFUSED -> FailureCategory.ABEMA_CHANNEL_COOKIE_HANDLER_REFUSED
-    AbemaChannelFailure.CANCELLED -> FailureCategory.ABEMA_CHANNEL_CANCELLED
-    AbemaChannelFailure.TIME_LIMIT_REACHED -> FailureCategory.ABEMA_CHANNEL_TIME_LIMIT_REACHED
-    AbemaChannelFailure.NETWORK_FAILED -> FailureCategory.ABEMA_CHANNEL_NETWORK_FAILED
-    AbemaChannelFailure.CLEANUP_FAILED -> FailureCategory.ABEMA_CHANNEL_CLEANUP_FAILED
-}
-
-private fun providerCategory(value: TwitchCatalogAuthFailure): FailureCategory = when (value) {
-    TwitchCatalogAuthFailure.INVALID_RESPONSE -> FailureCategory.TWITCH_CATALOG_AUTH_INVALID_RESPONSE
-    TwitchCatalogAuthFailure.REJECTED -> FailureCategory.TWITCH_CATALOG_AUTH_REJECTED
-    TwitchCatalogAuthFailure.CLIENT_MISMATCH -> FailureCategory.TWITCH_CATALOG_AUTH_CLIENT_MISMATCH
-    TwitchCatalogAuthFailure.USER_MISMATCH -> FailureCategory.TWITCH_CATALOG_AUTH_USER_MISMATCH
-    TwitchCatalogAuthFailure.SCOPE_MISMATCH -> FailureCategory.TWITCH_CATALOG_AUTH_SCOPE_MISMATCH
-    TwitchCatalogAuthFailure.EXPIRED -> FailureCategory.TWITCH_CATALOG_AUTH_EXPIRED
-    TwitchCatalogAuthFailure.NETWORK -> FailureCategory.TWITCH_CATALOG_AUTH_NETWORK
-}
-
-private fun providerCategory(value: TwitchHelixFailure): FailureCategory = when (value) {
-    TwitchHelixFailure.INVALID_INPUT -> FailureCategory.TWITCH_HELIX_INVALID_INPUT
-    TwitchHelixFailure.INVALID_RESPONSE -> FailureCategory.TWITCH_HELIX_INVALID_RESPONSE
-}
-
-private fun providerCategory(value: DeviceNetworkFailure): FailureCategory = when (value) {
-    DeviceNetworkFailure.DNS -> FailureCategory.TWITCH_CATALOG_NETWORK_DNS
-    DeviceNetworkFailure.TIMEOUT -> FailureCategory.TWITCH_CATALOG_NETWORK_TIMEOUT
-    DeviceNetworkFailure.TLS -> FailureCategory.TWITCH_CATALOG_NETWORK_TLS
-    DeviceNetworkFailure.CONNECTION -> FailureCategory.TWITCH_CATALOG_NETWORK_CONNECTION
-    DeviceNetworkFailure.INTERRUPTED -> FailureCategory.TWITCH_CATALOG_NETWORK_INTERRUPTED
-    DeviceNetworkFailure.BUDGET -> FailureCategory.TWITCH_CATALOG_NETWORK_BUDGET
-    DeviceNetworkFailure.BACKGROUND -> FailureCategory.TWITCH_CATALOG_NETWORK_BACKGROUND
-    DeviceNetworkFailure.IO -> FailureCategory.TWITCH_CATALOG_NETWORK_IO
-}
-
-private fun providerCategory(value: TwitchCatalogStoreFailure): FailureCategory = when (value) {
-    TwitchCatalogStoreFailure.STORAGE -> FailureCategory.TWITCH_CATALOG_STORE_STORAGE
-    TwitchCatalogStoreFailure.INVALID_RECORD -> FailureCategory.TWITCH_CATALOG_STORE_INVALID_RECORD
-    TwitchCatalogStoreFailure.CLIENT_MISMATCH -> FailureCategory.TWITCH_CATALOG_STORE_CLIENT_MISMATCH
-}
+// The media categories are the core's too (#1560).
+private fun mediaCategory(value: NativeMediaRequestFailure): FailureCategory =
+    failureJournalMediaCategory(mediaLoadFailure(value))
 
 private fun startupCategory(value: ProviderStartupFailure): FailureCategory =
     failureJournalStartupCategory(value)
@@ -164,18 +94,20 @@ private val STACK_LIMITS = failureJournalLimits()
 
 // An error's category, its causes' and the core's allowlisted frames of
 // their stacks (the core's bound: at most 64 elements of each of five errors).
+// Provider errors give typed, closed values, whose categories are the core's
+// (#1699); provider strings and grant fields never become diagnostic vocabulary.
 internal fun FailureJournalFailure.Companion.capture(error: Throwable?): SafeFailure {
     if (error == null) return safeFailure(FailureCategory.NONE)
     fun category(value: Throwable): FailureCategory = when {
         // Avoid an Android dependency in the pure JVM codec/tests.
         value.javaClass.name == "android.os.NetworkOnMainThreadException" -> FailureCategory.NETWORK_ON_MAIN_THREAD
-        value is AbemaChannelException -> providerCategory(value.category)
-        value is AbemaAccountException -> providerCategory(value.category)
-        value is TwitchCatalogAuthException -> providerCategory(value.failure)
-        value is TwitchHelixException -> providerCategory(value.failure)
-        value is TwitchCatalogNetworkException -> providerCategory(value.category)
-        value is TwitchHelixNetworkException -> providerCategory(value.category)
-        value is TwitchCatalogStoreException -> providerCategory(value.failure)
+        value is AbemaChannelException -> failureJournalAbemaChannelCategory(value.category)
+        value is AbemaAccountException -> failureJournalAbemaAccountCategory(value.category.core())
+        value is TwitchCatalogAuthException -> failureJournalTwitchAuthCategory(value.failure.core())
+        value is TwitchHelixException -> failureJournalTwitchHelixCategory(value.failure)
+        value is TwitchCatalogNetworkException -> failureJournalTwitchNetworkCategory(value.category)
+        value is TwitchHelixNetworkException -> failureJournalTwitchNetworkCategory(value.category)
+        value is TwitchCatalogStoreException -> failureJournalTwitchStoreCategory(value.failure)
         value is TwitchPlaybackForbiddenException -> FailureCategory.TWITCH_PLAYBACK_FORBIDDEN
         value is NativeMediaRequestException -> value.transportEvidence
             ?.takeIf { it.exceptionKind == ProviderTransportExceptionKind.ROUTE_REFUSED }

@@ -267,6 +267,21 @@ pub fn quality_resolve(input: QualityResolveInput) -> QualityResolution {
     }
 }
 
+/// Whether a video is no larger than the display, in pixels: only the
+/// qualities that are can be chosen. `turns`: the display may also be turned.
+/// A size that is not known (zero or less) is no larger.
+#[export]
+pub fn quality_fits_display(
+    width: i64,
+    height: i64,
+    display_width: i64,
+    display_height: i64,
+    turns: bool,
+) -> bool {
+    (width <= display_width && height <= display_height)
+        || (turns && width <= display_height && height <= display_width)
+}
+
 /// Which request applies to a feed.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

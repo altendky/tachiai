@@ -1,0 +1,150 @@
+{
+  "function": "access_probe_readable_status",
+  "description": "Whether a native access probe reads an answer's body (#1560, Android's AccessProbeHttp): a 200; for Twitch also a 400, and a 401 or 403 when its errors are inspected. Any other answer is classified by its status alone.",
+  "cases": [
+    {
+      "name": "an ABEMA 200",
+      "input": {
+        "endpoint": "abemaChannels",
+        "status": 200,
+        "inspectTwitchErrors": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an ABEMA manifest 200",
+      "input": {
+        "endpoint": "abemaDash",
+        "status": 200,
+        "inspectTwitchErrors": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an ABEMA 400",
+      "input": {
+        "endpoint": "abemaHls",
+        "status": 400,
+        "inspectTwitchErrors": false
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA 403",
+      "input": {
+        "endpoint": "abemaDash",
+        "status": 403,
+        "inspectTwitchErrors": false
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA 403 when inspecting",
+      "input": {
+        "endpoint": "abemaHls",
+        "status": 403,
+        "inspectTwitchErrors": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch 200",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 200,
+        "inspectTwitchErrors": false
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch 400",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 400,
+        "inspectTwitchErrors": false
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch 401",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 401,
+        "inspectTwitchErrors": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch 403",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 403,
+        "inspectTwitchErrors": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch 401 when inspecting",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 401,
+        "inspectTwitchErrors": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch 403 when inspecting",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 403,
+        "inspectTwitchErrors": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch 404 when inspecting",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 404,
+        "inspectTwitchErrors": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch 429 when inspecting",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 429,
+        "inspectTwitchErrors": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch 500",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 500,
+        "inspectTwitchErrors": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch 204",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 204,
+        "inspectTwitchErrors": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a redirect",
+      "input": {
+        "endpoint": "twitchAccess",
+        "status": 302,
+        "inspectTwitchErrors": true
+      },
+      "expected": false
+    }
+  ]
+}

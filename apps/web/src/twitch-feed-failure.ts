@@ -67,11 +67,14 @@ export function twitchRequestReason(core: MediaRequestCore, http: number | undef
 // license failure, anything else the player's with the core's neutral
 // category, as Android maps Media3's codes. Shaka's numbers stay in the
 // Status panel. A live feed whose playhead fell behind the seek range fell
-// behind the live window.
+// behind the live window. Otherwise streamMissing (the core's
+// live_stream_missing for the request whose error this is) names the cause,
+// so the text says that the stream was not found (#1661).
 export type PlayerFailureCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
   'providerMediaFailureReason' | 'shakaPlayerFailure'>;
-export function twitchPlayerFailure(core: PlayerFailureCore, media: TwitchMediaDiagnostic, behindLiveWindow: boolean):
+export function twitchPlayerFailure(core: PlayerFailureCore, media: TwitchMediaDiagnostic, behindLiveWindow: boolean, streamMissing = false):
   { reason: FeedFailureReason; category?: PlayerFailureCategory } {
   const failure = core.shakaPlayerFailure(media.sdkCategory ?? null, media.sdkCode ?? null, behindLiveWindow);
-  return { reason: webFeedReason(core.providerMediaFailureReason(failure.event, null)), ...(failure.category ? { category: failure.category } : {}) };
+  const category = streamMissing && !behindLiveWindow && failure.event === 'playerFailed' ? 'liveStreamMissing' : failure.category;
+  return { reason: webFeedReason(core.providerMediaFailureReason(failure.event, null)), ...(category ? { category } : {}) };
 }

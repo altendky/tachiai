@@ -13,8 +13,8 @@ import org.junit.Test
 class TwitchCatalogMaintenanceRegistryTest {
     private fun scope(storage: String = "fixture-protected-storage", id: String = "instance",
         route: String = "SYSTEM", name: String = "Twitch", client: String = SMART_TV_TWITCH_CLIENT_ID,
-        permission: String = TWITCH_CATALOG_SCOPE) = TwitchCatalogMaintenanceScope(storage,
-        TwitchCatalogConnectionOwner(id, name, "Route title", route), client, permission)
+        permission: String = TWITCH_CATALOG_SCOPE, run: Any? = null) = TwitchCatalogMaintenanceScope(storage,
+        TwitchCatalogConnectionOwner(id, name, "Route title", route), client, permission, run)
 
     private fun coordinator(onIdle: () -> Unit) = TwitchCatalogMaintenanceCoordinator(
         TwitchCatalogGrantStore(object : PrivateSecretStore {
@@ -36,6 +36,22 @@ class TwitchCatalogMaintenanceRegistryTest {
             assertNotEquals(original, it)
         }
         assertEquals("TwitchCatalogMaintenanceScope(redacted)", original.toString())
+    }
+
+    // #1618: an ended run's owner never answers for the next viewer.
+    @Test fun feedsShareMaintenanceOnlyWithinTheirRun() {
+        val first = Any(); val next = Any()
+        assertEquals(scope(run = first), scope(run = first))
+        for (other in listOf(null, next)) assertNotEquals(scope(run = first), scope(run = other))
+        val registry = TwitchCatalogMaintenanceRegistry()
+        val closing = registry.acquire(scope(run = first), ::coordinator)
+        val attached = closing.coordinator.attach(live = { true }, revisionCurrent = { true })
+        closing.close()
+        val reopened = registry.acquire(scope(run = next), ::coordinator)
+        assertNotSame(closing.coordinator, reopened.coordinator)
+        registry.revokeInstance("instance")
+        assertFalse(closing.canContinue()); assertFalse(reopened.canContinue())
+        attached.close(); reopened.close()
     }
 
     @Test fun bindingReferencesPreventIdleRemovalUntilTheFinalReferenceIsReleased() {

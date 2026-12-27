@@ -1,0 +1,51 @@
+{
+  "function": "twitch_device_poll_fields",
+  "description": "Reading a device poll answer's error and message fields (Android's codeField over the transport's decoded answer).",
+  "cases": [
+    {
+      "name": "a pending answer's message",
+      "input": {"status":400,"body":"{\"status\":400,\"message\":\"authorization_pending\"}"},
+      "expected": {"error":{"kind":"omitted"},"message":{"kind":"text","value":"authorization_pending"}}
+    },
+    {
+      "name": "both fields",
+      "input": {"status":400,"body":"{\"error\":\"slow_down\",\"message\":\"slow_down\"}"},
+      "expected": {"error":{"kind":"text","value":"slow_down"},"message":{"kind":"text","value":"slow_down"}}
+    },
+    {
+      "name": "null and other values are present",
+      "input": {"status":400,"body":"{\"error\":null,\"message\":7}"},
+      "expected": {"error":{"kind":"other"},"message":{"kind":"other"}}
+    },
+    {
+      "name": "a granted answer has none",
+      "input": {"status":200,"body":"{\"access_token\":\"abcdefghijklmnopqrstuvwxyz0123\"}"},
+      "expected": {"error":{"kind":"omitted"},"message":{"kind":"omitted"}}
+    },
+    {
+      "name": "another status's body is not read",
+      "input": {"status":503,"body":"<html>"},
+      "expected": {"error":{"kind":"omitted"},"message":{"kind":"omitted"}}
+    },
+    {
+      "name": "another status without a body",
+      "input": {"status":503,"body":null},
+      "expected": {"error":{"kind":"omitted"},"message":{"kind":"omitted"}}
+    },
+    {
+      "name": "a refusal that is not an object",
+      "input": {"status":400,"body":"\"authorization_pending\""},
+      "expected": null
+    },
+    {
+      "name": "malformed JSON",
+      "input": {"status":400,"body":"{\"message\":"},
+      "expected": null
+    },
+    {
+      "name": "no body where one is read",
+      "input": {"status":200,"body":null},
+      "expected": null
+    }
+  ]
+}

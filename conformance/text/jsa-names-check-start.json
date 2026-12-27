@@ -1,0 +1,58 @@
+{
+  "function": "jsa_names_check_start",
+  "description": "A check that has read nothing yet, from the stored lists (#1796, #1752). Lists are synthetic.",
+  "cases": [
+    {
+      "name": "from the stored lists",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "divisions": [],
+        "ended": null,
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 0,
+        "wanted": []
+      }
+    },
+    {
+      "name": "with nothing stored",
+      "input": {
+        "lists": []
+      },
+      "expected": {
+        "divisions": [],
+        "ended": null,
+        "lists": [],
+        "profiles": [],
+        "requests": 0,
+        "wanted": []
+      }
+    }
+  ]
+}

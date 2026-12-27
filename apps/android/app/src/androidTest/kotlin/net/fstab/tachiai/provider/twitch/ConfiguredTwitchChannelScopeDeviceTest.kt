@@ -140,7 +140,7 @@ internal class ConfiguredTwitchChannelScope(private val resource: CatalogResourc
         source = uri; stage = Stage.SOURCE
     }
     @Synchronized fun admitMedia(uri: URI) {
-        need(stage == Stage.CONFIRMED && allowedTwitchMediaUri(uri, observedReplayCdn = false) &&
+        need(stage == Stage.CONFIRMED && allowedTwitchMediaUri(uri) &&
             (uri.host != "usher.ttvnw.net" || uri == source), Refusal.SOURCE)
     }
     @Synchronized fun accepted(): Boolean = stage == Stage.CONFIRMED && refusal == Refusal.NONE &&
@@ -150,7 +150,7 @@ internal class ConfiguredTwitchChannelScope(private val resource: CatalogResourc
     override fun toString() = "ConfiguredTwitchChannelScope(redacted)"
 }
 
-// The replay CDN host the core admits for a replay (core route_hosts).
+// A host a replay's video came from, never a live feed's.
 private const val OBSERVED_TWITCH_REPLAY_CDN = "dgeft87wbj63p.cloudfront.net"
 
 class ConfiguredTwitchChannelScopeDeviceTest {

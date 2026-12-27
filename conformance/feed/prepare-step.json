@@ -1,0 +1,777 @@
+{
+  "function": "feed_prepare_step",
+  "description": "An unprepared feed's next step (#1557, Android's prepareViewerSlot): a stalled resume fails, then a live move past its limit; the feed waits until its player is ready, not asked to play and outside an advertisement; only a replay slot showing a replay resumes its remembered position once read, and is prepared at its target; a live or still-changing window moves to its live position once and is prepared inside its window.",
+  "cases": [
+    {
+      "name": "a ready replay with nothing to resume is prepared",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "prepared"
+      }
+    },
+    {
+      "name": "an unreadable player waits",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": null,
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a player that is not ready waits",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": false,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a player already asked to play waits",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": true,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a player showing an advertisement waits",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": true,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a replay waits for its remembered position to be read",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": true,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a live window does not wait for remembered positions",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 50000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": true,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "seekLiveDefault"
+      }
+    },
+    {
+      "name": "a replay seeks to its remembered position",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "seekResume",
+        "targetMs": 30000
+      }
+    },
+    {
+      "name": "a position beyond the item resumes just before its end",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 90000,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "seekResume",
+        "targetMs": 59999
+      }
+    },
+    {
+      "name": "a replay of unknown length waits to resume",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": null,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a loading resume waits",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": "loading",
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a resume at its target is prepared",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": "atTarget",
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "prepared"
+      }
+    },
+    {
+      "name": "a stalled resume fails as a preparation timeout",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": "stalled",
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "fail",
+        "reason": "preparationTimeout"
+      }
+    },
+    {
+      "name": "a resume past its limit fails as a preparation timeout",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": null,
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": "timedOut",
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "fail",
+        "reason": "preparationTimeout"
+      }
+    },
+    {
+      "name": "a live slot showing a replay does not resume",
+      "input": {
+        "input": {
+          "replaySlot": false,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "prepared"
+      }
+    },
+    {
+      "name": "a replay slot showing a live window does not resume but moves to live",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 50000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "seekLiveDefault"
+      }
+    },
+    {
+      "name": "a still-changing window does not resume",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": 30000,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "seekLiveDefault"
+      }
+    },
+    {
+      "name": "a live window moves to its live position once",
+      "input": {
+        "input": {
+          "replaySlot": false,
+          "sample": {
+            "positionMs": 50000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "seekLiveDefault"
+      }
+    },
+    {
+      "name": "a live window inside its window is prepared after the move",
+      "input": {
+        "input": {
+          "replaySlot": false,
+          "sample": {
+            "positionMs": 50000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": true,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "prepared"
+      }
+    },
+    {
+      "name": "a live position outside the window waits",
+      "input": {
+        "input": {
+          "replaySlot": false,
+          "sample": {
+            "positionMs": -1000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": true,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a live position of unknown duration waits",
+      "input": {
+        "input": {
+          "replaySlot": false,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": null,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": true,
+          "liveCatchUpExpired": false
+        }
+      },
+      "expected": {
+        "kind": "wait"
+      }
+    },
+    {
+      "name": "a live move past its limit fails",
+      "input": {
+        "input": {
+          "replaySlot": false,
+          "sample": {
+            "positionMs": -1000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": true,
+            "dynamic": true,
+            "seekable": true,
+            "canSeekDefault": true,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": true,
+          "liveCatchUpExpired": true
+        }
+      },
+      "expected": {
+        "kind": "fail",
+        "reason": "livePositionFailed"
+      }
+    },
+    {
+      "name": "the limit applies even before the player can be read",
+      "input": {
+        "input": {
+          "replaySlot": false,
+          "sample": null,
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": true,
+          "liveCatchUpExpired": true
+        }
+      },
+      "expected": {
+        "kind": "fail",
+        "reason": "livePositionFailed"
+      }
+    },
+    {
+      "name": "an expired limit without a live move is not a failure",
+      "input": {
+        "input": {
+          "replaySlot": true,
+          "sample": {
+            "positionMs": 20000,
+            "durationMs": 60000,
+            "bufferedMs": null,
+            "liveOffsetMs": null,
+            "targetLiveOffsetMs": null,
+            "windowStartMs": null,
+            "defaultPositionMs": null,
+            "live": false,
+            "dynamic": false,
+            "seekable": true,
+            "canSeekDefault": false,
+            "playingAd": false,
+            "ready": true,
+            "playRequested": false,
+            "playing": false,
+            "speed": "normal"
+          },
+          "positionsLoading": false,
+          "resumeTargetMs": null,
+          "resumeStatus": null,
+          "liveCatchUpStarted": false,
+          "liveCatchUpExpired": true
+        }
+      },
+      "expected": {
+        "kind": "prepared"
+      }
+    }
+  ]
+}

@@ -313,6 +313,11 @@
         "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
       },
       "expected": true
+    },
+    {
+      "name": "player failure 2000 is when the live stream is missing (#1639)",
+      "input": {"failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"transport":{"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}},
+      "expected": true
     }
   ]
 }

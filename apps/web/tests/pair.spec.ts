@@ -633,11 +633,52 @@ test('a pair no longer admitted ends Timing, Mark, a resume and a skip with Andr
   const refused = await page.evaluate(async () => ({ skip: window.pair.skip(5000), advance: await window.pair.advance('A', 1000) }));
   expect(refused.skip.plan.outcome).toBe('unavailable');
   expect(refused.advance).toBe('cancelled');
-  // Nor played: Play pauses it with Android's denial.
+  // Nor played: Play pauses it, and the pause's own words stand as on
+  // Android (#1558).
   const play = await page.evaluate(async () => ({ outcome: await window.pair.play(), status: window.pair.lastPlayStatus, state: window.pair.observe() }));
   expect(play.outcome).toBe('failed');
-  expect(play.status).toEqual({ kind: 'playDenied', scope: 'pair' });
+  expect(play.status).toEqual({ kind: 'paused' });
   expect(play.state.desiredPlaying).toBe(false);
+});
+
+// The check right before the players (#1558): one lost since Play began is
+// Android's denial, and no feed is asked to play.
+test('Play checks admission again right before the players, as Android (#1558)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(async () => {
+    const a = window.pair.slots.A.current!, b = window.pair.slots.B.current!;
+    let checks = 0, asked = 0;
+    (b as any).admitted = () => ++checks < 2;
+    const plays = [a, b].map(player => player.play.bind(player));
+    [a, b].forEach((player, index) => { player.play = () => { asked++; return plays[index](); }; });
+    try {
+      const outcome = await window.pair.play(), state = window.pair.observe();
+      return { outcome, status: window.pair.lastPlayStatus, asked, desired: state.desiredPlaying,
+        paused: [state.feeds.A?.paused, state.feeds.B?.paused] };
+    } finally { delete (b as any).admitted; [a, b].forEach(player => { delete (player as any).play; }); }
+  });
+  expect(result).toEqual({ outcome: 'failed', status: { kind: 'playDenied', scope: 'pair' }, asked: 0, desired: false, paused: [true, true] });
+});
+
+test('one feed refusing a joint Play pauses both, as Android (#1558)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(async () => {
+    const b = window.pair.slots.B.current!;
+    b.play = async () => 'failed';
+    try {
+      const outcome = await window.pair.play(), state = window.pair.observe();
+      return { outcome, status: window.pair.lastPlayStatus, desired: state.desiredPlaying, failures: Object.values(state.feedFailures).filter(Boolean),
+        paused: [state.feeds.A?.paused, state.feeds.B?.paused] };
+    } finally { delete (b as any).play; }
+  });
+  expect(result).toEqual({ outcome: 'failed', status: { kind: 'playRefused', scope: 'pair', held: true }, desired: false, failures: [], paused: [true, true] });
+  // Both are still prepared: Play starts them together.
+  expect(await page.evaluate(() => window.pair.play())).toBe('completed');
+  await playing(page);
 });
 
 // Play's live window check (#1328): a live feed outside its window that the
@@ -652,9 +693,12 @@ test('Play fails a live feed outside its window that cannot resume at its oldest
     // Ahead of its window's end: no oldest point to resume at.
     a.observe = () => ({ ...observe(), live: true, windowStartMs: 1_000_000, durationMs: 60_000, seekable: true, positionMs: 61_000 });
     const outcome = await window.pair.play(), state = window.pair.observe();
-    return { outcome, failure: state.feedFailures.A?.reason, bPaused: state.feeds.B?.paused, aPaused: observe().paused, desired: state.desiredPlaying };
+    return { outcome, failure: state.feedFailures.A?.reason, bPaused: state.feeds.B?.paused, aPaused: observe().paused, desired: state.desiredPlaying,
+      status: window.pair.lastPlayStatus };
   });
-  expect(one).toEqual({ outcome: 'completed', failure: 'liveWindowExpired', bPaused: false, aPaused: true, desired: true });
+  // Play started again for B alone, in its words (#1558).
+  expect(one).toEqual({ outcome: 'completed', failure: 'liveWindowExpired', bPaused: false, aPaused: true, desired: true,
+    status: { kind: 'feedPlaying', single: false } });
   await expect(page.locator('#message-A span')).toHaveText('The live position is outside or missing from the current window.');
 });
 
@@ -674,7 +718,7 @@ test('Play with every feed outside its live window fails both and stays paused (
   expect(both.outcome).toBe('failed');
   expect(both.failures).toEqual(['liveWindowExpired', 'liveWindowExpired']);
   expect(both.desired).toBe(false);
-  expect(both.status?.kind).not.toBe('playRequested');
+  expect(both.status).toEqual({ kind: 'noPlayableFeeds' });
 });
 
 test('Play refuses while either feed of a pair is not ready, and plays neither, as Android (#1377)', async ({ page }) => {
@@ -687,10 +731,13 @@ test('Play refuses while either feed of a pair is not ready, and plays neither, 
     b.observe = () => ({ ...observe(), seeking: true });
     try {
       const outcome = await window.pair.play(), feeds = window.pair.observe().feeds;
-      return { outcome, aPaused: feeds.A?.paused, bPaused: observe().paused };
+      return { outcome, aPaused: feeds.A?.paused, bPaused: observe().paused, desired: window.pair.observe().desiredPlaying,
+        status: window.pair.lastPlayStatus };
     } finally { b.observe = observe; }
   });
-  expect(refused).toEqual({ outcome: 'unavailable', aPaused: true, bPaused: true });
+  // The refused Play is not kept for later, as Android's (#1558).
+  expect(refused).toEqual({ outcome: 'unavailable', aPaused: true, bPaused: true, desired: false,
+    status: { kind: 'notReadyForPlay', scope: 'pair' } });
   expect(await page.evaluate(() => window.pair.play())).toBe('completed');
   await playing(page);
 });
@@ -979,6 +1026,31 @@ test('a pair skip refuses a seek that accepted another target and returns that f
   expect(result.state.moveStatus?.status).toEqual({ kind: 'skipRefusedBy', side: 'a' });
 });
 
+// A live window that follows the wall clock can read a held feed's position a
+// millisecond apart from one reading to the next (#1911). The player's reply
+// is the movement it accepted from where it was asked, so the skip moves.
+test('a pair skip accepts a feed whose position reads a millisecond apart between readings', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(() => {
+    const a = window.pair.slots.A.current!, observe = a.observe.bind(a), before = observe().positionMs!;
+    let reads = 0;
+    a.observe = () => {
+      const value = observe();
+      return value.positionMs === undefined ? value : { ...value, positionMs: value.positionMs - reads++ % 2 };
+    };
+    try { return { move: window.pair.skip(10_000), before, state: window.pair.observe() }; }
+    finally { a.observe = observe; }
+  });
+  expect(result.move.plan.outcome).toBe('requested');
+  expect(result.state.moveStatus?.status).not.toEqual({ kind: 'skipRefusedBy', side: 'a' });
+  await expect.poll(() => page.evaluate(() => window.pair.observe().busy)).toBe(false);
+  const state = await page.evaluate(() => window.pair.observe());
+  expect(state.moveStatus?.status).not.toEqual({ kind: 'skipRefusedBy', side: 'a' });
+  expect(Math.abs(state.feeds.A!.positionMs! - result.before - 10_000)).toBeLessThanOrEqual(100);
+});
+
 test('a pair skip whose feed is still playing once held moves neither and plays on', async ({ page }) => {
   await watch(page);
   await playing(page);
@@ -992,6 +1064,89 @@ test('a pair skip whose feed is still playing once held moves neither and plays 
   expect(result.move.reason).toEqual({ kind: 'notReady', side: 'b' });
   await expect.poll(() => page.evaluate(() => window.pair.observe().moveStatus?.status)).toEqual(
     { kind: 'skipUnmoved', reason: { kind: 'notReady', side: 'b' }, canceledBuild: false, resumed: true });
+  await playing(page);
+});
+
+// Play takes over a held Timing step or move, as Android's NativeMixedPair.play
+// (#1599). A feed whose position never moves keeps the step from settling
+// while both feeds are ready.
+test('Play during a Timing step, marked alignment or skip cancels it and plays (#1599)', async ({ page }) => {
+  await watch(page); await playing(page);
+  for (const kind of ['nudge', 'align', 'skip'] as const) {
+    const result = await page.evaluate(async kind => {
+      const pair = window.pair, videos = [pair.slots.A.current!.video, pair.slots.B.current!.video];
+      for (const video of videos) {
+        const position = video.currentTime;
+        Object.defineProperty(video, 'currentTime', { configurable: true, get: () => position, set: () => {} });
+      }
+      try {
+        const before = pair.observe().requestedAdjustmentMs;
+        const pending = kind === 'skip' ? void pair.skip(1000) : (pair as any).adjust(kind, 1000) as Promise<string>;
+        const held = pair.observe();
+        const played = pair.play(), taken = pair.observe();
+        const outcome = await played, step = await pending, state = pair.observe();
+        return { held: [held.busy || held.holding, held.feeds.A?.paused, held.feeds.B?.paused], taken: taken.busy || taken.holding,
+          outcome, step, status: pair.lastPlayStatus, desired: state.desiredPlaying, paused: [state.feeds.A?.paused, state.feeds.B?.paused],
+          busy: state.busy || state.holding, added: state.requestedAdjustmentMs - before, valid: state.adjustmentValid, results: state.results };
+      } finally { for (const video of videos) delete (video as any).currentTime; }
+    }, kind);
+    expect(result, kind).toEqual({ held: [true, true, true], taken: false, outcome: 'completed', step: kind === 'skip' ? undefined : 'cancelled',
+      status: { kind: 'playRequested' }, desired: true, paused: [false, false], busy: false, added: kind === 'skip' ? 0 : 1000,
+      // A marked alignment's seeks may have moved either feed.
+      valid: kind === 'nudge', results: { A: 'completed', B: 'completed' } });
+    await playing(page);
+  }
+});
+
+// Pause ends a held Timing step at once, as Android's NativeMixedPair.pause
+// (#1612). While a step the viewer asked for holds both feeds, the media
+// controls show the pair paused even though it will resume, so their
+// Play/Pause key plays, as Android's media session.
+test('Pause during a Timing step or marked alignment cancels it; the media controls show it paused while it holds (#1612)', async ({ page }) => {
+  await watch(page); await playing(page);
+  for (const kind of ['nudge', 'align'] as const) {
+    const result = await page.evaluate(async kind => {
+      const pair = window.pair, videos = [pair.slots.A.current!.video, pair.slots.B.current!.video];
+      for (const video of videos) {
+        const position = video.currentTime;
+        Object.defineProperty(video, 'currentTime', { configurable: true, get: () => position, set: () => {} });
+      }
+      try {
+        const before = pair.observe().requestedAdjustmentMs;
+        const pending = (pair as any).adjust(kind, 1000) as Promise<string>;
+        const held = pair.observe();
+        const paused = pair.pause(), taken = pair.observe();
+        const step = await pending, state = pair.observe();
+        return { held: [held.busy, held.desiredPlaying, held.mediaPlaying], paused, taken: taken.busy, step,
+          desired: state.desiredPlaying, media: state.mediaPlaying, feeds: [state.feeds.A?.paused, state.feeds.B?.paused],
+          busy: state.busy, added: state.requestedAdjustmentMs - before, valid: state.adjustmentValid };
+      } finally { for (const video of videos) delete (video as any).currentTime; }
+    }, kind);
+    expect(result, kind).toEqual({ held: [true, true, false], paused: true, taken: false, step: 'cancelled', desired: false,
+      media: false, feeds: [true, true], busy: false, added: 1000,
+      // A marked alignment's seeks may have moved either feed.
+      valid: kind === 'nudge' });
+    await page.evaluate(() => window.pair.play());
+    await playing(page);
+    expect(await page.evaluate(() => window.pair.observe().mediaPlaying), kind).toBe(true);
+  }
+});
+
+test('Play while a canceled Timing step still seeks is not ready and leaves both paused, as on Android (#1599)', async ({ page }) => {
+  await watch(page); await playing(page);
+  const result = await page.evaluate(async () => {
+    const pair = window.pair, video = pair.slots.A.current!.video;
+    const pending = pair.advance('A', 1000);
+    Object.defineProperty(video, 'seeking', { configurable: true, get: () => true });
+    try {
+      const outcome = await pair.play(), step = await pending, state = pair.observe();
+      return { outcome, step, status: pair.lastPlayStatus, desired: state.desiredPlaying, busy: state.busy,
+        paused: [state.feeds.A?.paused, state.feeds.B?.paused] };
+    } finally { delete (video as any).seeking; }
+  });
+  expect(result).toEqual({ outcome: 'unavailable', step: 'cancelled', status: { kind: 'notReadyForPlay', scope: 'pair' }, desired: false,
+    busy: false, paused: [true, true] });
+  await page.evaluate(() => window.pair.play());
   await playing(page);
 });
 

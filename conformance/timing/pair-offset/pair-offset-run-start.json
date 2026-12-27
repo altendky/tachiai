@@ -1,0 +1,34 @@
+{
+  "function": "pair_offset_run_start",
+  "description": "A new viewer run's pair offset state (#1557, Android's loadPairOffset): a pair's saved offset starts loading; a single feed has none to load.",
+  "cases": [
+    {
+      "name": "a pair loads its saved offset",
+      "input": {
+        "pair": true
+      },
+      "expected": {
+        "loading": true,
+        "readFailed": false,
+        "skipStartup": false,
+        "baselineLost": false,
+        "restoreAwaitsPlay": false,
+        "incidentRestore": null
+      }
+    },
+    {
+      "name": "a single feed has nothing to load",
+      "input": {
+        "pair": false
+      },
+      "expected": {
+        "loading": false,
+        "readFailed": false,
+        "skipStartup": false,
+        "baselineLost": false,
+        "restoreAwaitsPlay": false,
+        "incidentRestore": null
+      }
+    }
+  ]
+}

@@ -21,7 +21,8 @@ export const FEED_FAILURE_REASONS = closed<FeedFailureReason>()(['login-missing'
   'routes-exhausted', 'media-blocked', 'media-approval-required', 'unsupported-media', 'license-failed', 'preparation-timeout',
   'preparation-failed', 'channel-not-airing', 'channel-not-open', 'not-live-yet', 'player-failed', 'replay-ended',
   'broadcast-ended', 'playback-limit', 'live-position-failed', 'live-window-expired', 'original-player-not-paused',
-  'cleanup-failed', 'stopped', 'provider-removed', 'stream-removed']);
+  'cleanup-failed', 'stopped', 'provider-removed', 'stream-removed', 'abema-not-free', 'abema-window-ended',
+  'abema-region-refused', 'abema-restricted']);
 export const feedFailureReason = (value: unknown): FeedFailureReason | undefined =>
   typeof value === 'string' && (FEED_FAILURE_REASONS as readonly string[]).includes(value) ? value as FeedFailureReason : undefined;
 
@@ -41,7 +42,7 @@ export function mediaGaveUpReason(core: GaveUpCore, outcome: MediaAttemptOutcome
 }
 
 export const PLAYER_FAILURE_CATEGORIES = closed<PlayerFailureCategory>()(['unspecified', 'remote', 'behindLiveWindow', 'timeout',
-  'ioUnspecified', 'ioConnectionFailed', 'ioConnectionTimeout', 'other']);
+  'ioUnspecified', 'ioConnectionFailed', 'ioConnectionTimeout', 'liveStreamMissing', 'other']);
 
 // An untrusted scheduled start within the core's bound (feed_failure_limits).
 export const scheduledStart = (value: unknown, maximum: number): number | undefined =>

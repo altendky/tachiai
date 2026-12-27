@@ -806,7 +806,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
         } finally { release.countDown(); first.close(); second.close(); executor.shutdownNow() }
     }
 
-    @Test fun allParticipantsClosingEndsFlightAndNeverReplaysInterruptedRefresh() {
+    @Test fun allParticipantsClosingLetsTheirRefreshFinishAndNeverReplaysIt() {
         val f = Fixture(); f.save(); val first = f.session()
         val entered = CountDownLatch(1); val release = CountDownLatch(1)
         val executor = Executors.newSingleThreadExecutor()
@@ -816,9 +816,8 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             val result = executor.submit<TwitchCatalogSessionResult> { first.onUnauthorized(old) }
             assertTrue(entered.await(2, TimeUnit.SECONDS)); first.close(); release.countDown()
             assertNull(result.get(5, TimeUnit.SECONDS).lease)
-            assertTrue(f.coordinator.isIdle)
-            f.session().use { assertNull(it.validate().lease) }
-            assertEquals(1, f.refreshes.get()); assertEquals(1, f.validations.get())
+            f.session().use { assertEquals("fresh-1", it.validate().lease!!.accessToken) }
+            assertEquals(1, f.refreshes.get())
         } finally { release.countDown(); first.close(); executor.shutdownNow() }
     }
 
@@ -926,7 +925,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
         }
     }
 
-    @Test fun lateFinalCoordinatorOwnerReadCannotPublishSuccessorToNonwaitingPeer() {
+    @Test fun lateFinalCoordinatorOwnerReadStillPublishesARefreshedPair() {
         val f = Fixture(); f.save(); val initiator = f.session(); val peer = f.session()
         try {
             val initial = peer.validate().lease!!; val current = initiator.validate().lease!!
@@ -944,9 +943,10 @@ class TwitchCatalogMaintenanceCoordinatorTest {
                     if (worker.get() == null) { finalReads.incrementAndGet(); f.advance(30_000) }
                 }
             }
-            assertNull(initiator.onUnauthorized(current).lease)
+            // The refresh had its own time, and its pair is saved (#1618).
+            val rotated = initiator.onUnauthorized(current).lease!!
             assertEquals(1, finalReads.get()); assertEquals(1, f.refreshes.get())
-            assertNull(peer.adoptSuccessor(baseline)?.lease)
+            assertEquals(rotated.grant.generation, peer.adoptSuccessor(baseline)!!.lease!!.grant.generation)
         } finally { initiator.close(); peer.close() }
     }
 

@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 // NetworkBinding is an operation-owned Android Network capability. Borrowed fd
@@ -189,7 +191,7 @@ func (n *boundNetwork) resolve(ctx context.Context, host string) (addresses []ne
 	if host == "" || len(host) > 253 || strings.ContainsAny(host, "\x00\r\n\t /\\?#@:") {
 		return nil, errConnect
 	}
-	wait := 15 * time.Second
+	wait := transportlimits.Duration(transportlimits.Current().EndpointDnsMs)
 	if end, ok := ctx.Deadline(); ok {
 		wait = min(wait, time.Until(end))
 	}

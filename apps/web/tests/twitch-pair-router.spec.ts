@@ -49,26 +49,32 @@ test('identical URIs retain the exact original per-feed observer and status', as
   expect(result.b.checkpoint).toBe('complete'); expect(result.b.refusal).toBeUndefined(); expect(result.fetches).toBe(2);
 });
 
-test('replay CDN permission stays with its exact request owner', async ({ page }) => {
+test('replay storage permission comes from its own playlists and stays with its route', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { TwitchMediaRoute, twitchMediaDispatcher } = await import('/harness/src/twitch-media-router.ts');
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default(); const limits = core.mediaRequestLimits(), rules = { ...(await import('/harness/src/media-retry.ts')).mediaRules(core), retryDelayMs: () => undefined };
     const shaka = (await import('/harness/tests/twitch-media-sdk.ts')).default;
     const original = globalThis.fetch; let fetches = 0;
-    globalThis.fetch = (async () => { fetches++; return new Response('#EXTM3U\n# owned'); }) as typeof fetch;
-    const live = new TwitchMediaRoute(() => true, limits, core, rules), replay = new TwitchMediaRoute(() => true, limits, core, rules, true);
+    const master = 'https://usher.ttvnw.net/vod/v2/1.m3u8', video = 'https://d2vi6trrdongqn.cloudfront.net/owned/';
+    globalThis.fetch = (async () => { fetches++; return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n' + video + 'index-dvr.m3u8\n'); }) as typeof fetch;
+    const live = new TwitchMediaRoute(() => true, limits, core, rules), another = new TwitchMediaRoute(() => true, limits, core, rules, true), replay = new TwitchMediaRoute(() => true, limits, core, rules, true);
     try {
-      const dispatch = (route: InstanceType<typeof TwitchMediaRoute>, uri: string) => {
+      const dispatch = (route: InstanceType<typeof TwitchMediaRoute>, uri: string, type = 1) => {
         const request = shaka.net.NetworkingEngine.makeRequest([uri], shaka.net.NetworkingEngine.defaultRetryParameters());
         route.bind(request, () => {});
-        return twitchMediaDispatcher(uri, request, 1, () => {}, () => {}, {}).promise.then(() => 'completed', () => 'refused');
+        return twitchMediaDispatcher(uri, request, type, () => {}, () => {}, {}).promise.then(() => 'completed', () => 'refused');
       };
-      return { live: await dispatch(live, 'https://dgeft87wbj63p.cloudfront.net/owned'),
-        replay: await dispatch(replay, 'https://dgeft87wbj63p.cloudfront.net/owned'),
-        other: await dispatch(replay, 'https://other.cloudfront.net/owned'), fetches };
-    } finally { live.retire(); replay.retire(); globalThis.fetch = original; }
+      // Each names the storage only once its own master was read; never a live feed's.
+      const before = await dispatch(replay, video + '0.ts');
+      const masters = [await dispatch(live, master, 0), await dispatch(replay, master, 0)];
+      return { before, masters, live: await dispatch(live, video + '0.ts'), another: await dispatch(another, video + '0.ts'),
+        replay: await dispatch(replay, video + '0.ts'),
+        directory: await dispatch(replay, 'https://d2vi6trrdongqn.cloudfront.net/other/0.ts'),
+        other: await dispatch(replay, 'https://d1m7jfoe9zdc1j.cloudfront.net/owned/0.ts'), fetches };
+    } finally { live.retire(); another.retire(); replay.retire(); globalThis.fetch = original; }
   });
-  expect(result).toEqual({live: 'refused', replay: 'completed', other: 'refused', fetches: 1});
+  expect(result).toEqual({ before: 'refused', masters: ['completed', 'completed'], live: 'refused', another: 'refused',
+    replay: 'completed', directory: 'refused', other: 'refused', fetches: 3 });
 });
 
 test('retirement blocks late streamed bytes and final response without rebinding a replacement', async ({ page }) => {

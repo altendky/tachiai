@@ -1,0 +1,121 @@
+import SwiftUI
+import TachiaiCore
+import TachiaiHost
+
+private let notices = LicenseNotices(resources: Bundle.main.bundleURL)
+
+/// Open-source licenses (#879): Android's `OpenSourceLicensesScreen`. Android
+/// also names the exact source of a numbered release; there is no such build
+/// of the Apple apps yet.
+struct LicensesPage: View {
+    @State private var groups: Result<[LicenseGroup], any Error>?
+    private let source = licenseSource()
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 4) {
+                SectionHeading(line: .tachiai)
+                Text(licensesText(line: .tachiaiLicensed).render())
+                ForEach(source.own, id: \.self) { path in
+                    NoticeLink(path: path, label: licenseLabel(path: path))
+                }
+                SectionHeading(line: .sourceCode)
+                    .padding(.top, 8)
+                // Selectable text: the page opens no links.
+                Text(licensesText(line: .sourceCodeAt(url: source.url)).render())
+                    .textSelection(.enabled)
+                SectionHeading(line: .thirdPartyNotices)
+                    .padding(.top, 8)
+                switch groups {
+                case nil: EmptyView()
+                case .failure: Text(licensesText(line: .noticesUnreadable).render())
+                case .success(let groups):
+                    ForEach(groups, id: \.name) { group in
+                        Text(group.name)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.top, 8)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(group.files, id: \.path) { NoticeLink(path: $0.path, label: $0.label) }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .page(licensesText(line: .title).render())
+        .task {
+            // Kept while a notice is open above this page.
+            guard groups == nil else { return }
+            do { groups = .success(try await notices.groups()) } catch { groups = .failure(error) }
+        }
+    }
+}
+
+private struct SectionHeading: View {
+    let line: LicensesLine
+
+    var body: some View {
+        Text(licensesText(line: line).render())
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct NoticeLink: View {
+    let path: String
+    let label: String
+
+    var body: some View {
+        NavigationLink(value: Page.notice(path: path, label: label)) {
+            Text(label)
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(Palette.primary)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// One notice, verbatim.
+struct NoticePage: View {
+    let path: String
+    let label: String
+    @State private var text: Result<String, any Error>?
+
+    var body: some View {
+        Group {
+            switch text {
+            case nil: Color.clear
+            case .failure:
+                Text(licensesText(line: .noticeUnreadable).render())
+                    .padding(16)
+            case .success(let text): NoticeText(text: text)
+            }
+        }
+        .page(label)
+        .task {
+            do { text = .success(try await notices.text(of: path)) } catch { text = .failure(error) }
+        }
+    }
+}
+
+/// A long text whose parts can be selected, which SwiftUI's Text cannot do.
+private struct NoticeText: UIViewRepresentable {
+    let text: String
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.isEditable = false
+        view.font = UIFontMetrics(forTextStyle: .caption1)
+            .scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular))
+        view.adjustsFontForContentSizeCategory = true
+        view.textColor = Palette.noticeText
+        view.backgroundColor = .clear
+        view.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 16, right: 12)
+        view.text = text
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {}
+}

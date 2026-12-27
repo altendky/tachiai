@@ -1,0 +1,38 @@
+{
+  "function": "frame_text_sample_line",
+  "description": "A sample's diagnostic line: numbers only.",
+  "cases": [
+    {
+      "name": "recognized",
+      "input": {
+        "timing": {
+          "intervalMs": 2004,
+          "captureMs": 5,
+          "ocrMs": 118,
+          "blocks": 3,
+          "stable": 2,
+          "shown": 1,
+          "romanized": 1,
+          "highRes": false
+        }
+      },
+      "expected": "TachiaiFrameText SAMPLE intervalMs=2004 captureMs=5 ocrMs=118 blocks=3 stable=2 shown=1 romanized=1"
+    },
+    {
+      "name": "unchanged, high resolution",
+      "input": {
+        "timing": {
+          "intervalMs": 2004,
+          "captureMs": 5,
+          "ocrMs": null,
+          "blocks": 3,
+          "stable": 2,
+          "shown": 1,
+          "romanized": 1,
+          "highRes": true
+        }
+      },
+      "expected": "TachiaiFrameText SAMPLE intervalMs=2004 captureMs=5 ocr=SKIPPED_UNCHANGED blocks=3 stable=2 shown=1 romanized=1 capture=HIGH_RES"
+    }
+  ]
+}

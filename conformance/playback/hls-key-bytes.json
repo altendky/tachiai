@@ -1,0 +1,11 @@
+{
+  "function": "hls_key_bytes",
+  "description": "The length of an AES-128 HLS key (#1623).",
+  "cases": [
+    {
+      "name": "AES-128",
+      "input": {},
+      "expected": 16
+    }
+  ]
+}

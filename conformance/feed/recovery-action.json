@@ -564,6 +564,70 @@
       "text": null
     },
     {
+      "name": "abemaNotFree alone",
+      "input": {
+        "failure": {
+          "reason": "abemaNotFree",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "abemaWindowEnded alone",
+      "input": {
+        "failure": {
+          "reason": "abemaWindowEnded",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "abemaRegionRefused alone",
+      "input": {
+        "failure": {
+          "reason": "abemaRegionRefused",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "abemaRestricted alone",
+      "input": {
+        "failure": {
+          "reason": "abemaRestricted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": null,
+      "text": null
+    },
+    {
       "name": "player 1000 retries",
       "input": {
         "failure": {
@@ -1074,6 +1138,12 @@
       },
       "expected": "checkNow",
       "text": "Check now"
+    },
+    {
+      "name": "player 2000 retries when the live stream is missing (#1639)",
+      "input": {"failure":{"reason":"playerFailed","httpStatus":null,"player":{"category":"liveStreamMissing","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},
+      "expected": "retry",
+      "text": "Retry"
     }
   ]
 }

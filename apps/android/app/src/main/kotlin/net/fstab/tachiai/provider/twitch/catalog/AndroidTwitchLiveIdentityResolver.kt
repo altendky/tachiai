@@ -38,7 +38,7 @@ internal fun androidTwitchLiveIdentityResolver(context: Context, instanceId: Str
     expectedProfile: ConnectionProfile?, canUse: () -> Boolean,
     retryGate: TwitchBroadcasterRetryGate? = null,
     expectedRoute: SourceRouteChoice? = null, expectedOwnerProof: String? = null,
-    followRun: (() -> Boolean?)? = null): TwitchLiveIdentityResolver {
+    followRun: RunFollower? = null): TwitchLiveIdentityResolver {
     val application = context.applicationContext
     val diagnostics = FailureDiagnostics.create(application)
     val route = captureTwitchCatalogRouteOwner(instanceId,

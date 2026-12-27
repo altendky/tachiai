@@ -16,7 +16,9 @@ use crate::{
     SeekContext, SeekPlan, content_time_ms, export, plan_absolute_seek, plan_relative_seek,
 };
 
+mod av_player;
 mod delay_build;
+mod delay_build_session;
 mod mark_receipt;
 mod marks;
 mod nudge;
@@ -33,7 +35,9 @@ mod skip;
 mod timing_step;
 mod transport;
 
+pub use av_player::*;
 pub use delay_build::*;
+pub use delay_build_session::*;
 pub use mark_receipt::*;
 pub use marks::*;
 pub use nudge::*;
@@ -131,7 +135,7 @@ impl TimingSample {
     }
 }
 
-/// A player's playback rate, normalized by its host.
+/// A player's playback rate, as [`playback_speed`] reads it.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaybackSpeed {
@@ -141,6 +145,18 @@ pub enum PlaybackSpeed {
     Changed,
     /// Zero, negative or not a finite number.
     Stopped,
+}
+
+/// The neutral category of a player's playback rate (1.0 is normal).
+#[export]
+pub fn playback_speed(rate: f64) -> PlaybackSpeed {
+    if rate == 1.0 {
+        PlaybackSpeed::Normal
+    } else if rate.is_finite() && rate > 0.0 {
+        PlaybackSpeed::Changed
+    } else {
+        PlaybackSpeed::Stopped
+    }
 }
 
 /// One side's sample in a view; a missing sample is a feed that could not be read.

@@ -13,16 +13,16 @@ class AbemaPublicBundleCacheTest {
     @get:Rule val temporary = TemporaryFolder()
     // abema-bundles:begin android-test-pins (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
     private val pinned = mapOf(
-        AbemaPublicBundleAsset.APPLICATION to Triple("https://abema.tv/assets/compat/5083be6bba2108a9.5031.js",
-            "066627ea685c0a14613a5c12c3ef6477dab7ae9cc61c08e88783e75b28192641", 1_802_688),
-        AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT to Triple("https://abema.tv/assets/compat/103d5ac8e799b1bd.framework.js",
-            "54467577627909bc5a1ab44416eeb70d7a969c0545f5fac7ae4c4c6e9e044ca1", 326_358),
-        AbemaPublicBundleAsset.LEGACY_SOURCE to Triple("https://abema.tv/assets/compat/5c29cc3de2059175.8204.bundle.js",
-            "14357253b476d07fa9fa06e81cc8718375a2f79dfe022c0dc06af898dcd690e2", 18_618),
-        AbemaPublicBundleAsset.SOURCE_UTILITIES to Triple("https://abema.tv/assets/compat/7a062232a0d42935.9328.js",
-            "712796e9983a77f4271ecbaa64172fc7eb04f562e9d792b44b7a7a01ca600482", 186_518),
-        AbemaPublicBundleAsset.CSAI_SUPPORT to Triple("https://abema.tv/assets/compat/7459be98c1074c5c.youboralib.js",
-            "c7c1b2c250b5f526ebefc7085a54b50e338d636421729d5a2ead3d5315640fea", 160_733),
+        AbemaPublicBundleAsset.APPLICATION to Triple("https://abema.tv/assets/compat/de85a66f1d6676b3.6143.js",
+            "cea463c18a766b5e22aa59a0acc3eec87ff31ff5af4e0ab710a0bb18c4bc8ef3", 1_807_599),
+        AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT to Triple("https://abema.tv/assets/compat/b196371090ab1f2a.framework.js",
+            "60ccd5b406ecc7ff910b6e8e860cadb5911c784c7194aac66b9c278786acb277", 326_346),
+        AbemaPublicBundleAsset.LEGACY_SOURCE to Triple("https://abema.tv/assets/compat/f23a71ad6e69f81d.8204.bundle.js",
+            "ef1bddf72bc3cf609e2e530ff81435946ad0f8eb5d8da0a9db410f903d2ed510", 18_606),
+        AbemaPublicBundleAsset.SOURCE_UTILITIES to Triple("https://abema.tv/assets/compat/0cd5cdea59a111cf.9328.js",
+            "6dbcc2679b647e2da0c9e267b493556fae87b222b48fa0c3d1f37f3835dd74b6", 186_516),
+        AbemaPublicBundleAsset.CSAI_SUPPORT to Triple("https://abema.tv/assets/compat/591e4af74f5bcfac.youboralib.js",
+            "c7f2709ec505da89e3252aa88726bdf8a83f40afbce9dc1eefc80e84940bf98f", 160_733),
     )
     // abema-bundles:end android-test-pins
     private val bytes = "synthetic public module registration".toByteArray()

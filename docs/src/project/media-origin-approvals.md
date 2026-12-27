@@ -119,6 +119,47 @@ grants only the frame origin; it neither reads nor changes the license body.
 No other host, path or method is added, and the request stays cookie-free on
 ABEMA's route.
 
+### iPhone episode keys
+
+AVPlayer asks for the key that an ABEMA episode's HLS playlist names
+([#1646](https://github.com/altendky/tachiai/issues/1646)). On 2026-12-14 the
+iPhone app's Debug log named that key's server for a free on-demand clip, as a
+guest over a route in Japan: `license.p-c3-e.abema-tv.com`, the license server
+Android, web and desktop already use. Under the general integration approval and
+the decision on [#1641](https://github.com/altendky/tachiai/issues/1641), the
+iPhone's gateway may ask it for a key
+([#1729](https://github.com/altendky/tachiai/issues/1729)): a cookie-free
+HTTPS GET on ABEMA's route, only for an address that the playing episode's own
+playlist names as its AES-128 key, with no redirect and an answer of exactly 16
+bytes. The log does not name the address's path, so none is required. Playlists
+and segments stay on the chosen playlist's host, and no other host is admitted.
+
+### iPhone live channels
+
+The iPhone's live channels ([#1733](https://github.com/altendky/tachiai/issues/1733),
+user decision 2026-12-15) use only destinations already recorded above for
+Android and the desktop: the guest setup and media token on
+`api.p-c3-e.abema-tv.com`, the public channel list, the channel MPD that
+ABEMA's selector chose and the files it declares on that MPD's own host in the
+reviewed `*-abematv.akamaized.net` family, and the legacy ClearKey endpoint
+`https://license.p-c3-e.abema-tv.com/abematv-dash` with `ct=channel`, which
+ABEMA's own helper sends from the app's ABEMA page. The in-app gateway asks for
+the MPD only at the exact address the selector chose, and for its
+initializations and segments only without a query on that host
+(`abema_declared_media_verdict`). All requests are cookie-free HTTPS on ABEMA's
+route, with no redirect. No other host, path or method is admitted, and the
+gateway asks for no key: the key comes from the one licence the page received.
+
+Its broadcast slots ([#1747](https://github.com/altendky/tachiai/issues/1747))
+add no host: as the desktop's ([above](#desktop-guest-live-channels-and-broadcasts)),
+the page asks for the fixed public region page, the reviewed `/region` CDN
+check only when the region requires it, and the exact slot on
+`api.p-c3-e.abema-tv.com`, each admitted by the core
+(`abema_bootstrap_request_allowed`). A finished slot's catch-up MPD that ABEMA's
+selector chose, and the files it declares on its own host, are in the same
+`*-abematv.akamaized.net` family, and its licence goes to the same ClearKey
+endpoint with `ct=slot`. The gateway admits them as for a channel.
+
 ### Memory-only ABEMA device-authorization challenge
 
 The explicit guest diagnostic's device-authorization operation uses the existing
@@ -367,6 +408,21 @@ scrub preview fetches them, through the feed's own route:
 
 No redirects, cookies or disk caching; addresses are never logged.
 
+The desktop app's web viewer shows the same previews
+([#956](https://github.com/altendky/tachiai/issues/956)) under this
+approval, from the page through the provider's route. Neither host grants
+CORS, so desktop main relieves the GETs: ABEMA's with its
+`abema-timeline-sprite` rule, admitting only a sheet address the core
+admits for the slot or program it names (`abema_timeline_sprite_possible`),
+and Twitch's with the Twitch media rule that already admits replay
+storage's hosts. The page's `connect-src` adds
+`https://image.p-c2-x.abema-tv.com`; its existing `https://*.cloudfront.net`
+entry, approved on 2026-12-13 for Twitch replay video, also covers the
+storyboard JSON and sheets by the user's decision of 2026-12-20
+([#956](https://github.com/altendky/tachiai/issues/956#issuecomment-7894297233)). It is wider than the storyboard rule, which the viewer's own
+check (`twitch_storyboard_sprite_allowed`) keeps. The plain browser build
+fetches no previews.
+
 ### Twitch storyboard hosts on imported routes — 2026-11-24
 
 On 2026-11-24 the user asked for the missing route host to be fixed so Twitch
@@ -378,17 +434,59 @@ digits under `cloudfront.net`: the storyboard host shape the app already
 accepts. Other CloudFront names, nested subdomains, lookalike suffixes and
 uppercase or invalid hostnames are refused; only port 443 is eligible, as for
 every route host. This is not a general CloudFront approval: the app's own
-check still admits only that video's storyboard JSON and sheets, and Twitch
-media keeps its existing origin policy. The user kept the CONNECT allow-list
-for now, although they are not sure it is needed long term.
+check still admits only that video's storyboard JSON and sheets. Twitch media
+kept its own origin policy until
+[2026-12-13](#twitch-replay-video-hosts--2026-12-13). The user kept the CONNECT
+allow-list for now, although they are not sure it is needed long term.
+
+### Twitch replay video hosts — 2026-12-13
+
+On 2026-12-13 the user approved Twitch replay video from CloudFront hosts of
+the same form, on Android, iPhone, web and desktop
+([#1658](https://github.com/altendky/tachiai/issues/1658)). Until then only
+`dgeft87wbj63p.cloudfront.net`, seen in one accepted replay, was admitted. The
+approval's limits:
+
+- The host is `d` followed by 8–32 lowercase ASCII letters or digits, then
+  `.cloudfront.net`, with no further labels; HTTPS only.
+- Only addresses that come from the replay's own playlists.
+- Replays only. Live feeds keep the `ttvnw.net` and `twitchcdn.net` families.
+
+Other companies' CloudFront hosts have the same form, so the form alone admits
+nothing: this is not a general CloudFront approval. The shared core keeps the
+directories a replay's playlists named, starting from its first playlist on a
+Twitch host (`twitch_replay_places`), and admits only files directly in one of
+them (`twitch_replay_media_admitted`). `dgeft87wbj63p.cloudfront.net` now needs
+the same evidence. What each platform enforces:
+
+| Platform | Own playlists | Host form |
+| --- | --- | --- |
+| Android | The player's request check, for each player | The same check, and the playback route's CONNECT list |
+| Web page (also the desktop app's) | Each feed's media route | The same check. The page's Content-Security-Policy is wider, see below |
+| Desktop main process | Cannot: it sees addresses, not the playlists they came from | `twitch_media_possible`, for removing `Origin` and granting the app's origin |
+| iPhone | The gateway inside the app, for each feed | The same check |
+
+The user also [approved](https://github.com/altendky/tachiai/issues/1658#issuecomment-7682514683)
+`https://*.cloudfront.net` in the `connect-src` of `apps/web/app.html`, which
+the desktop app uses too. **That policy is wider than the rule**: it lets the
+page connect to every CloudFront customer, because a policy cannot express the
+host form. The limit is the app's own check above. The approval covers replay
+video only, and the diagnostic pages keep their single host.
+
+The preview images of 48 public replays from six channels were on three hosts
+of this form, none of them the admitted one. The video hosts themselves were
+not recorded then.
 
 ## Decisions
 
 | Date | Origin or pattern | Decision | Evidence and scope |
 | --- | --- | --- | --- |
 | 2026-10-07 | `https://*-abematv.akamaized.net` | Approved by user | One DNS label ending in `-abematv`, including the observed `linear-abematv`, `ds-vod-abematv` and gateway-selected `vod-abematv` hosts. Cached native News/replay only. |
-| 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)). |
+| 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)); also in the web page's `connect-src` for the desktop app's previews ([#956](https://github.com/altendky/tachiai/issues/956)). |
 | 2026-11-24 | Twitch storyboard host from `seekPreviewsURL` (`https://d….cloudfront.net`) | Approved by user | That video's storyboard JSON and sheets only ([#673](https://github.com/altendky/tachiai/issues/673)); not a general CloudFront approval. Playback route admits `d*.cloudfront.net` (`d` + 8–32 lowercase alphanumerics, one label) at the user's request ([#683](https://github.com/altendky/tachiai/issues/683)). |
+| 2026-12-13 | Twitch replay storage (`https://d….cloudfront.net`, `d` + 8–32 lowercase alphanumerics, one label) | Approved by user | Replay video named by that replay's own playlists only, never a live feed's ([#1658](https://github.com/altendky/tachiai/issues/1658)); not a general CloudFront approval. |
+| 2026-12-13 | `https://*.cloudfront.net` in the web page's `connect-src` (web and desktop) | Approved by user | Twitch replay video only ([#1658](https://github.com/altendky/tachiai/issues/1658#issuecomment-7682514683)). Wider than the rule: the app's own check keeps the limit. |
+| 2026-12-16 | `https://www.sumo.or.jp` | Approved by user | Not media: the app's check for a new names-only JSA rikishi list (Android; the iPhone's, [#1796](https://github.com/altendky/tachiai/issues/1796), and the desktop app's, [#1906](https://github.com/altendky/tachiai/issues/1906), follow the same decision), directly over the device's normal network rather than a provider route, about once a day while the app runs: the English banzuke form POSTs and profile pages only for new or renamed rikishi, one request at a time ([#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7776082932)). Only the URLs the core's `jsa_banzuke_requests` and `jsa_profile_url` give; no redirects or cookies. See [Text in the video](security-and-privacy.md#text-in-the-video--664). |
 
 The observed domain is **akamaized.net**, not **akamized.net**. The wildcard
 means a nonempty ASCII DNS prefix in that single label, not nested subdomains,
@@ -399,7 +497,8 @@ independent restrictions. Approving an origin does not approve every URL on it.
 API, license, public-bundle and browser navigation boundaries are unchanged.
 
 No additional exact media origin has been approved or rejected for the cached
-CDN policy yet; the 2026-11-24 rows are scrub-preview image hosts outside it.
+CDN policy yet; the 2026-11-24 rows are scrub-preview image hosts and the 2026-12-13 rows are
+Twitch's, all outside it.
 
 ## Review workflow
 

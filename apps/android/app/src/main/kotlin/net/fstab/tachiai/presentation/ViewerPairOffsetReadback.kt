@@ -27,6 +27,10 @@ internal data class ViewerPairOffsetReadback(
     val hostText: String = "",
 )
 
+// A run's readback as the shared core decides it (#1557), with the host's text.
+internal fun PairOffsetReadback.viewer(hostText: String) = ViewerPairOffsetReadback(savedOffsetMs, enabled,
+    appliedOffsetMs, busy, available, message, offsetActive, hasCorrespondence, timeline, hostText)
+
 // The Timing panel's pair offset controls as the shared core decides and words
 // them (#991). action: true turns the offset on, false off, null offers nothing.
 internal data class ViewerPairOffsetView(val toggle: String, val on: Boolean, val stateDescription: String,

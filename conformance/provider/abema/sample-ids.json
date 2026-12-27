@@ -1,0 +1,14 @@
+{
+  "function": "abema_sample_ids",
+  "description": "The historical fixed sample a bootstrap run plays without a configured episode or channel (#1554).",
+  "cases": [
+    {
+      "name": "the sample",
+      "input": {},
+      "expected": {
+        "episodeId": "394-72_s10_p8529",
+        "channelId": "abema-news"
+      }
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import { TwitchAppCatalog, TwitchLiveUnavailable, type TwitchAppQuery } from './
 import { TwitchAppContinueWatching } from './twitch-app-continue';
 import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from './abema-app-catalog';
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
-import { AbemaAppScheduleCatalog, AbemaAppSearchCatalog } from './abema-app-discovery';
+import { AbemaAppScheduleCatalog, AbemaAppSearchCatalog, type AppChannelAiring } from './abema-app-discovery';
 import { localPublicLink } from './app-public-links';
 import { loadAbemaProviderCore } from './abema-media-core';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
@@ -631,6 +631,14 @@ export class BrowserAppAccounts implements AppAccounts {
     const value = await run(entry);
     if (this.abema.get(provider.id) !== entry) throw new AppCatalogError('ACCESS_REQUIRED');
     return value;
+  }
+  // A waiting ABEMA channel's scheduled program now and next (#560), over the
+  // instance's route as its other ABEMA discovery, as Android's airing lookup.
+  airing(instanceId: string, resource: AppResource, signal: AbortSignal): Promise<AppChannelAiring> {
+    const provider = this.providers.get(instanceId);
+    if (!provider || provider.service !== 'abema' || resource.kind !== 'channel' || resource.intent !== 'CHANNEL')
+      return Promise.reject(new AppCatalogError('UNSUPPORTED'));
+    return this.routedAbema(provider, signal, entry => entry.schedule.airing(resource.identity, signal));
   }
   // Whether this adapter lists a collection's episodes: an ABEMA series or
   // exact season. The picker offers them by the shared core's rule (#550, #991).

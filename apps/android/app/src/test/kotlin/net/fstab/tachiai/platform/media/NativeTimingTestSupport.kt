@@ -1,9 +1,13 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.OldestResumeNotice
+import net.fstab.tachiai.core.OldestResumePlan
+import net.fstab.tachiai.core.SideTarget
 import net.fstab.tachiai.core.behindLivePointMs
 import net.fstab.tachiai.core.compareTimelineEvidence
 import net.fstab.tachiai.core.delayBuildNeedMs
 import net.fstab.tachiai.core.delayBuildPlan
+import net.fstab.tachiai.core.delayBuildRecordedMs
 import net.fstab.tachiai.core.delayBuildRemainingMs
 import net.fstab.tachiai.core.liveDelayMs
 import net.fstab.tachiai.core.liveDelayRoomMs
@@ -12,6 +16,7 @@ import net.fstab.tachiai.core.liveForwardRoomMs
 import net.fstab.tachiai.core.livePlan
 import net.fstab.tachiai.core.liveSkipRange
 import net.fstab.tachiai.core.markedAlignmentPlan
+import net.fstab.tachiai.core.oldestResumeNotice
 import net.fstab.tachiai.core.oldestResumePlan
 import net.fstab.tachiai.core.pairSkipPlan
 import net.fstab.tachiai.core.relativeNudgePlan
@@ -33,6 +38,9 @@ internal val LIVE_SKIP_START_MARGIN_MS: Long = timingConstants().liveSkipStartMa
 internal fun nativeDelayBuildPlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, deltaMs: Long): NativeDelayBuildPlan =
     delayBuildPlan(a?.core(), b?.core(), deltaMs).native()
 
+internal fun nativeDelayBuildRecordedMs(positionMs: Long?, movementMs: Long): Long =
+    delayBuildRecordedMs(positionMs, movementMs)
+
 internal fun nativeDelayBuildNeedMs(movementMs: Long, peerAdvanceMs: Long, heldAdvanceMs: Long): Long =
     delayBuildNeedMs(movementMs, peerAdvanceMs, heldAdvanceMs)
 
@@ -42,6 +50,18 @@ internal fun nativeDelayBuildRemainingMs(movementMs: Long, peerAdvanceMs: Long, 
 internal fun nativeLiveDelayMs(sample: NativeTimingSnapshot): Long? = liveDelayMs(sample.core())
 
 internal fun nativeLiveDelayRoomMs(sample: NativeTimingSnapshot): Long? = liveDelayRoomMs(sample.core())
+
+internal data class NativeOldestResumeTarget(val side: NativeMixedSide, val targetMs: Long)
+internal data class NativeOldestResumePlan(val targets: List<NativeOldestResumeTarget>, val keepsOffset: Boolean,
+    val stale: Set<NativeMixedSide>)
+
+internal fun OldestResumePlan.native() =
+    NativeOldestResumePlan(targets.map { NativeOldestResumeTarget(it.side.native(), it.targetMs) },
+        keepsOffset, stale.mapTo(LinkedHashSet()) { it.native() })
+
+internal fun nativeOldestResumeNotice(plan: NativeOldestResumePlan, pair: Boolean): OldestResumeNotice =
+    oldestResumeNotice(OldestResumePlan(plan.targets.map { SideTarget(it.side.core(), it.targetMs) },
+        plan.keepsOffset, plan.stale.map { it.core() }), pair)
 
 internal fun nativeOldestResumePlan(feeds: Map<NativeMixedSide, NativeTimingSnapshot?>): NativeOldestResumePlan? =
     oldestResumePlan(feeds.core())?.native()

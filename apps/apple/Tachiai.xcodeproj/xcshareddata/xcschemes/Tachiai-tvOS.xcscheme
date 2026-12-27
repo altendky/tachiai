@@ -50,6 +50,16 @@
                ReferencedContainer = "container:Tachiai.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "7A1C5E0940D3B82F96E4A710"
+               BuildableName = "TachiaiHostTests.xctest"
+               BlueprintName = "TachiaiHostTests"
+               ReferencedContainer = "container:Tachiai.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

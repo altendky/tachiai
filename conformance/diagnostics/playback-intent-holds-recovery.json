@@ -1,6 +1,6 @@
 {
   "function": "playback_intent_holds_recovery",
-  "description": "Whether what last set the feeds' play intent holds automatic recovery (#1498, Android's PrototypeActivity.explicitPlaybackHeld): a user pause, lost audio focus, the app in the background or a stop.",
+  "description": "Whether what last set the feeds' play intent holds automatic recovery (#1498, Android's PrototypeActivity.explicitPlaybackHeld): a user pause, lost audio focus, a lost audio output (#1659), the app in the background or a stop.",
   "cases": [
     {
       "name": "startup",
@@ -27,6 +27,13 @@
       "name": "focusLoss",
       "input": {
         "intent": "focusLoss"
+      },
+      "expected": true
+    },
+    {
+      "name": "outputLoss",
+      "input": {
+        "intent": "outputLoss"
       },
       "expected": true
     },

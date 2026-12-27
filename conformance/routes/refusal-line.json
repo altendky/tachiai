@@ -507,7 +507,7 @@
       }
     },
     {
-      "name": "host 'dgeft87wbj63p.cloudfront.net' reads TWITCH_CDN",
+      "name": "host 'dgeft87wbj63p.cloudfront.net' reads OTHER",
       "input": {
         "report": {
           "process": "main",
@@ -520,7 +520,7 @@
         }
       },
       "expected": {
-        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=TWITCH_CDN port=443 count=1",
+        "line": "ROUTE_REFUSED process=MAIN purpose=PLAYBACK reason=NOT_ALLOWED hostClass=OTHER port=443 count=1",
         "warning": true
       }
     },

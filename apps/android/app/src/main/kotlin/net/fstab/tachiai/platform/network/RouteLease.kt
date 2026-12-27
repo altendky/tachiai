@@ -2,12 +2,14 @@ package net.fstab.tachiai.platform.network
 
 import android.net.Network
 import java.io.IOException
+import java.nio.charset.CharacterCodingException
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.core.DiagnosticKey
+import net.fstab.tachiai.core.routeCredentialValid
 import net.fstab.tachiai.platform.NATIVE_HOST_LIMITS
 import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_LIMITS
 
@@ -30,8 +32,9 @@ internal object RouteLeaseIpc {
     private val base = setOf("nonce", "sequence")
     private val openKeys = base + setOf("digest", "purpose", "username", "password", "realm", "deadline")
     private val jobKeys = openKeys + setOf("network", "until")
-    // Matches routebridge's local credential pattern.
-    private val credential = Regex("[A-Za-z0-9_-]{16,128}")
+    // The core's route credential rule, which routebridge's pattern follows.
+    // Text the core cannot read (an unpaired surrogate) is refused.
+    private fun credential(value: String) = try { routeCredentialValid(value) } catch (_: CharacterCodingException) { false }
 
     private val knownKeys = jobKeys + setOf("port", "confirmed")
 
@@ -63,7 +66,7 @@ internal object RouteLeaseIpc {
         val realm = fields["realm"] as? String ?: return null
         val deadline = fields["deadline"] as? Long ?: return null
         if (!nonce.matches(Regex("[a-f0-9]{32}")) || !digest.matches(Regex("[a-f0-9]{64}")) ||
-            listOf(username, password, realm).any { !credential.matches(it) } ||
+            listOf(username, password, realm).any { !credential(it) } ||
             deadline <= now || deadline - now > IPC_MS) return null
         return Open(nonce, digest, purpose, username, password, realm, deadline, job)
     }

@@ -1,0 +1,72 @@
+{
+  "function": "dash_hls_cenc_failure",
+  "description": "The failure that ends a live DASH feed served as HLS when an initialization or segment cannot be served clear (#1733).",
+  "cases": [
+    {
+      "name": "an error: oversized",
+      "input": {
+        "error": {
+          "kind": "oversized"
+        }
+      },
+      "expected": {
+        "kind": "tooLarge"
+      }
+    },
+    {
+      "name": "an error: malformed",
+      "input": {
+        "error": {
+          "kind": "malformed"
+        }
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "an error: unsupported",
+      "input": {
+        "error": {
+          "kind": "unsupported"
+        }
+      },
+      "expected": {
+        "kind": "encrypted"
+      }
+    },
+    {
+      "name": "an error: invalidKey",
+      "input": {
+        "error": {
+          "kind": "invalidKey"
+        }
+      },
+      "expected": {
+        "kind": "encrypted"
+      }
+    },
+    {
+      "name": "an error: invalidTracks",
+      "input": {
+        "error": {
+          "kind": "invalidTracks"
+        }
+      },
+      "expected": {
+        "kind": "encrypted"
+      }
+    },
+    {
+      "name": "an error: unknownTrack",
+      "input": {
+        "error": {
+          "kind": "unknownTrack"
+        }
+      },
+      "expected": {
+        "kind": "encrypted"
+      }
+    }
+  ]
+}

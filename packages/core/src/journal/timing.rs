@@ -73,6 +73,9 @@ pub struct TimingFailureJournalLimits {
     pub header: String,
     pub records: i32,
     pub bytes: i32,
+    /// The longest elapsed time a target records; a host clamps a longer
+    /// wait to it.
+    pub max_elapsed_ms: i64,
 }
 
 /// A record or journal text outside the version 1 format.
@@ -82,13 +85,15 @@ pub enum TimingJournalError {
     Invalid,
 }
 
-/// The journal's header and bounds: 8 records in at most 16 KiB.
+/// The journal's header and bounds: 8 records in at most 16 KiB, each
+/// target's elapsed time at most 60 s.
 #[export]
 pub fn timing_failure_journal_limits() -> TimingFailureJournalLimits {
     TimingFailureJournalLimits {
         header: HEADER.into(),
         records: MAX_RECORDS as i32,
         bytes: MAX_BYTES as i32,
+        max_elapsed_ms: MAX_ELAPSED_MS,
     }
 }
 

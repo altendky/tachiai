@@ -43,10 +43,7 @@ func refusalRoute(t *testing.T) (*Route, *refusalLog) {
 
 func sendRaw(t *testing.T, r *Route, data string) string {
 	t.Helper()
-	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", r.Port()), time.Second)
-	if err != nil {
-		t.Fatal("Local dial failed")
-	}
+	c := dialLocal(t, r)
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(10 * time.Second))
 	io.WriteString(c, data)
@@ -115,10 +112,7 @@ func TestCapacityRefusalIsReported(t *testing.T) {
 	}()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", r.Port()), time.Second)
-		if err != nil {
-			t.Fatal("Local dial failed")
-		}
+		c := dialLocal(t, r)
 		idle = append(idle, c)
 		if len(idle) > maxConnections() {
 			time.Sleep(10 * time.Millisecond)
@@ -196,7 +190,7 @@ func TestRefusalsBeforeListenerAndBeyondHostLimitAreCounted(t *testing.T) {
 	if records := log.take(); len(records) != 1 || records[0] != (refusalRecord{refusalKey{refusalNotAllowed, "early.test", 443}, 2, false}) {
 		t.Fatalf("Refusals before the listener were lost: %+v", records)
 	}
-	for i := range 2 * maxRefusalKeys {
+	for i := range 2 * maxRefusalKeys() {
 		p.refuse(refusalNotAllowed, fmt.Sprintf("host%d.test", i), 443)
 	}
 	p.close()
@@ -204,13 +198,13 @@ func TestRefusalsBeforeListenerAndBeyondHostLimitAreCounted(t *testing.T) {
 	for _, record := range log.take() {
 		total += record.count
 	}
-	if total != 2*maxRefusalKeys {
+	if total != 2*maxRefusalKeys() {
 		t.Fatalf("Refusals beyond the host limit were lost: %d", total)
 	}
 	p.mu.Lock()
 	tracked := len(p.entries)
 	p.mu.Unlock()
-	if tracked > maxRefusalKeys+1 {
+	if tracked > maxRefusalKeys()+1 {
 		t.Fatalf("Tracked refusal keys are unbounded: %d", tracked)
 	}
 }

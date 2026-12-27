@@ -47,7 +47,9 @@ test('a provider frame origin serves only its frame pages and their files', () =
   assert.equal(resolveAppAsset(root, `${abema}/harness/abema-app-worker-host.html`), join(root, 'abema-app-worker-host.html'));
   assert.equal(resolveAppAsset(root, `${abema}/harness/assets/app-1.js`), join(root, 'assets', 'app-1.js'));
   assert.equal(resolveAppAsset(root, `${abema}/harness/abema-app-runtime/application.js`), join(root, 'abema-app-runtime', 'application.js'));
-  for (const url of [`${abema}/harness/app.html`, `${abema}/harness/`, `${abema}/harness/index.html`, `${abema}/harness/core/core.wasm`,
+  // The live player's rewind buffer runs on the shared core (#974).
+  assert.equal(resolveAppAsset(root, `${abema}/harness/core/core.wasm`), join(root, 'core', 'core.wasm'));
+  for (const url of [`${abema}/harness/app.html`, `${abema}/harness/`, `${abema}/harness/index.html`, `${abema}/harness/media/a/manifest.mpd`,
     `${abema}/harness/abema-provider-frame.html`, `${abema}/harness/assets`, `${abema}/harness/%2e%2e/secret`, `${abema}/harness/assets/%2e%2e/app.html`,
     'tachiai://abema:1/harness/abema-app-player.html', 'tachiai://u@abema/harness/abema-app-player.html', 'tachiai://twitch/harness/assets/app-1.js'])
     assert.equal(resolveAppAsset(root, url), undefined, url);
@@ -78,11 +80,13 @@ test('the app origin is exact', () => {
 
 test('Twitch media hosts are exact suffix matches on default-port https', () => {
   for (const url of ['https://usher.ttvnw.net/api/x.m3u8', 'https://video-edge-1.abc.ttvnw.net/v1/segment/1.ts',
-    'https://ttvnw.net/x', 'https://static.twitchcdn.net/x', 'https://dgeft87wbj63p.cloudfront.net/x/index-dvr.m3u8'])
+    'https://ttvnw.net/x', 'https://static.twitchcdn.net/x', 'https://dgeft87wbj63p.cloudfront.net/x/index-dvr.m3u8',
+    'https://d2vi6trrdongqn.cloudfront.net/x/chunked/0.ts'])
     assert.ok(isTwitchMediaUrl(url), url);
   for (const url of ['http://usher.ttvnw.net/x', 'https://usher.ttvnw.net:8443/x', 'https://evilttvnw.net/x',
     'https://ttvnw.net.evil.example/x', 'https://u:p@usher.ttvnw.net/x', 'https://usher.ttvnw.net/x#y',
-    'https://other.cloudfront.net/x', 'https://gql.twitch.tv/gql', 'https://api.twitch.tv/helix/streams'])
+    'https://other.cloudfront.net/x', 'https://x.d2vi6trrdongqn.cloudfront.net/x', 'http://d2vi6trrdongqn.cloudfront.net/x',
+    'https://d2vi6trrdongqn.cloudfront.net.evil.example/x', 'https://gql.twitch.tv/gql', 'https://api.twitch.tv/helix/streams'])
     assert.ok(!isTwitchMediaUrl(url), url);
 });
 
@@ -345,6 +349,30 @@ test('ABEMA media is admitted only from ABEMA\'s frame origin and granted to it'
   assert.deepEqual(admitCors({ ...preflight('https://vod-abematv.akamaized.net/a.m4s', 'GET'), requestHeaders: { Origin: frame,
     'Access-Control-Request-Method': 'GET' } }), { rule: 'abema-media', preflight: true, method: 'GET', headers: [], origin: frame });
   assert.deepEqual(corsUrlPatterns([abemaMediaRule(CORE)]), ['https://*.akamaized.net/*']);
+});
+
+test('an ABEMA timeline sprite is admitted for the scrub preview only in the core\'s sheet shape (#673)', () => {
+  const sheet = 'https://image.p-c2-x.abema-tv.com/media/programs/000-00_s10_p0001/1/timeline/1200.png?width=1280&quality=50';
+  assert.deepEqual(admitCors(request(sheet)), { rule: 'abema-timeline-sprite', preflight: false, method: 'GET', headers: [] });
+  assert.equal(ruleOf(request('https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline/0.png?width=1280&quality=50')),
+    'abema-timeline-sprite');
+  for (const value of [
+    request(sheet, 'POST'), request(sheet.replace('?width=1280&quality=50', '')), request(sheet.replace('1200.png', '10.png')),
+    request('https://image.p-c2-x.abema-tv.com/image/programs/000-00_s10_p0001/thumb001.png?width=1280&quality=50'),
+    request(sheet.replace('https://', 'http://')), request(sheet.replace('abema-tv.com', 'abema-tv.com:444')),
+    { ...request(sheet), resourceType: 'image' },
+  ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
+  assert.equal(ruleOf(preflight(sheet, 'GET', 'authorization')), undefined);
+});
+
+// A Twitch video's seek-preview storyboard and sheets (#673) are on replay
+// storage's hosts, which the media rule already relieves; the viewer reads
+// only its own video's (twitch_storyboard_sprite_allowed).
+test('a Twitch storyboard and its sheets are relieved by the media rule (#673)', () => {
+  const directory = 'https://d1m7jfoe9zdc1j.cloudfront.net/0a1b2c3d4e_owned_123_456/storyboards/';
+  for (const name of ['2080217716-info.json', '2080217716-high-0.jpg', '2080217716-low-12.jpg'])
+    assert.equal(ruleOf(request(directory + name)), 'twitch-media', name);
+  assert.equal(ruleOf(request(directory + '2080217716-info.json', 'POST')), undefined);
 });
 
 test('a listed broadcast\'s catch-up manifest is admitted for its replay length only in the core\'s slot shape (#672)', () => {

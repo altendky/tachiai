@@ -12,7 +12,8 @@
         "abemaAccount",
         "twitchAccount",
         "catalog",
-        "routeEngine"
+        "routeEngine",
+        "scrubPreview"
       ]
     }
   ]

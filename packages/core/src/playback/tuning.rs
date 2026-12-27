@@ -36,6 +36,10 @@ pub struct NativePlayerTuning {
     pub budget_max_ms: i64,
     /// How long a media request may take until its body is accepted.
     pub media_setup_ms: i64,
+    /// How often a player checks its budget and its playlist's acceptance
+    /// deadline, reports how far behind live it is (the rewind history
+    /// follows it) and resumes a stale live position.
+    pub tick_ms: i64,
 }
 
 /// How much media every player keeps buffered (#1497): Android's load
@@ -82,6 +86,7 @@ pub fn native_player_tuning() -> NativePlayerTuning {
         budget_default_ms: 120_000,
         budget_max_ms: 300_000,
         media_setup_ms: i64::from(routed_request_limits().media_setup_ms),
+        tick_ms: 250,
     }
 }
 

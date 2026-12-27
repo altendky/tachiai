@@ -1,0 +1,27 @@
+{
+  "function": "failure_journal_twitch_store_category",
+  "description": "A saved Twitch grant failure's journal category (#1699, Android's FailureJournal.providerCategory).",
+  "cases": [
+    {
+      "name": "storage",
+      "input": {
+        "failure": "storage"
+      },
+      "expected": "twitchCatalogStoreStorage"
+    },
+    {
+      "name": "invalidRecord",
+      "input": {
+        "failure": "invalidRecord"
+      },
+      "expected": "twitchCatalogStoreInvalidRecord"
+    },
+    {
+      "name": "clientMismatch",
+      "input": {
+        "failure": "clientMismatch"
+      },
+      "expected": "twitchCatalogStoreClientMismatch"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "function": "abema_free_window_open",
+  "description": "Whether a prepared free ABEMA episode may still play (#1646).",
+  "cases": [
+    {
+      "name": "within the window",
+      "input": {
+        "expiresAtMs": 2000,
+        "preparedAtMs": 1000,
+        "nowMs": 1500
+      },
+      "expected": true
+    },
+    {
+      "name": "at the preparation",
+      "input": {
+        "expiresAtMs": 2000,
+        "preparedAtMs": 1000,
+        "nowMs": 1000
+      },
+      "expected": true
+    },
+    {
+      "name": "at the end",
+      "input": {
+        "expiresAtMs": 2000,
+        "preparedAtMs": 1000,
+        "nowMs": 2000
+      },
+      "expected": false
+    },
+    {
+      "name": "after the end",
+      "input": {
+        "expiresAtMs": 2000,
+        "preparedAtMs": 1000,
+        "nowMs": 2001
+      },
+      "expected": false
+    },
+    {
+      "name": "a clock set back",
+      "input": {
+        "expiresAtMs": 2000,
+        "preparedAtMs": 1000,
+        "nowMs": 999
+      },
+      "expected": false
+    },
+    {
+      "name": "no clock",
+      "input": {
+        "expiresAtMs": 2000,
+        "preparedAtMs": 0,
+        "nowMs": 0
+      },
+      "expected": false
+    }
+  ]
+}

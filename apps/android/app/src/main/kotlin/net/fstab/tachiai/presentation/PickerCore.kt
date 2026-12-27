@@ -20,6 +20,10 @@ import net.fstab.tachiai.core.PlaybackKind
 import net.fstab.tachiai.core.StreamAvailability
 import net.fstab.tachiai.core.pickerAssignmentsApply
 import net.fstab.tachiai.core.pickerPlayback
+import net.fstab.tachiai.core.pickerPlaybackKind
+import net.fstab.tachiai.core.pickerPlaybackProvider
+import net.fstab.tachiai.feature.connections.prototype
+import net.fstab.tachiai.model.serviceFromToken
 import net.fstab.tachiai.core.pickerSelection as corePickerSelection
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.CatalogResource
@@ -74,9 +78,11 @@ internal fun pickerSelection(assignments: ConfiguredFeedAssignments, sources: Li
 internal fun PickerSelectionFailure.native() = ConfiguredPrototypeSelectionFailure.valueOf(name)
 internal fun ConfiguredPrototypeSelectionFailure.core() = PickerSelectionFailure.valueOf(name)
 
+// A playback path's service and kind, by the shared core (#991).
+internal fun PickerPlayback.service(): PrototypeService =
+    checkNotNull(serviceFromToken(pickerPlaybackProvider(this))?.prototype())
+internal fun PickerPlayback.kind(): PrototypePlaybackKind = pickerPlaybackKind(this).native()
+private fun PlaybackKind.native() = if (this == PlaybackKind.LIVE) PrototypePlaybackKind.LIVE else PrototypePlaybackKind.REPLAY
+
 internal fun PickerFeed.native(sources: List<ConfiguredSource>) = ConfiguredPlaybackFeed(sources[stream.toInt()].choice,
-    resource.resource(), when (playback) {
-        PickerPlayback.ABEMA_EPISODE, PickerPlayback.ABEMA_CHANNEL, PickerPlayback.ABEMA_SLOT -> PrototypeService.ABEMA
-        PickerPlayback.TWITCH_VIDEO, PickerPlayback.TWITCH_BROADCASTER -> PrototypeService.TWITCH
-    }, if (kind == PlaybackKind.LIVE) PrototypePlaybackKind.LIVE else PrototypePlaybackKind.REPLAY,
-    collection?.resource(), episodeTitle)
+    resource.resource(), playback.service(), kind.native(), collection?.resource(), episodeTitle)

@@ -285,13 +285,45 @@ test('Schedule reads one timetable snapshot per first page and pages it 100 slot
   });
   expect(result).toEqual({
     // A guest per snapshot; a continuation reads nothing.
-    log: ['guest', '/v1/timetable/dataSet 8388608', 'guest', '/v1/timetable/dataSet 8388608'],
+    log: ['guest', '/v1/timetable/dataSet 16777216', 'guest', '/v1/timetable/dataSet 16777216'],
+    // Each row carries its slot's times (#1754).
     first: { count: 100, entry: { resource: { kind: 'slot', identity: 'sumo/s0', intent: 'BROADCAST' }, title: 'Slot 0', availability: 'UNKNOWN',
-      durationSeconds: 1800 }, cursor: 'string' },
+      durationSeconds: 1800, broadcastTimes: { startEpochMs: 1765152000000, endEpochMs: 1765153800000 } }, cursor: 'string' },
     second: { count: 50 }, reused: 'INVALID_INPUT',
     channel: { count: 75, last: { resource: { kind: 'slot', identity: 'sumo/s148', intent: 'BROADCAST' }, title: 'Slot 148', availability: 'UNKNOWN',
-      durationSeconds: 1800 } },
+      durationSeconds: 1800, broadcastTimes: { startEpochMs: 1765684800000, endEpochMs: 1765686600000 } } },
     wrong: 'INVALID_INPUT' });
+});
+
+// #560: a waiting channel's scheduled program now and next, from one fresh
+// channel-filtered timetable, as Android's AbemaScheduleCatalog.airing: the
+// shared core picks them. A Schedule listing being paged is left alone.
+test('a channel\'s airing reads its timetable and the core picks its program now and next', async ({ page }) => {
+  await discovery(page);
+  const result = await page.evaluate(async () => {
+    const own = (window as any).channelOwned, log: string[] = [], now = Math.floor(Date.now() / 1000);
+    const slots = [
+      { id: 'early', channelId: 'sumo', title: 'Earlier', startAt: now - 7200, endAt: now - 3600 },
+      { id: 'other', channelId: 'news', title: 'News now', startAt: now - 600, endAt: now + 600 },
+      { id: 'later', channelId: 'sumo', title: 'Makuuchi', startAt: now + 1800, endAt: now + 5400 },
+      { id: 'untimed', channelId: 'sumo', title: 'Untimed' },
+      { id: 'after', channelId: 'sumo', title: 'After', startAt: now + 7200, endAt: now + 9000 },
+    ];
+    const body = JSON.stringify({ channels: [{ id: 'sumo' }, { id: 'news' }], availableDates: ['20261208'], slots: [...slots,
+      ...Array.from({ length: 150 }, (_, n) => ({ id: `s${n}`, channelId: 'news', title: `Slot ${n}`, startAt: now + 86400 + n * 3600, endAt: now + 86400 + n * 3600 + 1800 }))] });
+    const catalog = new own.discovery.AbemaAppScheduleCatalog(own.reads(() => ({ status: 200, body }), log)); own.catalogs.push(catalog);
+    const signal = new AbortController().signal, listing = await catalog.browse(undefined, undefined, signal);
+    const sumo = await catalog.airing('sumo', signal), news = await catalog.airing('news', signal), absent = await catalog.airing('anime', signal);
+    // The listing still continues.
+    const next = await catalog.browse(undefined, listing.cursor, signal);
+    const wrong = await catalog.airing('bad id', signal).then(() => 'found', (error: any) => error.failure);
+    return { log, sumo, news: news.current?.title, absent, continued: next.entries.length, wrong, now };
+  });
+  const at = (seconds: number) => seconds * 1000;
+  expect(result).toEqual({ log: ['guest', '/v1/timetable/dataSet 16777216', 'guest', '/v1/timetable/dataSet 16777216', 'guest', '/v1/timetable/dataSet 16777216',
+    'guest', '/v1/timetable/dataSet 16777216'],
+    sumo: { current: null, next: { title: 'Makuuchi', startEpochMs: at(result.now + 1800), endEpochMs: at(result.now + 5400) } },
+    news: 'News now', absent: { current: null, next: null }, continued: 55, wrong: 'INVALID_INPUT', now: result.now });
 });
 
 test('Schedule and search failures read as Android\'s metadata outcome: a rate limit waits a minute, a refused or unusable answer is temporary', async ({ page }) => {

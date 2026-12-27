@@ -14,12 +14,12 @@ class AbemaCachedHelperMetadataTest {
     // The helper's request as the core's rule takes it (#1185): the same
     // events the web guest gets for the same outcomes.
     @Test fun helperRequestsTakeTheCoresEvent() {
-        fun event(text: String) = checkNotNull(parseAbemaCachedHelperMetadata(text)).setupRequest()?.let(::abemaSetupRequestEvent)
-        assertEquals(AbemaSetupRequest.NoAnswer, checkNotNull(parseAbemaCachedHelperMetadata(metadata("FETCH_REJECTED_BEFORE_HTTP", 0))).setupRequest())
+        fun event(text: String) = checkNotNull(parseAbemaCachedHelperMetadata(text)).failureInput().request?.let(::abemaSetupRequestEvent)
+        assertEquals(AbemaSetupRequest.NoAnswer, checkNotNull(parseAbemaCachedHelperMetadata(metadata("FETCH_REJECTED_BEFORE_HTTP", 0))).failureInput().request)
         assertEquals(ProviderMediaEvent.REQUEST_FAILED, event(metadata("FETCH_REJECTED_BEFORE_HTTP", 0)))
         for (status in listOf(404, 403, 429, 500, 204))
             assertEquals(status.toString(), ProviderMediaEvent.HTTP_REJECTED, event(metadata("HTTP_REFUSED", status)))
-        assertEquals(AbemaSetupRequest.Answered(404), checkNotNull(parseAbemaCachedHelperMetadata(metadata("HTTP_REFUSED", 404))).setupRequest())
+        assertEquals(AbemaSetupRequest.Answered(404), checkNotNull(parseAbemaCachedHelperMetadata(metadata("HTTP_REFUSED", 404))).failureInput().request)
         // A 200, or no answered request, gives no event.
         for (text in listOf(metadata(), metadata("NONE", 0), metadata(null, 0), metadata("RESPONSE_VALIDATION_REFUSED", 200),
             metadata("UNKNOWN", 200), metadata("UNKNOWN", 0))) assertNull(text, event(text))

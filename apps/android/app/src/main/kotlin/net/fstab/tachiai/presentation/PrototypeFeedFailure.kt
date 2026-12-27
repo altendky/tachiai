@@ -1,6 +1,7 @@
 package net.fstab.tachiai.presentation
 
 import java.util.concurrent.atomic.AtomicReference
+import androidx.media3.common.PlaybackException
 import net.fstab.tachiai.core.FeedFailureLatchEvent
 import net.fstab.tachiai.core.FeedFailureLatchSlot
 import net.fstab.tachiai.core.FeedFailureLatchState
@@ -10,6 +11,7 @@ import net.fstab.tachiai.core.feedFailureIsValid
 import net.fstab.tachiai.core.feedFailureLatchApply
 import net.fstab.tachiai.core.feedFailureMessage
 import net.fstab.tachiai.core.feedFailureText
+import net.fstab.tachiai.core.liveStreamMissing
 import net.fstab.tachiai.core.mediaRetryGaveUpReason
 import net.fstab.tachiai.core.providerStartupFailureReason as coreProviderStartupFailureReason
 import net.fstab.tachiai.core.providerStartupFeedFailure as coreProviderStartupFeedFailure
@@ -63,8 +65,14 @@ internal class PrototypeFeedFailureLatch {
     // failed this way (#1346). When the core reports that request's own
     // failure, it is final: the player failure that follows does not replace
     // it, as in the browser. An HTTP refusal keeps the last answer's status
-    // (#1348).
-    fun rememberMediaGaveUp(outcome: MediaAttemptOutcome) {
+    // (#1348). A live stream's 404 stays the player failure, with its cause,
+    // so the text names the missing stream and recovery is unchanged (#1639).
+    fun rememberMediaGaveUp(outcome: MediaAttemptOutcome, live: Boolean) {
+        if (liveStreamMissing(outcome, live)) {
+            val missing = PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED,
+                playerCode = PlaybackException.ERROR_CODE_IO_UNSPECIFIED, liveStreamMissing = true)
+            return apply(missing, FeedFailureLatchEvent.RememberMediaGaveUp(missing.toCore()))
+        }
         val reason = mediaRetryGaveUpReason(outcome) ?: return
         val value = PrototypeFeedFailure(reason,
             httpStatus = reason.failureHttpStatus((outcome as? MediaAttemptOutcome.Answered)?.httpStatus))
@@ -134,8 +142,12 @@ internal data class PrototypeFeedFailure(
     // A provider startup that selected no route: its closed reason and
     // transport evidence, for diagnostics. Such a feed has no route session.
     val startup: ProviderStartupRejection? = null,
+    // The player failed because its live stream answered 404 (#1639). Only
+    // the text tells it apart from the player failure with the same code.
+    val liveStreamMissing: Boolean = false,
 ) {
     init {
+        require(!liveStreamMissing || playerCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
         // Media3's code range; the core's record rules cover the rest.
         require(playerCode == null || playerCode in 1000..9999)
         require(feedFailureIsValid(toCore()))

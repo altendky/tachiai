@@ -35,6 +35,7 @@ import net.fstab.tachiai.provider.abema.account.AbemaReadinessTarget
 import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_CHECKING_MESSAGE
 import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_RENEWING_MESSAGE
 import net.fstab.tachiai.provider.abema.account.abemaAccountReadinessMessage
+import net.fstab.tachiai.provider.catalog.ProviderCatalog
 import net.fstab.tachiai.provider.twitch.catalog.androidTwitchProviderCatalog
 import net.fstab.tachiai.provider.twitch.catalog.prepareAndroidTwitchCatalogStartup
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogConnectionWrites
@@ -81,6 +82,8 @@ class ManageStreamsActivity : ComponentActivity() {
     private var startupStatus by mutableStateOf(waitingForRoute())
     private var accountExitCheck: (suspend () -> Boolean)? = null
     private var accountActionPending = false
+    // The streams shown were read after a cancelled check, without asking Twitch.
+    private var accountUnchecked by mutableStateOf(false)
     private var discardUnsaved = false
     private val providerDetails get() = intent.getBooleanExtra(PROVIDER_DETAILS, false)
 
@@ -142,7 +145,8 @@ class ManageStreamsActivity : ComponentActivity() {
                 StreamManagementScreen(state.copy(loading = reading || state.loading, saving = savingWhileLeaving || state.saving || preferenceState?.saving == true,
                     message = if (savingWhileLeaving) SettingsLine.SavingBeforeReturning.render() else state.message), current::search, current::all,
                     current::collection, current::children, current::more,
-                    current::add, current::remove, current::move, current::retry, ::finish,
+                    current::add, current::remove, current::move,
+                    { if (accountUnchecked) readOwner() else current.retry() }, ::finish,
                     backLabel = (if (sharedOwnerProvider != null || rejectedPreview) SettingsLine.Done else SettingsLine.BackToProviders).render(),
                     onRefresh = current::refresh, onDiscoveryBack = { current.back() }, header = header,
                     onReorder = current::reorder, onOpenLink = current::openLink,
@@ -180,7 +184,8 @@ class ManageStreamsActivity : ComponentActivity() {
                             enabled = !reading && !preferenceState.saving && !savingWhileLeaving &&
                                 (accountActionPending || ProviderStartupScopeCleanup.isReady(preferenceState.instance.id)) &&
                                 routeStartup?.progress?.phase != ProviderStartupPhase.CLEANUP_UNCONFIRMED,
-                            onExitCheck = { accountExitCheck = it }, expectedOwnerProof = detailOwnerProof) { page(it) }
+                            onExitCheck = { accountExitCheck = it }, expectedOwnerProof = detailOwnerProof,
+                            onCheckCancelled = { accountActionFinished(checksAccount = false) }) { page(it) }
                     }
                 }
             else page(null)
@@ -194,7 +199,10 @@ class ManageStreamsActivity : ComponentActivity() {
         }
     }
 
-    private fun readOwner() {
+    // Without [checksAccount] the page reads its streams again but keeps its
+    // account section, whose check the user cancelled, and asks Twitch nothing.
+    // For a [retry] in the lists (#1709) they stay and get the catalog found.
+    private fun readOwner(checksAccount: Boolean = true, retry: CompletableDeferred<ProviderCatalog?>? = null) {
         if (!resumed || isDestroyed || savingWhileLeaving || accountActionPending) return
         if (rejectedPreview) {
             reading = false; message = SettingsLine.SharedPreviewUnavailable.render(); return
@@ -206,9 +214,13 @@ class ManageStreamsActivity : ComponentActivity() {
         val current = ++revision
         retireRouteStartup()
         readJob?.cancel()
-        controller?.close()
-        controller = null
-        detailOwnerProof = null
+        if (retry == null) {
+            controller?.close()
+            controller = null
+        }
+        val keptOwnerProof = detailOwnerProof.takeUnless { checksAccount }
+        detailOwnerProof = keptOwnerProof
+        accountUnchecked = keptOwnerProof != null
         reading = true; checkingAccount = false; message = null; cleanupRestart = false
         startupStatus = waitingForRoute()
         readJob = scope.launch {
@@ -293,6 +305,7 @@ class ManageStreamsActivity : ComponentActivity() {
                 if (!resumed || revision != current) { if (routeStartup === startup) retireRouteStartup(); return@launch }
                 val handoffOwner = pendingStartupOwner.also { pendingStartupOwner = null }
                 val prepared = withContext(Dispatchers.IO) {
+                    if (keptOwnerProof != null) return@withContext startup.holdForMutation(keptOwnerProof)
                     if (handoffOwner != null) {
                         check(handoffOwner.poolProof == routeScope.proof)
                         check(startup.holdForMutation(handoffOwner.proof) is ProviderStartupResult.HeldForMutation)
@@ -312,7 +325,7 @@ class ManageStreamsActivity : ComponentActivity() {
                     is ProviderStartupResult.Failed -> routeScope.candidates
                         .getOrNull(startup.progress.ordinal - 1)?.let { runCatching { routeScope.resolve(it.proof) }.getOrNull() }
                 }
-                val ownerProof = effective?.proof ?: routeScope.candidates.first().proof
+                val ownerProof = keptOwnerProof ?: effective?.proof ?: routeScope.candidates.first().proof
                 val needsAccountCheck = routeScope.configuredInstance.service == PrototypeService.ABEMA && prepared !is ProviderStartupResult.Failed
                 if (needsAccountCheck) {
                     checkingAccount = true; renewingAccount = false
@@ -341,6 +354,7 @@ class ManageStreamsActivity : ComponentActivity() {
                 // proof. Mount its owner only after that operation has settled,
                 // so its first load cannot retain the expired prior record.
                 detailOwnerProof = ownerProof
+                if (retry != null && prepared is ProviderStartupResult.Failed) { reading = false; return@launch }
                 val loaded = withContext(Dispatchers.IO) {
                     val owner = routeScope.configuredInstance
                     check(sharedOwnerProvider == null || sharedOwnerProvider ==
@@ -351,19 +365,24 @@ class ManageStreamsActivity : ComponentActivity() {
                         PrototypeService.ABEMA -> androidAbemaChannelCatalog(this@ManageStreamsActivity, owner.id, setups,
                             canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof)
                         PrototypeService.TWITCH -> androidTwitchProviderCatalog(this@ManageStreamsActivity, owner.id,
-                            canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof)
+                            canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof,
+                            checksAccount = keptOwnerProof == null)
                         }
                     Triple(owner, catalog, configuredSourceStore(this@ManageStreamsActivity, owner))
                 }
                 if (isDestroyed || revision != current) { withContext(Dispatchers.IO) { loaded.second.close() }; return@launch }
                 val parts = loaded
                 catalogRoutes = parts.first.setup.routes
+                if (retry != null) { reading = false; retry.complete(parts.second); return@launch }
                 controller = StreamManagementController(parts.first, parts.second, parts.third, { emptyList() }, scope,
                     diagnostics = diagnostics,
                     notice = when (parts.first.service) {
                     PrototypeService.ABEMA -> SettingsLine.AbemaCatalogHelp.render()
                     PrototypeService.TWITCH -> SettingsLine.TwitchCatalogHelp.render()
-                    }).also { it.load() }
+                    }).also {
+                        if (prepared is ProviderStartupResult.Failed) it.noRoute(::findRoute)
+                        it.load()
+                    }
                 reading = false
                 val handoff = pendingPreview
                 if (handoff != null) {
@@ -390,11 +409,42 @@ class ManageStreamsActivity : ComponentActivity() {
                 diagnostics.report(FailureStage.CONFIGURED_SOURCES_READ, error)
                 if (!isDestroyed && revision == current) {
                     reading = false
-                    message = SettingsLine.StreamSettingsUnreadable.render()
+                    // After a retry the lists show their failure again.
+                    if (retry == null) message = SettingsLine.StreamSettingsUnreadable.render()
                 }
             } finally {
                 if (revision == current) checkingAccount = false
             }
+        }.also { job -> job.invokeOnCompletion { retry?.complete(null) } }
+    }
+    // Retry in the lists, when no route worked (#1709): the page tries its
+    // routes again as when it opened. Null when none works. Choosing another
+    // list ends the search and leaves the page as it was.
+    private suspend fun findRoute(): ProviderCatalog? {
+        val id = selectedInstanceId ?: return null
+        val proof = detailOwnerProof
+        val status = startupStatus
+        val before = revision
+        val found = CompletableDeferred<ProviderCatalog?>()
+        readOwner(retry = found)
+        val current = revision
+        if (current == before) return null
+        try { return found.await() }
+        catch (cancelled: CancellationException) {
+            if (revision == current) {
+                val stopped = ++revision
+                readJob?.cancel()
+                retireRouteStartup()
+                reading = false; startupStatus = status
+                // The account section comes back once the route it uses may be.
+                readJob = scope.launch {
+                    withContext(Dispatchers.IO) { ProviderStartupScopeCleanup.awaitReady(id,
+                        android.os.SystemClock.elapsedRealtime() + ROUTE_STARTUP_LIMITS.scopeCleanupWaitMs,
+                        { resumed && revision == stopped }) }
+                    if (revision == stopped) detailOwnerProof = proof
+                }
+            }
+            throw cancelled
         }
     }
     // #764: an unconfirmed startup cleanup blocks this provider until the main
@@ -427,10 +477,10 @@ class ManageStreamsActivity : ComponentActivity() {
         accountReadiness.onPause()
         invalidateCatalog()
     }
-    private fun accountActionFinished() {
+    private fun accountActionFinished(checksAccount: Boolean = true) {
         accountActionPending = false
         if (resumed) accountReadiness.onResume()
-        readOwner()
+        readOwner(checksAccount)
     }
     private fun invalidateCatalog() {
         retireRouteStartup()

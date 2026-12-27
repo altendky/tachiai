@@ -1,0 +1,366 @@
+{
+  "function": "access_probe_target_allowed",
+  "description": "Whether a native access probe may ask a URL (#1560, Android's AccessProbeHttp allowedAccessProbeUri): Twitch's GraphQL endpoint and ABEMA's channel list exactly as written, or a manifest on linear-abematv.akamaized.net over https (port 443 at most written out) without user information, query or fragment, ending .mpd for DASH or .m3u8 for HLS.",
+  "cases": [
+    {
+      "name": "Twitch's GraphQL endpoint",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql"
+      },
+      "expected": true
+    },
+    {
+      "name": "ABEMA's channel list",
+      "input": {
+        "endpoint": "abemaChannels",
+        "url": "https://api.abema.io/v1/channels"
+      },
+      "expected": true
+    },
+    {
+      "name": "an ABEMA DASH manifest",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/channel/manifest.mpd"
+      },
+      "expected": true
+    },
+    {
+      "name": "an ABEMA HLS playlist",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/channel/abema-news/playlist.m3u8"
+      },
+      "expected": true
+    },
+    {
+      "name": "a manifest with port 443 written out",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net:443/channel/manifest.mpd"
+      },
+      "expected": true
+    },
+    {
+      "name": "a manifest path with sub-delimiters and an escape",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/a;b=c/%41@x:y/1080.m3u8"
+      },
+      "expected": true
+    },
+    {
+      "name": "Twitch over http",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "http://gql.twitch.tv/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch with a query",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql?token=x"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch with user information",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://user@gql.twitch.tv/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch on another port",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv:444/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch with port 443 written out",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv:443/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch with a fragment",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch under another domain",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv.evil/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch with a trailing slash",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql/"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch in upper case",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://GQL.twitch.tv/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "the Twitch endpoint for ABEMA's channels",
+      "input": {
+        "endpoint": "abemaChannels",
+        "url": "https://gql.twitch.tv/gql"
+      },
+      "expected": false
+    },
+    {
+      "name": "ABEMA's channels with a query",
+      "input": {
+        "endpoint": "abemaChannels",
+        "url": "https://api.abema.io/v1/channels?x=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "ABEMA's channels on another path",
+      "input": {
+        "endpoint": "abemaChannels",
+        "url": "https://api.abema.io/v1/channels/abema-news"
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist as DASH",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/x.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "a DASH manifest with a query",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/x.mpd?token=x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a DASH manifest on another host",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://other.abema.io/x.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a DASH manifest on another CDN host of the family",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://ds-linear-abematv.akamaized.net/x.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a DASH manifest with a fragment",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/x.mpd#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a DASH manifest for the channel list",
+      "input": {
+        "endpoint": "abemaChannels",
+        "url": "https://linear-abematv.akamaized.net/x.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist over http",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "http://linear-abematv.akamaized.net/x.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist on another host",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://other.example/x.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with user information",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://user@linear-abematv.akamaized.net/x.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist on another port",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net:444/x.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with an empty port",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net:/x.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with a query",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/x.m3u8?token=fixture"
+      },
+      "expected": false
+    },
+    {
+      "name": "an HLS playlist with a fragment",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/x.m3u8#fragment"
+      },
+      "expected": false
+    },
+    {
+      "name": "a DASH manifest as HLS",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/x.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a key as HLS",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/key"
+      },
+      "expected": false
+    },
+    {
+      "name": "an upper-case host",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://LINEAR-abematv.akamaized.net/x.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "a host with a trailing dot",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net./x.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "no path",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "an upper-case extension",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/x.M3U8"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped extension",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/x%2Empd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a malformed escape",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/x%zz.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a truncated escape",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/x%2.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space in the path",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/a b.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a backslash in the path",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/a\\b.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-ASCII path",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/ü.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "a control character in the path",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/a\u0000.mpd"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty URL",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": ""
+      },
+      "expected": false
+    }
+  ]
+}

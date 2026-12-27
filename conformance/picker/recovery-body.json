@@ -1,0 +1,52 @@
+{
+  "function": "picker_recovery_body",
+  "description": "Playback recovery required's explanation (Android's PrototypeActivity.showRecoveryDialog): what the incident left behind, its category's details, and after a failed restart that restart could not be completed.",
+  "cases": [
+    {
+      "name": "an incident's explanation",
+      "input": {
+        "message": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept."
+            }
+          ]
+        },
+        "code": "PLAYBACK_CLEANUP_UNCONFIRMED",
+        "restartFailed": false
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept.\n\nIgnore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.\n\nRecovery category: PLAYBACK_CLEANUP_UNCONFIRMED."
+          }
+        ]
+      }
+    },
+    {
+      "name": "after a failed restart",
+      "input": {
+        "message": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept."
+            }
+          ]
+        },
+        "code": "PLAYBACK_CLEANUP_UNCONFIRMED",
+        "restartFailed": true
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept.\n\nIgnore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.\n\nRecovery category: PLAYBACK_CLEANUP_UNCONFIRMED.\n\nRestart could not be completed. Playback remains blocked; your saved setup was not cleared."
+          }
+        ]
+      }
+    }
+  ]
+}

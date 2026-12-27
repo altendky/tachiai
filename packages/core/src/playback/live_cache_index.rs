@@ -14,6 +14,13 @@ use super::live_cache::{
 };
 use crate::export;
 
+/// Memory warnings leave a feed this much: about half a minute of Twitch's
+/// highest quality, which is what its own playlist holds.
+const LEAST_BYTES: i64 = 32 * 1024 * 1024;
+/// How much of the stream passes without a memory warning before the byte cap
+/// rises again.
+const RECOVERY_MS: i64 = 5 * 60_000;
+
 /// What the manifest or playlist declared a URI to be, under the host's id
 /// for it. Times are on one content clock per feed (Unix ms for DASH). HLS
 /// uses one period and adaptation, with each media playlist as a rendition.
@@ -64,6 +71,10 @@ pub enum LiveCacheOperation {
     PlayerRequest { id: i64 },
     /// A recording the index asked for has finished, however it ended.
     RecordingDone { id: i64 },
+    /// The system is short of memory: the oldest half of the bodies goes, and
+    /// the byte cap halves, both to no less than 32 MiB. The cap doubles again
+    /// with every 5 minutes of the stream without another warning.
+    MemoryWarning { behind_live_ms: i64 },
     /// Whether a period the provider dropped may stay.
     PeriodRetainable { period_key: String },
     /// The period starts of the cached media of the rendition in use for an
@@ -92,7 +103,7 @@ pub struct LiveCacheWork {
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LiveCacheOutcome {
-    /// After a refresh.
+    /// After a refresh or a memory warning.
     Work {
         work: LiveCacheWork,
     },
@@ -144,6 +155,10 @@ struct Entry {
 #[derive(Debug, Clone)]
 struct IndexState {
     max_bytes: i64,
+    /// The cap without memory warnings.
+    full_bytes: i64,
+    /// The newest media's end when the cap last fell or rose again.
+    changed_ms: i64,
     record_margin_ms: i64,
     /// By id: the host's ids rise, so this is declaration order.
     entries: BTreeMap<i64, Entry>,
@@ -157,6 +172,10 @@ struct IndexState {
     /// stand-ins recorded in another.
     refreshed: HashMap<i32, String>,
     newest_end_ms: Option<i64>,
+    /// The start of the newest media the byte cap has no room for. It and
+    /// older media is not recorded, which would fetch it at every refresh only
+    /// to drop it again.
+    no_room_ms: Option<i64>,
     window_ms: i64,
     stored_bytes: i64,
     arrivals: u64,
@@ -170,12 +189,15 @@ pub fn live_cache_index_new(max_bytes: i64, record_margin_ms: i64) -> Arc<LiveCa
     Arc::new(LiveCacheIndex {
         state: Mutex::new(IndexState {
             max_bytes,
+            full_bytes: max_bytes,
+            changed_ms: 0,
             record_margin_ms,
             entries: BTreeMap::new(),
             in_flight: BTreeSet::new(),
             active: HashMap::new(),
             refreshed: HashMap::new(),
             newest_end_ms: None,
+            no_room_ms: None,
             window_ms: 0,
             stored_bytes: 0,
             arrivals: 0,
@@ -276,6 +298,15 @@ impl IndexState {
                 self.in_flight.remove(&id);
                 LiveCacheOutcome::Done
             }
+            LiveCacheOperation::MemoryWarning { behind_live_ms } => {
+                let least = LEAST_BYTES.min(self.full_bytes);
+                self.max_bytes = (self.max_bytes / 2).max(least);
+                self.changed_ms = self.newest_end_ms.unwrap_or(0);
+                let kept = (self.stored_bytes / 2).clamp(least, self.max_bytes);
+                LiveCacheOutcome::Work {
+                    work: self.evict(behind_live_ms, kept),
+                }
+            }
             LiveCacheOperation::PeriodRetainable { period_key } => LiveCacheOutcome::Retainable {
                 retainable: self.period_retainable(&period_key),
             },
@@ -359,7 +390,8 @@ impl IndexState {
                 }
             }
         }
-        let mut work = self.evict(behind_live_ms);
+        self.recover();
+        let mut work = self.evict(behind_live_ms, self.max_bytes);
         work.forgotten.splice(0..0, forgotten);
         if recording {
             work.record = self.recordable();
@@ -374,6 +406,9 @@ impl IndexState {
             .get_mut(&id)
             .filter(|entry| entry.stored.is_none() && bytes > 0 && bytes <= max_bytes)
         else {
+            if bytes > max_bytes {
+                self.no_room(id);
+            }
             return LiveCacheOutcome::Stored {
                 kept: false,
                 work: LiveCacheWork::default(),
@@ -384,7 +419,27 @@ impl IndexState {
         self.stored_bytes = self.stored_bytes.saturating_add(bytes);
         LiveCacheOutcome::Stored {
             kept: true,
-            work: self.evict(behind_live_ms),
+            work: self.evict(behind_live_ms, max_bytes),
+        }
+    }
+
+    /// Raises the byte cap that memory warnings lowered.
+    fn recover(&mut self) {
+        let newest = self.newest_end_ms.unwrap_or(0);
+        if self.max_bytes < self.full_bytes && newest.saturating_sub(self.changed_ms) >= RECOVERY_MS
+        {
+            self.max_bytes = self.max_bytes.saturating_mul(2).min(self.full_bytes);
+            self.changed_ms = newest;
+        }
+    }
+
+    fn no_room(&mut self, id: i64) {
+        if let Some(entry) = self
+            .entries
+            .get(&id)
+            .filter(|entry| entry.stored.is_none() && !entry.segment.initialization)
+        {
+            self.no_room_ms = self.no_room_ms.max(Some(entry.segment.absolute_start_ms));
         }
     }
 
@@ -410,11 +465,11 @@ impl IndexState {
     }
 
     /// Media that ended before the history horizon leaves, then the oldest
-    /// media by content time over the byte cap (#618). Initialization
+    /// media by content time over `max_bytes` (#618). Initialization
     /// segments are small and needed by every retained media segment of
     /// their rendition, so they stay. Declarations past the horizon without
     /// a body are forgotten.
-    fn evict(&mut self, behind_live_ms: i64) -> LiveCacheWork {
+    fn evict(&mut self, behind_live_ms: i64, max_bytes: i64) -> LiveCacheWork {
         let horizon = live_cache_horizon_ms(self.newest_end_ms, self.window_ms, behind_live_ms)
             .unwrap_or(i64::MIN);
         let mut work = LiveCacheWork::default();
@@ -427,7 +482,7 @@ impl IndexState {
                 work.evicted_by_horizon.push(id);
             }
         }
-        if self.stored_bytes > self.max_bytes {
+        if self.stored_bytes > max_bytes {
             let cached = self.cached();
             let bodies = cached
                 .iter()
@@ -440,12 +495,13 @@ impl IndexState {
                     }
                 })
                 .collect();
-            for index in live_cache_byte_evictions(bodies, self.stored_bytes, self.max_bytes) {
+            for index in live_cache_byte_evictions(bodies, self.stored_bytes, max_bytes) {
                 if let Some(id) = usize::try_from(index)
                     .ok()
                     .and_then(|index| cached.get(index))
                 {
                     self.drop_body(*id);
+                    self.no_room(*id);
                     work.evicted_by_bytes.push(*id);
                 }
             }
@@ -488,7 +544,7 @@ impl IndexState {
 
     /// The segments to record now, oldest first, marked in flight: of the
     /// recorded rendition, neither cached nor in flight, an initialization
-    /// segment or one due (#618).
+    /// segment or one due (#618) that the byte cap has room for.
     fn recordable(&mut self) -> Vec<i64> {
         let Some(newest_end_ms) = self.newest_end_ms else {
             return Vec::new();
@@ -514,7 +570,11 @@ impl IndexState {
             if entry.stored.is_some()
                 || self.in_flight.contains(id)
                 || (segment.sequence >= 0 && covered.contains(&segment.sequence))
-                || !(segment.initialization || segment.absolute_end_ms <= due)
+                || !(segment.initialization
+                    || segment.absolute_end_ms <= due
+                        && self
+                            .no_room_ms
+                            .is_none_or(|start| segment.absolute_start_ms > start))
             {
                 continue;
             }

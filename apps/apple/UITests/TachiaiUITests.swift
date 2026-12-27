@@ -1,5 +1,6 @@
 import XCTest
 
+#if os(tvOS)
 final class TachiaiUITests: XCTestCase {
     @MainActor
     func testLaunchShowsTitle() {
@@ -13,3 +14,4 @@ final class TachiaiUITests: XCTestCase {
         XCTAssertEqual(core.label, "Core 500, model 7")
     }
 }
+#endif

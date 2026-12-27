@@ -17,7 +17,7 @@ import net.fstab.tachiai.core.twitchHelixUsers
 import net.fstab.tachiai.core.twitchHelixVideos
 import net.fstab.tachiai.provider.catalog.MAX_CATALOG_DURATION_SECONDS
 
-internal enum class TwitchHelixFailure { INVALID_INPUT, INVALID_RESPONSE }
+internal typealias TwitchHelixFailure = net.fstab.tachiai.core.TwitchHelixFailure
 internal class TwitchHelixException(val failure: TwitchHelixFailure) : Exception(failure.name)
 
 // The shared core reads these from Helix (#991) and bounds their rows, text

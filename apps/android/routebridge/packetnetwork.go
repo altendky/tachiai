@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
 	"gvisor.dev/gvisor/pkg/buffer"
@@ -24,6 +23,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
+
+	"net.fstab.tachiai/routebridge/internal/transportlimits"
 )
 
 const packetDNSAddressLimit = 16
@@ -237,7 +238,7 @@ func (n *packetNetwork) DialContext(ctx context.Context, network, target string)
 	if err != nil || port < 1 || port > 65535 {
 		return nil, errConfig
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, transportlimits.Duration(transportlimits.Current().DialMs))
 	defer cancel()
 	stop := context.AfterFunc(n.lifetime, cancel)
 	defer stop()
@@ -383,7 +384,7 @@ func (n *packetNetwork) lookup(ctx context.Context, resolver netip.Addr, host st
 }
 
 func (n *packetNetwork) exchangeDNS(ctx context.Context, resolver netip.Addr, query []byte, tcp bool) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, transportlimits.Duration(transportlimits.Current().PacketDnsQueryMs))
 	defer cancel()
 	var connection net.Conn
 	var err error

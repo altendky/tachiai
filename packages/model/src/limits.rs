@@ -123,6 +123,7 @@ pub struct DocumentByteLimits {
     pub abema_grant: u32,
     pub twitch_grant: u32,
     pub setup_bundle: u32,
+    pub sign_in_settings: u32,
 }
 
 /// The model's document byte limits.
@@ -140,5 +141,6 @@ pub fn document_byte_limits() -> DocumentByteLimits {
         abema_grant: bytes(crate::grant::abema::MAX_ABEMA_GRANT_DOCUMENT_BYTES),
         twitch_grant: bytes(crate::grant::twitch::MAX_TWITCH_GRANT_DOCUMENT_BYTES),
         setup_bundle: bytes(crate::setup::MAX_SETUP_BUNDLE_DOCUMENT_BYTES),
+        sign_in_settings: bytes(crate::sign_in_settings::MAX_SIGN_IN_SETTINGS_DOCUMENT_BYTES),
     }
 }

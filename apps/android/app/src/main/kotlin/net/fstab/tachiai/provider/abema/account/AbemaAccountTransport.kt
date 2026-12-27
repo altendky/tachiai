@@ -19,6 +19,8 @@ import net.fstab.tachiai.core.abemaProfileAnswer
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.network.providerTransportEvidence
+import net.fstab.tachiai.provider.abema.ABEMA_CONNECT_MS
+import net.fstab.tachiai.provider.abema.ABEMA_READ_MS
 import net.fstab.tachiai.provider.abema.abemaUrl
 import net.fstab.tachiai.platform.net.refuseProviderRedirect
 
@@ -174,7 +176,7 @@ internal class AbemaAccountHttpTransport(
             checkCurrent()
             if (connection.url.toExternalForm() != url.toExternalForm()) accountRefused()
             connection.instanceFollowRedirects = false; connection.useCaches = false
-            connection.connectTimeout = 10_000; connection.readTimeout = 10_000
+            connection.connectTimeout = ABEMA_CONNECT_MS; connection.readTimeout = ABEMA_READ_MS
             connection.requestMethod = if (sent == null) "GET" else "POST"
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Authorization", "Bearer $bearer")

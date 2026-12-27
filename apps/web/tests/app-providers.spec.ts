@@ -529,12 +529,45 @@ test('a refused continuation of the shown listing clears every listing and kept 
   await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The input or catalog selection is invalid.');
   await expect(rows(page)).toHaveCount(0);
   await expect(find.locator('.discovery-end')).toHaveCount(0);
+  // As on Android, the capabilities are read again first: the tabs wait for
+  // Retry catalog, which loads Following again.
+  await expect(find.getByRole('tab', { name: 'Live channels', exact: true })).toBeDisabled();
+  await t(page, 't.failOn = undefined');
+  await find.locator('.snackbar').getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed sample']);
   // The kept Live channels listing was cleared with it.
   const from = (await calls(page)).length;
-  await t(page, 't.failOn = undefined');
   await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
   await expect(rows(page)).toHaveText(['Live sample']);
-  expect(await callsSince(page, from)).toEqual([[{ collection: 'live' }, null]]);
+  // Following's continuation may still be read as its end nears.
+  expect((await callsSince(page, from)).filter(([query]) => query.collection === 'live')).toEqual([[{ collection: 'live' }, null]]);
+});
+
+test('the Add link dialog stays while its stream is saved; a failed save can be tried again, as Android', async ({ page }) => {
+  await boot(page);
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  const dialog = page.getByRole('dialog'), add = dialog.getByRole('button', { name: 'Add', exact: true });
+  await section(page, 'Configured streams').getByRole('button', { name: 'Add link', exact: true }).click();
+  await dialog.getByRole('textbox').fill('https://www.twitch.tv/videos/9');
+  await add.click();
+  await expect(dialog).toContainText('Looked up video');
+  // The save waits for the test, then is refused.
+  await page.evaluate(async () => {
+    const { AppConfigStore } = await import('/harness/src/app-config.ts'), t = (window as any).t, change = AppConfigStore.prototype.change;
+    AppConfigStore.prototype.change = function () { AppConfigStore.prototype.change = change; return new Promise((_, reject) => { t.refuse = () => reject(Error('Owned write refused')); }); };
+  });
+  await add.click();
+  await expect.poll(() => page.evaluate(() => !!(window as any).t.refuse)).toBe(true);
+  // A browser closes a modal dialog on a second Escape whatever the page asked.
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.evaluate(() => document.querySelector<HTMLDialogElement>('#app-dialog')!.close());
+  await expect(dialog).toContainText('Looked up video');
+  await expect(add).toBeDisabled();
+  await t(page, 't.refuse()');
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(section(page, 'Configured streams').locator('.configured-row')).toHaveCount(1);
 });
 
 test('eight child lists stack; a ninth is invalid input and reads nothing', async ({ page }) => {
@@ -600,7 +633,9 @@ test('configured browsable rows browse their videos; Refresh saves title, availa
   await expect(configured.locator('.configured-row', { hasText: 'Saved video' }).locator('small')).toHaveText('On-demand video · Availability unknown');
   await expect(find.locator('.catalog-row')).toHaveCount(1);
   await browse.click();
-  await expect(find.getByRole('heading', { name: 'Videos from Saved channel', exact: true })).toBeVisible();
+  // As on Android, a child list is named after the listed entry for the same
+  // resource before the configured one.
+  await expect(find.getByRole('heading', { name: 'Videos from Followed sample', exact: true })).toBeVisible();
   await expect(find.getByRole('button', { name: 'Back to Following', exact: true })).toBeVisible();
   // Refresh: the same resource's title, availability and length.
   await t(page, `t.refreshed = { resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, title: 'Renamed video', availability: 'AVAILABLE', durationSeconds: 90 }`);

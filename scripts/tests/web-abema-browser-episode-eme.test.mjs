@@ -116,7 +116,7 @@ async function fixture({ xml = mpd(), licenseMode = 'ok', manifestMode = 'ok' } 
         sameSession: false, sameBytes: false, commonPssh: false };
       const jwk = { keys: [{ kty: 'oct', kid: encodedKid, k: 'AAECAwQFBgcICQoLDA0ODw' }], type: 'temporary' };
       globalThis.__LOADABLE_LOADED_CHUNKS__ = [[[], {
-        14405(module) { module.exports = { __esModule: true, default: utilities => {
+        40557(module) { module.exports = { __esModule: true, default: utilities => {
           if (utilities !== 'fixture-utilities') throw new Error(); window.__fixtureTrace.push('helper-factory');
           return (bytes, actualUser) => {
             if (!(bytes instanceof ArrayBuffer) || actualUser !== userId || JSON.parse(new TextDecoder().decode(bytes)).opaque !== 'fresh-fixture-response') throw new Error();
@@ -124,7 +124,7 @@ async function fixture({ xml = mpd(), licenseMode = 'ok', manifestMode = 'ok' } 
           };
         } }; },
         27594(module) { module.exports = { __esModule: true, default: 'fixture-utilities' }; },
-        58482(module) { module.exports = { FactoryMaker: { getSingletonFactoryByName(name) {
+        51695(module) { module.exports = { FactoryMaker: { getSingletonFactoryByName(name) {
           if (name !== 'ClearKey') throw new Error(); window.__fixtureTrace.push('factory-lookup');
           return context => ({ getInstance() {
             if (Object.keys(context).length) throw new Error(); window.__fixtureTrace.push('get-instance');

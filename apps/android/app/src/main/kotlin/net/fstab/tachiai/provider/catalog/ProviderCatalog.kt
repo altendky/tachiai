@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.catalog
 
+import net.fstab.tachiai.core.CatalogBroadcastTimes
 import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.core.catalogChildGroupIdValid
@@ -47,6 +48,9 @@ internal data class CatalogEntry(
     // Display length only (#608), from provider metadata already fetched;
     // never used for playback, alignment or seeking. Unknown stays null.
     val durationSeconds: Long? = null,
+    // A listed broadcast's scheduled times, for its row only (#1754); never
+    // saved with a configured stream.
+    val broadcastTimes: CatalogBroadcastTimes? = null,
 ) {
     init {
         require(validModelText(title, MODEL_LIMITS.maxStreamTitle))

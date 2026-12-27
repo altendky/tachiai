@@ -44,7 +44,7 @@ internal object AbemaEpisodeMetadataIpc {
         if (fields.keys != setOf("nonce", "outcome", "id", "title")) return null
         val id = fields["id"] as? String ?: return null
         val title = fields["title"] as? String ?: return null
-        if (!AbemaMetadataRuntimePolicy.validEpisodeId(id) || !AbemaMetadataRuntimeCoordinator.safeEpisodeTitle(title)) return null
+        if (!AbemaMetadataRuntimePolicy.validEpisodeId(id) || !safeAbemaSeriesText(title)) return null
         return Result(nonce, outcome, id, title)
     }
     @Suppress("DEPRECATION")

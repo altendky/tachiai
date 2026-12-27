@@ -1,0 +1,422 @@
+{
+  "function": "access_probe_request_allowed",
+  "description": "Whether a native access probe may make a request (#1560, Android's AccessProbeHttp): an allowed target; a Twitch request with a Client-ID of 10 to 64 letters or digits, an optional token of 1 to 4096 of A-Za-z0-9._~+/=- and an optional body of at most 4096 bytes; an ABEMA request with none of them. Only Twitch reads its 401 and 403 answers, and only such a request with a token and a body may send its Client-ID blank.",
+  "cases": [
+    {
+      "name": "a Twitch playback access request",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "transient",
+        "bodyBytes": 2,
+        "inspectTwitchErrors": true,
+        "blankTwitchClientHeader": true
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch seek preview request without a token",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": null,
+        "bodyBytes": 120,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch request with a full Client-ID header",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "transient",
+        "bodyBytes": 2,
+        "inspectTwitchErrors": true,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the largest Twitch body",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": null,
+        "bodyBytes": 4096,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty Twitch body",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": null,
+        "bodyBytes": 0,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the shortest Client-ID",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "aaaaaaaaaa",
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the longest Client-ID",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9",
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the longest token",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "every token character",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "Aa0._~+/=-",
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an ABEMA channel list request",
+      "input": {
+        "endpoint": "abemaChannels",
+        "url": "https://api.abema.io/v1/channels",
+        "clientId": null,
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an ABEMA DASH request",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/allowed/manifest.mpd",
+        "clientId": null,
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an ABEMA HLS request",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/channel/abema-news/playlist.m3u8",
+        "clientId": null,
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": true
+    },
+    {
+      "name": "a Twitch request to another URL",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://api.abema.io/v1/channels",
+        "clientId": "ownpublicclient12345",
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch body one byte too large",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": null,
+        "bodyBytes": 4097,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative body length",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": null,
+        "bodyBytes": -1,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch request without a Client-ID",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": null,
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a Client-ID one too short",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "aaaaaaaaa",
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a Client-ID one too long",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a Client-ID with a hyphen",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "abcdefghij-",
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty token",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "",
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a token one too long",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a token with a space",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "OAuth x",
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a token with a line break",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "abc\ndef",
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a blank Client-ID without reading errors",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "transient",
+        "bodyBytes": 2,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a blank Client-ID without a token",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": null,
+        "bodyBytes": 2,
+        "inspectTwitchErrors": true,
+        "blankTwitchClientHeader": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a blank Client-ID without a body",
+      "input": {
+        "endpoint": "twitchAccess",
+        "url": "https://gql.twitch.tv/gql",
+        "clientId": "ownpublicclient12345",
+        "token": "transient",
+        "bodyBytes": null,
+        "inspectTwitchErrors": true,
+        "blankTwitchClientHeader": true
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA request with a token",
+      "input": {
+        "endpoint": "abemaChannels",
+        "url": "https://api.abema.io/v1/channels",
+        "clientId": null,
+        "token": "transient",
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA request with a Client-ID",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/channel/abema-news/playlist.m3u8",
+        "clientId": "ownpublicclient12345",
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA request with a body",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/channel/abema-news/playlist.m3u8",
+        "clientId": null,
+        "token": null,
+        "bodyBytes": 2,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA request reading Twitch errors",
+      "input": {
+        "endpoint": "abemaHls",
+        "url": "https://linear-abematv.akamaized.net/channel/abema-news/playlist.m3u8",
+        "clientId": null,
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": true,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA request with a blank Client-ID",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/allowed/manifest.mpd",
+        "clientId": null,
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": true
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA DASH request to a playlist",
+      "input": {
+        "endpoint": "abemaDash",
+        "url": "https://linear-abematv.akamaized.net/channel/abema-news/playlist.m3u8",
+        "clientId": null,
+        "token": null,
+        "bodyBytes": null,
+        "inspectTwitchErrors": false,
+        "blankTwitchClientHeader": false
+      },
+      "expected": false
+    }
+  ]
+}

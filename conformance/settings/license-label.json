@@ -1,0 +1,34 @@
+{
+  "function": "license_label",
+  "description": "A notice's label outside its group: Tachiai's own license files by file name, any other by its path below its tree.",
+  "cases": [
+    {
+      "name": "Tachiai's own license",
+      "input": {
+        "path": "tachiai-core-licenses/tachiai/LICENSE-APACHE"
+      },
+      "expected": "LICENSE-APACHE"
+    },
+    {
+      "name": "another notice",
+      "input": {
+        "path": "tachiai-core-licenses/jna/JNA-LICENSE.txt"
+      },
+      "expected": "jna/JNA-LICENSE.txt"
+    },
+    {
+      "name": "a desktop package notice",
+      "input": {
+        "path": "desktop/native/go/LICENSE"
+      },
+      "expected": "go/LICENSE"
+    },
+    {
+      "name": "a notice outside any tree",
+      "input": {
+        "path": "NOTICE"
+      },
+      "expected": "NOTICE"
+    }
+  ]
+}

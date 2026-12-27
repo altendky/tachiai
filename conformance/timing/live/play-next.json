@@ -1,0 +1,5170 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "pair"
+          }
+        },
+        "state": null
+      },
+      "name": "a pair's Play reads both feeds first"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 105000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 20000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "a pair ready inside its windows asks for audio focus"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        }
+      },
+      "name": "audio focus held: the feeds are checked again before they play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "sides": [
+            "a",
+            "b"
+          ]
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        }
+      },
+      "name": "still admitted: both are asked to play, A then B"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": true
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "playRequested"
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "kind": "played"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        }
+      },
+      "name": "both accepted: the pair's Play requested"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "feed",
+            "single": true
+          }
+        },
+        "state": null
+      },
+      "name": "a single feed's Play reads it"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "focusing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "a single ready feed asks for audio focus"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "focusing"
+        }
+      },
+      "name": "a single feed is checked again with focus held"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "sides": [
+            "a"
+          ]
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "playing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        }
+      },
+      "name": "a single feed admitted is asked to play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": true
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "feedPlaying",
+          "single": true
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "kind": "played"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "playing"
+        }
+      },
+      "name": "a single feed accepted: it plays"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "feed",
+            "single": false
+          }
+        },
+        "state": null
+      },
+      "name": "the one feed left of a pair plays with its own words: read"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "the one feed left of a pair: focus"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        }
+      },
+      "name": "the one feed left of a pair: checked"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "sides": [
+            "b"
+          ]
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        }
+      },
+      "name": "the one feed left of a pair: asked to play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": true
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "feedPlaying",
+          "single": false
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "kind": "played"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": false
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        }
+      },
+      "name": "the one feed left of a pair: plays, the other unavailable"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "paused",
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "pair"
+          }
+        },
+        "state": null
+      },
+      "name": "Play not admitted as it begins pauses, reading nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "paused",
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "paused",
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "Play not admitted as it begins leaves the pause's own status"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "cancelPending"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "canceling"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": true,
+          "checkLiveWindow": true,
+          "isolates": false,
+          "kind": "start",
+          "mode": {
+            "kind": "pair"
+          }
+        },
+        "state": null
+      },
+      "name": "Play while a transaction holds the feeds cancels it first"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "canceled"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "canceling"
+        }
+      },
+      "name": "the transaction canceled: the feeds are read"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "held": false,
+          "kind": "canceled"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "canceling"
+        }
+      },
+      "name": "a transaction that could not be canceled plays nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "noFeed"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "noPlayableFeeds"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "noFeed"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "no feed to play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "notReadyForPlay",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 1000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 1000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 1000,
+                "ready": false,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "a feed still buffering refuses the pair's Play and changes nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "notReadyForPlay",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": null,
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 1000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "a feed that can't be read refuses Play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "notReadyForPlay",
+          "scope": "feed"
+        }
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 1000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": true,
+                "positionMs": 1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "a single feed in an advertisement is not ready for Play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "denied",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "granted": false,
+          "kind": "focused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        }
+      },
+      "name": "audio focus denied pauses the pair"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "denied",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "playDenied",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "denied",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "audio focus denied: Play denied"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "denied",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        }
+      },
+      "name": "admission lost while focus was requested plays nothing and pauses"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "denied",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "playDenied",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "held": false,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "denied",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "admission lost while focus was requested: Play denied, however the pause went"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "denied",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "current": false,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        }
+      },
+      "name": "a transport replaced while focus was requested plays nothing and pauses"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "refused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "accepted": false,
+          "kind": "played"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        }
+      },
+      "name": "a player refusing to play pauses both"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "refused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "held": true,
+          "kind": "playRefused",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "refused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "a refused Play, both paused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "refused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "held": false,
+          "kind": "playRefused",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "held": false,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "refused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "a refused Play whose pause was refused too"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": "refused",
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "held": true,
+          "kind": "playRefused",
+          "scope": "feed"
+        }
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": "refused",
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "a single feed's refused Play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "pair"
+          }
+        },
+        "state": null
+      },
+      "name": "a pair with A behind its oldest point: read"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resumeAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": -2000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 127000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -7000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 45000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 80000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 40000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "both can move on together: the pair is checked before any seek"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "a",
+          "targetMs": 5000
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resumeAdmitting"
+        }
+      },
+      "name": "admitted: A is sought 5 s inside its oldest point"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "b",
+          "targetMs": 52000
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 5000
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "A accepted: B is sought by the same amount"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 2,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 52000
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "both accepted: audio focus"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 2,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 2,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        }
+      },
+      "name": "resumed at the oldest point: checked with focus held"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "sides": [
+            "a",
+            "b"
+          ]
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 2,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 2,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        }
+      },
+      "name": "resumed at the oldest point: both play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": true
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 2,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "oldestResumed",
+          "notice": {
+            "offsetNotKept": false,
+            "subject": {
+              "kind": "side",
+              "side": "a"
+            }
+          }
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "kind": "played"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 2,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        }
+      },
+      "name": "resumed at the oldest point, the offset kept"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "pair"
+          }
+        },
+        "state": null
+      },
+      "name": "a pair whose other feed can't move on: read"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resumeAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": -2000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 127000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -7000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 120000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 5000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 115000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "only A moves to its oldest point: checked"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "a",
+          "targetMs": 5000
+        },
+        "adjustmentValid": false,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resumeAdmitting"
+        }
+      },
+      "name": "only A moves, so the requested offset no longer holds"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 5000
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "only A moved: audio focus"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        }
+      },
+      "name": "only A moved: checked with focus held"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "play",
+          "sides": [
+            "a",
+            "b"
+          ]
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playAdmitting"
+        }
+      },
+      "name": "only A moved: both play"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": true
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "kind": "oldestResumed",
+          "notice": {
+            "offsetNotKept": true,
+            "subject": {
+              "kind": "side",
+              "side": "a"
+            }
+          }
+        }
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "kind": "played"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": false,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "playing"
+        }
+      },
+      "name": "only A moved: the offset was not kept"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "feed",
+            "single": true
+          }
+        },
+        "state": null
+      },
+      "name": "a single feed behind its oldest point: read"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "resumeAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": -2000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 127000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": -7000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "a single feed behind its oldest point: checked"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "seek",
+          "side": "a",
+          "targetMs": 5000
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "resuming"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "resumeAdmitting"
+        }
+      },
+      "name": "a single feed is sought to its oldest point; no offset changes"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 5001
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "a single feed's seek answered with another target pauses it; no offset changes"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "held": true,
+          "kind": "oldestResumeRefused",
+          "scope": "feed"
+        }
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              }
+            ]
+          },
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "a single feed's oldest-point resume refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resumeAdmitting"
+        }
+      },
+      "name": "not admitted before the oldest-point seeks: nothing is sought, paused or said"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "current": false,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resumeAdmitting"
+        }
+      },
+      "name": "replaced before the oldest-point seeks ends silently"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": false,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "sought",
+          "outcome": "unavailable",
+          "targetMs": null
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "a refused oldest-point seek leaves the offset unknown and pauses both"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "held": true,
+          "kind": "oldestResumeRefused",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "the pair's oldest-point resume refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "held": false,
+          "kind": "oldestResumeRefused",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "held": false,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "the pair's oldest-point resume and its pause refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": false,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "sought",
+          "outcome": "noChange",
+          "targetMs": 5000
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "a seek answered as no change is not accepted"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": false,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "current": true,
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 5000
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "admission lost during an oldest-point seek pauses both"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": false,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "current": false,
+          "kind": "sought",
+          "outcome": "requested",
+          "targetMs": 5000
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "a newer command during an oldest-point seek ends Play silently, the offset unknown"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": false,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "oldestResume",
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "sought",
+          "outcome": "outsideWindow",
+          "targetMs": null
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": {
+            "keepsOffset": true,
+            "stale": [
+              "a"
+            ],
+            "targets": [
+              {
+                "side": "a",
+                "targetMs": 5000
+              },
+              {
+                "side": "b",
+                "targetMs": 52000
+              }
+            ]
+          },
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "resuming"
+        }
+      },
+      "name": "the second oldest-point seek refused pauses both"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "pair"
+          }
+        },
+        "state": null
+      },
+      "name": "a pair with A past its window's end: read"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "isolateAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 135000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": -10000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 130000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 1000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "A can't be repaired: it is checked before its owner retires it"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "isolate",
+          "side": "a"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "isolating"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "isolateAdmitting"
+        }
+      },
+      "name": "the owner retires A"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "restart"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "isolated": true,
+          "kind": "isolated",
+          "remaining": true
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "isolating"
+        }
+      },
+      "name": "A retired: Play runs again for B"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "read"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "busy": false,
+          "checkLiveWindow": true,
+          "isolates": true,
+          "kind": "start",
+          "mode": {
+            "kind": "pair"
+          }
+        },
+        "state": null
+      },
+      "name": "a pair with both feeds outside their windows: read"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "isolateAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 135000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": -10000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 130000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 135000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": -10000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 130000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "both stale: A is checked first"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "isolate",
+          "side": "a"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "isolating"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "isolateAdmitting"
+        }
+      },
+      "name": "both stale: A is retired"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "admit"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "isolateAdmitting"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "isolated": true,
+          "kind": "isolated",
+          "remaining": true
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "isolating"
+        }
+      },
+      "name": "both stale: B is checked once A is retired"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "isolate",
+          "side": "b"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "isolating"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": true,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "isolateAdmitting"
+        }
+      },
+      "name": "both stale: B is retired"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 2,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "done"
+        },
+        "status": {
+          "kind": "noPlayableFeeds"
+        }
+      },
+      "input": {
+        "event": {
+          "isolated": true,
+          "kind": "isolated",
+          "remaining": false
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 1,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a",
+            "b"
+          ],
+          "step": "isolating"
+        }
+      },
+      "name": "both stale: no playable feed is left"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "paused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "current": true,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "isolateAdmitting"
+        }
+      },
+      "name": "a stale feed no longer admitted is not retired; the transport pauses"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "paused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "paused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "pausing"
+        }
+      },
+      "name": "a stale feed not retired leaves the pause's own status"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "admitted": false,
+          "current": false,
+          "kind": "admitted"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "isolateAdmitting"
+        }
+      },
+      "name": "a transport replaced before a stale feed is retired ends silently"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "paused",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "isolated": false,
+          "kind": "isolated",
+          "remaining": true
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [
+            "a"
+          ],
+          "step": "isolating"
+        }
+      },
+      "name": "an owner that refuses to go on pauses"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "staleLive",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 135000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": -10000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 130000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 1000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "without an owner to retire it, a stale feed holds the pair"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "staleLive",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "held": true,
+          "kind": "playStaleLive",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "held": true,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": "staleLive",
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "a stale feed held the pair"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "pause"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": "staleLive",
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "pausing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 5000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 120000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": null,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "without an owner to retire it, a stale single feed is held"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": "staleLive",
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "done"
+        },
+        "status": {
+          "held": false,
+          "kind": "playStaleLive",
+          "scope": "feed"
+        }
+      },
+      "input": {
+        "event": {
+          "held": false,
+          "kind": "paused"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "feed",
+            "single": true
+          },
+          "refusal": "staleLive",
+          "resumed": null,
+          "sides": [
+            "a"
+          ],
+          "stale": [],
+          "step": "pausing"
+        }
+      },
+      "name": "a stale single feed whose pause was refused"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "focus"
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": false,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [
+            "a",
+            "b"
+          ],
+          "stale": [],
+          "step": "focusing"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 135000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": -10000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 130000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 1000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 1000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "b"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "checkLiveWindow": false,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "without the live window check a stale feed plays"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "accepted": true,
+          "kind": "played"
+        },
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": true,
+          "mode": {
+            "kind": "pair"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "reading"
+        }
+      },
+      "name": "an event that does not fit the step ends Play, having played nothing"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "played": false
+        },
+        "adjustmentValid": null,
+        "state": {
+          "checkLiveWindow": true,
+          "done": 0,
+          "isolates": false,
+          "mode": {
+            "kind": "noFeed"
+          },
+          "refusal": null,
+          "resumed": null,
+          "sides": [],
+          "stale": [],
+          "step": "done"
+        },
+        "status": null
+      },
+      "input": {
+        "event": {
+          "granted": true,
+          "kind": "focused"
+        },
+        "state": null
+      },
+      "name": "a reply without a Play plays nothing"
+    }
+  ],
+  "description": "Play's steps (#1558): the feeds are checked, read and, if a live one fell past its oldest recorded point while paused, sought there; a live feed that can't be repaired is retired and Play runs again for the rest; then audio focus, a second check, and every feed is asked to play together. A refusal pauses every feed. Recorded from Android's NativeMixedPair.play, resumeFromOldest and PrototypePlaybackController.play, isolateStale.",
+  "function": "play_next"
+}

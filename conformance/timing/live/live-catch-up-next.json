@@ -5339,7 +5339,7 @@
           "stop": null
         },
         "status": {
-          "canceledBuild": false,
+          "canceledBuild": true,
           "kind": "catchUpNotDispatched",
           "outcome": "noChange"
         }
@@ -7261,6 +7261,658 @@
         },
         "status": null
       }
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "pause": false,
+          "plan": {
+            "outcome": "unavailable",
+            "targetMs": null
+          }
+        },
+        "state": {
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 55000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 70000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": "b",
+          "continuation": null,
+          "participants": [
+            "a",
+            "b"
+          ],
+          "plan": {
+            "outcome": "unavailable",
+            "targetMs": null
+          },
+          "polledMs": 0,
+          "result": {
+            "kind": "holdRefused"
+          },
+          "resume": true,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null
+        },
+        "status": {
+          "canceledBuild": true,
+          "kind": "catchUpHoldRefused",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 10
+          },
+          "held": false,
+          "kind": "held"
+        },
+        "state": {
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 55000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 70000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": "b",
+          "continuation": null,
+          "participants": [
+            "a",
+            "b"
+          ],
+          "plan": {
+            "outcome": "requested",
+            "targetMs": 112000
+          },
+          "polledMs": 0,
+          "result": null,
+          "resume": true,
+          "side": "b",
+          "startedMs": 0,
+          "step": "holding",
+          "stop": null
+        }
+      },
+      "name": "a canceled build's pair that can't be held says so"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "pause": false,
+          "plan": {
+            "outcome": "unavailable",
+            "targetMs": null
+          }
+        },
+        "state": {
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 55000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 70000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": "b",
+          "continuation": null,
+          "participants": [
+            "a",
+            "b"
+          ],
+          "plan": {
+            "outcome": "unavailable",
+            "targetMs": null
+          },
+          "polledMs": 0,
+          "result": {
+            "kind": "holdRefused"
+          },
+          "resume": true,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null
+        },
+        "status": {
+          "canceledBuild": false,
+          "kind": "catchUpHoldRefused",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": false,
+            "current": true,
+            "elapsedMs": 10
+          },
+          "held": false,
+          "kind": "held"
+        },
+        "state": {
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 55000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 70000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": "b",
+          "continuation": null,
+          "participants": [
+            "a",
+            "b"
+          ],
+          "plan": {
+            "outcome": "requested",
+            "targetMs": 112000
+          },
+          "polledMs": 0,
+          "result": null,
+          "resume": true,
+          "side": "b",
+          "startedMs": 0,
+          "step": "holding",
+          "stop": null
+        }
+      },
+      "name": "a canceled build's pair no longer admitted as it is held keeps the plain words"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "finish",
+          "pause": false,
+          "plan": {
+            "outcome": "unavailable",
+            "targetMs": null
+          }
+        },
+        "state": {
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 55000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 70000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": "b",
+          "continuation": null,
+          "participants": [
+            "a",
+            "b"
+          ],
+          "plan": {
+            "outcome": "unavailable",
+            "targetMs": null
+          },
+          "polledMs": 0,
+          "result": {
+            "held": true,
+            "kind": "dispatchRefused"
+          },
+          "resume": true,
+          "side": "b",
+          "startedMs": 0,
+          "step": "done",
+          "stop": null
+        },
+        "status": {
+          "canceledBuild": true,
+          "held": true,
+          "kind": "catchUpRefused",
+          "scope": "pair"
+        }
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 14
+          },
+          "held": true,
+          "kind": "held"
+        },
+        "state": {
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 55000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 70000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": "b",
+          "continuation": null,
+          "participants": [
+            "a",
+            "b"
+          ],
+          "plan": {
+            "outcome": "unavailable",
+            "targetMs": null
+          },
+          "polledMs": 0,
+          "result": null,
+          "resume": true,
+          "side": "b",
+          "startedMs": 0,
+          "step": "refusalHolding",
+          "stop": null
+        }
+      },
+      "name": "a refused dispatch after a canceled build says so"
+    },
+    {
+      "expected": {
+        "action": {
+          "kind": "started",
+          "plan": {
+            "outcome": "requested",
+            "targetMs": 112000
+          }
+        },
+        "state": {
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 55000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 70000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": "b",
+          "continuation": null,
+          "participants": [
+            "a",
+            "b"
+          ],
+          "plan": {
+            "outcome": "requested",
+            "targetMs": 112000
+          },
+          "polledMs": 0,
+          "result": {
+            "kind": "started"
+          },
+          "resume": true,
+          "side": "b",
+          "startedMs": 12,
+          "step": "pending",
+          "stop": null
+        },
+        "status": {
+          "canceledBuild": true,
+          "kind": "catchUpRequested"
+        }
+      },
+      "input": {
+        "event": {
+          "check": {
+            "admitted": true,
+            "current": true,
+            "elapsedMs": 14
+          },
+          "feeds": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            }
+          ],
+          "kind": "read"
+        },
+        "state": {
+          "before": [
+            {
+              "sample": {
+                "bufferedMs": 100000,
+                "canSeekDefault": false,
+                "defaultPositionMs": null,
+                "durationMs": 600000,
+                "dynamic": false,
+                "live": false,
+                "liveOffsetMs": null,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 100000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": null
+              },
+              "side": "a"
+            },
+            {
+              "sample": {
+                "bufferedMs": 55000,
+                "canSeekDefault": true,
+                "defaultPositionMs": 112000,
+                "durationMs": 120000,
+                "dynamic": true,
+                "live": true,
+                "liveOffsetMs": 70000,
+                "playRequested": false,
+                "playing": false,
+                "playingAd": false,
+                "positionMs": 50000,
+                "ready": true,
+                "seekable": true,
+                "speed": "normal",
+                "targetLiveOffsetMs": null,
+                "windowStartMs": 1000000
+              },
+              "side": "b"
+            }
+          ],
+          "canceledBuild": "b",
+          "continuation": null,
+          "participants": [
+            "a",
+            "b"
+          ],
+          "plan": {
+            "outcome": "requested",
+            "targetMs": 112000
+          },
+          "polledMs": 0,
+          "result": {
+            "kind": "started"
+          },
+          "resume": true,
+          "side": "b",
+          "startedMs": 12,
+          "step": "readingPeer",
+          "stop": null
+        }
+      },
+      "name": "Back to live dispatched over a canceled build says so"
     }
   ]
 }

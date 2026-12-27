@@ -1,0 +1,31 @@
+{
+  "function": "translation_model_download_progress",
+  "description": "A download's progress (#1751): compressed bytes received of the file's size, and decompressed bytes produced.",
+  "cases": [
+    {
+      "name": "a new download",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        }
+      },
+      "expected": {
+        "received": 0,
+        "size": 49,
+        "decompressed": 0
+      }
+    }
+  ]
+}

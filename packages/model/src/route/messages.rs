@@ -9,9 +9,9 @@
 //! Android's `SOURCE` message (its content-URI file sources) and the web
 //! store's messages stay native.
 
-use tachiai_core::Text;
+use tachiai_core::{RouteTextPlatform, Text};
 
-use super::{KNOWN, KnownKind, RouteImportCategory, RouteImportDetail, RouteKind};
+use super::{KNOWN, KnownKind, RouteImportCategory, RouteImportDetail, RouteKind, recognize};
 use crate::export;
 
 impl KnownKind {
@@ -120,6 +120,31 @@ pub fn route_import_failure_text(
                 "A required field is missing, duplicated or invalid. Nothing was saved.".to_owned()
             }
         },
+    })
+}
+
+/// The message for a refused import of a kind this app does not run, where
+/// `platform` has one of its own (#1660); otherwise the refusal's is
+/// [`route_import_failure_text`]'s. It says so whatever else is wrong with the
+/// configuration, which is only recognized and not parsed.
+#[export]
+pub fn route_import_kind_refusal_text(
+    bytes: Vec<u8>,
+    offered: Vec<RouteKind>,
+    platform: RouteTextPlatform,
+) -> Option<Text> {
+    let bytes = zeroize::Zeroizing::new(bytes);
+    let device = match platform {
+        RouteTextPlatform::Shared => return None,
+        RouteTextPlatform::Iphone => "iPhone",
+        RouteTextPlatform::Ipad => "iPad",
+    };
+    let kind = recognize(&bytes).ok()?;
+    (!offered.contains(&kind.kind())).then(|| {
+        Text::from(format!(
+            "{} isn't supported on {device} yet. Use a WireGuard file or a proxy address instead.",
+            kind.title()
+        ))
     })
 }
 

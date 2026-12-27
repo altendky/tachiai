@@ -38,6 +38,7 @@ pub mod route;
 pub mod secret;
 pub mod selection;
 pub mod setup;
+pub mod sign_in_settings;
 pub mod stream;
 pub mod text;
 pub mod text_settings;

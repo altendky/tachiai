@@ -1,0 +1,349 @@
+{
+  "function": "jsa_names_checked",
+  "description": "What is stored after a check ends (#1796, #1752): its time, its failures reset only when it completed, and the lists it built, or the stored ones when it built none. Lists are synthetic.",
+  "cases": [
+    {
+      "name": "completed",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": 1799996400000,
+            "failures": 2
+          },
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ]
+        },
+        "outcome": {
+          "result": "complete",
+          "update": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "甲山",
+                    "reading": "こうやま",
+                    "english": "Koyama"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "乙山",
+                    "reading": "おつやま",
+                    "english": "Otsuyama"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "甲山",
+                    "reading": "こうやま",
+                    "english": "Koyama"
+                  }
+                ]
+              }
+            ],
+            "complete": true
+          },
+          "requests": 8
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 0
+        },
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              },
+              {
+                "english": "Otsuyama",
+                "id": 900002,
+                "reading": "おつやま",
+                "source": "乙山"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "incomplete keeps the names it read",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": null,
+            "failures": 0
+          },
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ]
+        },
+        "outcome": {
+          "result": "incomplete",
+          "update": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "甲山",
+                    "reading": "こうやま",
+                    "english": "Koyama"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "乙山",
+                    "reading": "おつやま",
+                    "english": "Otsuyama"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "甲山",
+                    "reading": "こうやま",
+                    "english": "Koyama"
+                  }
+                ]
+              }
+            ],
+            "complete": false
+          },
+          "requests": 8
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 1
+        },
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              },
+              {
+                "english": "Otsuyama",
+                "id": 900002,
+                "reading": "おつやま",
+                "source": "乙山"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a failed division keeps the stored lists",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": 1799996400000,
+            "failures": 1
+          },
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ]
+        },
+        "outcome": {
+          "result": "failed",
+          "update": null,
+          "requests": 3
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 2
+        },
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "stopped while reading profiles keeps the names read",
+      "input": {
+        "store": {
+          "check": {
+            "checkedAtEpochMs": 1799913600000,
+            "failures": 0
+          },
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ]
+        },
+        "outcome": {
+          "result": "stopped",
+          "update": {
+            "lists": [
+              {
+                "edition": 100001,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "甲山",
+                    "reading": "こうやま",
+                    "english": "Koyama"
+                  },
+                  {
+                    "id": 900002,
+                    "source": "乙山",
+                    "reading": "おつやま",
+                    "english": "Otsuyama"
+                  }
+                ]
+              },
+              {
+                "edition": 100000,
+                "entries": [
+                  {
+                    "id": 900001,
+                    "source": "甲山",
+                    "reading": "こうやま",
+                    "english": "Koyama"
+                  }
+                ]
+              }
+            ],
+            "complete": false
+          },
+          "requests": 7
+        },
+        "nowEpochMs": 1800000000000
+      },
+      "expected": {
+        "check": {
+          "checkedAtEpochMs": 1800000000000,
+          "failures": 1
+        },
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              },
+              {
+                "english": "Otsuyama",
+                "id": 900002,
+                "reading": "おつやま",
+                "source": "乙山"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

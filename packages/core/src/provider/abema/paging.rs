@@ -14,7 +14,8 @@ use crate::export;
 
 use super::AbemaChannelPage;
 use super::discovery::{
-    MAX_EPOCH_SECONDS, MAX_TOTAL, SCHEDULE_PROJECTION_BYTES, SEARCH_PROJECTION_BYTES,
+    MAX_EPOCH_SECONDS, MAX_TOTAL, SCHEDULE_PROJECTION_BYTES, SEARCH_PAGE_ROWS,
+    SEARCH_PROJECTION_BYTES, SEARCH_SUMMARY_ROWS,
 };
 use super::request::SEARCH_MODULES;
 
@@ -23,7 +24,7 @@ const SCHEDULE_PAGE: i32 = 100;
 /// Slots one schedule snapshot holds.
 const MAX_SCHEDULE_SLOTS: i32 = 501;
 /// Rows a search continuation reads from one result group.
-const SEARCH_PAGE: i32 = 20;
+const SEARCH_PAGE: i32 = SEARCH_PAGE_ROWS as i32;
 /// The furthest offset a result group is read from.
 const MAX_SEARCH_OFFSET: i32 = 9980;
 /// Rows a search lists in all; more fails it.
@@ -221,6 +222,11 @@ pub struct AbemaDiscoveryLimits {
     pub max_epoch_seconds: i64,
     /// A search projection's largest JSON text, in bytes.
     pub search_projection_bytes: i32,
+    /// Rows of one result group on a search page; its offsets are
+    /// multiples of this.
+    pub search_page: i32,
+    /// Rows of one result group the search summary shows.
+    pub search_summary_rows: i32,
     /// The furthest offset a result group is read from.
     pub search_max_offset: i32,
     /// The largest stated result count.
@@ -240,6 +246,8 @@ pub fn abema_discovery_limits() -> AbemaDiscoveryLimits {
         schedule_projection_bytes: SCHEDULE_PROJECTION_BYTES as i32,
         max_epoch_seconds: MAX_EPOCH_SECONDS,
         search_projection_bytes: SEARCH_PROJECTION_BYTES as i32,
+        search_page: SEARCH_PAGE,
+        search_summary_rows: SEARCH_SUMMARY_ROWS as i32,
         search_max_offset: MAX_SEARCH_OFFSET,
         search_max_total: MAX_TOTAL,
         search_detail_calls: MAX_SEARCH_DETAIL_CALLS,

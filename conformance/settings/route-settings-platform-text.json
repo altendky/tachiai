@@ -1,0 +1,74 @@
+{
+  "function": "route_settings_platform_text",
+  "description": "The Routes screen's English where the iPhone and iPad app has wording of its own (#1660); every other line is route_settings_text's.",
+  "cases": [
+    {
+      "name": "Proton help on iPhone",
+      "input": {
+        "line": {
+          "kind": "protonSetupHelp"
+        },
+        "platform": "iphone"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1. Sign in on Proton’s site in your browser.\n2. Downloads → WireGuard configuration: select iOS and your desired server, then Create and Download.\n3. Open or share the downloaded file with Tachiai—not the web page.\n4. Preview and save here. No filename renaming is needed.\n\nAn export is a one-server profile, not access to the app’s automatic server selection. Use Import file if Open/Share is unavailable."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Proton help on iPad",
+      "input": {
+        "line": {
+          "kind": "protonSetupHelp"
+        },
+        "platform": "ipad"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1. Sign in on Proton’s site in your browser.\n2. Downloads → WireGuard configuration: select iOS and your desired server, then Create and Download.\n3. Open or share the downloaded file with Tachiai—not the web page.\n4. Preview and save here. No filename renaming is needed.\n\nAn export is a one-server profile, not access to the app’s automatic server selection. Use Import file if Open/Share is unavailable."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Proton help elsewhere",
+      "input": {
+        "line": {
+          "kind": "protonSetupHelp"
+        },
+        "platform": "shared"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "1. Sign in on Proton’s site in your browser.\n2. Downloads → WireGuard configuration: select Android and your desired server, then Create and Download.\n3. Open or share the downloaded file with Tachiai—not the web page.\n4. Preview and save here. No filename renaming is needed.\n\nAn export is a one-server profile, not access to the app’s automatic server selection. Use Import file if Open/Share is unavailable."
+          }
+        ]
+      }
+    },
+    {
+      "name": "another line on iPhone",
+      "input": {
+        "line": {
+          "kind": "importFile"
+        },
+        "platform": "iphone"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import file (fallback)"
+          }
+        ]
+      }
+    }
+  ]
+}

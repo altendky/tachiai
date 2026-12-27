@@ -146,7 +146,7 @@ func newOpenConnectPacketTunnel(ctx context.Context, profile openConnectProfile)
 	parts := []string{profile.endpoint, profile.ca, profile.certificate, profile.key}
 	total := 0
 	for _, value := range parts {
-		if len(value) == 0 || len(value) > headerLimit-total {
+		if len(value) == 0 || len(value) > nativeProfileLimit-total {
 			return nil, errConfig
 		}
 		total += len(value)

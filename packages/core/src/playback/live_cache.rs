@@ -55,6 +55,18 @@ pub fn live_cache_limits() -> LiveCacheLimits {
     }
 }
 
+/// The bytes of bodies one feed keeps on a device whose system ends an app
+/// that uses too much memory (iOS): the usual [`LiveCacheLimits::max_bytes`],
+/// but no more than a quarter of what the app may still use when the feed
+/// starts, so that two feeds leave it half. `available_bytes` is none when it
+/// is unknown.
+#[export]
+pub fn live_cache_available_bytes(available_bytes: Option<i64>) -> i64 {
+    available_bytes.map_or(LIVE_REWIND_MAX_BYTES, |available| {
+        (available.max(0) / 4).min(LIVE_REWIND_MAX_BYTES)
+    })
+}
+
 /// A rendition by its representation (or media playlist) id and bandwidth.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

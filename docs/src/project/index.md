@@ -64,9 +64,11 @@ Android TV, iOS/iPadOS, Apple TV/tvOS and desktop web, including available
 interfaces/libraries, shared Rust boundaries, gaps and validation priorities.
 Its [distribution comparison](platform-distribution.md) includes installation
 outside official stores; research does not establish working ports.
-A SwiftUI seed in `apps/apple` links the [shared Rust core](shared-rust-core.md)
-on iOS and tvOS. CI runs its UI tests on iPhone and Apple TV Simulators and
-builds unsigned device apps; it has no product screens, providers or playback.
+A SwiftUI project in `apps/apple` links the [shared Rust core](shared-rust-core.md)
+on iOS and tvOS. CI runs its unit and UI tests on iPhone and Apple TV Simulators and
+builds unsigned device apps. The iPhone and iPad app connects Twitch accounts,
+finds their streams or adds them by link, and plays one or two of them; the
+Apple TV app has no product screens, providers or playback.
 
 ## Product direction
 

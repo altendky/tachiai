@@ -1,0 +1,114 @@
+{
+  "function": "abema_timeline_answer_prefix",
+  "description": "The timeline thumbnails (#673) a slot or program answer names, for the web app, which reads those answers by the slot plan and replay eligibility rules (Android reads them with abema_bootstrap_slot and abema_bootstrap_program).",
+  "cases": [
+    {
+      "name": "a slot's",
+      "input": {
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline\",\"extension\":\"png\"}}}",
+        "id": "SLOT_1",
+        "kind": "slot"
+      },
+      "expected": "https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline"
+    },
+    {
+      "name": "another slot's prefix",
+      "input": {
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/slots/SLOT_2/rec-2/timeline\",\"extension\":\"png\"}}}",
+        "id": "SLOT_1",
+        "kind": "slot"
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot without them",
+      "input": {
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"}}}",
+        "id": "SLOT_1",
+        "kind": "slot"
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot answer read as a program",
+      "input": {
+        "bodyText": "{\"slot\":{\"id\":\"SLOT_1\",\"channelId\":\"abema-news\",\"startAt\":1799992800,\"endAt\":1799996400,\"flags\":{\"timeshift\":true,\"timeshiftFree\":true},\"playback\":{\"dash\":\"https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd\"},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/slots/SLOT_1/rec-2/timeline\",\"extension\":\"png\"}}}",
+        "id": "SLOT_1",
+        "kind": "program"
+      },
+      "expected": null
+    },
+    {
+      "name": "a program's",
+      "input": {
+        "bodyText": "{\"id\":\"fixture-episode\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/programs/fixture-episode/rec_1/timeline\",\"extension\":\"png\"}}",
+        "id": "fixture-episode",
+        "kind": "program"
+      },
+      "expected": "https://image.p-c2-x.abema-tv.com/media/programs/fixture-episode/rec_1/timeline"
+    },
+    {
+      "name": "a program's of JPEG",
+      "input": {
+        "bodyText": "{\"id\":\"fixture-episode\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/programs/fixture-episode/rec_1/timeline\",\"extension\":\"jpg\"}}",
+        "id": "fixture-episode",
+        "kind": "program"
+      },
+      "expected": null
+    },
+    {
+      "name": "another program's prefix",
+      "input": {
+        "bodyText": "{\"id\":\"fixture-episode\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/programs/other/rec_1/timeline\",\"extension\":\"png\"}}",
+        "id": "fixture-episode",
+        "kind": "program"
+      },
+      "expected": null
+    },
+    {
+      "name": "a program's as a string",
+      "input": {
+        "bodyText": "{\"id\":\"fixture-episode\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"timelineThumbComponent\":\"https://image.p-c2-x.abema-tv.com/media/programs/fixture-episode/rec_1/timeline\"}",
+        "id": "fixture-episode",
+        "kind": "program"
+      },
+      "expected": null
+    },
+    {
+      "name": "a program without them",
+      "input": {
+        "bodyText": "{\"id\":\"fixture-episode\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true}}",
+        "id": "fixture-episode",
+        "kind": "program"
+      },
+      "expected": null
+    },
+    {
+      "name": "a program answer read as a slot",
+      "input": {
+        "bodyText": "{\"id\":\"fixture-episode\",\"playback\":{\"arin\":\"OWNED_ARIN\"},\"label\":{\"free\":true},\"timelineThumbComponent\":{\"urlPrefix\":\"https://image.p-c2-x.abema-tv.com/media/programs/fixture-episode/rec_1/timeline\",\"extension\":\"png\"}}",
+        "id": "fixture-episode",
+        "kind": "slot"
+      },
+      "expected": null
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "bodyText": "<html>",
+        "id": "fixture-episode",
+        "kind": "program"
+      },
+      "expected": null
+    },
+    {
+      "name": "an array",
+      "input": {
+        "bodyText": "[]",
+        "id": "fixture-episode",
+        "kind": "program"
+      },
+      "expected": null
+    }
+  ]
+}

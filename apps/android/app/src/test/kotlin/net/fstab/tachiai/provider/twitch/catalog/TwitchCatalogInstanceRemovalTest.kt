@@ -89,7 +89,7 @@ class TwitchCatalogInstanceRemovalTest {
             assertTrue(writing.await(5, TimeUnit.SECONDS))
             // The approved grant is being written but not yet published.
             f.removal(worker).remove()
-            assertFalse(f.store.isRevisionCurrent(attempt.revision))
+            assertFalse(f.store.isConnecting(attempt))
             release.countDown()
             assertNull(saved.get(5, TimeUnit.SECONDS))
             worker.submit {}.get(5, TimeUnit.SECONDS)

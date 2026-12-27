@@ -26,6 +26,8 @@ const SHEET_SECONDS: i64 = 600;
 const RESIZE: &str = "?width=1280&quality=50";
 /// Sheet offsets are at most nine digits of seconds.
 const MAX_SHEET_SECONDS: i64 = 999_999_999;
+/// The longest sheet image a host reads, in bytes.
+const SHEET_BYTES: i32 = 2 * 1024 * 1024;
 
 /// What a timeline belongs to.
 #[export]
@@ -81,6 +83,23 @@ pub fn abema_timeline_geometry() -> ScrubSheetGeometry {
     }
 }
 
+/// How much of the timeline a host reads (#1554).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaTimelineLimits {
+    /// One sheet image, in bytes; a longer one is refused.
+    pub sheet_bytes: i32,
+}
+
+/// How much of the timeline a host reads: a sheet image of at most 2 MiB
+/// (Android's `AbemaTimelineThumbnails.kt`).
+#[export]
+pub fn abema_timeline_limits() -> AbemaTimelineLimits {
+    AbemaTimelineLimits {
+        sheet_bytes: SHEET_BYTES,
+    }
+}
+
 /// The address of sheet `index` (from 0) under `prefix`
 /// ([`abema_timeline_prefix`]): `{prefix}/{600·index}.png` with the
 /// resizer's query. `None` past the sheets
@@ -111,4 +130,32 @@ pub fn abema_timeline_sprite_allowed(prefix: String, url: String) -> bool {
                 .parse::<i64>()
                 .is_ok_and(|value| value % SHEET_SECONDS == 0)
     })
+}
+
+/// Whether `url` may be a timeline sheet of any slot or program: a sheet
+/// [`abema_timeline_sprite_allowed`] admits under a prefix
+/// [`abema_timeline_prefix`] admits for the slot or program the address
+/// itself names. Only for a layer that sees addresses without the item they
+/// belong to (the desktop app's request relief), beneath a viewer that
+/// checks its own item's prefix.
+#[export]
+pub fn abema_timeline_sprite_possible(url: String) -> bool {
+    let Some((prefix, _)) = url.rsplit_once('/') else {
+        return false;
+    };
+    let Some(rest) = prefix.strip_prefix(&format!("https://{HOST}/media/")) else {
+        return false;
+    };
+    let item = rest
+        .strip_prefix("slots/")
+        .map(|rest| (AbemaTimelineKind::Slot, rest))
+        .or_else(|| {
+            rest.strip_prefix("programs/")
+                .map(|rest| (AbemaTimelineKind::Program, rest))
+        });
+    let Some((kind, Some((id, _)))) = item.map(|(kind, rest)| (kind, rest.split_once('/'))) else {
+        return false;
+    };
+    abema_timeline_prefix(Some(prefix.to_owned()), kind, id.to_owned())
+        .is_some_and(|prefix| abema_timeline_sprite_allowed(prefix, url.clone()))
 }

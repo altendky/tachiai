@@ -1,6 +1,6 @@
 {
   "function": "abema_identity_valid",
-  "description": "Whether an ID is a configured ABEMA episode, channel or slot identity (Android's validAbema*Identity, #1374).",
+  "description": "Whether an ID is an ABEMA episode, channel, slot or series identity (Android's validAbema*Identity and validAbemaSeriesId, #1374, #1554).",
   "cases": [
     {
       "name": "an episode",
@@ -127,6 +127,62 @@
       "input": {
         "kind": "slot",
         "id": "sumo"
+      },
+      "expected": false
+    },
+    {
+      "name": "a series",
+      "input": {
+        "kind": "series",
+        "id": "394-72"
+      },
+      "expected": true
+    },
+    {
+      "name": "a season under a series",
+      "input": {
+        "kind": "series",
+        "id": "394-72_s10"
+      },
+      "expected": true
+    },
+    {
+      "name": "a series of 128 characters",
+      "input": {
+        "kind": "series",
+        "id": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expected": true
+    },
+    {
+      "name": "refused: a series of 129 characters",
+      "input": {
+        "kind": "series",
+        "id": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a series starting with an underscore",
+      "input": {
+        "kind": "series",
+        "id": "_s"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: a series with a slash",
+      "input": {
+        "kind": "series",
+        "id": "a/b"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused: an empty series",
+      "input": {
+        "kind": "series",
+        "id": ""
       },
       "expected": false
     }

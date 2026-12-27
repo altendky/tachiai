@@ -115,23 +115,23 @@ class AbemaConfiguredEpisodePlaybackDeviceTest {
             val after = """
                 window.__LOADABLE_LOADED_CHUNKS__.push([[1],{
                   74284(m){m.exports={kt:{api:'https://api.p-c3-e.abema-tv.com'}}},
-                  27594(m){m.exports={}},14405(m){m.exports=()=>()=>{throw new Error()}},
+                  27594(m){m.exports={}},40557(m){m.exports=()=>()=>{throw new Error()}},
                   2833(m){m.exports={B9:()=>1,b2:async()=> 'FIXTURE_APPLICATION'}},
                   5304(m){m.exports={rM:{toJSON:v=>v},V8:{fromJSON:v=>({userId:v.user_id,accessToken:v.access_token})}}},
                   50052(m){m.exports={bq:{DEVICE_TYPE_WEB:'WEB'}}},24968(m){m.exports={T:{LOGIN_GUEST:'/api/auth/login/guest'}}},
                   60506(m){m.exports={N:{browser:{name:'Chrome',version:'1'},os:{name:'Android',version:'1'}}}},
                   87328(m){m.exports={xl:()=>false}},17453(m){m.exports={sD:()=>({stringVariation:(n,v)=>v})}},
                   91060(m){m.exports={OW:{fromJSON:v=>v}}},
-                  18278(m){m.exports={WebStreamFilter:class{isAvailableStream(){return true}isAvailableManifest(){return true}}}},
-                  29067(m){m.exports={WebManifestComparator:class{}}},
-                  43306(m){m.exports={STREAMING_TECHNOLOGY_MAPPING:{dash:'dash'},DRM_SYSTEMID_MAPPING:{custom:'custom'},isRawKeyStream:()=>false}},
-                  87(m){m.exports={DOMAINS:{}}},45808(m){m.exports={PlaybackResourceAdInsertionMode:{AD_INSERTION_MODE_NONE:0}}},
-                  32025(m){m.exports={getManifestQuery:()=>[]}},
-                  65364(m){m.exports={createMediaURL:v=>v.playbackURL+'?t='+v.query.t}},
-                  73418(m){m.exports={createConfiguration:()=>({keySystemId:'fixture',licenseUrl:'https://license.p-c3-e.abema-tv.com/abematv-dash?t=FIXTURE_MEDIA&ct=program&cid=$id'})}},
-                  75284(m){m.exports={CUSTOM_KEY_SYSTEM_ID:'fixture'}}
+                  55886(m){m.exports={WebStreamFilter:class{isAvailableStream(){return true}isAvailableManifest(){return true}}}},
+                  88099(m){m.exports={WebManifestComparator:class{}}},
+                  85682(m){m.exports={STREAMING_TECHNOLOGY_MAPPING:{dash:'dash'},DRM_SYSTEMID_MAPPING:{custom:'custom'},isRawKeyStream:()=>false}},
+                  69823(m){m.exports={DOMAINS:{}}},31496(m){m.exports={PlaybackResourceAdInsertionMode:{AD_INSERTION_MODE_NONE:0}}},
+                  16385(m){m.exports={getManifestQuery:()=>[]}},
+                  53580(m){m.exports={createMediaURL:v=>v.playbackURL+'?t='+v.query.t}},
+                  96482(m){m.exports={createConfiguration:()=>({keySystemId:'fixture',licenseUrl:'https://license.p-c3-e.abema-tv.com/abematv-dash?t=FIXTURE_MEDIA&ct=program&cid=$id'})}},
+                  18876(m){m.exports={CUSTOM_KEY_SYSTEM_ID:'fixture'}}
                 }]);
-                window.__LOADABLE_LOADED_CHUNKS__.push([[2],{17046(m){m.exports={PlaybackResourceGateway:class{
+                window.__LOADABLE_LOADED_CHUNKS__.push([[2],{55902(m){m.exports={PlaybackResourceGateway:class{
                   async fetchAvailableStreams(){await fetch('https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/FIXTURE_ARIN');
                     return [{streamingTechnology:'dash',drm:'custom',isRawKey:false,manifestChain:[{url:'https://ds-vod-abematv.akamaized.net/program/$id/manifest.mpd',adInsertion:{mode:0}}]}]}
                 }}}}]);

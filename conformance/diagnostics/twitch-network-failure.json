@@ -1,0 +1,55 @@
+{
+  "function": "twitch_network_failure",
+  "description": "The network failure a transport failure is (#1699, Android's deviceNetworkFailure).",
+  "cases": [
+    {
+      "name": "dns",
+      "input": {
+        "transport": "dns"
+      },
+      "expected": "dns"
+    },
+    {
+      "name": "connect",
+      "input": {
+        "transport": "connect"
+      },
+      "expected": "connection"
+    },
+    {
+      "name": "timeout",
+      "input": {
+        "transport": "timeout"
+      },
+      "expected": "timeout"
+    },
+    {
+      "name": "tls",
+      "input": {
+        "transport": "tls"
+      },
+      "expected": "tls"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "transport": "cancelled"
+      },
+      "expected": "interrupted"
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "transport": "unknown"
+      },
+      "expected": "io"
+    },
+    {
+      "name": "none",
+      "input": {
+        "transport": null
+      },
+      "expected": "io"
+    }
+  ]
+}

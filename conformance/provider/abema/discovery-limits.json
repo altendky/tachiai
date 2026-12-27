@@ -21,7 +21,9 @@
           "timeshift",
           "scheduled"
         ],
-        "searchProjectionBytes": 65536
+        "searchPage": 20,
+        "searchProjectionBytes": 65536,
+        "searchSummaryRows": 8
       }
     }
   ]

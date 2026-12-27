@@ -1,0 +1,235 @@
+{
+  "function": "abema_helper_failure_input",
+  "description": "The evidence of an ABEMA page's own report of its preparation: Android's CachedPrototypeAbemaSession.pollMetadata and the Apple app's episodes.",
+  "cases": [
+    {
+      "name": "its time ran out",
+      "input": {
+        "phase": "MEDIA_TOKEN",
+        "httpStatus": 0,
+        "failure": "TIMER_EXPIRED",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": true,
+        "cancelled": false,
+        "request": null,
+        "refusal": {
+          "kind": "phase",
+          "phase": "MEDIA_TOKEN"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "its time ran out after an answer",
+      "input": {
+        "phase": "SOURCE",
+        "httpStatus": 200,
+        "failure": "TIMER_EXPIRED",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": true,
+        "cancelled": false,
+        "request": {
+          "kind": "answered",
+          "httpStatus": 200
+        },
+        "refusal": {
+          "kind": "phase",
+          "phase": "SOURCE"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "its owner cancelled it",
+      "input": {
+        "phase": "GUEST",
+        "httpStatus": 0,
+        "failure": "OWNED_CANCELLED",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": true,
+        "request": null,
+        "refusal": {
+          "kind": "phase",
+          "phase": "GUEST"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "a request without an answer",
+      "input": {
+        "phase": "GUEST",
+        "httpStatus": 0,
+        "failure": "FETCH_REJECTED_BEFORE_HTTP",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": false,
+        "request": {
+          "kind": "noAnswer"
+        },
+        "refusal": {
+          "kind": "phase",
+          "phase": "GUEST"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "a refused request",
+      "input": {
+        "phase": "CONTENT",
+        "httpStatus": 403,
+        "failure": "HTTP_REFUSED",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": false,
+        "request": {
+          "kind": "answered",
+          "httpStatus": 403
+        },
+        "refusal": {
+          "kind": "phase",
+          "phase": "CONTENT"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "an answer that was not usable",
+      "input": {
+        "phase": "CONTENT",
+        "httpStatus": 200,
+        "failure": "RESPONSE_VALIDATION_REFUSED",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": false,
+        "request": {
+          "kind": "answered",
+          "httpStatus": 200
+        },
+        "refusal": {
+          "kind": "phase",
+          "phase": "CONTENT"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "the provider's refusal",
+      "input": {
+        "phase": "REPLAY_FREE",
+        "httpStatus": 200,
+        "failure": "UNKNOWN",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": false,
+        "request": {
+          "kind": "answered",
+          "httpStatus": 200
+        },
+        "refusal": {
+          "kind": "phase",
+          "phase": "REPLAY_FREE"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "a slot not started",
+      "input": {
+        "phase": "SLOT_NOT_STARTED",
+        "httpStatus": 200,
+        "failure": "UNKNOWN",
+        "startAtEpochSeconds": 1800000600
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": false,
+        "request": {
+          "kind": "answered",
+          "httpStatus": 200
+        },
+        "refusal": {
+          "kind": "phase",
+          "phase": "SLOT_NOT_STARTED"
+        },
+        "scheduledStartEpochMs": 1800000600000
+      }
+    },
+    {
+      "name": "nothing went wrong",
+      "input": {
+        "phase": "READY",
+        "httpStatus": 200,
+        "failure": "NONE",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": false,
+        "request": {
+          "kind": "answered",
+          "httpStatus": 200
+        },
+        "refusal": {
+          "kind": "phase",
+          "phase": "READY"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "nothing was asked",
+      "input": {
+        "phase": "MODULES",
+        "httpStatus": 0,
+        "failure": "NONE",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": false,
+        "request": null,
+        "refusal": {
+          "kind": "phase",
+          "phase": "MODULES"
+        },
+        "scheduledStartEpochMs": null
+      }
+    },
+    {
+      "name": "a word this core does not know",
+      "input": {
+        "phase": "MODULES",
+        "httpStatus": 0,
+        "failure": "OTHER",
+        "startAtEpochSeconds": null
+      },
+      "expected": {
+        "timedOut": false,
+        "cancelled": false,
+        "request": null,
+        "refusal": {
+          "kind": "phase",
+          "phase": "MODULES"
+        },
+        "scheduledStartEpochMs": null
+      }
+    }
+  ]
+}

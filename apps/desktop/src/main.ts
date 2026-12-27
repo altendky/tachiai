@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerSaveBlocker, protocol, safeStorage, session, shell, systemPreferences, type Session, type WebContents } from 'electron';
 import { AbemaAccounts } from './abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-ipc.js';
+import { AbemaPlaybackAccounts } from './abema-playback-account.js';
+import { installAbemaPlaybackIpc } from './abema-playback-ipc.js';
 import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
 import { AbemaRenewalLedgerStore } from './abema-renewal-ledger.js';
@@ -16,6 +18,7 @@ import type { DesktopStartupFailure, Text } from '../../../build/core/node/tachi
 import { coreDirectory, loadCore, loadModel, useModelDirectory, type TachiaiCore, type TachiaiModel } from './core.js';
 import { DIAGNOSTIC_LOG_DIRECTORY, DiagnosticLog, installDiagnosticIpc } from './diagnostic-log.js';
 import { inspectionPort } from './inspection.js';
+import { electronJsaNamesFetch, JsaNamesStorage, JsaNamesUpdates } from './jsa-names.js';
 import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
 import { PairOffsetStore } from './pair-offset-store.js';
@@ -24,6 +27,12 @@ import { ReplayPositionStore } from './replay-position-store.js';
 import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.js';
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
+import { SignInSettingsStore } from './sign-in-settings-store.js';
+import { SignInTranslations } from './sign-in-page-translation.js';
+import { TextEngine } from './text-engine.js';
+import { TextRecognition } from './text-recognition.js';
+import { electronModelFetch, installTranslationIpc, TRANSLATION_GLOSSARY_CHANGED } from './translation-ipc.js';
+import { TranslationModels } from './translation-models.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
 import { installRecoveryIpc } from './recovery-ipc.js';
@@ -62,6 +71,28 @@ const routePaths = {
     join(here, '..', 'build', 'native', nativeTarget ?? 'none')),
   dispatcher: routeBinary('route-dispatcher', process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER),
 };
+// The text engine process (#950), which scripts/build-desktop-text-engine.sh
+// writes for the build's target; bundled with a packaged app.
+const textEngineName = process.platform === 'win32' ? 'tachiai-text-engine.exe' : 'tachiai-text-engine';
+const textEnginePath = () => app.isPackaged ? join(process.resourcesPath, textEngineName)
+  : development && process.env.TACHIAI_DESKTOP_TEXT_ENGINE ? resolve(process.env.TACHIAI_DESKTOP_TEXT_ENGINE)
+    : nativeTarget ? join(here, '..', 'build', 'text-engine', nativeTarget, textEngineName) : undefined;
+// The translator's models are a cache, outside roaming profiles and backups
+// and apart from the profile: Linux's XDG cache, macOS's Caches (which Time
+// Machine skips) and Windows's local, unroamed AppData. Unpackaged runs keep
+// them in their profile, or where a test names.
+const modelCache = () => !app.isPackaged
+  ? development && process.env.TACHIAI_DESKTOP_MODEL_CACHE ? resolve(process.env.TACHIAI_DESKTOP_MODEL_CACHE) : join(app.getPath('userData'), 'model-cache')
+  : join(process.platform === 'win32' ? process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local')
+    : process.platform === 'darwin' ? join(app.getPath('home'), 'Library', 'Caches')
+      : process.env.XDG_CACHE_HOME?.startsWith('/') ? process.env.XDG_CACHE_HOME : join(app.getPath('home'), '.cache'), app.getName());
+// Models are fetched from Mozilla (and the text recognizer's from
+// ModelScope) only by packaged builds, or by an unpackaged run that asks, so
+// tests never reach them.
+const modelFetch = app.isPackaged || process.env.TACHIAI_DESKTOP_MODEL_FETCH === '1';
+// The JSA names list is checked only by packaged builds, or by an unpackaged
+// run that asks, so tests never reach the JSA (#1906).
+const jsaNamesFetch = app.isPackaged || process.env.TACHIAI_DESKTOP_JSA_NAMES_FETCH === '1';
 // Routing tests only: provider hosts under .test, and loopback through the
 // dispatcher, so a fixture can observe direct connections.
 const routeFixture = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE === '1';
@@ -119,8 +150,11 @@ const windowsShown = new WeakMap<WebContents, WindowShown>();
 // policy instead of the app's.
 let approvals: AbemaApprovalBrowsers | undefined;
 let accounts: AbemaAccounts | undefined;
+let playbackAccounts: AbemaPlaybackAccounts | undefined;
+// The JSA names list's checks while the app window is shown (#1906).
+let jsaNames: JsaNamesUpdates | undefined;
 // Ends every ABEMA sign-in and closes its window, so it never outlives the app.
-const closeAccounts = () => { accounts?.close(); approvals?.close(); };
+const closeAccounts = () => { playbackAccounts?.close(); accounts?.close(); approvals?.close(); };
 
 // Linux takes the window icon from the desktop entry when there is one; an
 // AppImage run without one would otherwise show Electron's (#878). The ABEMA
@@ -175,14 +209,18 @@ function createWindow(target: Session, title: string): BrowserWindow {
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
   appWindows.add(contents);
-  const shown = new WindowShown(window, value => { if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, value); },
-    process.platform === 'darwin' ? macAppHidden : undefined);
+  const shown = new WindowShown(window, value => {
+    // As Android checks the JSA names list while resumed and the iPhone while not in the background.
+    if (value) jsaNames?.resume(); else jsaNames?.pause();
+    if (!contents.isDestroyed()) contents.send(WINDOW_CHANNELS.changed, value);
+  }, process.platform === 'darwin' ? macAppHidden : undefined);
   windowsShown.set(contents, shown);
+  if (shown.shown()) jsaNames?.resume();
   // The default menu's DevTools shortcut, kept for unpackaged runs (app-menu.ts).
   if (development) contents.on('before-input-event', (event, input) => {
     if (devToolsShortcut(input, process.platform)) { event.preventDefault(); contents.toggleDevTools(); }
   });
-  contents.once('destroyed', () => { shown.close(); appWindows.delete(contents); if (appWindows.size === 0) closeAccounts(); });
+  contents.once('destroyed', () => { shown.close(); appWindows.delete(contents); if (appWindows.size === 0) { closeAccounts(); jsaNames?.pause(); } });
   void window.loadURL(APP_ENTRY);
   return window;
 }
@@ -270,21 +308,52 @@ if (!app.requestSingleInstanceLock()) {
       if (now !== current) { current = now; routesChanged(); }
     });
     installRouteIpc(ipcMain, appWindows, store, routes, core, () => model ??= loadModel(coreDirectory(app.isPackaged)));
-    approvals = new AbemaApprovalBrowsers(routes, core, development, windowIcon());
-    const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption, loadModel, () => core);
+    // Translation of provider text (#950): made on the page's first request,
+    // which comes only once a Translate switch is on, or on a sign-in page's
+    // Translate checkbox (#1936), which also reads text in the page.
+    let models: TranslationModels | undefined;
+    let recognition: TextRecognition | undefined;
+    const textEngine = new TextEngine(textEnginePath, () => { models?.engineEnded(); recognition?.engineEnded(); });
+    const modelSession = session.fromPartition('tachiai-translation-models', { cache: false });
+    hardenSession(modelSession, core);
+    const fetchModel = modelFetch ? electronModelFetch(options => net.request(options), modelSession, core.translationModelLimits().userAgent) : () => Promise.reject(Error('unavailable'));
+    const translationModels = () => !textEngine.available ? undefined : models ??= new TranslationModels(core, modelCache(), fetchModel, textEngine);
+    const signInTranslations = new SignInTranslations({
+      core, model: () => model ??= loadModel(coreDirectory(app.isPackaged)),
+      store: new SignInSettingsStore(app.getPath('userData'), () => model ??= loadModel(coreDirectory(app.isPackaged))),
+      models: translationModels,
+      recognize: frame => (recognition ??= new TextRecognition(core, modelCache(), fetchModel, textEngine)).recognize(frame, true),
+      unload: () => { void recognition?.unload().catch(() => {}); },
+      locale: () => app.getLocale(),
+      log: development ? line => { process.stderr.write(`${line}\n`); } : undefined,
+    });
+    approvals = new AbemaApprovalBrowsers(routes, core, development, windowIcon(), signInTranslations);
+    // Each store loads the packaged model, as routes and Twitch do (#1918).
+    const packagedModel = () => model ??= loadModel(coreDirectory(app.isPackaged));
+    const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption, packagedModel, () => core);
     // ABEMA renewal's plans are kept with the same encryption.
     accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
     }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core),
       diagnostic: (tag, fields) => diagnostics.record(tag, fields) });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
+    // Playback with the saved account (#1856): its requests go over ABEMA's
+    // route as the account's checks do; the bearer stays here.
+    const owned = accounts, browsers = approvals;
+    playbackAccounts = new AbemaPlaybackAccounts({
+      read: instanceId => owned.saved(instanceId),
+      follows: (instanceId, held, saved) => owned.follows(instanceId, held, saved),
+      readiness: (instanceId, deadline, current, renewing) => owned.readiness(instanceId, deadline, current, renewing),
+      request: (instanceId, url, bearer, signal, response) => browsers.request(instanceId, url, bearer, signal, response),
+    }, core, (tag, fields) => diagnostics.record(tag, fields));
+    installAbemaPlaybackIpc(ipcMain, appWindows, playbackAccounts);
     installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption,
       () => model ??= loadModel(coreDirectory(app.isPackaged))));
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).
     const started = accounts;
     void accountStore.list().then(ids => started.start(ids)).catch(() => {});
-    installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption));
-    installReplayPositionIpc(ipcMain, appWindows, new ReplayPositionStore(app.getPath('userData'), encryption));
+    installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption, packagedModel));
+    installReplayPositionIpc(ipcMain, appWindows, new ReplayPositionStore(app.getPath('userData'), encryption, packagedModel));
     // Through the app session, so ABEMA's route and request guard apply.
     const runtimePins = abemaRuntimePins(core);
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
@@ -298,6 +367,17 @@ if (!app.requestSingleInstanceLock()) {
     installWindowIpc(ipcMain, appWindows, contents => windowsShown.get(contents)?.shown() ?? true);
     installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
     installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
+    // The sumo glossary's JSA names lists (#1906), checked over a session of
+    // their own like the models; the page reads them when told they changed.
+    if (jsaNamesFetch) {
+      const jsaNamesSession = session.fromPartition('tachiai-jsa-names', { cache: false });
+      hardenSession(jsaNamesSession, core);
+      jsaNames = new JsaNamesUpdates(core, new JsaNamesStorage(core, join(modelCache(), 'jsa-names')),
+        electronJsaNamesFetch(options => net.request(options), jsaNamesSession, core.jsaNamesUpdateLimits()), () => {
+          for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(TRANSLATION_GLOSSARY_CHANGED);
+        }, development ? line => { process.stderr.write(`${line}\n`); } : undefined);
+    }
+    installTranslationIpc(ipcMain, appWindows, translationModels, () => jsaNames?.lists ?? [], settings => signInTranslations.textSettings(settings));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     requestFailed = (url, error) => routes.observeError(url, error);
     // Only the dispatcher's own proxy challenge is answered (credentials()),
@@ -312,6 +392,8 @@ if (!app.requestSingleInstanceLock()) {
     let stopping = false;
     app.on('will-quit', event => {
       closeAccounts();
+      jsaNames?.pause();
+      textEngine.stop();
       if (stopping || !routes.active) return;
       stopping = true; event.preventDefault();
       // A stop that never finishes (route cleanup unconfirmed) must not keep
@@ -320,7 +402,7 @@ if (!app.requestSingleInstanceLock()) {
       const timeout = new Promise<void>(resolve => setTimeout(resolve, core.cleanupRecoveryPolicy().timeoutMs));
       void Promise.race([routes.stopAll(), timeout]).finally(() => app.quit());
     });
-    process.on('exit', () => routes.killAll());
+    process.on('exit', () => { routes.killAll(); textEngine.stop(); });
     // The dispatcher is the session's proxy before a page loads, and every
     // provider is refused until the page reports its routes.
     await routes.open();

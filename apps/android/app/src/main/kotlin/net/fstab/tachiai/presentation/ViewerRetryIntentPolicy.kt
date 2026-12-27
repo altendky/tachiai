@@ -13,7 +13,8 @@ internal data class ViewerRetryIntentDecision(val restoreOffset: Boolean, val sk
 // playback controller.
 internal class ViewerRetryIntentPolicy {
     private var state: ViewerRetryIntentState? = null
-    private fun apply(event: ViewerRetryIntentEvent): ViewerRetryIntentOutcome =
+    // An event the pair offset run returns (#1557).
+    fun apply(event: ViewerRetryIntentEvent): ViewerRetryIntentOutcome =
         viewerRetryIntentApply(state, listOf(event)).also { state = it.state }.outcomes.single()
 
     fun backToLiveDispatched() { apply(ViewerRetryIntentEvent.BackToLiveDispatched) }

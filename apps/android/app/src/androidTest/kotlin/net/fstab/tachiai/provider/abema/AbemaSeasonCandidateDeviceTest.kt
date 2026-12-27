@@ -370,7 +370,7 @@ class AbemaSeasonCandidateDeviceTest {
         if (observation == Observation.SLOT_SHAPE) {
             val entry = value?.entry
             val success = value?.category == "EXACT_SLOT_METADATA" && entry != null &&
-                entry.resource == AbemaSlotRequest(SLOT_CHANNEL, SLOT_ID).resource && safeAbemaSeriesText(entry.title, 160) &&
+                entry.resource == AbemaSlotRequest(SLOT_CHANNEL, SLOT_ID).resource && safeAbemaSeriesText(entry.title) &&
                 entry.availability == CatalogAvailability.UNKNOWN && entry.scheduledStartEpochMs == null
             val shapes = environment.slotShapes.getAndSet(null).takeIf { cleanupConfirmed && unchanged && current && success }
             val outcome = when {
@@ -713,7 +713,7 @@ class AbemaSeasonCandidateDeviceTest {
         private fun validSeriesCandidatePage(page: AbemaSeriesPage) = page.seriesId == SERIES && page.groups != null &&
             page.entries.size <= 20 && page.entries.map { it.resource }.distinct().size == page.entries.size && page.entries.all {
                 (it.resource.kind == "episode" && it.resource.intent == CatalogIntent.VIDEO && validAbemaSeriesId(it.resource.identity) ||
-                    AbemaSlotRequest.from(it.resource) != null) && safeAbemaSeriesText(it.title, 160) &&
+                    AbemaSlotRequest.from(it.resource) != null) && safeAbemaSeriesText(it.title) &&
                     it.availability == CatalogAvailability.UNKNOWN && it.scheduledStartEpochMs == null
             }
         // The season the content list itself names for this series, if any.

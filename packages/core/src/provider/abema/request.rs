@@ -55,7 +55,7 @@ const DEVICE_TOKEN: &str = "https://abema.tv/api/auth/oauth/device/token";
 const MEDIA_TOKEN: &str = "https://api.p-c3-e.abema-tv.com/v1/media/token";
 /// The provider web app version the media token names, kept equal to
 /// `providers/abema/bundles.json` by `scripts/abema-bundle-manifest.py`.
-pub(super) const APP_VERSION: &str = "v26.1126.0";
+pub(super) const APP_VERSION: &str = "v26.1210.0";
 /// The longest profile user ID, language tag and encoded time zone.
 const PROFILE_ID: usize = 256;
 const LANGUAGE: usize = 35;
@@ -163,7 +163,7 @@ fn valid_arin(value: &str) -> bool {
 }
 
 /// Android's `validAbemaViewingTypes`.
-fn valid_viewing_types(types: &[i32]) -> bool {
+pub(super) fn valid_viewing_types(types: &[i32]) -> bool {
     (1..=4).contains(&types.len())
         && types.iter().all(|kind| (1..=99).contains(kind))
         && types

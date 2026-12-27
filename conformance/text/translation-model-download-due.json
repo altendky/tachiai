@@ -1,0 +1,51 @@
+{
+  "function": "translation_model_download_due",
+  "description": "Whether the host may fetch the model list or a model file (#1751): only while a translation switch is on (#643), and five minutes after a failure at the earliest.",
+  "cases": [
+    {
+      "name": "on, never failed",
+      "input": {
+        "enabled": true,
+        "failedAtMs": null,
+        "nowMs": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "off",
+      "input": {
+        "enabled": false,
+        "failedAtMs": null,
+        "nowMs": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "on, failed 299999 ms ago",
+      "input": {
+        "enabled": true,
+        "failedAtMs": 1000000,
+        "nowMs": 1299999
+      },
+      "expected": false
+    },
+    {
+      "name": "on, failed 300000 ms ago",
+      "input": {
+        "enabled": true,
+        "failedAtMs": 1000000,
+        "nowMs": 1300000
+      },
+      "expected": true
+    },
+    {
+      "name": "off, failed long ago",
+      "input": {
+        "enabled": false,
+        "failedAtMs": 0,
+        "nowMs": 9000000
+      },
+      "expected": false
+    }
+  ]
+}

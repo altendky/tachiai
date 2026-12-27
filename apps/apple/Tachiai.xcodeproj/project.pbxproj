@@ -7,18 +7,36 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		7D52CA01ED4FFCA873ED644E /* TachiaiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472F936563973CFF2268D429 /* TachiaiApp.swift */; };
-		93ADE2511167A9596314159F /* TachiaiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472F936563973CFF2268D429 /* TachiaiApp.swift */; };
-		199CC72030B4B611DBF0FEC1 /* TachiaiUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */; };
-		34FCE45516A1340EC11CB0EB /* TachiaiUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */; };
-		2FA5A7D5E7B412101CAFC1D5 /* TachiaiCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5676A34361F44ACBF7E3A48 /* TachiaiCore.swift */; };
-		7E285DDE8BFFBBC56D5CAFD0 /* TachiaiModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44879C9823D9FAB21329E61 /* TachiaiModel.swift */; };
-		A7F0F79F7CA33A7B53FEA12A /* TachiaiCoreFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BAEE702A6BD5D154C2AB9B01 /* TachiaiCoreFFI.xcframework */; };
-		536255AF5D19B3026DACCDF9 /* TachiaiCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5676A34361F44ACBF7E3A48 /* TachiaiCore.swift */; };
-		22D144F3627EFF83E0B70205 /* TachiaiModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44879C9823D9FAB21329E61 /* TachiaiModel.swift */; };
-		00F55E72AA41605B19E94048 /* TachiaiCoreFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BAEE702A6BD5D154C2AB9B01 /* TachiaiCoreFFI.xcframework */; };
+		DC0CC888FD738DFB42EFD0A0 /* TachiaiCore in Frameworks */ = {isa = PBXBuildFile; productRef = 61DC5DF4C96F47F52C8DC4B1 /* TachiaiCore */; };
+		E456071D66F44AB38A938EE4 /* TachiaiHost in Frameworks */ = {isa = PBXBuildFile; productRef = 60F84A962B5CB43078D50777 /* TachiaiHost */; };
+		1ECE4C5353B1F0486994AFE9 /* TachiaiCore in Frameworks */ = {isa = PBXBuildFile; productRef = 478845E54CC07FE88DF04E0A /* TachiaiCore */; };
+		9F9A62675D5AE1CDC4BB96EB /* TachiaiHost in Frameworks */ = {isa = PBXBuildFile; productRef = D931F81F0E5B100D7910DFDC /* TachiaiHost */; };
 		80204EAC3CEBD66BFB921A6A /* tachiai-core-licenses in Resources */ = {isa = PBXBuildFile; fileRef = A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */; };
 		D66C2900D2E110F64F53D3E9 /* tachiai-core-licenses in Resources */ = {isa = PBXBuildFile; fileRef = A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */; };
+		7A1C5E0940D3B82F96E4A701 /* TachiaiCore in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C5E0940D3B82F96E4A702 /* TachiaiCore */; };
+		7A1C5E0940D3B82F96E4A703 /* TachiaiHost in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C5E0940D3B82F96E4A704 /* TachiaiHost */; };
+		7A1C5E0940D3B82F96E4A705 /* TachiaiTextVectors in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C5E0940D3B82F96E4A706 /* TachiaiTextVectors */; };
+		7A1C5E0940D3B82F96E4A721 /* metadata-runtime.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */; };
+		7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */; };
+		7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */; };
+		7A1C5E0940D3B82F96E4B003 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; };
+		7A1C5E0940D3B82F96E4B004 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; platformFilter = ios; };
+		7A1C5E0940D3B82F96E4B005 /* routebridge-licenses in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */; };
+		1637A0B1C2D3E4F506172801 /* replay.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172802 /* replay.mp4 */; };
+		1637A0B1C2D3E4F506172803 /* live.m3u8 in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172804 /* live.m3u8 */; };
+		1637A0B1C2D3E4F506172805 /* live.mpegts in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172806 /* live.mpegts */; };
+		1751A0B1C2D3E4F506172801 /* frame-text.json in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172802 /* frame-text.json */; };
+		1751A0B1C2D3E4F506172803 /* frame-text-bout-bar.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172804 /* frame-text-bout-bar.jpg */; };
+		1751A0B1C2D3E4F506172805 /* frame-text-readings.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172806 /* frame-text-readings.jpg */; };
+		1751A0B1C2D3E4F506172807 /* frame-text-name-plate.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172808 /* frame-text-name-plate.jpg */; };
+		1751A0B1C2D3E4F506172809 /* frame-text-headline.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1751A0B1C2D3E4F506172810 /* frame-text-headline.jpg */; };
+		1841B0B1C2D3E4F506172801 /* Tachiai-iOS-Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1841B0B1C2D3E4F506172802 /* Tachiai-iOS-Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1841B0B1C2D3E4F506172810 /* TachiaiCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1841B0B1C2D3E4F506172811 /* TachiaiCore */; };
+		1841B0B1C2D3E4F506172812 /* TachiaiHost in Frameworks */ = {isa = PBXBuildFile; productRef = 1841B0B1C2D3E4F506172813 /* TachiaiHost */; };
+		1841B0B1C2D3E4F506172814 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; };
+		1841B0B1C2D3E4F506172815 /* metadata-runtime.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */; };
+		1841B0B1C2D3E4F506172816 /* metadata-runtime-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */; };
+		1841B0B1C2D3E4F506172817 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -36,27 +54,120 @@
 			remoteGlobalIDString = 1E121AE806D256DA5D096993;
 			remoteInfo = "Tachiai-tvOS";
 		};
+		1841B0B1C2D3E4F506172803 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C2761A7907358F673B44ADCA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1841B0B1C2D3E4F506172804;
+			remoteInfo = "Tachiai-iOS-Share";
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		1841B0B1C2D3E4F506172805 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1841B0B1C2D3E4F506172801 /* Tachiai-iOS-Share.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		35D604EBCF642BAFF5F89D2A /* Tachiai-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Tachiai-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		472F936563973CFF2268D429 /* TachiaiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TachiaiApp.swift; sourceTree = "<group>"; };
 		599C52230FBBB08D52D26293 /* Tachiai-tvOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Tachiai-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		EC1E7330DD6E45C68CA9B847 /* Tachiai-iOS-UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Tachiai-iOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		FA3E97F8404C3275F4AADF37 /* Tachiai-tvOS-UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Tachiai-tvOS-UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TachiaiUITests.swift; sourceTree = "<group>"; };
-		E5676A34361F44ACBF7E3A48 /* TachiaiCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TachiaiCore.swift; path = bindings/swift/TachiaiCore.swift; sourceTree = "<group>"; };
-		D44879C9823D9FAB21329E61 /* TachiaiModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TachiaiModel.swift; path = bindings/swift/TachiaiModel.swift; sourceTree = "<group>"; };
-		BAEE702A6BD5D154C2AB9B01 /* TachiaiCoreFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = TachiaiCoreFFI.xcframework; path = apple/TachiaiCoreFFI.xcframework; sourceTree = "<group>"; };
 		A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "tachiai-core-licenses"; path = "apple/licenses/tachiai-core-licenses"; sourceTree = "<group>"; };
+		7A1C5E0940D3B82F96E4A711 /* TachiaiHostTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TachiaiHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "metadata-runtime.js"; path = "../android/app/src/main/assets/abema/metadata-runtime.js"; sourceTree = SOURCE_ROOT; };
+		7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "metadata-runtime-initialize.js"; path = "../android/app/src/main/assets/abema/metadata-runtime-initialize.js"; sourceTree = SOURCE_ROOT; };
+		7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "native-bootstrap.js"; path = "../android/app/src/main/assets/abema/native-bootstrap.js"; sourceTree = SOURCE_ROOT; };
+		7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Routebridge.xcframework; sourceTree = "<group>"; };
+		7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "routebridge-licenses"; path = "licenses/routebridge-licenses"; sourceTree = "<group>"; };
+		1637A0B1C2D3E4F506172802 /* replay.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; name = replay.mp4; path = TestMedia/replay.mp4; sourceTree = "<group>"; };
+		1637A0B1C2D3E4F506172804 /* live.m3u8 */ = {isa = PBXFileReference; lastKnownFileType = text; name = live.m3u8; path = TestMedia/live.m3u8; sourceTree = "<group>"; };
+		1637A0B1C2D3E4F506172806 /* live.mpegts */ = {isa = PBXFileReference; lastKnownFileType = file; name = live.mpegts; path = TestMedia/live.mpegts; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172802 /* frame-text.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = frame-text.json; path = TestMedia/frame-text.json; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172804 /* frame-text-bout-bar.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-bout-bar.jpg; path = TestMedia/frame-text-bout-bar.jpg; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172806 /* frame-text-readings.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-readings.jpg; path = TestMedia/frame-text-readings.jpg; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172808 /* frame-text-name-plate.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-name-plate.jpg; path = TestMedia/frame-text-name-plate.jpg; sourceTree = "<group>"; };
+		1751A0B1C2D3E4F506172810 /* frame-text-headline.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = frame-text-headline.jpg; path = TestMedia/frame-text-headline.jpg; sourceTree = "<group>"; };
+		1841B0B1C2D3E4F506172802 /* Tachiai-iOS-Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Tachiai-iOS-Share.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		1841B0B1C2D3E4F506172807 /* Exceptions for "Phone" folder in "Tachiai-iOS-Share" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AbemaRenewalPage.swift,
+				Assets.xcassets,
+				BackgroundTime.swift,
+				EpisodesPage.swift,
+				FrameTextSpeedScreen.swift,
+				HiddenEntry.swift,
+				LicensesPages.swift,
+				PairStartTrialScreen.swift,
+				ProvidersPage.swift,
+				RoutesPage.swift,
+				StreamsScreen.swift,
+				ViewerParts.swift,
+				ViewerScreen.swift,
+				Viewing.swift,
+			);
+			target = 1841B0B1C2D3E4F506172804 /* Tachiai-iOS-Share */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		C22650AEF625CD09B84F6178 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		AD38731C9FBEE7D949081D28 /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		5B0D9E7A41C62F83D7A1E094 /* Phone */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				1841B0B1C2D3E4F506172807 /* Exceptions for "Phone" folder in "Tachiai-iOS-Share" target */,
+			);
+			path = Phone;
+			sourceTree = "<group>";
+		};
+		7A1C5E0940D3B82F96E4A712 /* TachiaiHostTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = TachiaiHostTests;
+			path = TachiaiHost/Tests/TachiaiHostTests;
+			sourceTree = "<group>";
+		};
+		7A1C5E0940D3B82F96E4B007 /* RouteBridge */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RouteBridge;
+			sourceTree = "<group>";
+		};
+		1841B0B1C2D3E4F506172806 /* Share */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Share;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		95931B005E1317A48BF0B873 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A7F0F79F7CA33A7B53FEA12A /* TachiaiCoreFFI.xcframework in Frameworks */,
+				DC0CC888FD738DFB42EFD0A0 /* TachiaiCore in Frameworks */,
+				E456071D66F44AB38A938EE4 /* TachiaiHost in Frameworks */,
+				7A1C5E0940D3B82F96E4B003 /* Routebridge.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -64,7 +175,29 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				00F55E72AA41605B19E94048 /* TachiaiCoreFFI.xcframework in Frameworks */,
+				1ECE4C5353B1F0486994AFE9 /* TachiaiCore in Frameworks */,
+				9F9A62675D5AE1CDC4BB96EB /* TachiaiHost in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A1C5E0940D3B82F96E4A713 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A1C5E0940D3B82F96E4A701 /* TachiaiCore in Frameworks */,
+				7A1C5E0940D3B82F96E4A703 /* TachiaiHost in Frameworks */,
+				7A1C5E0940D3B82F96E4A705 /* TachiaiTextVectors in Frameworks */,
+				7A1C5E0940D3B82F96E4B004 /* Routebridge.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1841B0B1C2D3E4F506172808 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1841B0B1C2D3E4F506172810 /* TachiaiCore in Frameworks */,
+				1841B0B1C2D3E4F506172812 /* TachiaiHost in Frameworks */,
+				1841B0B1C2D3E4F506172814 /* Routebridge.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -78,46 +211,55 @@
 				599C52230FBBB08D52D26293 /* Tachiai-tvOS.app */,
 				EC1E7330DD6E45C68CA9B847 /* Tachiai-iOS-UITests.xctest */,
 				FA3E97F8404C3275F4AADF37 /* Tachiai-tvOS-UITests.xctest */,
+				7A1C5E0940D3B82F96E4A711 /* TachiaiHostTests.xctest */,
+				1841B0B1C2D3E4F506172802 /* Tachiai-iOS-Share.appex */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		A4DEC8DED0BD4E32702288A1 /* Sources */ = {
-			isa = PBXGroup;
-			children = (
-				472F936563973CFF2268D429 /* TachiaiApp.swift */,
-			);
-			path = Sources;
 			sourceTree = "<group>";
 		};
 		DF7D5663BDFFD3B375197D19 = {
 			isa = PBXGroup;
 			children = (
-				A4DEC8DED0BD4E32702288A1 /* Sources */,
+				C22650AEF625CD09B84F6178 /* Sources */,
+				5B0D9E7A41C62F83D7A1E094 /* Phone */,
+				1841B0B1C2D3E4F506172806 /* Share */,
+				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 				C6DB1B1DC596061DE1DE693B /* Core */,
-				6722C8AC119819CF60DC9EEC /* UITests */,
+				7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */,
+				7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */,
+				7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */,
+				7A1C5E0940D3B82F96E4B006 /* Routes */,
+				AD38731C9FBEE7D949081D28 /* UITests */,
+				1637A0B1C2D3E4F506172802 /* replay.mp4 */,
+				1637A0B1C2D3E4F506172804 /* live.m3u8 */,
+				1637A0B1C2D3E4F506172806 /* live.mpegts */,
+				1751A0B1C2D3E4F506172802 /* frame-text.json */,
+				1751A0B1C2D3E4F506172804 /* frame-text-bout-bar.jpg */,
+				1751A0B1C2D3E4F506172806 /* frame-text-readings.jpg */,
+				1751A0B1C2D3E4F506172808 /* frame-text-name-plate.jpg */,
+				1751A0B1C2D3E4F506172810 /* frame-text-headline.jpg */,
+				7A1C5E0940D3B82F96E4A712 /* TachiaiHostTests */,
 				0911AA6C4707E2A8EBE2B06F /* Products */,
 			);
-			sourceTree = "<group>";
-		};
-		6722C8AC119819CF60DC9EEC /* UITests */ = {
-			isa = PBXGroup;
-			children = (
-				144126E5F125B1B96C28C4C1 /* TachiaiUITests.swift */,
-			);
-			path = UITests;
 			sourceTree = "<group>";
 		};
 		C6DB1B1DC596061DE1DE693B /* Core */ = {
 			isa = PBXGroup;
 			children = (
-				E5676A34361F44ACBF7E3A48 /* TachiaiCore.swift */,
-				D44879C9823D9FAB21329E61 /* TachiaiModel.swift */,
-				BAEE702A6BD5D154C2AB9B01 /* TachiaiCoreFFI.xcframework */,
 				A9FBDD179A3ECDDA4AB2C410 /* tachiai-core-licenses */,
 			);
 			name = Core;
 			path = ../../build/core;
+			sourceTree = "<group>";
+		};
+		7A1C5E0940D3B82F96E4B006 /* Routes */ = {
+			isa = PBXGroup;
+			children = (
+				7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */,
+				7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */,
+			);
+			name = Routes;
+			path = ../../build/routebridge/apple;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -135,8 +277,13 @@
 			);
 			dependencies = (
 			);
+			fileSystemSynchronizedGroups = (
+				C22650AEF625CD09B84F6178 /* Sources */,
+			);
 			name = "Tachiai-tvOS";
 			packageProductDependencies = (
+				478845E54CC07FE88DF04E0A /* TachiaiCore */,
+				D931F81F0E5B100D7910DFDC /* TachiaiHost */,
 			);
 			productName = "Tachiai-tvOS";
 			productReference = 599C52230FBBB08D52D26293 /* Tachiai-tvOS.app */;
@@ -149,13 +296,22 @@
 				BA48C8BCBC896AF3B2BC31F8 /* Sources */,
 				95931B005E1317A48BF0B873 /* Frameworks */,
 				67EC7B6B8280F085A1858D9B /* Resources */,
+				1841B0B1C2D3E4F506172805 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				1841B0B1C2D3E4F506172820 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C22650AEF625CD09B84F6178 /* Sources */,
+				5B0D9E7A41C62F83D7A1E094 /* Phone */,
+				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 			);
 			name = "Tachiai-iOS";
 			packageProductDependencies = (
+				61DC5DF4C96F47F52C8DC4B1 /* TachiaiCore */,
+				60F84A962B5CB43078D50777 /* TachiaiHost */,
 			);
 			productName = "Tachiai-iOS";
 			productReference = 35D604EBCF642BAFF5F89D2A /* Tachiai-iOS.app */;
@@ -171,6 +327,9 @@
 			);
 			dependencies = (
 				64753F0366C9CDC59F40F9AA /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AD38731C9FBEE7D949081D28 /* UITests */,
 			);
 			name = "Tachiai-iOS-UITests";
 			packageProductDependencies = (
@@ -190,12 +349,66 @@
 			dependencies = (
 				FF69BFC56EF3291F3A156676 /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (
+				AD38731C9FBEE7D949081D28 /* UITests */,
+			);
 			name = "Tachiai-tvOS-UITests";
 			packageProductDependencies = (
 			);
 			productName = "Tachiai-tvOS-UITests";
 			productReference = FA3E97F8404C3275F4AADF37 /* Tachiai-tvOS-UITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		7A1C5E0940D3B82F96E4A710 /* TachiaiHostTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A1C5E0940D3B82F96E4A715 /* Build configuration list for PBXNativeTarget "TachiaiHostTests" */;
+			buildPhases = (
+				7A1C5E0940D3B82F96E4A714 /* Sources */,
+				7A1C5E0940D3B82F96E4A713 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7A1C5E0940D3B82F96E4A712 /* TachiaiHostTests */,
+				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
+			);
+			name = TachiaiHostTests;
+			packageProductDependencies = (
+				7A1C5E0940D3B82F96E4A702 /* TachiaiCore */,
+				7A1C5E0940D3B82F96E4A704 /* TachiaiHost */,
+				7A1C5E0940D3B82F96E4A706 /* TachiaiTextVectors */,
+			);
+			productName = TachiaiHostTests;
+			productReference = 7A1C5E0940D3B82F96E4A711 /* TachiaiHostTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		1841B0B1C2D3E4F506172804 /* Tachiai-iOS-Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1841B0B1C2D3E4F506172819 /* Build configuration list for PBXNativeTarget "Tachiai-iOS-Share" */;
+			buildPhases = (
+				1841B0B1C2D3E4F506172818 /* Sources */,
+				1841B0B1C2D3E4F506172808 /* Frameworks */,
+				1841B0B1C2D3E4F506172809 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1841B0B1C2D3E4F506172806 /* Share */,
+				5B0D9E7A41C62F83D7A1E094 /* Phone */,
+				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
+			);
+			name = "Tachiai-iOS-Share";
+			packageProductDependencies = (
+				1841B0B1C2D3E4F506172811 /* TachiaiCore */,
+				1841B0B1C2D3E4F506172813 /* TachiaiHost */,
+			);
+			productName = "Tachiai-iOS-Share";
+			productReference = 1841B0B1C2D3E4F506172802 /* Tachiai-iOS-Share.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -223,6 +436,10 @@
 			);
 			mainGroup = DF7D5663BDFFD3B375197D19;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F7D31C965651E294B7B95C5D /* XCLocalSwiftPackageReference "../../build/core/apple/TachiaiCore" */,
+				3ED1E2C7393A3A0E953424BE /* XCLocalSwiftPackageReference "TachiaiHost" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0911AA6C4707E2A8EBE2B06F /* Products */;
 			projectDirPath = "";
@@ -232,6 +449,8 @@
 				1E121AE806D256DA5D096993 /* Tachiai-tvOS */,
 				42B6D0B98EA89002C49022CF /* Tachiai-iOS-UITests */,
 				40D59CC50207AAB36E37BEB4 /* Tachiai-tvOS-UITests */,
+				7A1C5E0940D3B82F96E4A710 /* TachiaiHostTests */,
+				1841B0B1C2D3E4F506172804 /* Tachiai-iOS-Share */,
 			);
 		};
 /* End PBXProject section */
@@ -242,6 +461,18 @@
 			buildActionMask = 2147483647;
 			files = (
 				80204EAC3CEBD66BFB921A6A /* tachiai-core-licenses in Resources */,
+				7A1C5E0940D3B82F96E4A721 /* metadata-runtime.js in Resources */,
+				7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */,
+				7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */,
+				7A1C5E0940D3B82F96E4B005 /* routebridge-licenses in Resources */,
+				1637A0B1C2D3E4F506172801 /* replay.mp4 in Resources */,
+				1637A0B1C2D3E4F506172803 /* live.m3u8 in Resources */,
+				1637A0B1C2D3E4F506172805 /* live.mpegts in Resources */,
+				1751A0B1C2D3E4F506172801 /* frame-text.json in Resources */,
+				1751A0B1C2D3E4F506172803 /* frame-text-bout-bar.jpg in Resources */,
+				1751A0B1C2D3E4F506172805 /* frame-text-readings.jpg in Resources */,
+				1751A0B1C2D3E4F506172807 /* frame-text-name-plate.jpg in Resources */,
+				1751A0B1C2D3E4F506172809 /* frame-text-headline.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -253,6 +484,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1841B0B1C2D3E4F506172809 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1841B0B1C2D3E4F506172815 /* metadata-runtime.js in Resources */,
+				1841B0B1C2D3E4F506172816 /* metadata-runtime-initialize.js in Resources */,
+				1841B0B1C2D3E4F506172817 /* native-bootstrap.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -260,9 +501,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				93ADE2511167A9596314159F /* TachiaiApp.swift in Sources */,
-				2FA5A7D5E7B412101CAFC1D5 /* TachiaiCore.swift in Sources */,
-				7E285DDE8BFFBBC56D5CAFD0 /* TachiaiModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -270,9 +508,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				7D52CA01ED4FFCA873ED644E /* TachiaiApp.swift in Sources */,
-				536255AF5D19B3026DACCDF9 /* TachiaiCore.swift in Sources */,
-				22D144F3627EFF83E0B70205 /* TachiaiModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -280,7 +515,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				199CC72030B4B611DBF0FEC1 /* TachiaiUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -288,7 +522,20 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				34FCE45516A1340EC11CB0EB /* TachiaiUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A1C5E0940D3B82F96E4A714 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1841B0B1C2D3E4F506172818 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -304,6 +551,11 @@
 			isa = PBXTargetDependency;
 			target = 1E121AE806D256DA5D096993 /* Tachiai-tvOS */;
 			targetProxy = 150D59E63CD5C0E4E21614E4 /* PBXContainerItemProxy */;
+		};
+		1841B0B1C2D3E4F506172820 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1841B0B1C2D3E4F506172804 /* Tachiai-iOS-Share */;
+			targetProxy = 1841B0B1C2D3E4F506172803 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -371,11 +623,23 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				EXCLUDED_SOURCE_FILE_NAMES = "live.m3u8 live.mpegts replay.mp4 frame-text.json frame-text-bout-bar.jpg frame-text-readings.jpg frame-text-name-plate.jpg frame-text-headline.jpg";
+				INFOPLIST_FILE = "Phone-Info.plist";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios;
 				SDKROOT = iphoneos;
@@ -388,11 +652,22 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = "Phone-Info.plist";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios;
 				SDKROOT = iphoneos;
@@ -561,6 +836,112 @@
 			};
 			name = Release;
 		};
+		7A1C5E0940D3B82F96E4A716 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				"OTHER_LDFLAGS[sdk=iphone*]" = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.hosttests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2,3";
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Debug;
+		};
+		7A1C5E0940D3B82F96E4A717 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				"OTHER_LDFLAGS[sdk=iphone*]" = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.hosttests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2,3";
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Release;
+		};
+		1841B0B1C2D3E4F506172821 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = "Share-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Add to Tachiai";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios.share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SHARE_EXTENSION";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1841B0B1C2D3E4F506172822 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = "Share-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Add to Tachiai";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lresolv",
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Security,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = net.fstab.tachiai.ios.share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SHARE_EXTENSION";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -609,7 +990,75 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		7A1C5E0940D3B82F96E4A715 /* Build configuration list for PBXNativeTarget "TachiaiHostTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A1C5E0940D3B82F96E4A716 /* Debug */,
+				7A1C5E0940D3B82F96E4A717 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1841B0B1C2D3E4F506172819 /* Build configuration list for PBXNativeTarget "Tachiai-iOS-Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1841B0B1C2D3E4F506172821 /* Debug */,
+				1841B0B1C2D3E4F506172822 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		F7D31C965651E294B7B95C5D /* XCLocalSwiftPackageReference "../../build/core/apple/TachiaiCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../build/core/apple/TachiaiCore";
+		};
+		3ED1E2C7393A3A0E953424BE /* XCLocalSwiftPackageReference "TachiaiHost" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = TachiaiHost;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		61DC5DF4C96F47F52C8DC4B1 /* TachiaiCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiCore;
+		};
+		60F84A962B5CB43078D50777 /* TachiaiHost */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiHost;
+		};
+		478845E54CC07FE88DF04E0A /* TachiaiCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiCore;
+		};
+		D931F81F0E5B100D7910DFDC /* TachiaiHost */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiHost;
+		};
+		7A1C5E0940D3B82F96E4A702 /* TachiaiCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiCore;
+		};
+		7A1C5E0940D3B82F96E4A704 /* TachiaiHost */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiHost;
+		};
+		7A1C5E0940D3B82F96E4A706 /* TachiaiTextVectors */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiTextVectors;
+		};
+		1841B0B1C2D3E4F506172811 /* TachiaiCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiCore;
+		};
+		1841B0B1C2D3E4F506172813 /* TachiaiHost */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TachiaiHost;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = C2761A7907358F673B44ADCA /* Project object */;
 }

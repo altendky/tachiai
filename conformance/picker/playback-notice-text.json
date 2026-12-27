@@ -371,6 +371,23 @@
           }
         ]
       }
+    },
+    {
+      "name": "recoveryDetailsClosing names its code",
+      "input": {
+        "notice": {
+          "kind": "recoveryDetailsClosing",
+          "code": "PLAYBACK_CLEANUP"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ignore dismisses this dialog; playback stays blocked. Restart closes Tachiai; open it again to return to the main menu. Your saved setup and picker choices are kept.\n\nRecovery category: PLAYBACK_CLEANUP."
+          }
+        ]
+      }
     }
   ]
 }

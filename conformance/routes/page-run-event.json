@@ -250,7 +250,9 @@
         },
         "waiting": false,
         "retryable": true,
-        "live": true
+        "live": true,
+        "playerFailure": null,
+        "periodBoundaryAgeMs": null
       }
     },
     {
@@ -272,7 +274,9 @@
         },
         "waiting": true,
         "retryable": false,
-        "live": false
+        "live": false,
+        "playerFailure": null,
+        "periodBoundaryAgeMs": null
       }
     },
     {
@@ -314,6 +318,147 @@
       "name": "failed with the former playedAgoMs",
       "input": {
         "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"networkFailed\",\"httpStatus\":null,\"player\":null,\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playedAgoMs\":null}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with the player's failure record and a period boundary (#722)",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playerFailure\":{\"category\":\"ioUnspecified\",\"sourceError\":true,\"manifestStale\":false},\"periodBoundaryAgeMs\":1500}"
+      },
+      "expected": {
+        "kind": "feedFailed",
+        "feed": 0,
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {
+            "category": "ioUnspecified",
+            "code": null
+          },
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "waiting": false,
+        "retryable": true,
+        "live": true,
+        "playerFailure": {
+          "category": "ioUnspecified",
+          "sourceError": true,
+          "manifestStale": false
+        },
+        "periodBoundaryAgeMs": 1500
+      }
+    },
+    {
+      "name": "failed with neither piece of player evidence known",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playerFailure\":null,\"periodBoundaryAgeMs\":null}"
+      },
+      "expected": {
+        "kind": "feedFailed",
+        "feed": 0,
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {
+            "category": "ioUnspecified",
+            "code": null
+          },
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "waiting": false,
+        "retryable": true,
+        "live": true,
+        "playerFailure": null,
+        "periodBoundaryAgeMs": null
+      }
+    },
+    {
+      "name": "failed naming the player failure's category without evidence",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": {
+        "kind": "feedFailed",
+        "feed": 0,
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {
+            "category": "ioUnspecified",
+            "code": null
+          },
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "waiting": false,
+        "retryable": true,
+        "live": true,
+        "playerFailure": null,
+        "periodBoundaryAgeMs": null
+      }
+    },
+    {
+      "name": "failed naming a player code",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":2000},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed naming an unknown player category",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"nope\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with the player's record but no period boundary key",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playerFailure\":{\"category\":\"ioUnspecified\",\"sourceError\":true,\"manifestStale\":false}}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with a period boundary but no player record key",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"periodBoundaryAgeMs\":0}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with a negative period boundary age",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playerFailure\":{\"category\":\"ioUnspecified\",\"sourceError\":true,\"manifestStale\":false},\"periodBoundaryAgeMs\":-1}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with a fractional period boundary age",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playerFailure\":{\"category\":\"ioUnspecified\",\"sourceError\":true,\"manifestStale\":false},\"periodBoundaryAgeMs\":1.5}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with an extra player record key",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playerFailure\":{\"category\":\"ioUnspecified\",\"sourceError\":true,\"manifestStale\":false,\"code\":2000},\"periodBoundaryAgeMs\":0}"
+      },
+      "expected": null
+    },
+    {
+      "name": "failed with a player record flag that is not a boolean",
+      "input": {
+        "text": "{\"kind\":\"feedFailed\",\"feed\":0,\"failure\":{\"reason\":\"playerFailed\",\"httpStatus\":null,\"player\":{\"category\":\"ioUnspecified\",\"code\":null},\"transientPreparation\":false,\"scheduledStartEpochMs\":null,\"routes\":[],\"startup\":null},\"waiting\":false,\"retryable\":true,\"live\":true,\"playerFailure\":{\"category\":\"ioUnspecified\",\"sourceError\":\"yes\",\"manifestStale\":false},\"periodBoundaryAgeMs\":0}"
       },
       "expected": null
     },

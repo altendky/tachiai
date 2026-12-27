@@ -22,9 +22,10 @@ internal fun TwitchCatalogSettings(instanceId: String, onAccountAction: () -> Un
     enabled: Boolean = true,
     onExitCheck: ((suspend () -> Boolean)?) -> Unit = {},
     expectedOwnerProof: String? = null,
+    onCheckCancelled: () -> Unit = onAccountChanged,
     content: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
     TwitchCatalogSettings(rememberTwitchCatalogSettingsOwner(instanceId, expectedOwnerProof), onAccountAction, onAccountChanged, enabled,
-        onExitCheck, content = content)
+        onExitCheck, onCheckCancelled = onCheckCancelled, content = content)
 }
 
 @Composable
@@ -38,10 +39,12 @@ internal fun TwitchCatalogSettings(owner: TwitchCatalogSettingsOwner, onAccountA
     enabled: Boolean = true,
     onExitCheck: ((suspend () -> Boolean)?) -> Unit = {},
     onBack: (() -> Unit)? = null,
+    onCheckCancelled: () -> Unit = onAccountChanged,
     content: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val actionCallback by rememberUpdatedState(onAccountAction)
     val changedCallback by rememberUpdatedState(onAccountChanged)
+    val checkCancelledCallback by rememberUpdatedState(onCheckCancelled)
     val actionsEnabled by rememberUpdatedState(enabled)
     val exitCallback by rememberUpdatedState(onExitCheck)
     DisposableEffect(owner, lifecycle) {
@@ -58,19 +61,20 @@ internal fun TwitchCatalogSettings(owner: TwitchCatalogSettingsOwner, onAccountA
     LaunchedEffect(state, owner.pendingAction, owner.foreground, owner.loading) {
         if (owner.pendingAction && owner.foreground && !owner.loading && state.operation == null) {
             owner.pendingAction = false
-            changedCallback()
+            if (owner.checksAgain) changedCallback() else checkCancelledCallback()
         }
     }
     fun act(action: () -> Unit) {
         if (!actionsEnabled) return
         actionCallback()
         owner.pendingAction = true
+        owner.checksAgain = true
         action()
     }
     content {
         TwitchCatalogConnectionScreen(state, { act { current?.connect() } }, { act { current?.revalidate() } },
             { act { if (current == null) owner.retryLocalForget() else current.forget() } },
-            { act { current?.cancel() } }, { if (actionsEnabled) owner.openBrowser() },
+            { act { owner.checksAgain = current?.cancel() ?: true } }, { if (actionsEnabled) owner.openBrowser() },
             onRetryOpen = if (current == null) ({ if (actionsEnabled) owner.loadConnection() }) else null,
             enabled = enabled, onBack = onBack)
     }
@@ -90,6 +94,8 @@ internal class TwitchCatalogSettingsOwner(private val context: Context, private 
     var loading by mutableStateOf(false)
         private set
     var pendingAction by mutableStateOf(false)
+    // Whether the page checks the account again once that action ended.
+    var checksAgain = true
     private var loadingJob: Job? = null
     private var closed = false
     // The model's rule: ABEMA's original instance never holds Twitch catalog state.

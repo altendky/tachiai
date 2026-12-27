@@ -1,0 +1,11 @@
+{
+  "function": "abema_bootstrap_page_url",
+  "description": "The address of the page that prepares ABEMA playback (#1646).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": "https://abema.tv/_tachiai/native/index.html"
+    }
+  ]
+}

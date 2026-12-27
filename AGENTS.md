@@ -77,6 +77,18 @@ has already requested or authorized phone use for the current task. Never
 silently fall back to an attached phone. Emulator observations do not establish
 physical-device DRM, decoding, audio or performance behavior.
 
+## Builds for checking on a device
+
+When a target cannot be built locally (the iPhone app on Linux) or no local
+build is set up, build it on demand with the **Build** workflow
+(`gh workflow run build.yml --ref <branch> -f targets=<targets>`) instead of
+pushing to a pull request to get CI's artifacts. Before a pull request exists,
+iterate on the work branch. Once one is open, try changes on a scratch
+`try/<pull-request-branch>` branch, push only device-verified commits to the
+pull request, then delete the scratch branch. An on-demand build does not
+replace CI. Details, targets and artifact names:
+[builds for checking on a device](docs/src/project/on-demand-builds.md).
+
 ## Architecture boundaries
 
 Prefer provider-supported playback. Historical web comparisons keep the

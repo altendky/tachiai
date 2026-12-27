@@ -1,0 +1,55 @@
+{
+  "function": "diagnostic_speed_ppm",
+  "description": "A player's playback rate in parts per million for a diagnostic line (#1557, Android's viewer): a finite rate above 0 and at most 8, rounded; any other rate is left out.",
+  "cases": [
+    {
+      "name": "normal speed",
+      "input": {
+        "rate": 1.0
+      },
+      "expected": 1000000
+    },
+    {
+      "name": "a faster rate rounds",
+      "input": {
+        "rate": 1.05
+      },
+      "expected": 1050000
+    },
+    {
+      "name": "a slow rate",
+      "input": {
+        "rate": 0.25
+      },
+      "expected": 250000
+    },
+    {
+      "name": "the fastest recorded rate",
+      "input": {
+        "rate": 8.0
+      },
+      "expected": 8000000
+    },
+    {
+      "name": "faster than 8 is left out",
+      "input": {
+        "rate": 8.5
+      },
+      "expected": null
+    },
+    {
+      "name": "a stopped player is left out",
+      "input": {
+        "rate": 0.0
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative rate is left out",
+      "input": {
+        "rate": -1.0
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+import SwiftUI
+
+/// Android's palette (`res/values*/prototype-colors.xml`), in light and dark.
+enum Palette {
+    static let background = Color(uiColor: themed(light: 0xFAF8F3, dark: 0x171A1C))
+    static let text = Color(uiColor: noticeText)
+    static let muted = Color(uiColor: themed(light: 0x54615D, dark: 0xBAC7C4))
+    static let primary = Color(uiColor: themed(light: 0x795900, dark: 0xE6B866))
+    static let onPrimary = Color(uiColor: themed(light: 0xFFFFFF, dark: 0x302200))
+    static let secondary = Color(uiColor: themed(light: 0x296A67, dark: 0x93D0C8))
+    static let surface = Color(uiColor: themed(light: 0xEEE8DD, dark: 0x30383A))
+    /// Material's own, which Android's theme keeps.
+    static let error = Color(uiColor: themed(light: 0xB3261E, dark: 0xF2B8B5))
+    static let outline = Color(uiColor: themed(light: 0x7B8580, dark: 0x83938F))
+    /// A panel over the video, which shows through it a little.
+    static let panel = Color(uiColor: themed(light: 0xFAF7F0, dark: 0x242A2C)).opacity(230.0 / 255)
+
+    /// `text`, for UIKit.
+    static let noticeText = themed(light: 0x202628, dark: 0xE8ECEE)
+
+    private static func themed(light: UInt32, dark: UInt32) -> UIColor {
+        UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat(rgb >> 16 & 0xFF) / 255,
+                green: CGFloat(rgb >> 8 & 0xFF) / 255,
+                blue: CGFloat(rgb & 0xFF) / 255,
+                alpha: 1)
+        }
+    }
+}
+
+/// A main action: the system's prominent button in the app's colours.
+struct ActionButton: View {
+    @Environment(\.isEnabled) private var enabled
+    let title: String
+    /// As wide as it can be.
+    var wide = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .foregroundStyle(enabled ? Palette.onPrimary : Palette.muted)
+                .frame(maxWidth: wide ? .infinity : nil)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+    }
+}
+
+/// The viewer's controls over the video (Android's `stylePrototypeControl`).
+struct ControlStyle: ButtonStyle {
+    /// Marked as on, such as a muted feed's button.
+    var selected = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Control(configuration: configuration, selected: selected)
+    }
+
+    private struct Control: View {
+        @Environment(\.isEnabled) private var enabled
+        let configuration: ButtonStyleConfiguration
+        let selected: Bool
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8)
+            let marked = selected && enabled
+            configuration.label
+                .font(.caption)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 48, minHeight: 48)
+                .foregroundStyle(!enabled ? Palette.muted : marked ? Palette.onPrimary : Palette.text)
+                .background(marked ? Palette.primary : Palette.surface, in: shape)
+                .overlay { if !marked { shape.strokeBorder(Palette.outline) } }
+                .opacity(configuration.isPressed ? 0.7 : 1)
+                .contentShape(shape)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+    }
+}
+
+extension View {
+    /// Fills the screen with the app's background and text colour.
+    func screen() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .foregroundStyle(Palette.text)
+            .background(Palette.background)
+    }
+
+    /// A page reached from another: its title beside the system's Back, on two
+    /// lines when long.
+    func page(_ title: String) -> some View {
+        screen()
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(Palette.primary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+    }
+}

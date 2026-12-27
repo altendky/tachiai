@@ -32,7 +32,10 @@ export type AbemaProtectedFixture = { manifest: string; licenseUri: string; medi
 type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, userId: string) => ArrayBuffer;
   cdm: AbemaProtectedCdmGate; requestMs: number; media: MediaRequestTiming; admission: DashAdmission; retry?: MediaRetryTable;
   fixture?: AbemaProtectedFixture;
-  scope?: Readonly<AbemaAppScope> };
+  scope?: Readonly<AbemaAppScope>;
+  // A live source's refused first manifest, for the frame's not-airing check
+  // on its shared core (#1553). The manifest stays in the frame.
+  refusedLiveStart?: (document: string) => void };
 // How the license request ended, as Android's helper reports its license
 // step (#1258): no failure, no HTTP answer, its timeout, or a failure after an
 // answer. Only a failure after an answer carries a status: the answer's, or 0
@@ -42,6 +45,7 @@ export type AbemaLicenseOutcome = { failure: AbemaLicenseFailure; http: number }
 type LicenseReceipt = { request: shaka.extern.Request; body: Uint8Array; headers: string;
   response?: shaka.extern.Response; raw?: ArrayBuffer; dispatched: boolean; consumed: boolean };
 const dash = 'urn:mpeg:dash:schema:mpd:2011', cenc = 'urn:mpeg:cenc:2013';
+const commonEncryption = 'urn:mpeg:dash:mp4protection:2011', clearKeySystem = 'urn:uuid:e2719d58-a985-b3c9-781a-b030af78d30e';
 const hex = (kid: string) => kid.replaceAll('-', '');
 const signature = (kids: Iterable<string>) => [...kids].sort().join(',');
 const bytesOf = (value: shaka.extern.Request['body']): Uint8Array => value instanceof ArrayBuffer ? new Uint8Array(value) :
@@ -151,7 +155,10 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     const declared = abemaRequestInitialization(text, limits);
     if (this.binding.live) {
       if (!this.transitions) {
-        if (declared.reason !== 'accepted') this.fail('PROTECTION');
+        if (declared.reason !== 'accepted') {
+          try { this.options.refusedLiveStart?.(text); } catch {}
+          this.fail('PROTECTION');
+        }
         this.transitions = abemaManifestTransitions(declared.kids, limits) ?? this.fail('PROTECTION');
       }
       const step = abemaManifestTransition(this.transitions, text, limits);
@@ -189,6 +196,27 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
     try { this.options.cdm.bindInitialization(Object.freeze([...kids]), initialization.slice()); }
     catch { this.fail('PROTECTION'); }
     this.active(); this.kids = kids; this.initialization = initialization; this.scopes = scopes; this.epoch++;
+  }
+
+  // Shaka lists ClearKey for a scope only when its manifest names ClearKey:
+  // for common encryption alone it lists every other key system it knows.
+  // This policy replaces a combined stream's list with its one ClearKey entry
+  // (checkProtectionStream), but only after Shaka has joined a refresh's new
+  // periods to the combined streams; a new encrypted period then shares no
+  // key system with them, and Shaka refuses it (4038, #1891). So the
+  // manifest Shaka parses names ClearKey beside each scope's common
+  // encryption, and every period's streams list it. It names no licence URL
+  // or data: the entry this policy sets still replaces Shaka's.
+  protected override shakaProtection(root: Element): void {
+    const scheme = (element: Element) => element.namespaceURI === dash && element.localName === 'ContentProtection' ?
+      element.getAttribute('schemeIdUri')?.toLowerCase() : undefined;
+    for (const element of [...root.getElementsByTagNameNS(dash, 'ContentProtection')]) {
+      const parent = element.parentElement;
+      if (!parent || scheme(element) !== commonEncryption || [...parent.children].some(child => scheme(child) === clearKeySystem)) continue;
+      const clearKey = root.ownerDocument.createElementNS(dash, 'ContentProtection');
+      clearKey.setAttribute('schemeIdUri', clearKeySystem);
+      element.after(clearKey);
+    }
   }
 
   protected override checkProtectionStream(stream: shaka.extern.Stream): void {

@@ -11,6 +11,10 @@ const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conf
   .cases[0].expected.requestMs;
 const source = fs.readFileSync(path.join(assets, 'native-bootstrap.js'), 'utf8').replaceAll('__ABEMA_REQUEST_MS__', String(requestMs));
 const nonce = '1234567890abcdef1234567890abcdef';
+// Each answer's limit Kotlin hands the page, the shared core's (#1554).
+const abemaVectors = name => JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/provider/abema/' + name), 'utf8'));
+const responseBytes = Object.fromEntries(abemaVectors('response-bytes.json').cases.map(({ input, expected }) => [input.operation, expected]));
+const sampleChannelBytes = abemaVectors('bootstrap-limits.json').cases[0].expected.sampleChannelBytes;
 // The provider app version Kotlin hands the page from the shared core (#1374).
 const appVersion = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../providers/abema/bundles.json'), 'utf8')).appVersion;
 // The request URLs Kotlin builds with the shared core and hands the page (#1374).
@@ -596,7 +600,7 @@ function standIn(value, options, kind, id) {
     return new RegExp('(^|/)' + owner + '([/.]|$)').test(url.pathname);
   };
   const region = async () => {
-    const handle = await step('region', urls.region);
+    const handle = await step('region', urls.region, responseBytes.regionPage);
     const text = handle && await read(handle);
     if (text === null || text === undefined) return false;
     const result = core('region', () => {
@@ -612,7 +616,7 @@ function standIn(value, options, kind, id) {
     if (result.refusal) { refuse(result.refusal); return false; }
     regionObject = result.objectJson;
     if (result.status) {
-      const check = await step('regionCheck', result.cdnUrl);
+      const check = await step('regionCheck', result.cdnUrl, responseBytes.regionCheck);
       if (!check || await read(check) === null) return false;
     }
     return true;
@@ -640,7 +644,7 @@ function standIn(value, options, kind, id) {
   };
   const slot = async (channelId, slotId) => {
     if (!await region()) return;
-    const handle = await step('slot', urls.slot(slotId));
+    const handle = await step('slot', urls.slot(slotId), responseBytes.slot);
     const text = handle && await read(handle);
     if (text === null || text === undefined) return;
     const saved = account();
@@ -674,7 +678,7 @@ function standIn(value, options, kind, id) {
       const mode = call('linear');
       if (mode === 'MODERN') return channel(await context(), channelId, true, false, true);
       if (mode !== 'LEGACY') return;
-      return channel(await step('channels', urls.channels), channelId, true, false, false);
+      return channel(await step('channels', urls.channels, responseBytes.channels), channelId, true, false, false);
     }
     value.driven.push('slotSource');
     const chosen = call('slotSource', result.playlistsJson, result.kind === 'chase', result.expiresAtMs, result.timelinePrefix ?? null);
@@ -683,7 +687,7 @@ function standIn(value, options, kind, id) {
     return legacyLicense(slotId, 'slot');
   };
   const program = async (episodeId, configured) => {
-    const handle = await step('program', urls.program(episodeId, configured));
+    const handle = await step('program', urls.program(episodeId, configured), responseBytes.program);
     const text = handle && await read(handle, true);
     if (text === null || text === undefined) return;
     const result = core('program', () => {
@@ -723,7 +727,7 @@ function standIn(value, options, kind, id) {
     if (text === null || text === undefined) return null;
     const { division, dtid } = JSON.parse(text);
     if (division !== null && division !== 1) { refuse([null, 'UNKNOWN']); return null; }
-    const list = call('modernChannels', urls.modernChannels(division === 1, dtid));
+    const list = call('modernChannels', urls.modernChannels(division === 1, dtid), responseBytes.channels);
     return typeof list === 'number' ? list : null;
   };
   return (async () => {
@@ -734,7 +738,7 @@ function standIn(value, options, kind, id) {
     const locale = call('locale');
     if (locale === null) return;
     const { language, timeZone } = JSON.parse(locale);
-    const handle = await step('token', urls.mediaToken(language, timeZone));
+    const handle = await step('token', urls.mediaToken(language, timeZone), responseBytes.mediaToken);
     const text = handle && await read(handle);
     if (text === null || text === undefined) return;
     const result = core('token', () => {
@@ -755,7 +759,8 @@ function standIn(value, options, kind, id) {
         if (!await region()) return;
         return channel(await context(), id, true, diagnostic, true);
       }
-      return channel(await step('channels', urls.channels), id ?? 'abema-news', configured, diagnostic, false);
+      return channel(await step('channels', urls.channels, configured ? responseBytes.channels : sampleChannelBytes),
+        id ?? 'abema-news', configured, diagnostic, false);
     }
     return program(id ?? '394-72_s10_p8529', id !== undefined);
   })().catch(error => { value.drivingError = error; });
@@ -834,7 +839,7 @@ function fixture(options = {}) {
   vm.runInContext(source, context, { timeout: 1000 });
   vm.runInContext(`window.__LOADABLE_LOADED_CHUNKS__.push([[1], {
     27594(module, exports, require) { require.nmd(module); module.exports = {}; },
-    14405(module, exports, require) {
+    40557(module, exports, require) {
       require.r(exports);
       require.d(exports, { default: () => utilities => (...args) => {
         observed.operation.push({ length: args.length,
@@ -892,7 +897,7 @@ function fixture(options = {}) {
       stringVariation(name, fallback) { observed.flags.push({ name, fallback }); return fallback; }
     }) }); },
     91060(module) { module.exports = { OW: { fromJSON: value => fake.convertedProgram || value } }; },
-    18278(module) { module.exports = { WebStreamFilter: class {
+    55886(module) { module.exports = { WebStreamFilter: class {
       constructor(clientInfo, source, flags) {
         observed.clients.push(clientInfo);
         if (flags.getValue('SYNTHETIC_PROVIDER_FLAG', 'preserved-default') !== 'preserved-default') throw new Error();
@@ -904,43 +909,43 @@ function fixture(options = {}) {
         observed.manifests.push(args); return args[0].providerAccept !== false;
       }
     } }; },
-    29067(module) { module.exports = { WebManifestComparator: class {
+    88099(module) { module.exports = { WebManifestComparator: class {
       constructor() { observed.comparators.push(this); }
     } }; },
-    43306(module) { module.exports = {
+    85682(module) { module.exports = {
       STREAMING_TECHNOLOGY_MAPPING: { FIXTURE_DASH: 'dash', FIXTURE_HLS: 'hls' },
       DRM_SYSTEMID_MAPPING: { custom: 'FIXTURE_CUSTOM', widevine: 'FIXTURE_WIDEVINE' },
       isRawKeyStream: raw => raw.rawKey === true,
     }; },
-    75284(module) { module.exports = { CUSTOM_KEY_SYSTEM_ID: 'FIXTURE_CUSTOM_KEY_SYSTEM' }; },
-    87(module) { module.exports = { DOMAINS: { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' } }; },
-    45808(module, exports, require) { require.d(exports, {}, { PlaybackResourceAdInsertionMode: {
+    18876(module) { module.exports = { CUSTOM_KEY_SYSTEM_ID: 'FIXTURE_CUSTOM_KEY_SYSTEM' }; },
+    69823(module) { module.exports = { DOMAINS: { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' } }; },
+    31496(module, exports, require) { require.d(exports, {}, { PlaybackResourceAdInsertionMode: {
       AD_INSERTION_MODE_NONE: 0, AD_INSERTION_MODE_ABEMA_DEFAULT: 1,
       AD_INSERTION_MODE_CSAI: 2, AD_INSERTION_MODE_MEDIATAILOR: 3
     } }); },
-    32025(module) { module.exports = { getManifestQuery: config => {
+    16385(module) { module.exports = { getManifestQuery: config => {
       if (config.isAdEnabled !== true) throw new Error();
       return [['preserved', 'yes']];
     } }; },
-    65364(module) { module.exports = { createMediaURL: config => {
+    53580(module) { module.exports = { createMediaURL: config => {
       observed.media.push(config);
       if (fake.mediaURL !== undefined) return fake.mediaURL;
       const url = new URL(config.playbackURL);
       url.searchParams.append('t', config.query.t);
       return url.href;
     } }; },
-    73418(module) { module.exports = { createConfiguration: (...args) => {
+    96482(module) { module.exports = { createConfiguration: (...args) => {
       observed.configurations.push(args);
       return { keySystemId: Object.hasOwn(fake, 'keySystemId') ? fake.keySystemId : 'FIXTURE_CUSTOM_KEY_SYSTEM',
         licenseUrl: fake.licenseURL || 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=TEST_MEDIA&ct=program&cid=' + args[4].source.programId };
     } }; },
-    68863() { throw new Error('AD_ADAPTER_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
-    74766() { throw new Error('AD_DRIVER_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
-    90616() { throw new Error('AD_SDK_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
+    28583() { throw new Error('AD_ADAPTER_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
+    84118() { throw new Error('AD_DRIVER_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
+    46384() { throw new Error('AD_SDK_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
     99999() { throw new Error('APP_ENTRY_MUST_NOT_RUN'); }
   }, () => { throw new Error('APP_RUNTIME_MUST_NOT_RUN'); }]);
   window.__LOADABLE_LOADED_CHUNKS__.push([[2], {
-    17046(module) { module.exports = { PlaybackResourceGateway: class {
+    55902(module) { module.exports = { PlaybackResourceGateway: class {
       constructor(content, filter, comparator, domains) {
         this.content = content; this.domains = domains; this.filter = filter;
         if (comparator !== observed.comparators.at(-1)) throw new Error();
@@ -1000,7 +1005,7 @@ function fixture(options = {}) {
   const value = {
     requests, events, release, context, evaluate, persistentStorageTouches: () => persistentStorageTouches,
     expireTimers: () => { for (const callback of [...timers.values()]) callback(); },
-    start: (replay = false, id) => drive(replay ? 'replay' : 'channel', replay ? id : undefined, `window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    start: (replay = false, id) => drive(replay ? 'replay' : 'channel', replay ? id : undefined, `window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)}${options.replayDeliveries === undefined ? '' : ', ' + options.replayDeliveries})`),
     startChannel: id => drive('channel', id, `window.__tachiaiStartNativeBootstrap('${nonce}', false, undefined, ${JSON.stringify(id)}, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
     startSlot: id => drive('slot', id, `window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, ${JSON.stringify(id)}, ${Object.hasOwn(options, 'account') ? JSON.stringify(pageAccount(options.account)) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
     status: () => evaluate(`window['${name}']?.status()`),
@@ -1549,6 +1554,18 @@ test('Kotlin steps run only in turn and a call out of turn ends the run', async 
   assert.deepEqual(value.driven, ['token', 'mediaToken', 'program', 'programSource', 'license']);
 });
 
+test('a step without the answer limit Kotlin hands it ends the run before its request', async () => {
+  for (const maximum of [undefined, 0, 1.5, String(responseBytes.mediaToken), 1024 * 1024 + 1]) {
+    const value = fixture({ account: savedAccount(), forbidGuest: true, manual: true });
+    value.startChannel('fixture-one');
+    const api = () => value.context[name];
+    await waitUntil(() => api()?.step() === 'token');
+    const before = value.requests.length;
+    assert.equal(api().token(urls.mediaToken('en-US', 'UTC'), maximum), null);
+    assert.equal(value.status(), 'FAILED'); assert.equal(value.requests.length, before);
+  }
+});
+
 test('held answers read back in chunks that never split a surrogate pair and end with release or stop', async () => {
   const id = 'fixture-one';
   // The pair's high half is the chunk's last unit: index 262143.
@@ -1560,11 +1577,11 @@ test('held answers read back in chunks that never split a surrogate pair and end
   const api = () => value.context[name];
   await waitUntil(() => api()?.step() === 'token');
   const done = async handle => { await waitUntil(() => JSON.parse(api().reply(handle)).state === 'DONE'); return JSON.parse(api().reply(handle)); };
-  const token = api().token(urls.mediaToken('en-US', 'UTC')); await done(token);
+  const token = api().token(urls.mediaToken('en-US', 'UTC'), responseBytes.mediaToken); await done(token);
   assert.equal(JSON.parse(api().body(token, 0)).token, 'TEST_MEDIA'); api().release(token);
   assert.equal(api().reply(token), null);
   assert.equal(api().mediaToken('TEST_MEDIA', appVersion), 'ACCEPTED'); assert.equal(api().step(), 'channels');
-  const handle = api().channels(urls.channels); assert.equal(api().step(), null);
+  const handle = api().channels(urls.channels, responseBytes.channels); assert.equal(api().step(), null);
   const { length } = await done(handle); assert.equal(length, text.length);
   const first = api().body(handle, 0);
   // The chunk ends before the pair's high half rather than between its halves.
@@ -1829,6 +1846,54 @@ test('replay preserves provider stream/manifest refusal and rejects normalized c
     assert.equal(value.requests.length, 4);
     assert.equal(value.evaluate('observed.media.length'), 0);
     assert.equal(value.begin(challenge), 'REFUSED');
+  }
+});
+
+test('a host names the replay streams its player plays, and the provider still chooses among them', async () => {
+  const hls = (id, overrides = {}) => replayStream({ id, streamingTechnology: 'FIXTURE_HLS', rawKey: true,
+    normalized: { streamingTechnology: 'hls', drm: 'custom', isRawKey: true, manifestChain: replayStream().manifestChain }, ...overrides });
+  const rawStreams = [
+    replayStream({ id: 'dash' }),
+    hls('fairplay', { drm: { systemId: 'FIXTURE_WIDEVINE' } }),
+    hls('licensed', { rawKey: false }),
+    hls('no-drm', { drm: undefined }),
+    hls('provider-refused', { providerAccept: false }),
+    hls('first'), hls('second'),
+  ];
+  const offered = value => JSON.parse(value.evaluate('JSON.stringify(observed.providerStreams.map(value => value.raw.id))'));
+  const selected = async replayDeliveries => {
+    const value = fixture({ rawStreams, replayDeliveries }); value.start(true);
+    await waitUntil(() => !!value.replaySelection || value.status() === 'FAILED');
+    return value;
+  };
+  const value = await selected('["hlsCustomRawKey"]');
+  assert.deepEqual(offered(value), ['provider-refused', 'first', 'second']);
+  assert.deepEqual(value.replaySelection.stream, { technology: 'hls', systemId: 'FIXTURE_CUSTOM', rawKey: true, adMode: 'NONE' });
+  // Without the argument, as Android starts it, and with Android's kind.
+  for (const deliveries of [undefined, 'undefined', '["dashCustomClearKey"]']) {
+    const android = await selected(deliveries);
+    assert.deepEqual(offered(android), ['dash']);
+    assert.deepEqual(android.replaySelection.stream, { technology: 'dash', systemId: 'FIXTURE_CUSTOM', rawKey: false, adMode: 'NONE' });
+  }
+  // Unknown kinds select nothing.
+  for (const deliveries of ['[]', '["fairPlay"]', '["constructor",1,null]']) {
+    const none = await selected(deliveries);
+    assert.equal(none.status(), 'FAILED');
+    assert.deepEqual(offered(none), []);
+  }
+  for (const deliveries of ['null', '"hlsCustomRawKey"', '{}']) {
+    const none = fixture({ rawStreams });
+    none.evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, ${deliveries})`);
+    assert.equal(none.requests.length, 0); assert.equal(none.status(), undefined);
+  }
+  // What the provider's code then returns must be of that kind, too.
+  for (const normalized of [{ streamingTechnology: 'dash', drm: 'custom', isRawKey: false },
+    { streamingTechnology: 'hls', drm: 'fairplay', isRawKey: true }, { streamingTechnology: 'hls', drm: 'custom', isRawKey: false }]) {
+    const other = fixture({ replayDeliveries: '["hlsCustomRawKey"]', rawStreams: [
+      hls('first', { normalized: { ...normalized, manifestChain: replayStream().manifestChain } }), hls('second')] });
+    other.start(true); await waitFor(other, 'FAILED');
+    assert.equal(other.metadata().phase, 'SOURCE');
+    assert.equal(other.evaluate('observed.media.length'), 0);
   }
 });
 

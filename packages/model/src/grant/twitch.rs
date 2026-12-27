@@ -766,23 +766,6 @@ impl TwitchGrantRecord {
         }))
     }
 
-    /// A reconnect marker with the same generation in place of a ready pair
-    /// that was written but could not be kept (its owner was superseded or its
-    /// clock moved past it). Its access token is kept for revocation
-    /// (decision Q4).
-    pub fn abandoned(&self) -> Result<Self, TwitchGrantError> {
-        let bound = self.bound()?;
-        if self.ready().is_none() {
-            return Err(TwitchGrantError::State);
-        }
-        Ok(self.with(Bound {
-            generation: bound.generation.clone(),
-            state: TwitchGrantState::Reconnect,
-            ready: None,
-            retiring_access_token: self.retiring_after(),
-        }))
-    }
-
     /// The ready record after a validated token response.
     ///
     /// `saved_at_ms` is the wall time of acceptance. `provider_expires_at_ms`
@@ -1175,15 +1158,6 @@ pub fn twitch_grant_begin_refresh(
     grant: &TwitchGrantRecord,
 ) -> Result<Arc<TwitchGrantRecord>, TwitchGrantError> {
     grant.begin_refresh().map(Arc::new)
-}
-
-/// A reconnect marker with the same generation in place of a ready pair that
-/// could not be kept; its access token awaits revocation.
-#[export]
-pub fn twitch_grant_abandon(
-    grant: &TwitchGrantRecord,
-) -> Result<Arc<TwitchGrantRecord>, TwitchGrantError> {
-    grant.abandoned().map(Arc::new)
 }
 
 /// The ready record completing a connection from its reconnect marker.

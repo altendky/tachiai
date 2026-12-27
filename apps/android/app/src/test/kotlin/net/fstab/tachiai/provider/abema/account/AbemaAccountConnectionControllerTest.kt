@@ -54,6 +54,8 @@ class AbemaAccountConnectionControllerTest {
         val profileAsks = mutableListOf<Boolean>()
         var profileMoves = 0
         val movedSlots = mutableListOf<Int>()
+        // Sign-ins that ended with nothing saved (#1937).
+        var endedUnsaved = 0
         private val later = mutableListOf<Pair<Long, () -> Unit>>()
         val binding = object : AbemaAccountConnectionBinding {
             override val store = this@Fixture.store
@@ -96,7 +98,8 @@ class AbemaAccountConnectionControllerTest {
             accountAccess = if (shared) { captured ->
                 assertEquals(captured.proof(), sharedOwner.ownerProof)
                 sharedOwner.attach()
-            } else null, beforeEmailApproval = { id, deadline, gate -> beforeEmailApproval(id, deadline, gate) })
+            } else null, beforeEmailApproval = { id, deadline, gate -> beforeEmailApproval(id, deadline, gate) },
+            endedUnsaved = { endedUnsaved++ })
         fun due(): Boolean {
             val task = later.firstOrNull { it.first <= now } ?: return false
             later.remove(task); task.second(); return true
@@ -552,6 +555,7 @@ class AbemaAccountConnectionControllerTest {
         assertEquals("intended-account", f.store.read()!!.grant.userId)
         assertEquals(listOf("intended-account"), f.profileIds); assertEquals(1, f.emailChecks)
         assertFalse(f.controller.state.value.canContinue)
+        assertEquals(0, f.endedUnsaved)
     }
 
     // An interactive sign-in uses the instance's own profile and, once saved,
@@ -587,6 +591,7 @@ class AbemaAccountConnectionControllerTest {
         f.emailResult = AbemaAccountEmailResult.UNREGISTERED
         f.controller.finishEmailConnection(); f.pump()
         assertNull(f.storage.bytes); assertEquals(0, f.profileMoves)
+        assertEquals(1, f.endedUnsaved)
         val again = Fixture(); again.profilesSupported = true
         again.controller.load(); again.pump()
         var opened: AbemaApprovalBrowserRequest? = null
@@ -594,6 +599,7 @@ class AbemaAccountConnectionControllerTest {
         assertTrue(checkNotNull(opened).ownProfile); assertTrue(opened!!.resetBrowserSession)
         again.controller.cancelAction(); again.pump()
         assertEquals(0, again.profileMoves)
+        assertEquals(1, again.endedUnsaved)
     }
 
     @Test fun automaticRenewalKeepsTheSharedProfileUntilTheInstanceMoved() {
@@ -672,6 +678,7 @@ class AbemaAccountConnectionControllerTest {
                 request.deadlineElapsedMs, decodedAbemaGrant(fixtureAccountToken(), "intended-account", f.wall)))
             f.controller.finishEmailConnection(); f.pump()
             assertNull(f.storage.bytes)
+            assertEquals(1, f.endedUnsaved)
         }
     }
     @Test fun expiredCandidateOrChangedProtectedStorePreventsEmailValidationDispatchAndPublication() {

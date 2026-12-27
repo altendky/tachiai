@@ -1,0 +1,38 @@
+{
+  "function": "frame_text_position_jump_line",
+  "description": "A jump found between samples, with the jump check's numbers.",
+  "cases": [
+    {
+      "name": "known window",
+      "input": {
+        "check": {
+          "previousPositionMs": 1000,
+          "positionMs": 9000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "movedMs": 8000,
+          "deltaMs": 6000,
+          "jumped": true
+        },
+        "windowStartKnown": true
+      },
+      "expected": "TachiaiFrameText POSITION_JUMP windowStart=KNOWN previousMs=1000 streamMs=9000 elapsedMs=2000 movedMs=8000 expectedMs=2000 deltaMs=6000"
+    },
+    {
+      "name": "unknown window",
+      "input": {
+        "check": {
+          "previousPositionMs": 1000,
+          "positionMs": 9000,
+          "elapsedMs": 2000,
+          "expectedMs": 2000,
+          "movedMs": 8000,
+          "deltaMs": 6000,
+          "jumped": true
+        },
+        "windowStartKnown": false
+      },
+      "expected": "TachiaiFrameText POSITION_JUMP windowStart=UNKNOWN previousMs=1000 streamMs=9000 elapsedMs=2000 movedMs=8000 expectedMs=2000 deltaMs=6000"
+    }
+  ]
+}

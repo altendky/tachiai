@@ -1,10 +1,10 @@
 package net.fstab.tachiai.feature.diagnostic
 
 import android.util.Log
-import kotlin.math.roundToLong
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.diagnosticSpeedPpm
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.platform.diagnostics.logTag
@@ -28,7 +28,7 @@ internal fun nativeTimingMessages(tag: DiagnosticTag, event: String, snapshot: N
         DiagnosticKey.SEEKABLE to snapshot.seekable, DiagnosticKey.AD to snapshot.playingAd,
         DiagnosticKey.PLAYING to snapshot.playing, DiagnosticKey.PLAY_WHEN_READY to snapshot.playWhenReady,
         DiagnosticKey.STATE to playerStateName(snapshot.state),
-        DiagnosticKey.SPEED_PPM to snapshot.speed.takeIf { it.isFinite() }?.let { (it * 1_000_000.0).roundToLong() })
+        DiagnosticKey.SPEED_PPM to diagnosticSpeedPpm(snapshot.speed.toDouble()))
     return listOf(diagnosticEventMessage(tag, event, lead + times + trailing),
         diagnosticEventMessage(tag, "${event}_PLAYER", lead + player))
 }

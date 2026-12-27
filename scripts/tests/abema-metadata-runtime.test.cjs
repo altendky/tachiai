@@ -11,6 +11,9 @@ const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conf
   .cases[0].expected.requestMs;
 const manifestBytes = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/feed/dash-manifest-limits.json'), 'utf8'))
   .cases[0].expected.bytes;
+// The longest body the runtime reads: a timetable, or a manifest (#1981).
+const fetchMaximum = Math.max(manifestBytes, JSON.parse(fs.readFileSync(path.resolve(__dirname,
+  '../../conformance/provider/abema/response-bytes.json'), 'utf8')).cases.find(({ name }) => name === 'timetable').expected);
 const source = fs.readFileSync(path.join(assets, 'metadata-runtime.js'), 'utf8').replaceAll('__ABEMA_REQUEST_MS__', String(requestMs))
   .replaceAll('__DASH_MANIFEST_BYTES__', String(manifestBytes));
 const nonce = '1234567890abcdef1234567890abcdef';
@@ -268,9 +271,9 @@ function fixture(options = {}) {
       return payload;
     } } }; },
     74284(module) { loaded.push(74284); module.exports = { FH: { apiOrigin: fake.apiOrigin || 'https://api.p-c3-e.abema-tv.com' } }; },
-    14405() { throw new Error('LICENSE_HELPER_MUST_NOT_LOAD'); },
+    40557() { throw new Error('LICENSE_HELPER_MUST_NOT_LOAD'); },
     27594() { throw new Error('LICENSE_UTILITY_MUST_NOT_LOAD'); },
-    17046() { throw new Error('SOURCE_MUST_NOT_LOAD'); },
+    55902() { throw new Error('SOURCE_MUST_NOT_LOAD'); },
     99999() { throw new Error('APP_ENTRY_MUST_NOT_LOAD'); },
     92546() { throw new Error('REQUEST_DRIVER_MUST_NOT_LOAD'); },
     9355() { throw new Error('RECOVERY_DRIVER_MUST_NOT_LOAD'); }
@@ -296,7 +299,7 @@ function fixture(options = {}) {
       module.exports = { N: { browser: { name: 'FIXTURE_BROWSER' } } }; }
   }]);
   window.__LOADABLE_LOADED_CHUNKS__.push([[4], {
-    75284() { throw new Error('DRM_MUST_NOT_LOAD'); }
+    18876() { throw new Error('DRM_MUST_NOT_LOAD'); }
   }]);`, context);
   const call = script => vm.runInContext(script, context, { timeout: 1000 });
   return { context, requests, timers, device, release, call,
@@ -429,7 +432,7 @@ test('a fetch outside its operation, limits or arguments is refused before any r
   const f = await ready({ operation: 'FETCH_SCHEDULE', accountContext: sharedAccount(), wallMs: 1000 });
   for (const call of [`fetch(1, 1, ${requestMs}, false, true)`, `fetch('', 1, ${requestMs}, false, true)`,
     `fetch(${JSON.stringify('https://x.invalid/' + 'a'.repeat(4096))}, 1, ${requestMs}, false, true)`,
-    `fetch('${scheduleUrl}', 0, ${requestMs}, false, true)`, `fetch('${scheduleUrl}', ${manifestBytes + 1}, ${requestMs}, false, true)`,
+    `fetch('${scheduleUrl}', 0, ${requestMs}, false, true)`, `fetch('${scheduleUrl}', ${fetchMaximum + 1}, ${requestMs}, false, true)`,
     `fetch('${scheduleUrl}', 1.5, ${requestMs}, false, true)`, `fetch('${scheduleUrl}', 1, 0, false, true)`,
     `fetch('${scheduleUrl}', 1, ${requestMs + 1}, false, true)`, `fetch('${scheduleUrl}', 1, ${requestMs}, 'false', true)`,
     `fetch('${scheduleUrl}', 1, ${requestMs}, false, 1)`, `fetch('not a URL', 1, ${requestMs}, false, false)`,

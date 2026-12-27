@@ -285,7 +285,7 @@ internal class BoundedNativeDashPlayer(
         override fun run() {
             if (released) return
             if (!budget.active) { onEvent(NativeDashEvent.LIMIT_REACHED, 0); cleanup.stopInternally(observedFailure, ::close) }
-            else { reportBehindLive(); handler.postDelayed(this, 250) }
+            else { reportBehindLive(); handler.postDelayed(this, TUNING.tickMs) }
         }
     }
 

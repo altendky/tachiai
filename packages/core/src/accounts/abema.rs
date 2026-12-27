@@ -9,6 +9,7 @@
 
 use crate::AbemaAccountCheck;
 use crate::AbemaAccountFailure;
+use crate::AbemaAccountReadiness;
 use crate::AbemaReadinessStatus;
 use crate::export;
 
@@ -909,6 +910,25 @@ pub fn abema_renewal_readiness_status(result: AbemaRenewalResult) -> AbemaReadin
         AbemaRenewalResult::InteractionRequired => S::InteractionRequired,
         AbemaRenewalResult::StorageFailure => S::StorageFailure,
         AbemaRenewalResult::TemporaryFailure | AbemaRenewalResult::Cancelled => S::TemporaryFailure,
+    }
+}
+
+/// What a screen shows for a saved account's readiness `status` (Android's
+/// `AbemaAccountReadiness` answer to Watch, Episodes and a feed's retry):
+/// each final status as itself, and a renewal to launch or wait for as the
+/// handoff, whose line says it is renewing.
+#[export]
+pub fn abema_readiness_screen(status: AbemaReadinessStatus) -> AbemaAccountReadiness {
+    use AbemaAccountReadiness as R;
+    use AbemaReadinessStatus as S;
+    match status {
+        S::Ready => R::Ready,
+        S::Launch | S::Wait => R::Handoff,
+        S::Failure => R::Failure,
+        S::TemporaryFailure => R::TemporaryFailure,
+        S::InteractionRequired => R::InteractionRequired,
+        S::StorageFailure => R::StorageFailure,
+        S::CleanupUnconfirmed => R::CleanupUnconfirmed,
     }
 }
 

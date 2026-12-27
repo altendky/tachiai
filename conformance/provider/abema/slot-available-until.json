@@ -1,0 +1,120 @@
+{
+  "function": "abema_slot_available_until",
+  "description": "Until when a slot run's selected source may play (Android's page playbackAvailability, #1813).",
+  "cases": [
+    {
+      "name": "a Free catch-up's own window",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sourceExpiresAtMs": 9000
+      },
+      "expected": 9000
+    },
+    {
+      "name": "Premium ending first",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sourceExpiresAtMs": 9000
+      },
+      "expected": 5000
+    },
+    {
+      "name": "the window ending first",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sourceExpiresAtMs": 4000
+      },
+      "expected": 4000
+    },
+    {
+      "name": "Chase ending first",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": {
+            "expiresAtMs": 4500,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "chase",
+          "continuous": true
+        },
+        "sourceExpiresAtMs": 9000
+      },
+      "expected": 4500
+    },
+    {
+      "name": "an unused Chase",
+      "input": {
+        "authority": {
+          "premium": null,
+          "chase": {
+            "expiresAtMs": 4500,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "ordinary",
+          "continuous": true
+        },
+        "sourceExpiresAtMs": 9000
+      },
+      "expected": 9000
+    },
+    {
+      "name": "a live channel does not use Premium",
+      "input": {
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "linear",
+          "continuous": true
+        },
+        "sourceExpiresAtMs": 9000
+      },
+      "expected": 9000
+    }
+  ]
+}

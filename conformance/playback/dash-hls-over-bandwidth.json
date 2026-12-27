@@ -1,0 +1,72 @@
+{
+  "function": "dash_hls_over_bandwidth",
+  "description": "Whether a picture segment carried more than its variant's average bandwidth (bytes × 8 over its duration), as percentages of the variant's two bandwidths, for diagnostics (#1743).",
+  "cases": [
+    {
+      "name": "twice the average: the declared peak",
+      "input": {
+        "bytes": 500000,
+        "durationUs": 2000000,
+        "declared": {
+          "bandwidth": 2000000,
+          "averageBandwidth": 1000000
+        }
+      },
+      "expected": {
+        "percent": 100,
+        "averagePercent": 200
+      }
+    },
+    {
+      "name": "over the peak",
+      "input": {
+        "bytes": 1000000,
+        "durationUs": 2000000,
+        "declared": {
+          "bandwidth": 2000000,
+          "averageBandwidth": 1000000
+        }
+      },
+      "expected": {
+        "percent": 200,
+        "averagePercent": 400
+      }
+    },
+    {
+      "name": "within the average",
+      "input": {
+        "bytes": 250000,
+        "durationUs": 2000000,
+        "declared": {
+          "bandwidth": 2000000,
+          "averageBandwidth": 1000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "without a duration",
+      "input": {
+        "bytes": 500000,
+        "durationUs": 0,
+        "declared": {
+          "bandwidth": 2000000,
+          "averageBandwidth": 1000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "without a bandwidth",
+      "input": {
+        "bytes": 500000,
+        "durationUs": 2000000,
+        "declared": {
+          "bandwidth": 0,
+          "averageBandwidth": 0
+        }
+      },
+      "expected": null
+    }
+  ]
+}

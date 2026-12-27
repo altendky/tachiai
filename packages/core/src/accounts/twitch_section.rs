@@ -179,6 +179,15 @@ pub fn twitch_account_controls(
     }
 }
 
+/// Whether the page checks the saved account again after the user cancelled
+/// its `operation` (#1618). A cancelled check stays cancelled: the page shows
+/// the saved account, and checks it again when the user returns to the page or
+/// chooses Validate.
+#[export]
+pub fn twitch_account_checks_after_cancel(operation: TwitchAccountOperation) -> bool {
+    operation != TwitchAccountOperation::Validate
+}
+
 /// Whether a Connect's activation (its QR code, user code and Open action)
 /// stays shown at the sign-in's `progress` (Android's
 /// `TwitchCatalogConnectionController`): before any progress, while the

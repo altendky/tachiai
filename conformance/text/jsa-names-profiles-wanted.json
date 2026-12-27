@@ -1,0 +1,810 @@
+{
+  "function": "jsa_names_profiles_wanted",
+  "description": "The profile pages a check reads, in order (#1752, user decision 2026-12-16: only for new or renamed rikishi): those whose kanji and reading no shipped or stored list has under the same id and romaji, at most 120 per check. Lists and banzuke are synthetic, with ids no shipped list has.",
+  "cases": [
+    {
+      "name": "a renamed and a new rikishi",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          }
+        ]
+      },
+      "expected": [
+        900002,
+        900003
+      ]
+    },
+    {
+      "name": "nothing new",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              },
+              {
+                "id": 900002,
+                "source": "乙海",
+                "reading": "おつうみ",
+                "english": "Otsuumi"
+              }
+            ]
+          }
+        ],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuumi"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "at most 120",
+      "input": {
+        "lists": [],
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 910000,
+                "shikona": "Name0"
+              },
+              {
+                "rikishiId": 910001,
+                "shikona": "Name1"
+              },
+              {
+                "rikishiId": 910002,
+                "shikona": "Name2"
+              },
+              {
+                "rikishiId": 910003,
+                "shikona": "Name3"
+              },
+              {
+                "rikishiId": 910004,
+                "shikona": "Name4"
+              },
+              {
+                "rikishiId": 910005,
+                "shikona": "Name5"
+              },
+              {
+                "rikishiId": 910006,
+                "shikona": "Name6"
+              },
+              {
+                "rikishiId": 910007,
+                "shikona": "Name7"
+              },
+              {
+                "rikishiId": 910008,
+                "shikona": "Name8"
+              },
+              {
+                "rikishiId": 910009,
+                "shikona": "Name9"
+              },
+              {
+                "rikishiId": 910010,
+                "shikona": "Name10"
+              },
+              {
+                "rikishiId": 910011,
+                "shikona": "Name11"
+              },
+              {
+                "rikishiId": 910012,
+                "shikona": "Name12"
+              },
+              {
+                "rikishiId": 910013,
+                "shikona": "Name13"
+              },
+              {
+                "rikishiId": 910014,
+                "shikona": "Name14"
+              },
+              {
+                "rikishiId": 910015,
+                "shikona": "Name15"
+              },
+              {
+                "rikishiId": 910016,
+                "shikona": "Name16"
+              },
+              {
+                "rikishiId": 910017,
+                "shikona": "Name17"
+              },
+              {
+                "rikishiId": 910018,
+                "shikona": "Name18"
+              },
+              {
+                "rikishiId": 910019,
+                "shikona": "Name19"
+              },
+              {
+                "rikishiId": 910020,
+                "shikona": "Name20"
+              },
+              {
+                "rikishiId": 910021,
+                "shikona": "Name21"
+              },
+              {
+                "rikishiId": 910022,
+                "shikona": "Name22"
+              },
+              {
+                "rikishiId": 910023,
+                "shikona": "Name23"
+              },
+              {
+                "rikishiId": 910024,
+                "shikona": "Name24"
+              },
+              {
+                "rikishiId": 910025,
+                "shikona": "Name25"
+              },
+              {
+                "rikishiId": 910026,
+                "shikona": "Name26"
+              },
+              {
+                "rikishiId": 910027,
+                "shikona": "Name27"
+              },
+              {
+                "rikishiId": 910028,
+                "shikona": "Name28"
+              },
+              {
+                "rikishiId": 910029,
+                "shikona": "Name29"
+              },
+              {
+                "rikishiId": 910030,
+                "shikona": "Name30"
+              },
+              {
+                "rikishiId": 910031,
+                "shikona": "Name31"
+              },
+              {
+                "rikishiId": 910032,
+                "shikona": "Name32"
+              },
+              {
+                "rikishiId": 910033,
+                "shikona": "Name33"
+              },
+              {
+                "rikishiId": 910034,
+                "shikona": "Name34"
+              },
+              {
+                "rikishiId": 910035,
+                "shikona": "Name35"
+              },
+              {
+                "rikishiId": 910036,
+                "shikona": "Name36"
+              },
+              {
+                "rikishiId": 910037,
+                "shikona": "Name37"
+              },
+              {
+                "rikishiId": 910038,
+                "shikona": "Name38"
+              },
+              {
+                "rikishiId": 910039,
+                "shikona": "Name39"
+              },
+              {
+                "rikishiId": 910040,
+                "shikona": "Name40"
+              },
+              {
+                "rikishiId": 910041,
+                "shikona": "Name41"
+              },
+              {
+                "rikishiId": 910042,
+                "shikona": "Name42"
+              },
+              {
+                "rikishiId": 910043,
+                "shikona": "Name43"
+              },
+              {
+                "rikishiId": 910044,
+                "shikona": "Name44"
+              },
+              {
+                "rikishiId": 910045,
+                "shikona": "Name45"
+              },
+              {
+                "rikishiId": 910046,
+                "shikona": "Name46"
+              },
+              {
+                "rikishiId": 910047,
+                "shikona": "Name47"
+              },
+              {
+                "rikishiId": 910048,
+                "shikona": "Name48"
+              },
+              {
+                "rikishiId": 910049,
+                "shikona": "Name49"
+              },
+              {
+                "rikishiId": 910050,
+                "shikona": "Name50"
+              },
+              {
+                "rikishiId": 910051,
+                "shikona": "Name51"
+              },
+              {
+                "rikishiId": 910052,
+                "shikona": "Name52"
+              },
+              {
+                "rikishiId": 910053,
+                "shikona": "Name53"
+              },
+              {
+                "rikishiId": 910054,
+                "shikona": "Name54"
+              },
+              {
+                "rikishiId": 910055,
+                "shikona": "Name55"
+              },
+              {
+                "rikishiId": 910056,
+                "shikona": "Name56"
+              },
+              {
+                "rikishiId": 910057,
+                "shikona": "Name57"
+              },
+              {
+                "rikishiId": 910058,
+                "shikona": "Name58"
+              },
+              {
+                "rikishiId": 910059,
+                "shikona": "Name59"
+              },
+              {
+                "rikishiId": 910060,
+                "shikona": "Name60"
+              },
+              {
+                "rikishiId": 910061,
+                "shikona": "Name61"
+              },
+              {
+                "rikishiId": 910062,
+                "shikona": "Name62"
+              },
+              {
+                "rikishiId": 910063,
+                "shikona": "Name63"
+              },
+              {
+                "rikishiId": 910064,
+                "shikona": "Name64"
+              },
+              {
+                "rikishiId": 910065,
+                "shikona": "Name65"
+              },
+              {
+                "rikishiId": 910066,
+                "shikona": "Name66"
+              },
+              {
+                "rikishiId": 910067,
+                "shikona": "Name67"
+              },
+              {
+                "rikishiId": 910068,
+                "shikona": "Name68"
+              },
+              {
+                "rikishiId": 910069,
+                "shikona": "Name69"
+              },
+              {
+                "rikishiId": 910070,
+                "shikona": "Name70"
+              },
+              {
+                "rikishiId": 910071,
+                "shikona": "Name71"
+              },
+              {
+                "rikishiId": 910072,
+                "shikona": "Name72"
+              },
+              {
+                "rikishiId": 910073,
+                "shikona": "Name73"
+              },
+              {
+                "rikishiId": 910074,
+                "shikona": "Name74"
+              },
+              {
+                "rikishiId": 910075,
+                "shikona": "Name75"
+              },
+              {
+                "rikishiId": 910076,
+                "shikona": "Name76"
+              },
+              {
+                "rikishiId": 910077,
+                "shikona": "Name77"
+              },
+              {
+                "rikishiId": 910078,
+                "shikona": "Name78"
+              },
+              {
+                "rikishiId": 910079,
+                "shikona": "Name79"
+              },
+              {
+                "rikishiId": 910080,
+                "shikona": "Name80"
+              },
+              {
+                "rikishiId": 910081,
+                "shikona": "Name81"
+              },
+              {
+                "rikishiId": 910082,
+                "shikona": "Name82"
+              },
+              {
+                "rikishiId": 910083,
+                "shikona": "Name83"
+              },
+              {
+                "rikishiId": 910084,
+                "shikona": "Name84"
+              },
+              {
+                "rikishiId": 910085,
+                "shikona": "Name85"
+              },
+              {
+                "rikishiId": 910086,
+                "shikona": "Name86"
+              },
+              {
+                "rikishiId": 910087,
+                "shikona": "Name87"
+              },
+              {
+                "rikishiId": 910088,
+                "shikona": "Name88"
+              },
+              {
+                "rikishiId": 910089,
+                "shikona": "Name89"
+              },
+              {
+                "rikishiId": 910090,
+                "shikona": "Name90"
+              },
+              {
+                "rikishiId": 910091,
+                "shikona": "Name91"
+              },
+              {
+                "rikishiId": 910092,
+                "shikona": "Name92"
+              },
+              {
+                "rikishiId": 910093,
+                "shikona": "Name93"
+              },
+              {
+                "rikishiId": 910094,
+                "shikona": "Name94"
+              },
+              {
+                "rikishiId": 910095,
+                "shikona": "Name95"
+              },
+              {
+                "rikishiId": 910096,
+                "shikona": "Name96"
+              },
+              {
+                "rikishiId": 910097,
+                "shikona": "Name97"
+              },
+              {
+                "rikishiId": 910098,
+                "shikona": "Name98"
+              },
+              {
+                "rikishiId": 910099,
+                "shikona": "Name99"
+              },
+              {
+                "rikishiId": 910100,
+                "shikona": "Name100"
+              },
+              {
+                "rikishiId": 910101,
+                "shikona": "Name101"
+              },
+              {
+                "rikishiId": 910102,
+                "shikona": "Name102"
+              },
+              {
+                "rikishiId": 910103,
+                "shikona": "Name103"
+              },
+              {
+                "rikishiId": 910104,
+                "shikona": "Name104"
+              },
+              {
+                "rikishiId": 910105,
+                "shikona": "Name105"
+              },
+              {
+                "rikishiId": 910106,
+                "shikona": "Name106"
+              },
+              {
+                "rikishiId": 910107,
+                "shikona": "Name107"
+              },
+              {
+                "rikishiId": 910108,
+                "shikona": "Name108"
+              },
+              {
+                "rikishiId": 910109,
+                "shikona": "Name109"
+              },
+              {
+                "rikishiId": 910110,
+                "shikona": "Name110"
+              },
+              {
+                "rikishiId": 910111,
+                "shikona": "Name111"
+              },
+              {
+                "rikishiId": 910112,
+                "shikona": "Name112"
+              },
+              {
+                "rikishiId": 910113,
+                "shikona": "Name113"
+              },
+              {
+                "rikishiId": 910114,
+                "shikona": "Name114"
+              },
+              {
+                "rikishiId": 910115,
+                "shikona": "Name115"
+              },
+              {
+                "rikishiId": 910116,
+                "shikona": "Name116"
+              },
+              {
+                "rikishiId": 910117,
+                "shikona": "Name117"
+              },
+              {
+                "rikishiId": 910118,
+                "shikona": "Name118"
+              },
+              {
+                "rikishiId": 910119,
+                "shikona": "Name119"
+              },
+              {
+                "rikishiId": 910120,
+                "shikona": "Name120"
+              },
+              {
+                "rikishiId": 910121,
+                "shikona": "Name121"
+              },
+              {
+                "rikishiId": 910122,
+                "shikona": "Name122"
+              },
+              {
+                "rikishiId": 910123,
+                "shikona": "Name123"
+              },
+              {
+                "rikishiId": 910124,
+                "shikona": "Name124"
+              },
+              {
+                "rikishiId": 910125,
+                "shikona": "Name125"
+              },
+              {
+                "rikishiId": 910126,
+                "shikona": "Name126"
+              },
+              {
+                "rikishiId": 910127,
+                "shikona": "Name127"
+              },
+              {
+                "rikishiId": 910128,
+                "shikona": "Name128"
+              },
+              {
+                "rikishiId": 910129,
+                "shikona": "Name129"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": []
+          }
+        ]
+      },
+      "expected": [
+        910000,
+        910001,
+        910002,
+        910003,
+        910004,
+        910005,
+        910006,
+        910007,
+        910008,
+        910009,
+        910010,
+        910011,
+        910012,
+        910013,
+        910014,
+        910015,
+        910016,
+        910017,
+        910018,
+        910019,
+        910020,
+        910021,
+        910022,
+        910023,
+        910024,
+        910025,
+        910026,
+        910027,
+        910028,
+        910029,
+        910030,
+        910031,
+        910032,
+        910033,
+        910034,
+        910035,
+        910036,
+        910037,
+        910038,
+        910039,
+        910040,
+        910041,
+        910042,
+        910043,
+        910044,
+        910045,
+        910046,
+        910047,
+        910048,
+        910049,
+        910050,
+        910051,
+        910052,
+        910053,
+        910054,
+        910055,
+        910056,
+        910057,
+        910058,
+        910059,
+        910060,
+        910061,
+        910062,
+        910063,
+        910064,
+        910065,
+        910066,
+        910067,
+        910068,
+        910069,
+        910070,
+        910071,
+        910072,
+        910073,
+        910074,
+        910075,
+        910076,
+        910077,
+        910078,
+        910079,
+        910080,
+        910081,
+        910082,
+        910083,
+        910084,
+        910085,
+        910086,
+        910087,
+        910088,
+        910089,
+        910090,
+        910091,
+        910092,
+        910093,
+        910094,
+        910095,
+        910096,
+        910097,
+        910098,
+        910099,
+        910100,
+        910101,
+        910102,
+        910103,
+        910104,
+        910105,
+        910106,
+        910107,
+        910108,
+        910109,
+        910110,
+        910111,
+        910112,
+        910113,
+        910114,
+        910115,
+        910116,
+        910117,
+        910118,
+        910119
+      ]
+    }
+  ]
+}

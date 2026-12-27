@@ -3,7 +3,9 @@ package net.fstab.tachiai.provider.abema
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticField
-import net.fstab.tachiai.core.AbemaSetupRequest
+import net.fstab.tachiai.core.AbemaBootstrapFailureInput
+import net.fstab.tachiai.core.abemaHelperFailureInput
+import net.fstab.tachiai.core.failureJournalAbemaHelperCategory
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 
 internal enum class AbemaCachedHelperFailure {
@@ -11,15 +13,8 @@ internal enum class AbemaCachedHelperFailure {
     HTTP_REFUSED, RESPONSE_VALIDATION_REFUSED, UNKNOWN,
 }
 
-internal fun AbemaCachedHelperFailure.diagnosticCategory(): FailureCategory = when (this) {
-    AbemaCachedHelperFailure.NONE -> FailureCategory.NONE
-    AbemaCachedHelperFailure.TIMER_EXPIRED -> FailureCategory.ABEMA_CACHED_TIMER_EXPIRED
-    AbemaCachedHelperFailure.OWNED_CANCELLED -> FailureCategory.ABEMA_CACHED_OWNED_CANCELLED
-    AbemaCachedHelperFailure.FETCH_REJECTED_BEFORE_HTTP -> FailureCategory.ABEMA_CACHED_FETCH_REJECTED_BEFORE_HTTP
-    AbemaCachedHelperFailure.HTTP_REFUSED -> FailureCategory.ABEMA_CACHED_HTTP_REFUSED
-    AbemaCachedHelperFailure.RESPONSE_VALIDATION_REFUSED -> FailureCategory.ABEMA_CACHED_RESPONSE_VALIDATION_REFUSED
-    AbemaCachedHelperFailure.UNKNOWN -> FailureCategory.ABEMA_CACHED_UNKNOWN
-}
+internal fun AbemaCachedHelperFailure.diagnosticCategory(): FailureCategory =
+    failureJournalAbemaHelperCategory(name)
 
 internal data class AbemaCachedHelperMetadata(val phase: String, val modules: Int, val lastModule: Int,
     val http: Int, val failure: AbemaCachedHelperFailure,
@@ -32,14 +27,8 @@ internal data class AbemaCachedHelperMetadata(val phase: String, val modules: In
         DiagnosticKey.MODULES to modules, DiagnosticKey.LAST_MODULE to lastModule, DiagnosticKey.HTTP to http,
         DiagnosticKey.FAILURE to failure)
 
-    // How the helper's last request ended, for the core's rule: rejected
-    // before any HTTP answer, or answered with `http` (0 when no request has
-    // answered). Null when neither.
-    fun setupRequest(): AbemaSetupRequest? = when {
-        failure == AbemaCachedHelperFailure.FETCH_REJECTED_BEFORE_HTTP -> AbemaSetupRequest.NoAnswer
-        http != 0 -> AbemaSetupRequest.Answered(http)
-        else -> null
-    }
+    // The helper's evidence, as the core reads its words.
+    fun failureInput(): AbemaBootstrapFailureInput = abemaHelperFailureInput(phase, http, failure.name, startAtEpochSeconds)
 }
 
 private val helperPhases = setOf("MODULES", "GUEST", "ACCOUNT", "MEDIA_TOKEN", "DEVICE", "CONTENT",

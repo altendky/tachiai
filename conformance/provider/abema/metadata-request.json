@@ -1284,7 +1284,7 @@
           ],
           "accountBound": false
         },
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0",
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0",
         "mainFrame": false,
         "method": "GET"
       },
@@ -1314,7 +1314,7 @@
           ],
           "accountBound": false
         },
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0",
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0",
         "mainFrame": false,
         "method": "OPTIONS"
       },
@@ -1344,7 +1344,7 @@
           ],
           "accountBound": false
         },
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0",
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0",
         "mainFrame": true,
         "method": "GET"
       },
@@ -1371,7 +1371,7 @@
           ],
           "accountBound": false
         },
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=android&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0",
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=android&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0",
         "mainFrame": false,
         "method": "GET"
       },
@@ -1398,7 +1398,7 @@
           ],
           "accountBound": false
         },
-        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0&extra=1",
+        "url": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0&extra=1",
         "mainFrame": false,
         "method": "GET"
       },

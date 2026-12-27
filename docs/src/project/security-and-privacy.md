@@ -130,6 +130,54 @@ on the device:
   removes its values.
 - Search, matching, saved items and identities keep the original text.
 
+The iPhone uses the shared core's Bergamot translator with Firefox's models
+([#1751](https://github.com/altendky/tachiai/issues/1751)), with the same
+switches, defaults and stored record:
+
+- Nothing is fetched while every provider's switch is off. Turning one on
+  allows the models list to be read from Mozilla
+  (`firefox.settings.services.mozilla.com`, again after a week) and a one-time
+  download of each source language's models
+  (`firefox-settings-attachments.cdn.mozilla.net`), tens of MB each, over the
+  system network. Provider routes are not used for it, no cookie is sent or
+  kept, and no redirect is followed. These requests carry no provider text;
+  the models list is the same for every user, and each file is chosen by its
+  language pair, which Mozilla's servers can see. The core checks each file's
+  sizes and SHA-256 before it is used.
+- The models are stored in the app's Application Support, outside backups. The
+  translator and the language identification run in the app's process; neither
+  sends anything. Translations are cached in memory only, as on Android.
+- Debug builds log bare model states (a list or model fetched or failed);
+  release builds log nothing about translation. No build logs a text, a
+  translation, a language pair or an address.
+
+For text in video, the iPhone is to use the core's PaddleOCR recognizer
+([#1751](https://github.com/altendky/tachiai/issues/1751)); so far only a
+Debug-only speed check on synthetic captions uses it:
+
+- Its two models, the text finder and the reader, about 21 MB together and
+  the same for every user, are downloaded once from ModelScope
+  (`www.modelscope.cn`, RapidAI's RapidOCR repository at the pinned tag
+  `v3.4.0`) over the system network, only while Translate text in video is
+  on (or when the Debug speed check is launched), with no cookie sent or
+  kept. ModelScope answers with one redirect to a signed, time-limited
+  address on its download CDN (`cdn-lfs-cn-1.modelscope.cn`); the core allows
+  exactly that redirect, from a model's own address to an `https` address on
+  a `cdn-<name>.modelscope.cn` host, and refuses every other one. Only the
+  model downloader's own session follows it: the translator and every other
+  download, the app's shared no-redirect delegate and its transport settings
+  are unchanged and keep refusing redirects. The redirect address carries a
+  key and is never logged or kept. The core checks each file's size and
+  SHA-256, built into the app, before it is used, so a model changes only
+  with an app update. The user approved this origin and its CDN, with the
+  checksums built in, on [2026-12-18](https://github.com/altendky/tachiai/issues/1751#issuecomment-7852852373).
+- The models are stored in Application Support, outside backups. Recognition
+  runs in the app's process on frames in memory; frames, crops and recognized
+  text are not stored, logged or sent. ONNX Runtime's own logging and
+  telemetry are off.
+- Debug builds log bare model states and the speed check's numbers, never a
+  text or an address.
+
 ML Kit's usage terms limit TV use and ask for attribution. See
 [open questions](open-questions.md#product).
 
@@ -157,8 +205,39 @@ without a separate exception:
   stream closes.
 - **Recognized text, translations and romanized name readings** are held in
   memory to show chips. Text is translated with the on-device translator, and
-  readings are romanized locally. They are cleared with the frame;
+  readings and glossary forms are applied locally. They are cleared with the frame;
   the translation cache for them is a separate 128-entry in-memory cache.
+- **Shipped rikishi names** ([#1752](https://github.com/altendky/tachiai/issues/1752)).
+  The glossary's names come from a names-only copy of the Japan Sumo
+  Association's banzuke built into the app: per rikishi only the JSA's
+  rikishi id, the kanji shikona, its kana reading and the official romaji,
+  per basho (user decision 2026-12-16). No other JSA content (pages,
+  photos, profiles, records, ranks or stables) is stored or shipped. The copy
+  is refreshed by a developer tool (`tools/jsa-names`) that fetches the
+  public English banzuke and profile pages sequentially, at least a second
+  apart, with a generic User-Agent and no account or cookies, and caches only
+  the parsed names.
+- **Checking for a new names list**
+  ([#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7776082932),
+  user decision 2026-12-16). While the app runs, Android, the iPhone
+  ([#1796](https://github.com/altendky/tachiai/issues/1796)) and the desktop
+  app ([#1906](https://github.com/altendky/tachiai/issues/1906)) check the same
+  public JSA pages themselves about once a day: the six English banzuke requests,
+  then profile pages only for new or renamed rikishi, at most 120 per check.
+  Requests go directly over the device's normal network to
+  `https://www.sumo.or.jp`, not through a provider route, one at a time at
+  least 1.5 s apart, with the core's generic User-Agent (no app, device,
+  account or personal details), no cookies (with a process-wide cookie
+  handler installed, Android makes no request; the iPhone's requests have no
+  cookie storage, and the desktop's use a session of their own without
+  cookies or credentials), no redirects or caches, small timeouts and at most 1 MiB per answer. Answers are read only by
+  the core's parsers in memory; pages are never stored or logged. Only the
+  names-only lists (rikishi id, kanji, kana, official romaji, basho) are
+  stored, in the app's no-backup storage (on the iPhone, Application Support
+  excluded from backups; on desktop, the system's cache directory), for at most the two most recent
+  basho. The check's time and failure count are stored beside them. A failed
+  check is quiet and backs off from 1 h to a day. Debug builds log only the
+  check's result, request count and duration; never URLs, names or answers.
 - **Logs** under `TachiaiFrameText` hold only numbers and states: capture,
   recognition and translation milliseconds, block counts, the sampling interval,
   the running state, reset causes, name-pairing geometry (counts, overlap and
@@ -274,6 +353,274 @@ What is retained:
   refreshes, and reads from the buffer are not counted as network bandwidth, so
   adaptive selection is not pushed toward an unrecorded rendition. Playlists of
   any other shape are left unchanged.
+- **Web and desktop.** Since
+  [#974](https://github.com/altendky/tachiai/issues/974), a live Twitch feed's
+  buffer is byte arrays in the viewer page's own memory (the renderer's, on
+  desktop), with the same limits and rules from the shared core. The player's
+  media transport serves held segments from it and records through the same
+  admitted, bounded Twitch media requests as the player's own; no new host is
+  contacted. Nothing of it is written to storage (no IndexedDB, Cache Storage
+  or file), exported, shared or logged, and it is dropped with the feed's
+  player. A live ABEMA channel's or broadcast slot's buffer, since #974's
+  second step, is in its provider frame's memory, beside its player: its
+  segments as fetched and still encrypted, served to that player and
+  recorded through the same admitted, bounded ABEMA media requests as its
+  own, with the license path and its one exchange unchanged. Tachiai's code
+  never decrypts them; only the frame's own CDM does, in playback. To run
+  the buffer's rules on the core, and its channel-not-airing check (#1553),
+  whose answer alone goes to the app, that frame's page allows WebAssembly
+  (`'wasm-unsafe-eval'` in its content security policy) and loads the core
+  from its own origin before any provider code runs; the desktop app serves
+  that origin the core's files.
+- **iPhone and iPad.** The buffer of a live Twitch feed, and since
+  [#1745](https://github.com/altendky/tachiai/issues/1745) of a live ABEMA
+  channel, is in the app's own memory, with the same limits or a quarter of the memory iOS still grants the
+  app, if that is less. AVPlayer reads it from a server inside the app
+  ([#1630](https://github.com/altendky/tachiai/issues/1630)) that listens on
+  127.0.0.1 only and answers only requests under a random 256-bit path, which it
+  never logs, so other apps cannot read it. App Transport Security allows plain
+  HTTP to local addresses for this (`NSAllowsLocalNetworking`). The gateway's
+  own requests to the provider are HTTPS only, admitted one by one and never
+  redirected. AVPlayer is given no address of the provider's: each playlist is
+  written anew from the tags the core knows, and one with any other address left
+  in it ends the feed. So does a Twitch playlist that asks for a key. The gateway
+  closes with the player. A replay goes through it as well, and nothing of it is
+  kept ([#1623](https://github.com/altendky/tachiai/issues/1623)).
+
+  The gateway also passes the AES-128 keys of ABEMA's episodes
+  ([#1646](https://github.com/altendky/tachiai/issues/1646)). On 2026-12-13 the
+  user approved that for ABEMA's encrypted HLS on iPhone, in memory and only
+  while playing ([#1641](https://github.com/altendky/tachiai/issues/1641)). An
+  episode's playlists and segments are asked for only on the host of the
+  playlist ABEMA's own code chose, and its keys only there or on
+  [ABEMA's license server](media-origin-approvals.md#iphone-episode-keys). A key is asked for
+  through the feed's route each time AVPlayer asks, handed on and dropped: it is
+  not stored, cached, counted or logged, and nothing is derived from it. Every
+  other scheme, FairPlay among them, ends the feed.
+
+  ABEMA's live channels and broadcast slots are DASH with `cenc` Clear Key
+  protection, which AVPlayer plays neither of. The gateway serves them as HLS
+  and decrypts their segments in memory
+  ([#1733](https://github.com/altendky/tachiai/issues/1733),
+  [#1747](https://github.com/altendky/tachiai/issues/1747));
+  see [ABEMA live channels on iPhone](#abema-live-channels-on-iphone--2026-12-15).
+  A live channel's segments are kept in memory for rewinding, as fetched and
+  still encrypted, and decrypted only when served
+  ([#1745](https://github.com/altendky/tachiai/issues/1745)); a broadcast
+  slot's are not kept.
+
+## ABEMA sign-in on iPhone and iPad — 2026-12-16
+
+On 2026-12-16 the user approved how the iPhone and iPad app signs in to an
+ABEMA account ([#1777](https://github.com/altendky/tachiai/issues/1777)),
+chosen over waiting and over a device code on both platforms. The visible flow
+is Android's: ABEMA's own account page, where the user signs in by email, and
+the account Android's approval browser keeps. `WKWebView` cannot read a
+request's headers, so an app-owned WebExtension observes the one request that
+carries the account's grant, within these limits:
+
+- **No page access.** The extension has no content scripts and injects nothing
+  into ABEMA's pages, including the sign-in page. It only observes request
+  headers. The app adds no script and no message handler to the page, and
+  declares nothing externally connectable, so no script in the page can reach
+  the extension or the app.
+- **Narrow scope.** Its listener observes only the core's pattern of ABEMA's
+  email-registration request (`abema_email_request_pattern`), and it reads only
+  that request's `Authorization` values. WebKit gives an extension a page's
+  request only when it may also access the page, so on 2026-12-16 the user
+  also allowed host permission for `abema.tv`'s pages
+  (`abema_email_page_pattern`), the page the app already trusts
+  ([decision](https://github.com/altendky/tachiai/issues/1777#issuecomment-7792379534)).
+  It has no scripting permission, so it still cannot read or change a page.
+  It is unloaded when the sign-in page closes: on Return to Tachiai, Cancel,
+  the deadline, or a failure.
+- **One-way.** The request's URL, method and `Authorization` values go to the
+  app over the extension's native messaging. Nothing goes from the app to the
+  extension or the page. The app keeps a grant only when the page showing is
+  ABEMA's account page (`abema_approval_trusted_email_page`) and the core reads
+  one bearer of the account the URL names; the latest replaces any earlier one,
+  as on Android.
+- **Same grant as Android.** It is verified with ABEMA's profile and email
+  checks over the instance's route, as on Android, and stored as the shared
+  model's grant record in the app's encrypted records (Keychain key for this
+  device only, usable after the first unlock). The page keeps ABEMA's login in
+  the instance's own `WKWebsiteDataStore`. Neither is logged, exported or sent
+  elsewhere; the device's log names only request steps, HTTP statuses,
+  failure categories and the sign-in's steps, by fixed names.
+- **Credentials.** Tachiai never sees or collects the password or the emailed
+  code; the user types them into ABEMA's page.
+- **Page rules.** The page uses the instance's route as its data store's
+  proxy and ABEMA's real user agent. A content rule list blocks every load but
+  the core's approval filters (`abema_approval_resource_filters`), and the
+  navigation delegate applies the core's request rule to every page and frame.
+  Downloads, other windows, camera and microphone are refused, and TLS errors
+  are not bypassed.
+- **Older iOS.** iOS versions before 18.4 cannot run the extension, so ABEMA
+  sign-in is not offered there. This visible difference comes from the
+  platform (UX-038); ABEMA's free content still plays.
+
+Automatic renewal ([#1777](https://github.com/altendky/tachiai/issues/1777))
+opens ABEMA's account page out of sight with the same extension, permissions
+and data store as sign-in, and no new page access.
+
+## Sign-in page translation — 2026-12-21
+
+On 2026-12-21 the user approved translating a provider's sign-in page
+([#1936](https://github.com/altendky/tachiai/issues/1936),
+[approach](https://github.com/altendky/tachiai/issues/950#issuecomment-7918781526),
+[default](https://github.com/altendky/tachiai/issues/950#issuecomment-7918803048)):
+a Translate checkbox in Tachiai's own sign-in header, and translations drawn
+over the page while it is checked. This approves capturing the rendered
+sign-in page on the device for that purpose, within these limits:
+
+- **Off by default.** The checkbox is off the first time. After that each
+  device remembers its last state in a local settings record
+  (`tachiai-sign-in-settings`, one boolean), which is never synced or
+  exported. Nothing is captured while it is off.
+- **Captures.** While it is checked, the page as shown is captured on the
+  device: on the iPhone and iPad with WebKit's own `WKWebView` snapshot, on
+  Android by the `WebView` drawing its visible area into a bitmap in memory,
+  on desktop with Electron's capture of the page's own view. The
+  shared core decides when: once the page has settled after loading,
+  scrolling, zooming or a change of size, and about every 2 s while nothing
+  moves, at most one capture a second (`sign_in_text_schedule_*`). A capture
+  is at most 1920 pixels on its long edge. A capture can show the email being
+  typed; the password shows as the page's own dots.
+- **Memory only.** Captures, the text recognized in them and their
+  translations are held in memory to draw the chips. They are never logged,
+  written to disk, cached on disk, shared or sent off the device. Each page
+  has its own in-memory translation cache, which goes with everything else
+  when the page closes or the checkbox is cleared. Text is recognized with
+  the platform's existing on-device recognizer (on the iPhone the core's
+  PaddleOCR, on Android ML Kit's bundled Japanese recognizer, on desktop the
+  core's PaddleOCR in the local text engine process, which receives the
+  capture over its pipe and keeps nothing) and translated with the on-device translator into the
+  provider-text target language, from the instance's Source language.
+- **No page access.** Nothing is injected into the page: no script, user
+  script, message handler or bridge is added, and the page's DOM is never
+  read. The chips are a separate view above the page that takes no touches,
+  so every tap reaches the page; they are hidden from accessibility, as text
+  in the video's chips are. On desktop the chips are Tachiai's own static
+  page in a view above the provider's, present only while chips show; it
+  hands the pointer's input it receives to the provider's view as input
+  there (no script runs in the provider's page), so every click still
+  reaches the page.
+- **Credentials.** Tachiai still never collects the password or the emailed
+  code; the user types them into the provider's page.
+- **Models.** The first use may download the recognizer's and translator's
+  models, as turning on Text in video or Translate provider text does, from
+  the same sources and with the same checks
+  ([Provider text translation](#provider-text-translation--643),
+  [Text in the video](#text-in-the-video--664)). On desktop the
+  recognizer's models download from ModelScope into the translator's model
+  cache over the translator models' own session; only for those files is
+  ModelScope's one redirect to its CDN followed, as the core allows, and the
+  redirect address is never logged or kept.
+- **Logs.** Debug builds log only the core's closed `TachiaiSignInText`
+  lines: the running state, whether recognition ran or was skipped, block
+  and chip counts, the translation's result, and capture or recognition
+  failures without error text. Never text, URLs, sizes or coordinates.
+- **ML Kit's own log (Android).** ML Kit's native translator writes the text
+  it translates, and its translation, to the device's logcat, as it does for
+  text in the video ([#751](https://github.com/altendky/tachiai/issues/751)).
+  With a fixed Source language, text without a character of that language's
+  script, such as a typed email address under Japanese, is never sent to the
+  translator; with Auto it can be. On 2026-12-21 the user accepted this for
+  sign-in pages too
+  ([decision](https://github.com/altendky/tachiai/issues/1936#issuecomment-7924637071)),
+  expecting ML Kit to be replaced by the shared cross-platform recognizer and
+  translator ([#754](https://github.com/altendky/tachiai/issues/754)). The
+  exception covers only ML Kit's own logcat lines: Tachiai's own code still
+  never logs, stores or sends the captured or recognized text.
+
+The iPhone and iPad were the first implementation; Android and desktop
+followed with the same rules.
+
+## ABEMA live channels on iPhone — 2026-12-15
+
+On 2026-12-15 the user approved how the iPhone app plays ABEMA's live channels
+([#1733](https://github.com/altendky/tachiai/issues/1733)), as Android does:
+ABEMA's own unchanged selector and license code run in the app's ABEMA page,
+and the app decrypts the stream in memory only, so that AVPlayer can play it.
+
+- **Preparation.** A fresh guest's page, with the verified runtime-only public
+  bundles and `native-bootstrap.js` from Android, asks ABEMA's selector for the
+  channel's DASH stream. The core admits the chosen manifest
+  (`abema_bootstrap_channel_source`) and reads its key IDs
+  (`abema_request_initialization`). The app builds the standard Clear Key
+  request for them (`clear_key_challenge`), and ABEMA's own helper sends it
+  with `ct=channel` to the license URL the core writes
+  (`abema_license_url`), within the page's own policy. The core normalizes the
+  answer (`reveal_clear_key_license`) and takes the 16-byte key of each key ID
+  from it (`clear_key_license_key`). The page then closes. The app copies no
+  helper algorithm and asks for no other licence.
+- **Decryption.** The in-app gateway
+  ([above](#live-rewind-buffer--2026-11-21)) reads the manifest on ABEMA's
+  route, through the route's proxies, and refreshes it when the core's plan says
+  (`dash_hls_plan`). Each refresh must keep the licensed key IDs, or declare
+  no protection after a protected start
+  (`abema_manifest_transition`, Android's `AbemaManifestTransitionPolicy`). The
+  core writes the HLS playlists the player gets (`dash_hls_multivariant`,
+  `dash_hls_media_playlist`). Initializations and segments are asked for only
+  as the manifest declares them on its own host (`abema_declared_media_verdict`).
+  Each initialization's protection is removed in memory (`cenc_init_segment_clear`)
+  and each media segment is decrypted in memory (`cenc_media_segment_decrypt`)
+  before it is handed to AVPlayer on 127.0.0.1. A clear period's
+  initialization has no protected track, and its segments pass as they are
+  ([#1743](https://github.com/altendky/tachiai/issues/1743)).
+- **One licence a stream.** A stream has one key ID, licensed once. A refresh
+  that names another key ID, or an initialization whose key is not licensed,
+  ends the feed with the existing failure the core gives it
+  (`dash_hls_init_key`, `live_gateway_feed_failure`), as on Android. There is
+  no renewal and no second licence request.
+- **Broadcast slots.** A broadcast slot is prepared by the same page with
+  Android's slot steps ([#1747](https://github.com/altendky/tachiai/issues/1747)):
+  ABEMA's public region page and its CDN check, then the slot, which the core
+  reads (`abema_bootstrap_slot`). A guest has Free catch-up only, without
+  Premium or Chase. With the instance's saved account
+  ([#1813](https://github.com/altendky/tachiai/issues/1813)), the account's
+  profile is read once more with its grant on the instance's route, as
+  Android's account step reads it, and the core gives the slot the Premium and
+  Chase its subscriptions carry. The page is given the grant and those windows
+  in memory, as an episode's or a channel's is, and asks only ABEMA's API;
+  nothing of the profile is kept, logged or sent elsewhere. Its page has no
+  guest, and its policy allows ABEMA's modern channel list and device type
+  request, as Android's does for an account's slot. A slot on air plays its
+  live channel as above, read in that modern context with the account. A finished slot's catch-up
+  manifest, as ABEMA's selector chose it, is admitted by the core
+  (`abema_bootstrap_slot_source`), and its one licence is asked for with
+  `ct=slot` (`abema_license_url`). Its stream is decrypted in memory exactly as
+  a channel's, under the same rules and limits. A whole broadcast (`static`)
+  is read once and has no rewind buffer: nothing of it is kept beyond what
+  AVPlayer is handed.
+
+Limits:
+
+- The key, the licence and the decrypted media are kept in memory only while
+  the feed plays and are dropped when its gateway closes. They are never
+  written to disk, cached between feeds, logged, counted, exported, shared or
+  sent anywhere, and nothing is derived from the key. No decrypted segment is
+  kept for rewinding: the rewind buffer
+  ([#1745](https://github.com/altendky/tachiai/issues/1745), its limits
+  [above](#live-rewind-buffer--2026-11-21)) keeps segments and initializations
+  as ABEMA sent them, encrypted, and each is decrypted again in memory when
+  AVPlayer asks for it.
+- Only ABEMA's live channels and broadcast slots. Episodes keep their AES-128
+  HLS above. Every other protection scheme, FairPlay among them, ends the
+  feed.
+- The Debug build may write why a channel's preparation, playback or gateway
+  refused it, in the log category `abema`, as `TachiaiCachedAbema` with
+  `LIVE_SOURCE`, `LIVE_PLAYBACK` or `LIVE_GATEWAY` (a slot's too), a closed event (such as
+  `PLAN_REFUSED`, `INIT_REFUSED`, `MANIFEST_HTTP`, `LICENSE_UNREAD`) and the
+  core's closed names for it (such as a plan's refusal and its `DashHlsRule`),
+  at most with an HTTP status. Never an address, key ID, key, token or media.
+  A Release build does not write them, which
+  `scripts/tests/ios-release-isolation.test.py` checks. It may also write how
+  long each step of a start took and how the start's own requests got their
+  connections ([#1749](https://github.com/altendky/tachiai/issues/1749)): the
+  core's closed step names, milliseconds and whether a connection was reused
+  (`abema_start_step_note`, `abema_start_prepared_note`,
+  `abema_start_request_note`), under the same limits.
 
 ## Failure journal writer — #757
 
@@ -305,6 +652,36 @@ never logged. Repeats are counted into periodic summaries rather than dropped.
 Logcat is not persistent. The failure journal gains only the closed
 `TRANSPORT_ROUTE_REFUSED` category, never a host. See
 [source network routing](source-network-routing.md#subsequent-native-transport-implementation).
+
+## ABEMA playlist names in the iPhone's Debug log — 2026-12-14
+
+The user decided that the iPhone app's Debug build may write two more things
+to the phone's log, to learn how ABEMA's episodes are encrypted and which
+playlist tags the app lacks ([#1710](https://github.com/altendky/tachiai/issues/1710)):
+
+- the bare host name of each server that an episode's keys come from, or would
+  come from if the app did not refuse the key;
+- the names of the playlist tags that the app leaves out or refuses, such as
+  `EXT-X-BYTERANGE`, without their values.
+
+Limits:
+
+- Never an address or its path, query, port or user, an IP address, a key or a
+  token. The shared core picks the names (`hls_key_hosts`, `hls_unused_tags`)
+  and gives only what has the shape of a DNS name or a tag's name. Anything else
+  is written as `KEY_HOST_UNNAMED` or `OTHER`. The shape is all it can judge:
+  a short word of small letters inside a host name is written as it stands.
+- Only for ABEMA's episodes, in the log category `abema`. Twitch's playlists are
+  never read for this, and no other app does it.
+- Only in a Debug build. In a Release build the code is not compiled
+  (`#if DEBUG`), which `scripts/tests/ios-release-isolation.test.py` checks in
+  the sources.
+- The names stay in the phone's own log, like the rest of it. The app does not
+  store them in a file or a journal or send them. A developer can
+  [record the lines over USB](../../../apps/apple/README.md#recording-abemas-log).
+
+This is an exception to the rule above that ordinary log lines name only a
+host's closed class, and it allows no other host or provider text in a log.
 
 ## Route owner store verdicts — #745
 
@@ -781,6 +1158,8 @@ observation that excludes arbitrary hosts and all URL/path/query data. Manifest
 404 classification reads at most 4 KiB and logs no body/error text. The strict
 destination case remains intact; a separate recorded comparison permits exactly
 the distribution advertised by the accepted replay master, not `*.cloudfront.net`.
+Since 2026-12-13 a replay may use the storage hosts its own playlists name, of
+[one approved form](media-origin-approvals.md#twitch-replay-video-hosts--2026-12-13).
 Public channel/replay inputs are bounded and not persisted/logged. These private
 experiments do not settle identity-sharing/account risk, Turbo or provider terms.
 
@@ -1557,8 +1936,12 @@ has no protected record, then reads the encrypted copy back and compares it.
 Only after that does the page delete its IndexedDB copy, and once every record
 is gone it deletes the database. A crash, a refused save or unavailable OS
 encryption leaves the IndexedDB copy for the next start. A record the model
-refuses stays in IndexedDB and is not sent (#991 Q9). Main's own former files
-(`twitch-accounts/<instance>.bin`) are migrated the same way when first read.
+refuses is not sent: it is deleted, unrevoked, and that account reads as not
+connected (user decision,
+[#1858](https://github.com/altendky/tachiai/issues/1858); the browser app keeps
+it under #991 Q9). Main's own former files (`twitch-accounts/<instance>.bin`)
+are migrated the same way when first read, and one the model refuses is
+deleted too.
 Forget also deletes an instance's copy that has not moved yet (revoking it when
 it can be read), so a later move cannot bring back a forgotten grant.
 
@@ -1567,6 +1950,12 @@ it can be read), so a later move cannot bring back a forgotten grant.
 Focus mode changes layout around the original provider player. It does not
 capture decoded frames, remove DRM, record segments, suppress advertisements,
 or retransmit content.
+
+On iPhone and iPad the app does not pass on a playlist's marks for
+advertisements that the player would have to load separately, so they are not
+shown, as Android's player ignores them (user decision, 2026-12-14,
+[#1722](https://github.com/altendky/tachiai/issues/1722)). Advertisements in the
+stream itself play as delivered, and this allows no other suppression.
 
 Screenshots and screen recording may yield protected black surfaces; Tachiai
 must not attempt to bypass that behavior. Diagnostic capture should be limited

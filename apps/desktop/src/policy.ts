@@ -17,9 +17,10 @@ const sameAppOrigin = (url: URL) => schemeHost(url, 'app');
 // app's, so it cannot reach the app window or anything the app exposes. Each
 // provider host of the app scheme serves only its frame pages and the files
 // they load. The web app picks the same origins (provider-frame-channel.ts).
+// ABEMA's live player loads the shared core for its rewind buffer (#974).
 export interface ProviderFrameHost { pages: readonly string[]; directories: readonly string[] }
 export const PROVIDER_FRAME_HOSTS: Readonly<Record<string, ProviderFrameHost>> = {
-  abema: { pages: ['abema-app-worker-host.html', 'abema-app-player.html'], directories: ['assets', 'abema-app-runtime'] },
+  abema: { pages: ['abema-app-worker-host.html', 'abema-app-player.html'], directories: ['assets', 'abema-app-runtime', 'core'] },
 };
 export const providerFrameOrigin = (provider: string) => `${APP_SCHEME}://${provider}`;
 const providerFrameHost = (url: URL) => Object.keys(PROVIDER_FRAME_HOSTS).find(name => schemeHost(url, name));
@@ -116,18 +117,21 @@ export interface CorsRule {
 
 // Twitch media: the shared core's media admission (#1372), the rule the
 // page's Twitch player and Android's player use. This layer cannot tell a
-// live feed's request from a replay's, so it admits what a replay may
-// request: the live families and the one replay distribution. The page's
-// player still refuses that distribution for a live feed. OAuth, Helix and
-// GraphQL are untouched.
-export type TwitchMediaCore = Pick<TachiaiCore, 'twitchMediaAdmitted'>;
+// live feed's request from a replay's, nor which playlist named an address,
+// so it relieves what any replay may request: the live families and every
+// host of replay storage's form (#1658). The page's player refuses those
+// hosts for a live feed, and for a replay whose own playlists do not name
+// them; the page's policy limits them further. OAuth, Helix and GraphQL are
+// untouched.
+export type TwitchMediaCore = Pick<TachiaiCore, 'twitchMediaPossible'>;
 export const twitchMediaRule = (core: TwitchMediaCore): CorsRule => ({
   name: 'twitch-media',
-  // Electron's request filter: every URL the core may admit, and more.
-  patterns: ['https://*.ttvnw.net/*', 'https://*.twitchcdn.net/*', 'https://dgeft87wbj63p.cloudfront.net/*'],
+  // Electron's request filter: every URL the core may admit, and more. It
+  // cannot say replay storage's form; matches does.
+  patterns: ['https://*.ttvnw.net/*', 'https://*.twitchcdn.net/*', 'https://*.cloudfront.net/*'],
   methods: ['GET', 'HEAD'],
   headers: [],
-  matches: url => core.twitchMediaAdmitted('replay', url.href),
+  matches: url => core.twitchMediaPossible(url.href),
 });
 
 // ABEMA setup and metadata: the requests the app's ABEMA adapter makes from
@@ -140,7 +144,8 @@ const ABEMA_PLAYBACK_HOST = 'streaming-api-cf.p-c2-x.abema-tv.com';
 // The shared core's ABEMA request grammar (abema_request_operation, #1300):
 // a rule admits exactly the URLs the core builds for its endpoint, which the
 // web app's ABEMA adapter requests.
-export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifestAny' | 'abemaApprovalPolicy'>;
+export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifestAny' | 'abemaApprovalPolicy' |
+  'abemaTimelineSpritePossible'>;
 type AbemaRequestOperation = NonNullable<ReturnType<TachiaiCore['abemaRequestOperation']>>;
 const abemaRequest = (core: AbemaRequestCore, operation: AbemaRequestOperation) => (url: URL) =>
   core.abemaRequestOperation(url.href) === operation;
@@ -191,6 +196,12 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
   // that slot and its media token before the request.
   { name: 'abema-replay-length-manifest', patterns: ['https://*.akamaized.net/*'], methods: ['GET'], headers: [],
     matches: url => core.abemaReplayLengthManifestAny(url.href) },
+  // A replay's timeline sprites for the viewer's scrub preview (#673), which
+  // the image host answers without a CORS grant: a sheet the core admits for
+  // the slot or program its address names. The viewer reads only its own
+  // feed's (abema_timeline_sprite_allowed).
+  { name: 'abema-timeline-sprite', patterns: ['https://image.p-c2-x.abema-tv.com/media/*'], methods: ['GET'], headers: [],
+    matches: url => core.abemaTimelineSpritePossible(url.href) },
 ];
 
 // ABEMA's ClearKey license exchange (#1256): the one JSON POST the player
@@ -361,10 +372,6 @@ export const routeAllowedHosts = (provider: RouteProvider, hosts: RouteHosts) =>
 // resolves to loopback, so a routing fixture never names or reaches a real
 // provider.
 export const ROUTE_FIXTURE_HOSTS: RouteHosts = { abema: ['owned-abema.localhost'], twitch: ['owned-twitch.localhost'] };
-
-// The route processes' local proxy credential grammar (route-sidecar and
-// route-dispatcher).
-export const ROUTE_CREDENTIAL = /^[A-Za-z0-9_-]{16,128}$/;
 
 // The app page itself, whatever its query or fragment.
 export function isAppEntry(value: string): boolean {

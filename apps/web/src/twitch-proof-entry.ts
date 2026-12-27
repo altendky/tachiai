@@ -1,5 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
-import { TwitchProofSession, TWITCH_CASES, isTwitchCase, allowedTwitchMedia, type TwitchCase, type TwitchDiagnostic, type TwitchManifestEndpoint } from './twitch-proof';
+import { TwitchProofSession, TWITCH_CASES, isTwitchCase, TwitchMediaScope, type TwitchCase, type TwitchDiagnostic, type TwitchManifestEndpoint } from './twitch-proof';
 import type { TimingCore } from './player';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { installTwitchMediaTransport, twitchMediaRequest } from './twitch-shaka-transport';
@@ -20,6 +20,8 @@ let stopped = false;
 let preparing = false;
 let failure = false;
 let selected: TwitchCase | undefined;
+// The selected case's admission, with what its own playlists named.
+let scope: TwitchMediaScope | undefined;
 let disposal: Promise<void> | undefined;
 const ownership = new TwitchOwnedLifetime();
 let generation = 0;
@@ -28,8 +30,8 @@ let failedDiagnostic: TwitchDiagnostic | undefined;
 let mediaEvidence: TwitchMediaDiagnostics | undefined;
 const mediaObservers = new TwitchMediaObservers();
 const play = document.getElementById('play') as HTMLButtonElement;
-installTwitchMediaTransport((uri) => !stopped && !ownership.retiring && selected !== undefined &&
-  allowedTwitchMedia(core, uri, TWITCH_CASES[selected].kind === 'replay'), (request) => mediaObservers.take(request), await loadMediaRequestTiming(), await loadMediaRules());
+installTwitchMediaTransport((uri) => !stopped && !ownership.retiring && scope?.admits(uri) === true,
+  (request) => mediaObservers.take(request), await loadMediaRequestTiming(), await loadMediaRules(), (uri, text) => scope?.read(uri, text));
 
 function stopPlayer(): Promise<void> {
   ++generation;
@@ -46,6 +48,7 @@ function stopPlayer(): Promise<void> {
     player = undefined;
     video = undefined;
     selected = undefined;
+    scope = undefined;
   });
 }
 
@@ -69,6 +72,7 @@ const proof = {
       const evidence = mediaEvidence = new TwitchMediaDiagnostics();
       if (typeof MediaSource === 'undefined' || !shaka.Player.isBrowserSupported()) throw new Error();
       selected = value;
+      const media = scope = new TwitchMediaScope(core, TWITCH_CASES[value].kind === 'replay');
       failure = false;
       video = document.createElement('video');
       video.playsInline = true;
@@ -100,7 +104,7 @@ const proof = {
         mediaObservers.bind(request, observe);
         observe({ checkpoint: 'request-filter', ...identity });
         if (stopped || player !== owned || !request.uris.length ||
-            request.uris.some((raw) => !allowedTwitchMedia(core, raw, TWITCH_CASES[value].kind === 'replay'))) {
+            request.uris.some((raw) => !media.admits(raw))) {
           observe({ checkpoint: 'request-filter', refusal: 'policy', ...identity });
           throw new Error();
         }

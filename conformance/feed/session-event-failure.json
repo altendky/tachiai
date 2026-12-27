@@ -1,0 +1,69 @@
+{
+  "function": "feed_session_event_failure",
+  "description": "The failure a feed session's event causes (#1557, Android's createFeeds): a needed network approval, a failed or stopped session (without its own failure); other events report progress.",
+  "cases": [
+    {
+      "name": "preparing",
+      "input": {
+        "event": "preparing"
+      },
+      "expected": null
+    },
+    {
+      "name": "waitingProvider",
+      "input": {
+        "event": "waitingProvider"
+      },
+      "expected": null
+    },
+    {
+      "name": "ready",
+      "input": {
+        "event": "ready"
+      },
+      "expected": null
+    },
+    {
+      "name": "licenseRequested",
+      "input": {
+        "event": "licenseRequested"
+      },
+      "expected": null
+    },
+    {
+      "name": "licenseReady",
+      "input": {
+        "event": "licenseReady"
+      },
+      "expected": null
+    },
+    {
+      "name": "videoFrame",
+      "input": {
+        "event": "videoFrame"
+      },
+      "expected": null
+    },
+    {
+      "name": "networkApprovalRequired",
+      "input": {
+        "event": "networkApprovalRequired"
+      },
+      "expected": "mediaApprovalRequired"
+    },
+    {
+      "name": "failed",
+      "input": {
+        "event": "failed"
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "stopped",
+      "input": {
+        "event": "stopped"
+      },
+      "expected": "stopped"
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "function": "feed_prepare_resumes",
+  "description": "Whether a feed resumes a remembered position (#655 part 2, #1557, Android's prepareViewerSlot): only a replay slot whose player shows a replay, not a live or still-changing window.",
+  "cases": [
+    {
+      "name": "a replay slot showing a replay resumes",
+      "input": {
+        "replaySlot": true,
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a live slot does not resume",
+      "input": {
+        "replaySlot": false,
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay slot showing a live window does not resume",
+      "input": {
+        "replaySlot": true,
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay slot whose window is still changing does not resume",
+      "input": {
+        "replaySlot": true,
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "readiness does not decide whether it resumes",
+      "input": {
+        "replaySlot": true,
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": false,
+          "playRequested": true,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "function": "live_cache_available_bytes",
+  "description": "The bytes of recordings one feed keeps on a device that ends an app for using too much memory (#1630).",
+  "cases": [
+    {
+      "name": "a phone with room",
+      "input": {
+        "availableBytes": 2900000000
+      },
+      "expected": 268435456
+    },
+    {
+      "name": "one with little",
+      "input": {
+        "availableBytes": 600000000
+      },
+      "expected": 150000000
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "availableBytes": null
+      },
+      "expected": 268435456
+    },
+    {
+      "name": "none",
+      "input": {
+        "availableBytes": 0
+      },
+      "expected": 0
+    }
+  ]
+}

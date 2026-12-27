@@ -56,3 +56,28 @@ func TestModelTransportVectorsConvert(t *testing.T) {
 		}
 	}
 }
+
+// The local proxy credential rule is the core's route_credential_valid
+// (conformance/routes/credential-valid.json).
+func TestLocalCredentialPatternIsTheCoresRule(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "routes", "credential-valid.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Function string
+		Cases    []struct {
+			Name     string
+			Input    struct{ Value string }
+			Expected bool
+		}
+	}
+	if json.Unmarshal(raw, &file) != nil || file.Function != "route_credential_valid" || len(file.Cases) == 0 {
+		t.Fatal("Bad vectors")
+	}
+	for _, item := range file.Cases {
+		if localCredentialPattern.MatchString(item.Input.Value) != item.Expected {
+			t.Errorf("%s: core %v", item.Name, item.Expected)
+		}
+	}
+}

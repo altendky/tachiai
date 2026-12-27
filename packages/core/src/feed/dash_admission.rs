@@ -44,6 +44,9 @@ pub struct DashAdmissionLimits {
     pub files: i32,
     /// The characters of those files' URLs together.
     pub url_chars: i32,
+    /// References to those files: every representation's use of a file
+    /// counts, so twice the files lets two share each.
+    pub generated_references: i32,
 }
 
 /// The most one DASH manifest may declare.
@@ -53,6 +56,7 @@ pub fn dash_admission_limits() -> DashAdmissionLimits {
         segments: SEGMENTS as i32,
         files: FILES as i32,
         url_chars: (FILES * URL_CHARS) as i32,
+        generated_references: (FILES * 2) as i32,
     }
 }
 

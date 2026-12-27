@@ -5,18 +5,22 @@ import {
   ABEMA_EMAIL_FILTER, AbemaAccountError, accountResponseLimit,
   abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed, abemaApprovalResourceAllowed, abemaEmailRegistrationId,
   abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, approvalText, APPROVAL_WINDOW, approvalBarHeight, approvalWindowBounds,
-  parseAbemaEmailCandidate, strictAccountUtf8,
+  parseAbemaEmailCandidate, signInTranslateLabel, strictAccountUtf8,
 } from './abema-account-policy.js';
 import type { AbemaAccountCore, AbemaAccountGrant, ApprovalText } from './abema-account-policy.js';
 import type {
   AbemaApprovalAttempt, AbemaApprovalHost, AbemaApprovalReply, AbemaApprovalResponseRule, AbemaApprovalWindow, AbemaRenewalAttempt,
 } from './abema-account.js';
 import type { RouteManager } from './route-manager.js';
+import type { SignInPageTranslation, SignInTranslations } from './sign-in-page-translation.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The bar's channels (abema-approval-bar.cts uses the same names).
 export const APPROVAL_BAR_CHANNELS = {
   status: 'tachiai:abema-approval:status', return: 'tachiai:abema-approval:return', height: 'tachiai:abema-approval:height',
+  // The Translate checkbox (#1936): main shows it checked or not, or hides
+  // it (null), and the bar reports the user's choice.
+  translate: 'tachiai:abema-approval:translate', translateSet: 'tachiai:abema-approval:translate-set',
 } as const;
 // The bar's own in-memory profile; it loads nothing from the network.
 const BAR_PARTITION = 'abema-approval-bar';
@@ -24,12 +28,13 @@ const BAR_PARTITION = 'abema-approval-bar';
 const BAR_INITIAL_HEIGHT = 112;
 
 
-// Android's heading: a back control labelled Return to Tachiai, the title, and
+// Android's heading: a back control labelled Return to Tachiai, the title, the
+// Translate checkbox (#1936, shown only where the page can be translated) and
 // the status line below, shown whole as Android's is (the bar's view is sized
 // to it). Static: no script runs in the page itself (the CSP allows none); the
-// bar's preload sets the status, reports the content's height and wires the
-// button.
-const barPage = (text: ApprovalText) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+// bar's preload sets the status and the checkbox, reports the content's
+// height, the button and the checkbox.
+const barPage = (text: ApprovalText, translate: string) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${text.title}</title><style>
 :root { color-scheme: dark light; --background: #171a1c; --text: #e8ecee; --muted: #bac7c4; }
@@ -38,9 +43,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--backgr
 header { display: flex; align-items: center; height: 48px; }
 button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
 button:focus-visible { outline: 2px solid currentColor; }
-h1 { margin: 0; font-size: 20px; font-weight: 500; }
+h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 500; }
+label { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 16px 0 8px; white-space: nowrap; cursor: pointer; }
+label[hidden] { display: none; }
+input { width: 18px; height: 18px; margin: 0; accent-color: currentColor; cursor: pointer; }
 p { margin: 0; padding: 8px 16px; color: var(--muted); line-height: 1.35; }
-</style></head><body><header><button id="return" type="button" aria-label="${text.return}">←</button><h1>${text.title}</h1></header>
+</style></head><body><header><button id="return" type="button" aria-label="${text.return}">←</button><h1>${text.title}</h1>
+<label id="translate-choice" hidden><input id="translate" type="checkbox">${translate}</label></header>
 <p id="status" role="status">${text.preparing}</p></body></html>`)}`;
 
 interface View {
@@ -54,6 +63,10 @@ interface View {
   layout: () => void;
   // Android's owner watch: the attempt is checked at the core's interval.
   watch?: NodeJS.Timeout;
+  // The page's translation (#1936), where it can be translated, and the
+  // Translate checkbox's state, unknown until read.
+  translation?: SignInPageTranslation;
+  translate?: boolean;
 }
 // An automatic renewal's hidden browser (Android's AbemaRenewalBrowserService).
 interface Hidden {
@@ -95,10 +108,11 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   private barSession?: Session;
   private readonly text: ApprovalText;
   private readonly barPage: string;
-  // `icon` is the app window's own icon, where the platform takes one from the window.
+  // `icon` is the app window's own icon, where the platform takes one from
+  // the window; `translations` translates the page (#1936).
   constructor(private readonly routes: RouteManager, private readonly core: AbemaAccountCore, private readonly development: boolean,
-    private readonly icon?: string) {
-    this.text = approvalText(core); this.barPage = barPage(this.text);
+    private readonly icon?: string, private readonly translations?: SignInTranslations) {
+    this.text = approvalText(core); this.barPage = barPage(this.text, signInTranslateLabel(core));
     // Android's owner watch: a sign-in whose route was replaced ends at once.
     routes.subscribe(() => {
       for (const owned of this.owned.values()) {
@@ -123,6 +137,19 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
         return;
       }
     });
+    // The Translate checkbox, only from a current bar's top frame: the page
+    // is translated while it is checked, and the device remembers it.
+    ipcMain.on(APPROVAL_BAR_CHANNELS.translateSet, (event, ...args: unknown[]) => {
+      if (args.length !== 1 || typeof args[0] !== 'boolean' || !event.senderFrame || event.senderFrame.parent !== null) return;
+      for (const owned of this.owned.values()) {
+        const view = owned.view;
+        if (view?.bar !== event.sender || !view.translation) continue;
+        view.translate = args[0];
+        view.translation.set(args[0]);
+        void this.translations?.setChecked(args[0]);
+        return;
+      }
+    });
   }
 
   // Whether a session is one of the sign-in windows' profiles.
@@ -144,6 +171,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   }
   private discard(owned: Owned, view: View) {
     clearInterval(view.watch);
+    view.translation?.close();
     if (owned.view === view) { owned.view = undefined; owned.attempt = undefined; }
     if (!view.window.isDestroyed()) view.window.destroy();
     for (const contents of [view.page, view.bar]) if (!contents.isDestroyed()) contents.close();
@@ -361,8 +389,11 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
         approvalBarHeight(view.barContent, bar.webContents.getZoomFactor(), height);
       bar.setBounds({ x: 0, y: 0, width, height: top });
       page.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+      view.translation?.layout(page.getBounds());
     };
     const view: View = { window, bar: bar.webContents, page: page.webContents, status: this.text.preparing, layout };
+    const translations = this.translations?.available ? this.translations : undefined;
+    if (translations) view.translation = translations.attach(window, page, 'abema', attempt.instanceId);
     layout(); window.on('resize', layout);
     owned.view = view; owned.attempt = attempt;
     // Android's owner watch (#1553): besides a replaced route, a sign-in whose
@@ -371,7 +402,28 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     view.watch = setInterval(() => { if (owned.view === view && !attempt.current()) this.refuse(owned); },
       this.core.abemaApprovalPolicy().ownerWatchMs);
     let closing = false;
-    bar.webContents.on('did-finish-load', () => { if (!view.bar.isDestroyed()) view.bar.send(APPROVAL_BAR_CHANNELS.status, view.status); });
+    // The checkbox shows once its stored state is known, only where the
+    // page can be translated.
+    // (The bar is still loading during its did-finish-load, so its own
+    // flag says when it can take the state.)
+    let barLoaded = false;
+    const checkbox = () => {
+      if (barLoaded && !view.bar.isDestroyed()) view.bar.send(APPROVAL_BAR_CHANNELS.translate, view.translation ? view.translate ?? null : null);
+    };
+    bar.webContents.on('did-finish-load', () => {
+      if (!view.bar.isDestroyed()) view.bar.send(APPROVAL_BAR_CHANNELS.status, view.status);
+      barLoaded = true;
+      checkbox();
+    });
+    if (translations) {
+      void translations.checked().then(on => {
+        // A choice made meanwhile is newer than what was read.
+        if (owned.view !== view || view.translate !== undefined) return;
+        view.translate = on;
+        view.translation?.set(on);
+        checkbox();
+      });
+    }
     // Closing the window is Return to Tachiai.
     window.once('closed', () => {
       const returning = !closing && owned.view === view;

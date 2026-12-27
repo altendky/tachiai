@@ -59,7 +59,9 @@ pub enum FeedFailureLatchEvent {
     /// gives (#1346), with the last answer's status for an HTTP refusal
     /// (#1348). An explicit terminal failure that is final, as a
     /// player failure is: the player's failure that follows, its
-    /// consequence, does not replace it.
+    /// consequence, does not replace it. For a live stream's 404
+    /// ([`crate::live_stream_missing`]) `failure` is that player failure
+    /// itself, with its cause as the category.
     RememberMediaGaveUp { failure: FeedFailure },
 }
 

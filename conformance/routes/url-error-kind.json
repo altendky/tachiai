@@ -1,0 +1,195 @@
+{
+  "function": "url_error_kind",
+  "description": "An NSURLErrorDomain code as the kind Android names the same failure (providerTransportExceptionKind).",
+  "cases": [
+    {
+      "name": "cancelled",
+      "input": {
+        "code": -999
+      },
+      "expected": "interruptedIo"
+    },
+    {
+      "name": "timed out",
+      "input": {
+        "code": -1001
+      },
+      "expected": "socketTimeout"
+    },
+    {
+      "name": "host not found",
+      "input": {
+        "code": -1003
+      },
+      "expected": "dns"
+    },
+    {
+      "name": "host not reachable",
+      "input": {
+        "code": -1004
+      },
+      "expected": "connect"
+    },
+    {
+      "name": "connection lost",
+      "input": {
+        "code": -1005
+      },
+      "expected": "socket"
+    },
+    {
+      "name": "DNS lookup failed",
+      "input": {
+        "code": -1006
+      },
+      "expected": "dns"
+    },
+    {
+      "name": "too many redirects",
+      "input": {
+        "code": -1007
+      },
+      "expected": "protocol"
+    },
+    {
+      "name": "no Internet connection",
+      "input": {
+        "code": -1009
+      },
+      "expected": "dns"
+    },
+    {
+      "name": "a redirect to nowhere",
+      "input": {
+        "code": -1010
+      },
+      "expected": "protocol"
+    },
+    {
+      "name": "a bad server response",
+      "input": {
+        "code": -1011
+      },
+      "expected": "protocol"
+    },
+    {
+      "name": "raw data that cannot be decoded",
+      "input": {
+        "code": -1015
+      },
+      "expected": "protocol"
+    },
+    {
+      "name": "content that cannot be decoded",
+      "input": {
+        "code": -1016
+      },
+      "expected": "protocol"
+    },
+    {
+      "name": "an answer that cannot be parsed",
+      "input": {
+        "code": -1017
+      },
+      "expected": "protocol"
+    },
+    {
+      "name": "roaming off",
+      "input": {
+        "code": -1018
+      },
+      "expected": "dns"
+    },
+    {
+      "name": "a call is active",
+      "input": {
+        "code": -1019
+      },
+      "expected": "dns"
+    },
+    {
+      "name": "cellular data not allowed",
+      "input": {
+        "code": -1020
+      },
+      "expected": "dns"
+    },
+    {
+      "name": "a request the app may not make without TLS",
+      "input": {
+        "code": -1022
+      },
+      "expected": "other"
+    },
+    {
+      "name": "secure connection failed",
+      "input": {
+        "code": -1200
+      },
+      "expected": "tlsHandshake"
+    },
+    {
+      "name": "certificate out of date",
+      "input": {
+        "code": -1201
+      },
+      "expected": "tlsPeer"
+    },
+    {
+      "name": "certificate untrusted",
+      "input": {
+        "code": -1202
+      },
+      "expected": "tlsPeer"
+    },
+    {
+      "name": "certificate of an unknown root",
+      "input": {
+        "code": -1203
+      },
+      "expected": "tlsPeer"
+    },
+    {
+      "name": "certificate not yet valid",
+      "input": {
+        "code": -1204
+      },
+      "expected": "tlsPeer"
+    },
+    {
+      "name": "client certificate rejected",
+      "input": {
+        "code": -1205
+      },
+      "expected": "tlsOther"
+    },
+    {
+      "name": "client certificate required",
+      "input": {
+        "code": -1206
+      },
+      "expected": "tlsOther"
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "code": -1
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "a code this table does not know",
+      "input": {
+        "code": -9999
+      },
+      "expected": "other"
+    },
+    {
+      "name": "no error code",
+      "input": {
+        "code": 0
+      },
+      "expected": "other"
+    }
+  ]
+}

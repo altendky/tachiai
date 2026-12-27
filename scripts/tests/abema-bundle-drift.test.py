@@ -120,6 +120,26 @@ class ComparisonTests(unittest.TestCase):
         # Only the page, runtime and the five chunks are read.
         self.assertEqual(len(site.fetched), 7)
 
+    def test_the_async_map_is_read_with_and_without_a_leading_empty_string(self):
+        site = Site()
+        shorter = site.runtime.replace('n.u=e=>""+({', "n.u=e=>({")
+        self.assertNotEqual(shorter, site.runtime)
+        self.assertEqual(drift.located(site.page, shorter), drift.located(site.page, site.runtime))
+        self.assertIn("8204.bundle", drift.located(site.page, shorter)[0])
+        others = {
+            "another prefix": ('n.u=e=>""+({', 'n.u=e=>"x"+({'),
+            "another key": ("})[e]+", "})[t]+"),
+            "another separator": ('})[e]+"."+', '})[e]+"-"+'),
+            "another ending": ('+".bundle.js"', '+".js"'),
+            "an unknown digest": (':"' + "0" * 16 + '"', ":t"),
+        }
+        for case, (old, new) in others.items():
+            with self.subTest(case):
+                runtime = site.runtime.replace(old, new, 1)
+                self.assertNotEqual(runtime, site.runtime)
+                with self.assertRaises(drift.Unreadable):
+                    drift.located(site.page, runtime)
+
     def test_drift_reports_old_and_new_identities(self):
         manifest = Site().manifest()
         site = Site(version="v1.3.0", application=901, digests={"framework": "1" * 16, "8204.bundle": "2" * 16})

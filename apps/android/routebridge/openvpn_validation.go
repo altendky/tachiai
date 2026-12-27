@@ -126,7 +126,7 @@ func newOpenVPNPacketTunnel(ctx context.Context, content string) (result *openVP
 	if openVPNUnconfirmed.Load() {
 		return nil, errRouteCleanup
 	}
-	if len(content) == 0 || len(content) > headerLimit {
+	if len(content) == 0 || len(content) > nativeProfileLimit {
 		return nil, errConfig
 	}
 	// Native peers may extend their own authentication timers. Keep an

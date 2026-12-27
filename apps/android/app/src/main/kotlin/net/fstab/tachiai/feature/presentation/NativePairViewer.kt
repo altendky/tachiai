@@ -74,7 +74,7 @@ import net.fstab.tachiai.presentation.FloatingFeedSize
 import net.fstab.tachiai.presentation.FrameTextFeed
 import net.fstab.tachiai.presentation.FrameTextOverrides
 import net.fstab.tachiai.presentation.FrameTextRun
-import net.fstab.tachiai.presentation.frameTextEnabled
+import net.fstab.tachiai.presentation.frameTextChoice
 import net.fstab.tachiai.presentation.frameTextMainFeed
 import net.fstab.tachiai.presentation.frameTextRun
 import net.fstab.tachiai.presentation.TwoFeedMix
@@ -103,6 +103,7 @@ import net.fstab.tachiai.core.viewerNavigation
 import net.fstab.tachiai.core.viewerScrubNext
 import net.fstab.tachiai.core.viewerTransportNext
 import net.fstab.tachiai.core.viewerTransportNoticeText
+import net.fstab.tachiai.core.viewerTransportSettling
 import net.fstab.tachiai.core.viewerTransportShownMs
 import net.fstab.tachiai.core.viewerTransportMode
 import net.fstab.tachiai.core.viewerTransportOffer
@@ -224,6 +225,8 @@ internal class NativePairViewer(
     private val scrubPreviews: ViewerScrubPreviews? = null,
     // A feed's Translate text in video inputs (#664); null leaves the feature out.
     private val frameText: ((NativeMixedSide) -> FrameTextFeed?)? = null,
+    // The feed Translate text in video runs on, or null, each time its state is updated.
+    private val frameTextRunning: (NativeMixedSide?) -> Unit = {},
     selectedSlots: Set<NativeMixedSide> = NativeMixedSide.entries.toSet(),
     // Each feed's current route name for Status; null omits its line.
     private val routeStatus: (NativeMixedSide) -> String? = { null },
@@ -650,13 +653,12 @@ internal class NativePairViewer(
     // A skip settles while this viewer's pair skip holds both feeds, and until
     // the moved feeds stop buffering at their new position. A single feed seeks
     // without a hold, so a second skip during that buffering would otherwise be
-    // refused as unavailable (#660). Bounded like the pair hold.
-    private fun skipSettling(): Boolean {
-        if (SystemClock.uptimeMillis() - skipStartedMs >= SKIP_SETTLE_LIMIT_MS) return false
-        return playbackBusy() || selectedMembers().any { member ->
+    // refused as unavailable (#660). The shared core bounds it like the pair
+    // hold (#1623).
+    private fun moveSettling(): Boolean = viewerTransportSettling(transportState, SystemClock.uptimeMillis() - skipStartedMs,
+        playbackBusy(), selectedMembers().any { member ->
             member != null && runCatching { member.timingSnapshot() }.getOrNull()?.state == Player.STATE_BUFFERING
-        }
-    }
+        })
     private fun skipDispatched(movedMs: Long?) {
         skipStartedMs = SystemClock.uptimeMillis(); transportNext(ViewerTransportEvent.Moved(movedMs))
     }
@@ -667,7 +669,6 @@ internal class NativePairViewer(
         update.notice?.let { showNotice(viewerTransportNoticeText(it).render()) }
         return update.action
     }
-    private fun moveSettling(): Boolean = transportState.skipInFlight && skipSettling()
     private fun TransportTarget.core() = ViewerTransportTarget(positionMs, durationMs, live, anyLive)
     private fun TransportTarget.bar() = ViewerTransportBar(side.core(), core())
     private fun ViewerTransportBar.native() =
@@ -1398,22 +1399,22 @@ internal class NativePairViewer(
     // overridden for this stream only. Unreadable frames are reported, not worked around.
     private fun frameTextMain(): NativeMixedSide? = frameTextMainFeed(selectedSides, stage.primarySide)
     private fun frameTextPlayer(side: NativeMixedSide) = if (side == NativeMixedSide.A) a else b
-    private fun frameTextReadable(side: NativeMixedSide, feed: FrameTextFeed) =
-        feed.framesReadable && frameTextPlayer(side).videoSurfaceView is android.view.TextureView
-
     private fun addFrameTextChoice(menu: android.view.Menu) {
         val feeds = frameText ?: return
         val side = frameTextMain() ?: return
         val feed = feeds(side) ?: return
-        val readable = frameTextReadable(side, feed)
-        menu.add(frameTextNoticeText(if (readable) FrameTextNotice.CHOICE else FrameTextNotice.CHOICE_UNAVAILABLE).render()).apply {
+        // The core decides the item's label and state (#1607).
+        val choice = frameTextChoice(feed, frameTextOverrides[side],
+            frameTextPlayer(side).videoSurfaceView is android.view.TextureView)
+        if (!choice.visible) return
+        menu.add(choice.label.render()).apply {
             isCheckable = true
-            isChecked = readable && frameTextEnabled(feed, frameTextOverrides[side])
-            isEnabled = readable
+            isChecked = choice.checked
+            isEnabled = choice.enabled
             setOnMenuItemClickListener {
-                val on = frameTextOverrides.toggle(side, feed)
+                val turned = frameTextOverrides.turn(side, feed)
                 refresh()
-                showNotice(frameTextNoticeText(if (on) FrameTextNotice.TURNED_ON else FrameTextNotice.TURNED_OFF).render())
+                showNotice(frameTextNoticeText(turned.notice).render())
                 true
             }
         }
@@ -1428,10 +1429,12 @@ internal class NativePairViewer(
                 surfaceReadable = frameTextPlayer(side).videoSurfaceView is android.view.TextureView)
         if (run == FrameTextRun.RUNNING && side != null && feed != null) {
             (frameTextRunner ?: FrameTextRunner(context).also { frameTextRunner = it })
-                .attach(side, frameTextPlayer(side), stage.textLayer(side), feed.source)
+                .attach(side, frameTextPlayer(side), stage.textLayer(side), feed.source, feed.streamNames)
         } else frameTextRunner?.detach()
+        frameTextRunning(side.takeIf { run == FrameTextRun.RUNNING })
+        // Held, so a feed's own notice that follows doesn't cover it.
         if (run == FrameTextRun.UNAVAILABLE && side != null && frameTextUnavailableShown.add(side))
-            showNotice(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())
+            announce(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())
     }
 
     private fun closeFrameText() {
@@ -2032,7 +2035,3 @@ private const val STOP_KEY = "Stop"
 private val INTERACTION = viewerInteraction()
 private const val OVERLAY_SCRIM = 0x99000000.toInt() // Black at 60%.
 private const val OVERLAY_TEXT = 0xFFE8ECEE.toInt()
-
-// A skip's settling (a pair hold, or a feed buffering at its new position)
-// stops queuing further presses after this long, like the pair hold.
-private val SKIP_SETTLE_LIMIT_MS: Long = net.fstab.tachiai.core.timingConstants().settleLimitMs

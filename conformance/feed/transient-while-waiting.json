@@ -661,6 +661,24 @@
         }
       },
       "expected": false
+    },
+    {
+      "name": "a player failure whose live stream is missing is not a passing problem (#1639)",
+      "input": {
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {
+            "category": "liveStreamMissing",
+            "code": 2000
+          },
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
     }
   ]
 }

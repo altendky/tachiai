@@ -205,6 +205,19 @@ answer set and no bearer, the only account request that sends cookies. The verif
 the device's own browser. See
 [the trial](abema-metadata-runtime.md#debug-trial-of-device-sign-in).
 
+### ABEMA TV sign-in by QR code
+
+The Android TV sign-in ([#1989](https://github.com/altendky/tachiai/issues/1989)) uses the trial's destinations in product
+use and adds no host, path or method. The isolated runtime's
+`PREPARE_ACCOUNT_LINK` operation, now allowed in every build for a captured
+owner, admits the guest, profile and one challenge request. The account
+transport repeats `POST https://abema.tv/api/auth/oauth/device/token` with the
+guest's bearer at the shared core's pace and makes the email sign-in's profile
+and email-registration reads. The approved answer's `Set-Cookie` headers stay in
+memory until its `user_session` cookie is saved with the account. Nothing opens
+the verification link on the TV. See
+[the TV sign-in](abema-metadata-runtime.md#tv-sign-in-by-qr-code).
+
 ### ABEMA device session renewal
 
 A saved grant with a TV sign-in's device session

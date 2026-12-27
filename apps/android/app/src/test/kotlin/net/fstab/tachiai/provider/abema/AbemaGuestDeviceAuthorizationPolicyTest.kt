@@ -63,18 +63,14 @@ class AbemaGuestDeviceAuthorizationPolicyTest {
         assertFalse(AbemaMetadataRuntimePolicy.contentSecurityPolicy(linking).contains(AbemaMetadataRuntimePolicy.DEVICE_TOKEN))
     }
 
-    // The device sign-in trial (#196) is refused by any build that is not
-    // debuggable, at the request every caller must build. Under release unit
-    // tests the same assertions hold with BuildConfig.DEBUG false.
-    @Test fun onlyADebuggableBuildCanAskForTheDeviceSignInTrial() {
-        for (operation in AbemaMetadataRuntimeOperation.entries) {
-            assertTrue(abemaOperationInBuild(operation, debug = true))
-            assertEquals(operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK, abemaOperationInBuild(operation, debug = false))
-        }
+    // The TV's QR sign-in (#1989) prepares its challenge in every build, the
+    // release variant included (run under testReleaseUnitTest too), but only
+    // for a captured owner's proof.
+    @Test fun everyBuildCanPrepareTheTvSignInOnlyForACapturedOwner() {
         fun request(proof: String?) = runCatching { AbemaMetadataRuntimeRequest("12345678-1234-1234-1234-123456789abc",
             AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK, nonce = "a".repeat(32), expectedOwnerProof = proof,
             deadlineElapsedMs = 1) { true } }
-        assertEquals(net.fstab.tachiai.BuildConfig.DEBUG, request("b".repeat(64)).isSuccess)
+        assertTrue(request("b".repeat(64)).isSuccess)
         assertTrue(request(null).exceptionOrNull() is IllegalArgumentException)
     }
 

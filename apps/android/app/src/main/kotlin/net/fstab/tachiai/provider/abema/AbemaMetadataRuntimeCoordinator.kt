@@ -58,7 +58,6 @@ internal class AbemaMetadataRuntimeRequest(
         require(if (operation == AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS) replayRequest != null && expectedOwnerProof != null else replayRequest == null)
         require(operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION || expectedOwnerProof != null)
         require(operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK || expectedOwnerProof != null)
-        require(abemaOperationInBuild(operation))
     }
     val policyEpisodeId get() = episodeId ?: AbemaMetadataRuntimePolicy.EPISODE_ID
     override fun toString() = "AbemaMetadataRuntimeRequest(redacted)"
@@ -366,8 +365,9 @@ internal class AbemaMetadataRuntimeCoordinator(
     // The device authorization, a developer observation: the page builds each
     // request body from ABEMA's model for the profile matched to this guest,
     // the core checks it before the page sends it, and the core reads the
-    // challenge. Only the token observation sends the token request; the
-    // device sign-in trial (#196) sends its own after this operation ends.
+    // challenge. Only the token observation sends the token request; the TV's
+    // QR sign-in (#1989) and the debug trial (#196) send their own after this
+    // operation ends.
     private fun deviceAuthorization(active: Attempt, view: AbemaMetadataRuntimeView, guest: AbemaGuestIdentity, clientId: String) {
         val operation = active.request.operation
         val link = operation == AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK

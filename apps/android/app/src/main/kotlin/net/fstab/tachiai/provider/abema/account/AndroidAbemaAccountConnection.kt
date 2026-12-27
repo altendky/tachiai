@@ -109,6 +109,11 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
         override fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean): AbemaAccountTransport =
             OwnedAbemaAccountTransport(owner.profile, { gate() && sameOwner(owner) }, { poisoned.set(true) },
                 networkEgressFactory = renewalEgressFactory)
+        // The isolated runtime prepares a TV sign-in's challenge over the
+        // same-UID bootstrap service, for this owner's proof (#1989).
+        override fun deviceLinkBootstrap(owner: AbemaCatalogRouteOwner, canRequest: () -> Boolean,
+            canRemainActive: () -> Boolean): AbemaAccountBootstrap =
+            AndroidAbemaAccountBootstrapClient(application, instanceId, owner.proof(), canRequest, canRemainActive)
         override fun toString() = "AndroidAbemaAccountConnectionBinding(redacted)"
     }
 }

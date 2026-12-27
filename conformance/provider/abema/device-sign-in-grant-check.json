@@ -1,0 +1,195 @@
+{
+  "function": "abema_device_sign_in_grant_check",
+  "description": "Whether a TV sign-in keeps an approved ABEMA device-token answer (#1989): the grant as abema_device_grant_check accepts it, and a user_session cookie for the renewal set by the answer. Without the cookie the sign-in is refused.",
+  "cases": [
+    {
+      "name": "a grant for the guest's device with its session cookie",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "name": "a cookie without a Path, whose default from the token answer does not reach the renewal",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; HttpOnly; Secure"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "the session cookie among others",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "other=CANARY-value; Path=/",
+          "user_session=CANARY-cookie-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "name": "no cookies",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "only other cookies",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "other=CANARY-value; Path=/"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "the session cookie deleted",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=; Path=/"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "the session cookie expired by Max-Age",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Max-Age=0"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "the session cookie for another domain",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Domain=example.com"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "another device, with a cookie",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMiJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "the guest's own account, with a cookie",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"guest-1\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "an expired bearer, with a cookie",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "expired"
+      }
+    },
+    {
+      "name": "an expired bearer without a cookie",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "expired"
+      }
+    }
+  ]
+}

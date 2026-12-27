@@ -42,11 +42,16 @@ class AbemaAccountBootstrapService : Service() {
         val death = IBinder.DeathRecipient { lease.cancel(request.nonce); handler.post { if (active?.start === request) coordinator.cancel(request.nonce) } }
         try { reply.binder.linkToDeath(death, 0) } catch (_: Exception) { return }
         val owner = Active(request, reply, lease, death); active = owner
-        val accepted = coordinator.start(AbemaMetadataRuntimeRequest(request.instanceId, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION,
+        val link = request.operation == AbemaAccountBootstrapIpc.Operation.DEVICE_LINK
+        val operation = if (link) AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK else AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION
+        val accepted = coordinator.start(AbemaMetadataRuntimeRequest(request.instanceId, operation,
             nonce = request.nonce, expectedOwnerProof = request.proof, deadlineElapsedMs = request.deadline, canRemainActive = lease::current)) completed@{ result ->
             if (active !== owner) return@completed
             active = null; runCatching { reply.binder.unlinkToDeath(death, 0) }
-            send(reply, AbemaAccountBootstrapIpc.Result(request.nonce, result.accountValidation.takeIf {
+            send(reply, if (link) AbemaAccountBootstrapIpc.Result(request.nonce, deviceLink = result.deviceLink?.takeIf {
+                result.category == "ACCOUNT_LINK_READY" && lease.current()
+            }?.let { runCatching { abemaPreparedDeviceLink(it) }.getOrNull() })
+            else AbemaAccountBootstrapIpc.Result(request.nonce, result.accountValidation.takeIf {
                 result.category == "ACCOUNT_VALIDATION_READY" && lease.current() && it?.deadlineElapsedMs == request.deadline
             }))
         }

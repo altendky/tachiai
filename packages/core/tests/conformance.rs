@@ -1022,6 +1022,8 @@ functions! {
     twitch_sign_in_revokes(token_issued, token_saved);
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);
+    abema_device_sign_in_progress_text(progress);
+    abema_account_device_help_text(status, progress, device);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_attempted(attempted, same_pair, previous_deadline_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
@@ -1064,7 +1066,11 @@ functions! {
     abema_device_poll(status, refusal);
     abema_device_sign_in_apply(state, events);
     abema_sign_in_methods(television);
+    abema_sign_in_choices(main_line, television);
+    abema_device_sign_in_account_progress(progress);
+    abema_device_sign_in_shows_activation(progress);
     abema_device_grant_check(body, guest_id, guest_bearer, now_ms);
+    abema_device_sign_in_grant_check(body, set_cookie, guest_id, guest_bearer, now_ms);
     reveal_abema_device_grant_device_id(body, guest_id, now_ms) -> Result;
     reveal_abema_device_session_cookie(answer, set_cookie, previous);
     abema_device_renewal_url();

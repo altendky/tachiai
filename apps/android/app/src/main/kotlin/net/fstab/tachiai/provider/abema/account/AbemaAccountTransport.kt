@@ -35,7 +35,7 @@ internal interface AbemaAccountTransport : AutoCloseable {
     fun profile(id: String, bearer: String): AbemaAccountProfileResult
     fun subscriptionProfile(id: String, bearer: String): AbemaSubscriptionProfileResult = AbemaSubscriptionProfileResult.Inconclusive
     fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult = AbemaAccountEmailResult.INCONCLUSIVE
-    // One device-token request, for the debug device sign-in trial alone (#196).
+    // One device-token request: the TV's QR sign-in (#1989) and the debug trial (#196).
     fun deviceToken(body: String, bearer: String): AbemaDeviceTokenReply = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
     // One bearer renewal as ABEMA's web client sends it, with the saved
     // session cookie and no bearer: a device session's renewal and the

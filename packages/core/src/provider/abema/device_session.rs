@@ -154,6 +154,36 @@ pub fn abema_device_grant_check(
     }
 }
 
+/// Whether a TV sign-in keeps an approved device-token answer (#1989): the
+/// grant as [`abema_device_grant_check`] accepts it, and a `user_session`
+/// cookie its `Set-Cookie` headers set
+/// ([`reveal_abema_device_session_cookie`] for the token answer, with no
+/// previous cookie). Without that cookie the account could not be renewed,
+/// so the sign-in is refused and nothing is saved. A refused or expired grant
+/// fails as [`abema_device_grant_check`] says, whatever the cookies.
+#[export]
+pub fn abema_device_sign_in_grant_check(
+    body: String,
+    set_cookie: Vec<String>,
+    guest_id: String,
+    guest_bearer: String,
+    now_ms: i64,
+) -> AbemaDeviceGrantCheck {
+    let check = abema_device_grant_check(body, guest_id, guest_bearer, now_ms);
+    if !check.accepted {
+        return check;
+    }
+    if reveal_abema_device_session_cookie(AbemaDeviceSessionAnswer::Token, set_cookie, None)
+        .is_none()
+    {
+        return AbemaDeviceGrantCheck {
+            accepted: false,
+            failure: Some(AbemaAccountFailure::Refused),
+        };
+    }
+    check
+}
+
 /// The device ID (secret) the bearer of a 200 device-token answer names,
 /// for the saved account's device session: the answer checked as
 /// [`abema_device_grant_check`] checks it, without the guest's bearer.

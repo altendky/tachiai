@@ -1,0 +1,70 @@
+{
+  "function": "abema_device_sign_in_account_progress",
+  "description": "What the ABEMA account section's own progress shows for a TV sign-in's (#1989): preparing, waiting for approval, checking, then idle once it ended.",
+  "cases": [
+    {
+      "name": "requesting",
+      "input": {
+        "progress": {
+          "kind": "requesting"
+        }
+      },
+      "expected": "preparing"
+    },
+    {
+      "name": "waiting",
+      "input": {
+        "progress": {
+          "kind": "waiting"
+        }
+      },
+      "expected": "waitingApproval"
+    },
+    {
+      "name": "paused",
+      "input": {
+        "progress": {
+          "kind": "paused"
+        }
+      },
+      "expected": "waitingApproval"
+    },
+    {
+      "name": "validating",
+      "input": {
+        "progress": {
+          "kind": "validating"
+        }
+      },
+      "expected": "checking"
+    },
+    {
+      "name": "succeeded",
+      "input": {
+        "progress": {
+          "kind": "succeeded"
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "progress": {
+          "kind": "cancelled"
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "failed",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "refused"
+        }
+      },
+      "expected": "idle"
+    }
+  ]
+}

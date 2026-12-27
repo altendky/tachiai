@@ -55,6 +55,15 @@
   still never takes passwords: "these codes obviously make sense. But I don't
   want to be holding passwords"
   ([#1989](https://github.com/altendky/tachiai/issues/1989)).
+- On 2026-12-26 the TV's ABEMA sign-in was settled as ABEMA's QR code, approved
+  in ABEMA's phone app, with ABEMA's email page as the second option; ABEMA ID
+  with a one-time code and the emailed code
+  [come later](https://github.com/altendky/tachiai/issues/1989#issuecomment-8104801424).
+  Tachiai never accepts passwords
+  ([clarification](https://github.com/altendky/tachiai/issues/1989#issuecomment-8104852161)).
+  The TV keeps the approved answer's `user_session` cookie with the saved account
+  in protected storage, sent only on ABEMA's renewal
+  ([decision](https://github.com/altendky/tachiai/issues/1989#issuecomment-8112277264)).
 - On 2026-12-02 the user decided that Tachiai does not impose its own short
   lifetime limits, such as the former seven-day cap, on the Twitch connection:
   "let the provider limit such things. and let's refresh when we can".

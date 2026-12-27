@@ -4,7 +4,7 @@
 //! streams' labels (`A/feature/connections/SettingsComponents.kt`,
 //! `ProvidersScreen.kt`, `ProvidersActivity.kt`, `ManageStreamsActivity.kt`,
 //! `ProviderPreferencesController.kt`, `AbemaAccountConnectionScreen.kt`,
-//! `TwitchCatalogConnectionScreen.kt`, `TwitchActivationQr.kt`,
+//! `TwitchCatalogConnectionScreen.kt`, `TwitchActivationQr.kt`, `DeviceActivationQr.kt`,
 //! `StreamManagementScreen.kt` and `StreamManagementController.kt`).
 //!
 //! Host text, such as a provider's or stream's name, enters as a field.
@@ -142,6 +142,16 @@ pub enum SettingsLine {
     ForgetAbemaAccountDetail,
     OpenAccount,
     ConnectByEmail,
+    /// A TV's ABEMA sign-in by the QR code ABEMA's phone app approves (#1989).
+    SignInWithQrCode,
+    SignInAgainWithQrCode,
+    SignInAgainByEmail,
+    /// The ABEMA sign-in QR code's accessibility label.
+    AbemaActivationQr,
+    /// Above the ABEMA sign-in QR code: how to use it.
+    AbemaActivationQrHelp,
+    /// In place of an ABEMA sign-in QR code that could not be made or shown.
+    AbemaActivationQrUnavailable,
     TwitchAccountHelp,
     ConnectTwitch,
     ReconnectTwitch,
@@ -371,6 +381,16 @@ pub fn settings_text(line: SettingsLine) -> Text {
             .to_owned(),
         L::OpenAccount => "Open account".to_owned(),
         L::ConnectByEmail => "Connect by email".to_owned(),
+        L::SignInWithQrCode => "Sign in with QR code".to_owned(),
+        L::SignInAgainWithQrCode => "Sign in again with QR code".to_owned(),
+        L::SignInAgainByEmail => "Sign in again by email".to_owned(),
+        L::AbemaActivationQr => "ABEMA sign-in QR code".to_owned(),
+        L::AbemaActivationQrHelp => "Scan with your phone and approve the sign-in in the ABEMA \
+            app. Check that ABEMA shows the code below."
+            .to_owned(),
+        L::AbemaActivationQrUnavailable => {
+            "QR code unavailable. Cancel and sign in again, or connect by email.".to_owned()
+        }
         L::TwitchAccountHelp => "Connect this provider for Following, stream discovery and \
             playback. The connection uses Twitch’s Smart TV identity and requests permission to \
             read the channels you follow. Other provider instances keep their own accounts.\n\n\

@@ -5,8 +5,16 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay as coroutineDelay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import net.fstab.tachiai.core.AbemaDeviceSignInProgress
+import net.fstab.tachiai.core.abemaDeviceSignInAccountProgress
+import net.fstab.tachiai.core.abemaDeviceSignInShowsActivation
+import net.fstab.tachiai.provider.twitch.DeviceAuthorizationForeground
 import net.fstab.tachiai.core.AbemaAccountAction
 import net.fstab.tachiai.core.AbemaAccountActivity
 import net.fstab.tachiai.core.AbemaAccountStart
@@ -53,6 +61,11 @@ internal interface AbemaAccountConnectionBinding {
     fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean): AbemaAccountTransport
     fun accepted() {}
     fun forgotten() {}
+    // A TV sign-in's challenge from the isolated runtime (#1989); null where
+    // none can be prepared. canRequest may read protected settings on a
+    // worker; canRemainActive is cheap and may run on the main thread.
+    fun deviceLinkBootstrap(owner: AbemaCatalogRouteOwner, canRequest: () -> Boolean,
+        canRemainActive: () -> Boolean): AbemaAccountBootstrap? = null
     // The approval-browser profile this instance's sign-in or renewal uses
     // (#1467), and the approval slot holding it (#1483): the shared one in
     // slot 0 unless the host has per-instance profiles.
@@ -64,7 +77,11 @@ internal interface AbemaAccountConnectionBinding {
 internal enum class AbemaAccountProgress { IDLE, READING, PREPARING, CHECKING, WAITING_APPROVAL, FORGETTING }
 internal data class AbemaAccountConnectionState(val status: AbemaAccountStatus = AbemaAccountStatus.MISSING,
     val progress: AbemaAccountProgress = AbemaAccountProgress.READING, val busy: Boolean = false,
-    val canContinue: Boolean = false)
+    val canContinue: Boolean = false, val device: AbemaDeviceSignInView? = null)
+// A TV sign-in's display (#1989): the shared core's progress, and the QR
+// code's URI and the user code while the core shows them. Nothing else of
+// the sign-in reaches the screen.
+internal data class AbemaDeviceSignInView(val progress: AbemaDeviceSignInProgress?, val activation: AbemaDeviceActivation?)
 
 // StateFlow contains finite public categories only. Approved identity, browser
 // destination and grants remain private and are never restored after death.
@@ -79,6 +96,9 @@ internal class AbemaAccountConnectionController(
     private val accountAccess: ((AbemaCatalogRouteOwner) -> AbemaAccountAccessOwner.Attachment)? = null,
     private val beforeEmailApproval: (String, Long, () -> Boolean) -> Boolean = { _, _, gate -> gate() },
     private val endedUnsaved: () -> Unit = ::logAbemaSignInEndedUnsaved,
+    // A TV sign-in runs on its own thread for minutes, off the shared worker.
+    private val deviceRunner: (Runnable) -> Unit = { Thread(it, "abema-device-sign-in").apply { isDaemon = true }.start() },
+    private val deviceWaitMs: suspend (Long) -> Unit = { coroutineDelay(it) },
 ) : AutoCloseable {
     private val lock = Any()
     @Volatile private var foreground = initiallyForeground
@@ -120,6 +140,27 @@ internal class AbemaAccountConnectionController(
         override fun toString() = "AbemaAutomaticRenewal(redacted)"
     }
     @Volatile private var automaticRenewal: Renewal? = null
+    // A TV sign-in (#1989) from its start until it saved the account or ended.
+    // Leaving the foreground pauses it; Cancel, Forget, another sign-in and
+    // closing end it.
+    private class DeviceLink {
+        // The saved account's revision the sign-in replaces.
+        @Volatile var storeRevision = 0L
+        @Volatile var owner: AbemaCatalogRouteOwner? = null
+        @Volatile var job: Job? = null
+        @Volatile var bootstrap: AbemaAccountBootstrap? = null
+        @Volatile var transport: AbemaAccountTransport? = null
+        @Volatile var progress: AbemaDeviceSignInProgress? = null
+        @Volatile var activation: AbemaDeviceActivation? = null
+        // Its account was saved: it does not end unsaved.
+        @Volatile var stored = false
+        override fun toString() = "AbemaDeviceSignInLink(redacted)"
+    }
+    @Volatile private var deviceLink: DeviceLink? = null
+    // The last TV sign-in's display, kept after it ended for its outcome line
+    // until another action starts.
+    @Volatile private var deviceView: AbemaDeviceSignInView? = null
+    private val deviceForeground = DeviceAuthorizationForeground(initiallyForeground)
     private val session = AbemaAccountSession(binding.store, wallMs) {
         !closed && foreground && capturedOwner?.let(binding::sameOwner) == true
     }
@@ -141,21 +182,28 @@ internal class AbemaAccountConnectionController(
         if (sharedAccess.get()?.lease?.current() == false) session.invalidateValidation()
         val status = session.status()
         watchExpiry(status)
-        mutable.value = AbemaAccountConnectionState(status, progress, busy || forgetting.get(),
+        // A running TV sign-in shows its own progress (the shared core's mapping).
+        val device = deviceLink
+        val shown = if (device == null || progress != AbemaAccountProgress.IDLE) progress
+            else device.progress?.let { AbemaAccountProgress.valueOf(abemaDeviceSignInAccountProgress(it).name) }
+                ?: AbemaAccountProgress.PREPARING
+        mutable.value = AbemaAccountConnectionState(status, shown, busy || forgetting.get(),
             // Finish connection for an email sign-in: the core's rule (#1249).
             emailLink?.let { it.handedOff && abemaSignInOffersFinish(it.candidate != null, busy, foreground,
-                elapsedMs() < it.deadline) } == true)
+                elapsedMs() < it.deadline) } == true,
+            device?.let { AbemaDeviceSignInView(it.progress, it.activation?.takeIf { _ -> abemaDeviceSignInShowsActivation(it.progress) }) }
+                ?: deviceView)
     }
     private fun current(run: Long) = synchronized(lock) { !closed && foreground && revision == run }
     private fun same(run: Long, owner: AbemaCatalogRouteOwner) = current(run) && binding.sameOwner(owner) && current(run)
     // What the section is doing, for the shared core's start rule (#1374).
-    private fun activity() = AbemaAccountActivity(closed, foreground, busy, forgetting.get(), deviceLink = false, emailLink != null,
+    private fun activity() = AbemaAccountActivity(closed, foreground, busy, forgetting.get(), deviceLink != null, emailLink != null,
         emailLink?.renewal != null, automaticRenewal != null)
     private fun run(progress: AbemaAccountProgress, kind: AbemaAccountAction, action: (Long) -> Unit) { runAction(progress, kind, action) }
     private fun runAction(progress: AbemaAccountProgress, kind: AbemaAccountAction, action: (Long) -> Unit): Boolean {
         val run = synchronized(lock) {
             if (abemaAccountActionStart(activity(), kind) is AbemaAccountStart.Refused) return false
-            busy = true; ++revision
+            busy = true; deviceView = null; ++revision
         }
         publish(progress)
         worker.execute {
@@ -194,8 +242,132 @@ internal class AbemaAccountConnectionController(
         if (!maintenanceAllowed()) return
         run(AbemaAccountProgress.READING, AbemaAccountAction.LOAD, ::validateSaved)
     }
-    fun connectEmail(launch: (AbemaApprovalBrowserRequest) -> Boolean) = beginEmail(false, launch)
-    fun signInAgain(launch: (AbemaApprovalBrowserRequest) -> Boolean) = beginEmail(true, launch)
+    fun connectEmail(launch: (AbemaApprovalBrowserRequest) -> Boolean) { replaceDeviceLink(); beginEmail(false, launch) }
+    fun signInAgain(launch: (AbemaApprovalBrowserRequest) -> Boolean) { replaceDeviceLink(); beginEmail(true, launch) }
+    // A new email sign-in replaces a waiting TV sign-in, as it replaces a
+    // waiting email sign-in (the core's start rule).
+    private fun replaceDeviceLink() {
+        val removed = synchronized(lock) {
+            if (abemaAccountActionStart(activity(), AbemaAccountAction.SIGN_IN) is AbemaAccountStart.Refused) return
+            deviceLink?.also { deviceLink = null; deviceView = null }
+        } ?: return
+        stopDevice(removed)
+    }
+    // A TV sign-in by ABEMA's QR code (#1989): a fresh guest's challenge from
+    // the isolated runtime, approved in ABEMA's phone app, then the email
+    // sign-in's account checks; the account is saved with its device session.
+    // The shared core's sign-in decides each step (requestAbemaDeviceSignIn).
+    // It replaces a waiting email sign-in. False when it did not start.
+    fun connectDevice(): Boolean {
+        val link = DeviceLink()
+        val waiting = synchronized(lock) {
+            if (deviceLink != null || abemaAccountActionStart(activity(), AbemaAccountAction.DEVICE_LINK) is AbemaAccountStart.Refused)
+                return false
+            deviceLink = link; deviceView = null
+            emailLink
+        }
+        waiting?.let { clearEmailLink(it) }
+        publish(AbemaAccountProgress.PREPARING)
+        worker.execute { prepareDevice(link) }
+        return true
+    }
+    private fun deviceCurrent(link: DeviceLink) = !closed && deviceLink === link
+    // On the worker: the owner, the isolated runtime's client and the route,
+    // then the sign-in on its own thread.
+    private fun prepareDevice(link: DeviceLink) {
+        try {
+            if (!deviceCurrent(link)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
+            detachAccess()
+            link.storeRevision = binding.store.revision()
+            val owner = binding.owner()
+            if (!deviceCurrent(link) || !binding.sameOwner(owner)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
+            link.owner = owner
+            // Requests wait while the app is away: the core pauses the sign-in.
+            fun active() = deviceCurrent(link) && foreground
+            link.bootstrap = binding.deviceLinkBootstrap(owner, { active() && binding.sameOwner(owner) }, ::active)
+                ?: throw AbemaAccountException(AbemaAccountFailure.TEMPORARY)
+            if (!deviceCurrent(link)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
+            val transport = binding.transport(owner, ::active)
+            link.transport = transport
+            try { deviceRunner { runDevice(link) } }
+            catch (error: Exception) { runCatching { transport.close() }; throw error }
+        } catch (error: AbemaAccountException) { finishDevice(link, error.category) }
+        catch (_: Exception) { finishDevice(link, AbemaAccountFailure.TEMPORARY) }
+    }
+    // On the sign-in's thread: the shared core's steps until approved or ended.
+    private fun runDevice(link: DeviceLink) {
+        var result: AbemaDeviceSignInResult = AbemaDeviceSignInResult.Failed(AbemaAccountFailure.TEMPORARY)
+        try {
+            runBlocking {
+                link.job = coroutineContext.job
+                // The driver closes the route; one that never ran closes it here.
+                if (!deviceCurrent(link)) {
+                    runCatching { link.transport?.close() }
+                    throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
+                }
+                val bootstrap = checkNotNull(link.bootstrap)
+                result = requestAbemaDeviceSignIn({ if (deviceCurrent(link)) bootstrap.prepareDeviceLink() else null },
+                    checkNotNull(link.transport), deviceForeground, elapsedMs, wallMs, deviceWaitMs,
+                    onProgress = { progress -> link.progress = progress; post { if (deviceLink === link && !closed) publish() } },
+                    onActivation = { activation -> link.activation = activation; post { if (deviceLink === link && !closed) publish() } })
+            }
+        } catch (error: AbemaAccountException) { result = AbemaDeviceSignInResult.Failed(error.category) }
+        catch (_: kotlinx.coroutines.CancellationException) { result = AbemaDeviceSignInResult.Failed(null) }
+        catch (_: Exception) { diagnostics.report(FailureStage.CATALOG_AUTH_REQUEST) }
+        val ended = result
+        worker.execute {
+            when (ended) {
+                is AbemaDeviceSignInResult.Approved -> acceptDevice(link, ended)
+                is AbemaDeviceSignInResult.Failed -> finishDevice(link, ended.failure ?: AbemaAccountFailure.CANCELLED)
+            }
+        }
+    }
+    // On the worker: the approved account, saved with its device session
+    // through the replacement path while the sign-in is current.
+    private fun acceptDevice(link: DeviceLink, approved: AbemaDeviceSignInResult.Approved) {
+        var failure: AbemaAccountFailure? = null
+        try {
+            val owner = checkNotNull(link.owner)
+            fun committable() = deviceCurrent(link) && foreground
+            if (!committable()) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
+            capturedOwner = owner
+            if (!session.acceptReplacement(approved.grant, approved.grant.userId, link.storeRevision,
+                    canCommitLocally = { committable() && binding.routeCurrent }, device = approved.session) {
+                    committable() && binding.sameOwner(owner)
+                }) throw AbemaAccountException(if (committable()) AbemaAccountFailure.STORAGE_FAILED else AbemaAccountFailure.CANCELLED)
+            link.stored = true
+            runCatching(binding::accepted)
+        } catch (error: AbemaAccountException) { failure = error.category }
+        catch (_: Exception) { failure = AbemaAccountFailure.STORAGE_FAILED }
+        finishDevice(link, failure)
+    }
+    // On the worker: the runtime's client closed and the outcome shown.
+    private fun finishDevice(link: DeviceLink, failure: AbemaAccountFailure?) {
+        link.bootstrap?.let { runCatching { it.close() } }
+        if (failure == AbemaAccountFailure.STORAGE_FAILED) diagnostics.report(FailureStage.CATALOG_AUTH_STORAGE)
+        else if (failure == AbemaAccountFailure.CLEANUP_FAILED) diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP)
+        endDevice(link, failure)
+    }
+    // The sign-in ended: saved, failed, or cancelled while still current.
+    // One removed by Cancel, Forget, another sign-in or closing shows nothing.
+    private fun endDevice(link: DeviceLink, failure: AbemaAccountFailure?) {
+        val current = synchronized(lock) {
+            (deviceLink === link).also { if (it) {
+                deviceLink = null
+                deviceView = AbemaDeviceSignInView(if (link.stored) AbemaDeviceSignInProgress.Succeeded
+                    else AbemaDeviceSignInProgress.Failed((failure ?: AbemaAccountFailure.CANCELLED).core()), null)
+            } }
+        }
+        if (!link.stored) runCatching(endedUnsaved)
+        if (!current || closed) return
+        if (!link.stored) session.failed(failure ?: AbemaAccountFailure.CANCELLED)
+        post { if (!closed) publish() }
+    }
+    private fun stopDevice(link: DeviceLink) {
+        link.job?.cancel()
+        link.bootstrap?.let { runCatching { it.cancel() } }
+        link.transport?.let { active -> cancellation.execute { runCatching { active.cancelActiveRequest() } } }
+    }
     fun renewEmail(expectedSnapshot: AbemaAccountSnapshot, launch: (AbemaApprovalBrowserRequest) -> Boolean,
         onComplete: (AbemaAutomaticRenewalResult) -> Unit, originalDeadlineElapsedMs: Long? = null) {
         // A grant with a TV sign-in's device session renews with it, never in
@@ -561,6 +733,7 @@ internal class AbemaAccountConnectionController(
             if (closed || foreground == value) return
             foreground = value
             session.setForeground(value)
+            deviceForeground.setForeground(value)
             if (!value) cancellation = revokeAction(true)
             publish()
             revision
@@ -582,19 +755,22 @@ internal class AbemaAccountConnectionController(
         prior?.attachment?.close()
     }
     private class Cancellation(val transport: AbemaAccountTransport?, val email: EmailLink?,
-        val access: SharedAccess?, val renewal: Renewal?)
+        val access: SharedAccess?, val renewal: Renewal?, val device: DeviceLink? = null)
     private fun revokeAction(retainHandoff: Boolean): Cancellation = synchronized(lock) {
         revision++; busy = false
         val removedEmail = emailLink?.takeUnless { retainHandoff && it.handedOff && (it.renewal == null || !it.validating) }
             ?.also { emailLink = null }
         val removedRenewal = automaticRenewal?.takeUnless { retainHandoff && emailLink?.renewal === it && emailLink?.handedOff == true }
             ?.also { automaticRenewal = null }
-        Cancellation(transport.get(), removedEmail, sharedAccess.getAndSet(null), removedRenewal)
+        // Leaving the foreground pauses a TV sign-in; anything else ends it.
+        val removedDevice = deviceLink?.takeUnless { retainHandoff }?.also { deviceLink = null; deviceView = null }
+        Cancellation(transport.get(), removedEmail, sharedAccess.getAndSet(null), removedRenewal, removedDevice)
     }
     private fun cancelResources(pending: Cancellation) {
         pending.access?.attachment?.close()
         pending.email?.let { emailInbox?.unregister(it.nonce); it.candidate = null; ended(it) }
         pending.renewal?.let { completeRenewal(it, AbemaAutomaticRenewalResult.CANCELLED) }
+        pending.device?.let(::stopDevice)
         pending.transport?.let { active -> cancellation.execute { runCatching { active.cancelActiveRequest() } } }
     }
     private fun cancel(retainHandoff: Boolean) = cancelResources(revokeAction(retainHandoff))

@@ -15,8 +15,8 @@
 //! grant (#1989). The other codes' meanings are read from ABEMA's code list
 //! and have not been seen.
 
-use crate::AbemaDeviceTokenRefusal;
 use crate::export;
+use crate::{AbemaAccountProgress, AbemaDeviceTokenRefusal, SettingsLine};
 
 use super::abema_session::AbemaAccountFailure;
 use super::device_sign_in::{
@@ -539,5 +539,110 @@ pub fn abema_sign_in_methods(television: bool) -> Vec<AbemaSignInMethod> {
         vec![AbemaSignInMethod::DeviceQr, AbemaSignInMethod::Email]
     } else {
         vec![AbemaSignInMethod::Email]
+    }
+}
+
+/// What the account section's own progress shows for a TV sign-in's
+/// (`abema_account_compact`, `abema_account_controls`): preparing while the
+/// code is requested, waiting for approval while the QR code shows, and
+/// checking while the new account is checked; idle once it has ended.
+#[export]
+pub fn abema_device_sign_in_account_progress(
+    progress: AbemaDeviceSignInProgress,
+) -> AbemaAccountProgress {
+    use AbemaDeviceSignInProgress as P;
+    match progress {
+        P::Requesting => AbemaAccountProgress::Preparing,
+        P::Waiting | P::Paused => AbemaAccountProgress::WaitingApproval,
+        P::Validating => AbemaAccountProgress::Checking,
+        P::Succeeded | P::Cancelled | P::Failed { .. } => AbemaAccountProgress::Idle,
+    }
+}
+
+/// Whether a TV sign-in's QR code and code stay shown at its `progress`, as
+/// Twitch's activation does (`twitch_sign_in_shows_activation`): while the
+/// code is requested and shown, and while polling waits for the app; not
+/// once the new account is checked or the sign-in has ended.
+#[export]
+pub fn abema_device_sign_in_shows_activation(progress: Option<AbemaDeviceSignInProgress>) -> bool {
+    use AbemaDeviceSignInProgress as P;
+    matches!(progress, Some(P::Requesting | P::Waiting | P::Paused))
+}
+
+/// One way to sign in, as the account section offers it.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaSignInChoice {
+    pub method: AbemaSignInMethod,
+    pub line: SettingsLine,
+}
+
+/// The account section's sign-in actions on a device (#1989).
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaSignInChoices {
+    /// The main button's line.
+    pub main_line: SettingsLine,
+    /// The sign-in the main button starts: `None` while it is a pending
+    /// sign-in's Cancel. Open account opens ABEMA's email page.
+    pub main_method: Option<AbemaSignInMethod>,
+    /// The other ways to sign in, as buttons after the main one in this
+    /// order, enabled as it is; none unless the main button signs in.
+    pub more: Vec<AbemaSignInChoice>,
+    /// The actions menu's Sign in again items, in this order.
+    pub again: Vec<AbemaSignInChoice>,
+}
+
+/// The account section's sign-in actions, given the main button's line
+/// from `abema_account_controls`, on a TV or not
+/// ([`abema_sign_in_methods`]). While the main button connects, it starts
+/// the first method, and the others follow it as buttons: a TV's main button
+/// signs in with the QR code and Connect by email follows. Cancel and Open
+/// account stay. A device with one method keeps Sign in again; a TV's menu
+/// signs in again with each method in order.
+#[export]
+pub fn abema_sign_in_choices(main_line: SettingsLine, television: bool) -> AbemaSignInChoices {
+    use SettingsLine as L;
+    let methods = abema_sign_in_methods(television);
+    let connect = |method: AbemaSignInMethod| AbemaSignInChoice {
+        method,
+        line: match method {
+            AbemaSignInMethod::DeviceQr => L::SignInWithQrCode,
+            AbemaSignInMethod::Email => L::ConnectByEmail,
+        },
+    };
+    let again = methods
+        .iter()
+        .map(|&method| AbemaSignInChoice {
+            method,
+            line: match method {
+                _ if methods.len() == 1 => L::SignInAgain,
+                AbemaSignInMethod::DeviceQr => L::SignInAgainWithQrCode,
+                AbemaSignInMethod::Email => L::SignInAgainByEmail,
+            },
+        })
+        .collect();
+    match main_line {
+        L::ConnectByEmail => {
+            let first = connect(methods[0]);
+            AbemaSignInChoices {
+                main_line: first.line,
+                main_method: Some(first.method),
+                more: methods[1..].iter().map(|&method| connect(method)).collect(),
+                again,
+            }
+        }
+        L::Cancel => AbemaSignInChoices {
+            main_line,
+            main_method: None,
+            more: Vec::new(),
+            again,
+        },
+        _ => AbemaSignInChoices {
+            main_line,
+            main_method: Some(AbemaSignInMethod::Email),
+            more: Vec::new(),
+            again,
+        },
     }
 }

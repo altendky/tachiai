@@ -1,6 +1,6 @@
 {
   "function": "settings_text",
-  "description": "The settings screens' lines: headings and common actions, Providers, a provider's Connection, name, account and Configured streams, and Find streams' labels (Android's SettingsComponents, ProvidersScreen, ProvidersActivity, ManageStreamsActivity, ProviderPreferencesController, AbemaAccountConnectionScreen, TwitchCatalogConnectionScreen, TwitchActivationQr, StreamManagementScreen and StreamManagementController).",
+  "description": "The settings screens' lines: headings and common actions, Providers, a provider's Connection, name, account and Configured streams, and Find streams' labels (Android's SettingsComponents, ProvidersScreen, ProvidersActivity, ManageStreamsActivity, ProviderPreferencesController, AbemaAccountConnectionScreen, TwitchCatalogConnectionScreen, TwitchActivationQr, DeviceActivationQr, StreamManagementScreen and StreamManagementController).",
   "cases": [
     {
       "name": "back",
@@ -1154,6 +1154,102 @@
           {
             "kind": "literal",
             "text": "Connect by email"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signInWithQrCode",
+      "input": {
+        "line": {
+          "kind": "signInWithQrCode"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in with QR code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signInAgainWithQrCode",
+      "input": {
+        "line": {
+          "kind": "signInAgainWithQrCode"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in again with QR code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signInAgainByEmail",
+      "input": {
+        "line": {
+          "kind": "signInAgainByEmail"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in again by email"
+          }
+        ]
+      }
+    },
+    {
+      "name": "abemaActivationQr",
+      "input": {
+        "line": {
+          "kind": "abemaActivationQr"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in QR code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "abemaActivationQrHelp",
+      "input": {
+        "line": {
+          "kind": "abemaActivationQrHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Scan with your phone and approve the sign-in in the ABEMA app. Check that ABEMA shows the code below."
+          }
+        ]
+      }
+    },
+    {
+      "name": "abemaActivationQrUnavailable",
+      "input": {
+        "line": {
+          "kind": "abemaActivationQrUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "QR code unavailable. Cancel and sign in again, or connect by email."
           }
         ]
       }

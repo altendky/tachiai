@@ -35,8 +35,8 @@ internal class AbemaDeviceChallenge(val deviceCode: String, val verificationUri:
     override fun toString() = "AbemaDeviceChallenge(redacted)"
 }
 
-// The debug device sign-in trial's challenge (#196), with the token request
-// body the page built for it. requestedElapsedMs is the operation's start,
+// A device sign-in's challenge: the TV's QR sign-in (#1989) and the debug
+// trial (#196), with the token request body the page built for it. requestedElapsedMs is the operation's start,
 // before the challenge was requested, so it never outlasts the provider's.
 internal class AbemaDeviceLink(val guest: AbemaGuestIdentity, val challenge: AbemaDeviceChallenge, val tokenBody: String,
     val requestedElapsedMs: Long) {

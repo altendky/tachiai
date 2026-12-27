@@ -70,7 +70,7 @@ fn language_scripts(language: &str) -> Option<&'static [Script]> {
 
 /// False when `language` (a source language's tag) is written in a
 /// distinctive script and `text` has no character in it: each character's
-/// Unicode Script property (Unicode 17.0), as Java's
+/// Unicode Script property (Unicode 18.0), as Java's
 /// `Character.UnicodeScript.of`, not its Script_Extensions.
 #[export]
 pub fn text_may_be_in_language(text: String, language: String) -> bool {
@@ -89,7 +89,7 @@ mod tests {
     fn the_unicode_version_is_pinned() {
         // A newer table assigns more characters to these scripts; the
         // conformance vectors and the platforms' notes name this version.
-        assert_eq!(unicode_script::UNICODE_VERSION, (17, 0, 0));
+        assert_eq!(unicode_script::UNICODE_VERSION, (18, 0, 0));
     }
 
     #[test]

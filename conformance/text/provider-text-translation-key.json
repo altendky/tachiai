@@ -1,0 +1,586 @@
+{
+  "function": "provider_text_translation_key",
+  "description": "What the shared translator is asked for one provider-supplied text while its provider's Translate provider text is on (#643, #765, #950): the iPhone's ProviderTextTranslation.request and Android's ProviderTextTranslationSettings.request in one rule. The device language's BCP-47 tag gives the rules' target (translation_target_language) and the models' (translation_model_target, engineTarget); text the rules do not send (translation_wanted) has no key and keeps its original. On a sumo programme, named by the text or its stream's names, the glossary applies first (provider_text_glossary): its English forms are in place (glossary), and a text left with no Japanese is shown as it is (literal). A Japanese target changes nothing. Titles are synthetic or modelled on ABEMA's.",
+  "cases": [
+    {
+      "name": "a fixed Source language with the models' tag for Traditional Chinese",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "ニュース速報",
+        "sourceLanguage": "ja",
+        "localeTag": "zh-TW",
+        "names": []
+      },
+      "expected": {
+        "text": "ニュース速報",
+        "source": "ja",
+        "target": "zh",
+        "engineTarget": "zh-Hant",
+        "glossary": false,
+        "literal": false
+      }
+    },
+    {
+      "name": "Auto sends a text with a letter; Norwegian is Bokmål for the models",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "London calling",
+        "sourceLanguage": "auto",
+        "localeTag": "no-NO",
+        "names": []
+      },
+      "expected": {
+        "text": "London calling",
+        "source": "auto",
+        "target": "no",
+        "engineTarget": "nb",
+        "glossary": false,
+        "literal": false
+      }
+    },
+    {
+      "name": "Latin-only text under Japanese keeps its original",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "ABEMA",
+        "sourceLanguage": "ja",
+        "localeTag": "en-US",
+        "names": []
+      },
+      "expected": null
+    },
+    {
+      "name": "text already in the target language keeps its original",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "Highlights",
+        "sourceLanguage": "en",
+        "localeTag": "en-GB",
+        "names": []
+      },
+      "expected": null
+    },
+    {
+      "name": "text without a letter keeps its original",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "11.22",
+        "sourceLanguage": "auto",
+        "localeTag": "en",
+        "names": []
+      },
+      "expected": null
+    },
+    {
+      "name": "a device language that is not a plain language keeps every original",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "十一月場所",
+        "sourceLanguage": "ja",
+        "localeTag": "und",
+        "names": []
+      },
+      "expected": null
+    },
+    {
+      "name": "a sumo programme's title is translated with the glossary's forms in place",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "十一月場所（幕内）",
+        "sourceLanguage": "ja",
+        "localeTag": "en-US",
+        "names": [
+          "大相撲LIVE"
+        ]
+      },
+      "expected": {
+        "text": "十一月 Basho（Makuuchi）",
+        "source": "ja",
+        "target": "en",
+        "engineTarget": "en",
+        "glossary": true,
+        "literal": false
+      }
+    },
+    {
+      "name": "a name on a sumo stream is shown as its English form",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "大の里",
+        "sourceLanguage": "ja",
+        "localeTag": "en",
+        "names": [
+          "大相撲 十一月場所"
+        ]
+      },
+      "expected": {
+        "text": "Onosato",
+        "source": "ja",
+        "target": "en",
+        "engineTarget": "en",
+        "glossary": true,
+        "literal": true
+      }
+    },
+    {
+      "name": "off a sumo programme the glossary does not apply",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "大の里",
+        "sourceLanguage": "ja",
+        "localeTag": "en",
+        "names": [
+          "ニュース"
+        ]
+      },
+      "expected": {
+        "text": "大の里",
+        "source": "ja",
+        "target": "en",
+        "engineTarget": "en",
+        "glossary": false,
+        "literal": false
+      }
+    },
+    {
+      "name": "a Japanese target keeps the text as it is",
+      "input": {
+        "glossary": {
+          "$call": "glossary_from_batches",
+          "input": {
+            "batches": [
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "場所",
+                    "reading": null,
+                    "english": "Basho",
+                    "standalone": false
+                  },
+                  {
+                    "source": "幕内",
+                    "reading": null,
+                    "english": "Makuuchi",
+                    "standalone": false
+                  }
+                ]
+              },
+              {
+                "words": [
+                  "相撲",
+                  "sumo"
+                ],
+                "boundaries": [],
+                "entries": [
+                  {
+                    "source": "大の里",
+                    "reading": "おおのさと",
+                    "english": "Onosato",
+                    "standalone": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "text": "大の里",
+        "sourceLanguage": "auto",
+        "localeTag": "ja-JP",
+        "names": [
+          "大相撲"
+        ]
+      },
+      "expected": {
+        "text": "大の里",
+        "source": "auto",
+        "target": "ja",
+        "engineTarget": "ja",
+        "glossary": false,
+        "literal": false
+      }
+    }
+  ]
+}

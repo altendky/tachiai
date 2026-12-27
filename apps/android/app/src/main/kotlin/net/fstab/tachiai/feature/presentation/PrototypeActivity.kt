@@ -212,6 +212,7 @@ import net.fstab.tachiai.core.feedPrepareSeekFailure
 import net.fstab.tachiai.core.feedPrepareStep
 import net.fstab.tachiai.core.feedSessionEventFailure
 import net.fstab.tachiai.core.timingFailureJournalLimits
+import net.fstab.tachiai.core.timingStepWithdrawsPlay
 import net.fstab.tachiai.core.PairOffsetRunAction
 import net.fstab.tachiai.core.PairOffsetRunEvent
 import net.fstab.tachiai.core.ViewerRetryIntentDecision as CoreRetryIntentDecision
@@ -292,6 +293,8 @@ import net.fstab.tachiai.provider.catalog.CatalogResult
 import net.fstab.tachiai.presentation.endedFeedFailure
 import net.fstab.tachiai.presentation.FeedWaitingState
 import net.fstab.tachiai.presentation.FeedAiringLookup
+import net.fstab.tachiai.presentation.FrameTextAiringLookup
+import net.fstab.tachiai.presentation.JsaNamesUpdates
 import net.fstab.tachiai.presentation.FeedWaitingKind
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.twitch.PrototypeTwitchSession
@@ -495,6 +498,10 @@ open class PrototypeActivity : ComponentActivity() {
     private val waitingLookup = BooleanArray(2)
     // A waiting channel's scheduled program from the provider's schedule (#560).
     private var airing = List(2) { FeedAiringLookup() }
+    // A live ABEMA channel's airing programme, which can choose the glossary for
+    // Translate text in video (#1752), and the feed that runs it.
+    private val frameTextAiring = arrayOfNulls<FrameTextAiringLookup>(2)
+    private var frameTextSide: Int? = null
     private val retryAccountReady = BooleanArray(2)
     private data class RetryAccountCheck(val index: Int, val retry: FeedRetryState,
         val run: Long, val budget: NativePlaybackBudget) { var renewing = false }
@@ -912,6 +919,7 @@ open class PrototypeActivity : ComponentActivity() {
         feedRetries = List(2) { FeedRetryState() }; retryDeadline.fill(0); replayResumeLoads.fill(null)
         automaticRecovery = List(2) { FeedAutoRecoveryState() }; retryAccountReady.fill(false)
         waiting = List(2) { FeedWaitingState() }; waitingLookup.fill(false); airing = List(2) { FeedAiringLookup() }
+        frameTextAiring.fill(null); frameTextSide = null
         retryIntentPolicy = ViewerRetryIntentPolicy()
         retryAccountCheck = null
         setPlaybackIntent(true, PlaybackHealthIntent.STARTUP); lastAuthorizationPoll = 0; lastSample = 0
@@ -1265,6 +1273,7 @@ open class PrototypeActivity : ComponentActivity() {
             processWaitingChecks()
             processRouteRetirement()
             processRouteSettings()
+            processFrameTextAiring()
             repinRouteOwners()
             processFeedRetries(currentBudget)
             if (budget !== currentBudget) return
@@ -1425,8 +1434,11 @@ open class PrototypeActivity : ComponentActivity() {
                 // no secure decoder. A future secure-decoder (Widevine) feed must
                 // report false here; its frames are never worked around (#664).
                 FrameTextFeed(ProviderTextSource(feed.service, feed.instanceId),
-                    ProviderTextTranslation.settings.value.frameText(feed.instanceId), framesReadable = true)
+                    ProviderTextTranslation.settings.value.frameText(feed.instanceId), framesReadable = true,
+                    // The stream's names choose the glossary (#1752), with a live channel's airing programme.
+                    streamNames = frameTextAiring[side.ordinal]?.names ?: frameTextStreamNames(side.ordinal))
             } },
+            frameTextRunning = { side -> frameTextSide = side?.ordinal; processFrameTextAiring() },
             selectedSlots = selectedSlotIndices().map { NativeMixedSide.entries[it] }.toSet(),
             routeStatus = { side -> feedRouteStatus(side.ordinal) })
         // The Translate text in video default may have changed in Providers.
@@ -1634,7 +1646,10 @@ open class PrototypeActivity : ComponentActivity() {
         if (pair != null && pairOffsetSession != null && command == null) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         val beforeAttempt = pair?.lastTimingAttempt
         val beforeRevision = pair?.lastTimingSettlement?.revision ?: 0L
-        if (delta != 0L) { setPlaybackIntent(false, PlaybackHealthIntent.TIMING); invalidatePlay() }
+        // A step the viewer asked for withdraws the play request (the shared core's rule, #1612).
+        if (delta != 0L && (command?.withdrawsPlay ?: timingStepWithdrawsPlay(null))) {
+            setPlaybackIntent(false, PlaybackHealthIntent.TIMING); invalidatePlay()
+        }
         logTimingSnapshots("BEFORE")
         val result = (if (marked) playback?.alignRelative(delta) else playback?.shiftRelative(delta))
             ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
@@ -1860,7 +1875,7 @@ open class PrototypeActivity : ComponentActivity() {
         state.planToggle(pair, enabled, pair.lastTimingSettlement?.revision ?: 0L,
             if (enabled) currentPairTimelineCheck().correctionMs else null)?.let {
             retryIntentPolicy.offsetToggleRequested(enabled)
-            setPlaybackIntent(false, PlaybackHealthIntent.OFFSET)
+            if (it.withdrawsPlay) setPlaybackIntent(false, PlaybackHealthIntent.OFFSET)
             dispatchPairOffset(it)
         }
         viewer?.refresh()
@@ -2477,6 +2492,48 @@ open class PrototypeActivity : ComponentActivity() {
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) { lookup.complete(token,
             CatalogResult.Failure(CatalogFailure.TEMPORARY), SystemClock.elapsedRealtime(), System.currentTimeMillis()) }
+    }
+
+    // The stream's names that choose the glossary (#1752): saved title, episode title and identities.
+    private fun frameTextStreamNames(index: Int): List<String> {
+        val feed = selection?.slots?.getOrNull(index) ?: return emptyList()
+        return listOfNotNull(activeConfiguredSources.getOrNull(index)?.entry?.title,
+            feed.episodeTitle, feed.resource.identity, feed.collection?.identity)
+    }
+
+    // A live ABEMA channel's airing programme for the glossary (#1752), while
+    // Translate text in video runs on it: looked up at the start and again when
+    // the programme ends, as the shared core decides, through the same route
+    // and worker as the waiting pane's lookups (#560). A failed lookup changes
+    // nothing visible; a superseded or late result is dropped.
+    private fun processFrameTextAiring() {
+        val index = frameTextSide ?: return
+        val source = selection?.slots?.getOrNull(index) ?: return
+        if (!useCachedAbema || !resumed.get() || source.service != PrototypeService.ABEMA ||
+            source.resource.intent != CatalogIntent.CHANNEL) return
+        val lookup = frameTextAiring[index]
+            ?: FrameTextAiringLookup(frameTextStreamNames(index), System.currentTimeMillis()).also { frameTextAiring[index] = it }
+        // The lookup's metadata runtime leases the route this feed holds (#275).
+        val ownerProof = routeOwners[source.instanceId]?.proof ?: return
+        val token = lookup.begin(System.currentTimeMillis()) ?: return
+        val run = epoch.get()
+        val canUse = { resumed.get() && epoch.get() == run && !isFinishing }
+        val result = { catalogResult: CatalogResult<net.fstab.tachiai.provider.catalog.CatalogAiring> ->
+            handler.post {
+                if (frameTextAiring[index] !== lookup || !lookup.complete(token, catalogResult, System.currentTimeMillis())) return@post
+                viewer?.refresh()
+            }
+        }
+        try {
+            airingWorker.execute {
+                result(try {
+                    net.fstab.tachiai.provider.abema.androidAbemaChannelCatalog(this, source.instanceId, emptyMap(),
+                        canUse = canUse, expectedOwnerProof = ownerProof).use { it.airing(source.resource, System.currentTimeMillis()) }
+                } catch (_: Throwable) { CatalogResult.Failure(CatalogFailure.TEMPORARY) })
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            lookup.complete(token, CatalogResult.Failure(CatalogFailure.TEMPORARY), System.currentTimeMillis())
+        }
     }
 
     private fun processWaitingChecks() {
@@ -3314,6 +3371,8 @@ open class PrototypeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume(); resumed.set(true)
+        // The JSA names list is checked about once a day while the app runs (#1752).
+        JsaNamesUpdates.resume(this)
         accountReadiness.onResume()
         episodeAccountReadiness.onResume()
         recoveryState.addObserver(recoveryObserver)
@@ -3414,6 +3473,7 @@ open class PrototypeActivity : ComponentActivity() {
         // account check's and startup scopes' ending below.
         val background = watchBackground(watchPhase(budget != null, checkingAccount, pendingAccountSelection != null))
         setPlaybackIntent(false, PlaybackHealthIntent.BACKGROUND)
+        JsaNamesUpdates.pause()
         accountReadiness.onPause()
         accountCheckRevision++; checkingAccount = false
         // A paused readiness check never answers; end the episode page's wait
@@ -3467,7 +3527,9 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun viewerProviderText(index: Int, text: String): String {
         val feed = selection?.slots?.getOrNull(index) ?: return text
-        return ProviderTextTranslation.displayNow(this, text, ProviderTextSource(feed.service, feed.instanceId)) {
+        // The stream's names choose the glossary (#1771), as for text in the video.
+        return ProviderTextTranslation.displayNow(this, text,
+            ProviderTextSource(feed.service, feed.instanceId, frameTextStreamNames(index))) {
             val shown = viewer ?: return@displayNow
             // The selection may have changed since the request; keep the old labels then.
             if (!isDestroyed) runCatching { sourceLabel(0) to sourceLabel(1) }

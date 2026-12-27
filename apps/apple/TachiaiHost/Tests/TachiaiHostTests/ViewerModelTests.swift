@@ -179,7 +179,10 @@ final class ViewerModelTests: XCTestCase {
         viewer.player("One").closesCleanly = false
         viewer.session("One").failure = .reason(.playerFailed)
         viewer.tick()
-        XCTAssertEqual(viewer.finished, ["Playback stopped because cleanup could not be confirmed."])
+        XCTAssertEqual(
+            viewer.finished,
+            ["Playback stopped because cleanup could not be confirmed. Playback cleanup reported a failure."])
+        XCTAssertTrue(viewer.recovery.asking)
         XCTAssertTrue(viewer.session("Two").closed)
     }
 
@@ -232,12 +235,12 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertTrue(viewer.model.controlsShown)
     }
 
-    func testTheMenuIsAndroidsWithoutLaterSlices() {
+    func testTheMenuIsAndroids() {
         let viewer = FakeViewer.playingPair()
         XCTAssertEqual(
             viewer.model.controls.menu.map(\.title),
             ["Start over", "Playback status", "Quality", "Portrait / stacked layout", "Swap primary feed", "Stop both"])
-        XCTAssertEqual(viewer.model.controls.menu.map(\.enabled), [true, true, false, true, true, true])
+        XCTAssertEqual(viewer.model.controls.menu.map(\.enabled), [true, true, true, true, true, true])
 
         let single = FakeViewer(a: nil, b: .twitch(title: "One"))
         XCTAssertEqual(single.model.controls.menu.map(\.title),

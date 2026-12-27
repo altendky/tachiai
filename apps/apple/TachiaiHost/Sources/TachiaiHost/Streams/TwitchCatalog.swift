@@ -23,11 +23,13 @@ struct TwitchCatalog: Sendable {
     private let checksAccount: Bool
     let helix: TwitchHelix
     let wallMs: @Sendable () -> Int64
+    private let failures: Failures
 
     init(
         instance: String, accounts: TwitchAccounts, exchange: any TwitchExchange, checksAccount: Bool = true,
-        wallMs: @escaping @Sendable () -> Int64 = AccountClock.device.wallMs
+        failures: Failures = .none, wallMs: @escaping @Sendable () -> Int64 = AccountClock.device.wallMs
     ) {
+        self.failures = failures
         self.instance = instance
         self.accounts = accounts
         self.checksAccount = checksAccount
@@ -63,7 +65,7 @@ struct TwitchCatalog: Sendable {
 
     /// A configured stream's metadata again; one Twitch no longer returns is
     /// unavailable, under Tachiai's own title.
-    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> FindStreamsEntry {
+    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> RefreshedEntry {
         let found: FindStreamsEntry?
         let isVideo: Bool
         switch pickerPlayback(resource: key) {
@@ -75,10 +77,13 @@ struct TwitchCatalog: Sendable {
             found = try await broadcaster(.usersById(ids: [key.identity]), .id(id: key.identity))
         default: throw CatalogRefusal(failure: .unsupported)
         }
-        return found
+        // Twitch's answer states every field.
+        let entry =
+            found
             ?? FindStreamsEntry(
                 key: key, title: twitchUnavailableTitle(video: isVideo, identity: key.identity), availability: .unavailable,
-                scheduledStartMs: nil, durationSeconds: nil)
+                scheduledStartMs: nil, durationSeconds: nil, broadcastTimes: nil)
+        return RefreshedEntry(entry: entry, unread: [])
     }
 
     /// Which of at most 100 broadcasters are live.
@@ -116,13 +121,14 @@ struct TwitchCatalog: Sendable {
     ) -> FindStreamsEntry {
         FindStreamsEntry(
             key: CatalogResourceKey(provider: "twitch", kind: "video", identity: id, intent: "VIDEO"), title: title,
-            availability: availability, scheduledStartMs: nil, durationSeconds: seconds)
+            availability: availability, scheduledStartMs: nil, durationSeconds: seconds, broadcastTimes: nil)
     }
 
     static func channel(_ user: TwitchHelixBroadcaster, _ availability: StreamAvailability, startMs: Int64? = nil) -> FindStreamsEntry {
         FindStreamsEntry(
             key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: user.id, intent: "CHANNEL"),
-            title: user.name, availability: availability, scheduledStartMs: startMs, durationSeconds: nil)
+            title: user.name, availability: availability, scheduledStartMs: startMs, durationSeconds: nil,
+            broadcastTimes: nil)
     }
 
     private func broadcaster(
@@ -153,10 +159,20 @@ struct TwitchCatalog: Sendable {
         do {
             return try await helix.read(query, instance: instance, parse)
         } catch {
+            let stopped = Task.isCancelled
             switch error {
-            case .unanswered, .cancelled: throw CatalogRefusal(failure: .temporary)
+            case .cancelled: throw CatalogRefusal(failure: .temporary)
+            case .unanswered(let transport):
+                if !stopped { failures.report(.catalogLoad, twitch: transport) }
+                throw CatalogRefusal(failure: .temporary)
+            case .unreadable:
+                if !stopped { failures.report(.catalogLoad, failureJournalTwitchHelixCategory(failure: .invalidResponse)) }
+                throw CatalogRefusal(failure: .temporary)
+            // An answer Twitch refused the read with is no failure of it.
             case .failed(let failure, let retryAtMs): throw CatalogRefusal(failure: failure, retryAtMs: retryAtMs)
-            case .access: throw await accountRefusal()
+            case .access(let access):
+                if !stopped, access.step == .networkFailed { failures.report(.catalogLoad, twitch: access.transport) }
+                throw await accountRefusal()
             }
         }
     }

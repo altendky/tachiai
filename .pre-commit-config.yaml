@@ -13,7 +13,7 @@ repos:
       - id: check-merge-conflict
 
   - repo: https://github.com/crate-ci/typos
-    rev: v1.52.2
+    rev: v1.53.0
     hooks:
       - id: typos
 
@@ -28,7 +28,7 @@ repos:
       - id: validate-mergify-config
 
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.24.2
+    rev: v0.25.0
     hooks:
       - id: markdownlint-cli2
         language_version: system
@@ -107,6 +107,13 @@ repos:
         entry: uv run scripts/verify-release-isolation.py --self-test
         language: system
         files: '^scripts/verify-release-isolation\.py$|^apps/android/app/build\.gradle\.kts$'
+        pass_filenames: false
+
+      - id: ios-release-isolation-tests
+        name: iPhone Debug log isolation from release builds
+        entry: uv run scripts/tests/ios-release-isolation.test.py
+        language: system
+        files: '^apps/.*\.(swift|kts?|java|[cm]?[jt]sx?|go|rs|html|pbxproj)$|^scripts/tests/ios-release-isolation\.test\.py$'
         pass_filenames: false
 
       - id: inspection-policy

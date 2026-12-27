@@ -30,6 +30,33 @@ final class PhoneUITests: XCTestCase {
         return try XCTUnwrap(context.data).load(as: UInt8.self)
     }
 
+    /// The darkest and brightest of the screen's pixels above `top`, in
+    /// points, from 0 to 255: the status bar's, above the app's safe area.
+    @MainActor
+    private func statusBar(_ screenshot: XCUIScreenshot, above top: CGFloat) throws -> ClosedRange<UInt8> {
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let scale = CGFloat(image.width) / screenshot.image.size.width
+        let strip = try XCTUnwrap(image.cropping(to: CGRect(
+            x: 0, y: 0, width: CGFloat(image.width), height: (top * scale).rounded(.down))))
+        let context = try XCTUnwrap(CGContext(data: nil, width: strip.width, height: strip.height, bitsPerComponent: 8,
+            bytesPerRow: strip.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(strip, in: CGRect(x: 0, y: 0, width: strip.width, height: strip.height))
+        let pixels = UnsafeBufferPointer(
+            start: try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self), count: strip.width * strip.height)
+        return try XCTUnwrap(pixels.min())...(try XCTUnwrap(pixels.max()))
+    }
+
+    /// Where the app's highest button or text starts, in points: below the
+    /// status bar.
+    @MainActor
+    private func contentTop(_ app: XCUIApplication) throws -> CGFloat {
+        func tops(_ element: any XCUIElementSnapshot) -> [CGFloat] {
+            let own = [XCUIElement.ElementType.button, .staticText, .slider].contains(element.elementType) && !element.frame.isEmpty
+            return (own ? [element.frame.minY] : []) + element.children.flatMap(tops)
+        }
+        return try XCTUnwrap(tops(try app.snapshot()).min())
+    }
+
     @MainActor
     func testTheEmptyStreamsScreenInLightAndDark() throws {
         for dark in [false, true] {
@@ -58,10 +85,14 @@ final class PhoneUITests: XCTestCase {
         app.buttons["More options"].tap()
         let licenses = app.buttons["Open-source licenses"]
         XCTAssertTrue(licenses.waitForExistence(timeout: 5))
+        // The item is listed before the opening menu takes taps (#1638).
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: licenses)], timeout: 5)
         _ = try capture(app, "Menu")
         licenses.tap()
 
+        // A tap the menu lost leaves it open with the item; it is tapped again then.
         let licensed = app.staticTexts["Tachiai is licensed under MIT OR Apache-2.0, at your option."]
+        if !licensed.waitForExistence(timeout: 5), licenses.exists && licenses.isHittable { licenses.tap() }
         XCTAssertTrue(licensed.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["routebridge-licenses"].waitForExistence(timeout: 10))
         for notice in ["WIREGUARD-MIT.txt", "GVISOR-Apache-2.0.txt", "GO-BSD-3-Clause.txt", "BTREE-Apache-2.0.txt"] {
@@ -81,6 +112,80 @@ final class PhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Watch"].waitForExistence(timeout: 5))
     }
 
+    /// As after a viewer whose route's end was not confirmed (`-test-recovery`).
+    /// Restart ends the app, so it is opened again at the end.
+    @MainActor
+    func testARouteThatMayStillRunBlocksPlaybackUntilTheAppIsOpenedAgain() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-recovery", "YES"]
+        app.launch()
+        let dialog = app.alerts["Playback recovery required"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 30))
+        let closes = NSPredicate(format: "label CONTAINS %@", "Restart closes Tachiai; open it again to return to the main menu.")
+        XCTAssertTrue(dialog.staticTexts.matching(closes).firstMatch.exists)
+        _ = try capture(app, "Recovery, dialog")
+        dialog.buttons["Ignore"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+
+        let blocked = app.staticTexts["Playback blocked. Recovery category: ROUTE_CLEANUP_UNCONFIRMED."]
+        XCTAssertTrue(blocked.exists)
+        XCTAssertFalse(app.buttons["Watch"].isEnabled)
+        _ = try capture(app, "Recovery, streams")
+        app.buttons["Recovery options"].tap()
+        XCTAssertTrue(dialog.waitForExistence(timeout: 5))
+        dialog.buttons["Restart"].tap()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 30))
+
+        let again = launch(dark: true)
+        XCTAssertFalse(blocked.exists)
+        XCTAssertFalse(again.alerts.firstMatch.exists)
+    }
+
+    /// Over the viewer's black the status bar's time and icons are light, as
+    /// Android's are, even in light mode; back on the light streams screen
+    /// they are dark again (#1956). Before, they were black on black. An iPhone shows the status bar in the
+    /// portrait layout only.
+    @MainActor
+    func testTheStatusBarIsLightOverTheViewer() throws {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "light", "-test-viewer", replay.path]
+        app.launch()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 30))
+        app.buttons["More"].tap()
+        let portrait = app.buttons["Portrait / stacked layout"]
+        XCTAssertTrue(portrait.waitForExistence(timeout: 5))
+        portrait.tap()
+        let window = app.windows.firstMatch
+        for _ in 0..<50 where window.frame.width > window.frame.height { usleep(100_000) }
+        let feed = app.buttons["A · Twitch · Test A feed; tap floating feed to swap, drag to move"]
+        XCTAssertTrue(feed.waitForExistence(timeout: 5))
+        let top = try contentTop(app)
+        XCTAssertGreaterThan(top, 10)
+        let viewer = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: viewer)
+        attachment.name = "Viewer, light mode, status bar"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertGreaterThan(try statusBar(viewer, above: top).upperBound, 180, "No light status bar over the viewer")
+
+        // Leaving the app stops playback and closes the viewer, whether or
+        // not its controls show.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.staticTexts["Playback stopped while the app was in the background."].waitForExistence(timeout: 10))
+        let below = try contentTop(app)
+        XCTAssertGreaterThan(below, 10)
+        let streams = XCUIScreen.main.screenshot()
+        let again = XCTAttachment(screenshot: streams)
+        again.name = "Streams, light mode, status bar"
+        again.lifetime = .keepAlways
+        add(again)
+        XCTAssertLessThan(try statusBar(streams, above: below).lowerBound, 80, "No dark status bar over the streams screen")
+    }
+
     /// Two copies of the test replay, opened without Watch, which stays
     /// disabled without a chosen stream.
     @MainActor
@@ -95,14 +200,52 @@ final class PhoneUITests: XCTestCase {
         // controls shown.
         let pause = app.buttons["Pause"]
         XCTAssertTrue(pause.waitForExistence(timeout: 30))
-        pause.tap()
-        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
         let window = app.windows.firstMatch
+        /// An iPhone turns with the viewer's layout; an iPad window keeps its
+        /// shape, and the layout changes inside it (UX-032).
+        let turns = UIDevice.current.userInterfaceIdiom == .phone
         func turned(landscape: Bool) -> Bool {
+            guard turns else { return true }
             for _ in 0..<50 where (window.frame.width > window.frame.height) != landscape { usleep(100_000) }
             return (window.frame.width > window.frame.height) == landscape
         }
         XCTAssertTrue(turned(landscape: true))
+        func until(_ element: XCUIElement, hittable: Bool, timeout: TimeInterval) -> Bool {
+            let expectation = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "isHittable == %@", NSNumber(value: hittable)), object: element)
+            return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+        }
+        /// Where Pause shows, found while the controls are up.
+        var pausePlace: CGRect?
+        /// Pauses the playing feeds. Playing, the controls hide 4 s after the
+        /// last press, still listed but not hittable, and a loaded runner can
+        /// take longer than that to find Pause and tap it (#1934). Hidden, they
+        /// stay so until the video is tapped, so once they are, a tap on the
+        /// video shows them and Pause is tapped right away where it shows.
+        func pausePlayback() {
+            let play = app.buttons["Play"]
+            let video = window.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+            for _ in 0..<6 where !play.exists {
+                guard let place = pausePlace else {
+                    if !pause.isHittable { video.tap() }
+                    if until(pause, hittable: true, timeout: 5) {
+                        // Null if they hid meanwhile.
+                        let place = pause.frame
+                        if !place.isEmpty { pausePlace = place }
+                    }
+                    continue
+                }
+                XCTAssertTrue(until(pause, hittable: false, timeout: 10))
+                video.tap()
+                // Past the 300 ms in which a second tap on the video skips.
+                usleep(500_000)
+                window.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+                _ = play.waitForExistence(timeout: 5)
+            }
+            XCTAssertTrue(play.exists)
+        }
+        pausePlayback()
         _ = try capture(app, "Viewer, landscape")
 
         // The bar follows the feed in front; the pair moves together.
@@ -120,8 +263,11 @@ final class PhoneUITests: XCTestCase {
             return false
         }
         XCTAssertFalse(app.buttons["Live"].exists)
+        // Pausing waits for the controls to hide first, so it is not paused at
+        // a set place.
+        let paused = try XCTUnwrap(seconds(bar("A")))
         app.buttons["Forward 10 seconds"].tap()
-        XCTAssertTrue(at(10...25, bar("A")))
+        XCTAssertTrue(at(paused + 8...paused + 12, bar("A")))
         func drag(_ bar: XCUIElement, to place: CGFloat) throws {
             let track = bar.frame.width
             let thumb = 14 + (track - 28) * CGFloat(try XCTUnwrap(seconds(bar))) / 60
@@ -135,8 +281,7 @@ final class PhoneUITests: XCTestCase {
         let scrubbed = try XCTUnwrap(seconds(bar("A")))
         app.buttons["Play"].tap()
         XCTAssertTrue(at(scrubbed + 2...scrubbed + 10, bar("A")))
-        pause.tap()
-        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+        pausePlayback()
         try drag(bar("A"), to: 0.25)
         XCTAssertTrue(at(9...21, bar("A")))
         app.buttons["More"].tap()
@@ -184,9 +329,16 @@ final class PhoneUITests: XCTestCase {
         app.buttons["Back to playback controls"].tap()
 
         app.buttons["More"].tap()
+        let quality = app.buttons["Quality"]
+        XCTAssertTrue(quality.waitForExistence(timeout: 5))
+        quality.tap()
+        XCTAssertTrue(app.staticTexts["Quality controls"].waitForExistence(timeout: 5))
+        _ = try capture(app, "Viewer, quality")
+        app.buttons["Back to playback controls"].tap()
+
+        app.buttons["More"].tap()
         let portrait = app.buttons["Portrait / stacked layout"]
         XCTAssertTrue(portrait.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Quality"].isEnabled)
         _ = try capture(app, "Viewer, menu")
         portrait.tap()
         XCTAssertTrue(turned(landscape: false))

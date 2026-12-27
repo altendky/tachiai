@@ -7,10 +7,25 @@ public struct ChosenStream: Equatable, Sendable {
     public let instance: String
     /// Its display names (the model's `providerDisplayNames`).
     public let provider: ProviderDisplayNames
+    /// As supplied; the viewer shows its translation once ready (#643).
     public let title: String
     public let feed: PickerFeed
+    /// Its id among the instance's streams, where its settings are saved.
+    let id: String?
+    /// The title's provider text, or nil when Tachiai made it.
+    let titleSource: ProviderTextSource?
+    /// The provider of text in its video, with all the stream's names (its
+    /// configured title, episode title, resource and collection), which
+    /// choose the glossary (#664, #1752); nil where none is known.
+    let textSource: ProviderTextSource?
 
-    public init(instance: String, provider: ProviderDisplayNames, title: String, feed: PickerFeed) {
+    public init(
+        instance: String, provider: ProviderDisplayNames, title: String, feed: PickerFeed, id: String? = nil,
+        titleSource: ProviderTextSource? = nil, textSource: ProviderTextSource? = nil
+    ) {
+        self.id = id
+        self.titleSource = titleSource
+        self.textSource = textSource
         self.instance = instance
         self.provider = provider
         self.title = title
@@ -33,11 +48,12 @@ public struct ChosenStream: Equatable, Sendable {
 
     public var isAbema: Bool { service == .abema }
 
-    /// The feed's label in the viewer: "A · Twitch · Title".
-    func label(_ side: FeedSide) -> String {
+    /// The feed's label in the viewer: "A · Twitch · Title", with the title
+    /// as shown.
+    func label(_ side: FeedSide, title shown: String? = nil) -> String {
         viewerFeedLabel(
             feed: side.letter,
-            sourceLabel: viewerSourceLabel(primary: provider.primary, provider: provider.service, title: title))
+            sourceLabel: viewerSourceLabel(primary: provider.primary, provider: provider.service, title: shown ?? title))
     }
 }
 

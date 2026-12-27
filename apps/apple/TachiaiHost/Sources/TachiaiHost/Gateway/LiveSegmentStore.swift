@@ -33,25 +33,61 @@ final class LiveSegmentStore {
 
     /// The body the player asks for, if it is held.
     func body(_ address: String) -> Data? {
-        if let segment = declared[address] { apply(.playerRequest(id: segment.id)) }
+        asked(address)
         return bodies[address]
     }
 
+    /// The player asks for what is not held: the rendition it plays is the
+    /// one recorded.
+    func asked(_ address: String) {
+        if let segment = declared[address] { apply(.playerRequest(id: segment.id)) }
+    }
+
+    /// A body that is held, for the gateway itself.
+    func stored(_ address: String) -> Data? { bodies[address] }
+
     /// Takes what a playlist's refresh declares; gives the addresses to record.
     func publish(_ published: HlsRecorderPublish, rendition: String) -> [String] {
-        windowMs = max(0, published.windowMs)
-        let listed = Set(published.segments.map(\.uri))
+        let segments = published.segments.map { segment -> Declaring in
+            // HLS is one period, track and adaptation, as on Android.
+            (uri: segment.uri, declared: { (id: Int64) in
+                LiveDeclaredSegment(
+                    id: id, periodKey: "hls", adaptationIndex: 0, track: 0, representationId: segment.rendition,
+                    bandwidth: 0, startUs: segment.startMs * 1000, absoluteStartMs: segment.startMs,
+                    absoluteEndMs: segment.endMs, initialization: false, sequence: segment.sequence)
+            })
+        }
+        return publish(segments, windowMs: published.windowMs, rendition: rendition)
+    }
+
+    /// Takes the files a live DASH plan's window declares (#1745), every
+    /// representation's at once; gives the addresses to record.
+    func publish(_ files: [DashHlsDeclared], windowMs: Int64) -> [String] {
+        let segments = files.map { file -> Declaring in
+            (uri: file.url, declared: { (id: Int64) in
+                LiveDeclaredSegment(
+                    id: id, periodKey: file.periodKey, adaptationIndex: file.adaptationIndex, track: file.track,
+                    representationId: file.representationId, bandwidth: file.bandwidth, startUs: file.startUs,
+                    absoluteStartMs: file.startMs, absoluteEndMs: file.endMs, initialization: file.initialization,
+                    sequence: -1)
+            })
+        }
+        return publish(segments, windowMs: windowMs, rendition: nil)
+    }
+
+    /// A declared address, and its declaration once it has an id.
+    private typealias Declaring = (uri: String, declared: (Int64) -> LiveDeclaredSegment)
+
+    private func publish(_ segments: [Declaring], windowMs published: Int64, rendition: String?) -> [String] {
+        windowMs = max(0, published)
+        let listed = Set(segments.map(\.uri))
         let departed = declared.filter { !listed.contains($0.key) }.map(\.value.id)
         var added: [LiveDeclaredSegment] = []
-        for segment in published.segments {
+        for segment in segments {
             let known = declared[segment.uri]
             let id = known?.id ?? recording[segment.uri] ?? nextId
             if id == nextId { nextId += 1 }
-            // HLS is one period, track and adaptation, as on Android.
-            let now = LiveDeclaredSegment(
-                id: id, periodKey: "hls", adaptationIndex: 0, track: 0, representationId: segment.rendition,
-                bandwidth: 0, startUs: segment.startMs * 1000, absoluteStartMs: segment.startMs,
-                absoluteEndMs: segment.endMs, initialization: false, sequence: segment.sequence)
+            let now = segment.declared(id)
             guard known != now else { continue }
             declared[segment.uri] = now
             addresses[id] = segment.uri

@@ -1,0 +1,256 @@
+{
+  "function": "translation_model_engine_files",
+  "description": "Which of an installed set's files the translator loads as what (#1751; #950, #991): the first of each type, a shared vocabulary serving both languages before separate ones; null when one is missing.",
+  "cases": [
+    {
+      "name": "a shared vocabulary serves both languages",
+      "input": {
+        "set": {
+          "source": "ja",
+          "target": "en",
+          "version": "3.1",
+          "architecture": "base-memory",
+          "directory": "translation-models/ja-en/3.1-base-memory",
+          "files": [
+            {
+              "fileType": "model",
+              "name": "model.jaen.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+              "size": 31973916,
+              "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+              "decompressedSize": 43977787,
+              "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+              "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+            },
+            {
+              "fileType": "shortlist",
+              "name": "lex.50.50.jaen.s2t.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/55f9a9f0-891f-448b-85b7-d62488b45b1e.zst",
+              "size": 3359102,
+              "sha256": "571403c44adfa4d545e9e4d537e0e7e56ab6bc3858669db7545c70b0bf39f31e",
+              "decompressedSize": 9348172,
+              "decompressedSha256": "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4",
+              "path": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin"
+            },
+            {
+              "fileType": "vocabulary",
+              "name": "vocab.jaen.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+              "size": 617539,
+              "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+              "decompressedSize": 1443222,
+              "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "model": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin",
+        "shortlist": "translation-models/ja-en/3.1-base-memory/lex.50.50.jaen.s2t.bin",
+        "sourceVocabulary": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm",
+        "targetVocabulary": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+      }
+    },
+    {
+      "name": "separate vocabularies",
+      "input": {
+        "set": {
+          "source": "en",
+          "target": "ja",
+          "version": "3.0",
+          "architecture": "base-memory",
+          "directory": "translation-models/en-ja/3.0-base-memory",
+          "files": [
+            {
+              "fileType": "model",
+              "name": "model.enja.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/a01a5318-41c7-4266-8fe1-66c105d6d711.zst",
+              "size": 32431590,
+              "sha256": "f92259b9904812350b71f440c3328f3e2e856f31c1a3ab6002756380dd908e00",
+              "decompressedSize": 43849787,
+              "decompressedSha256": "59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562",
+              "path": "translation-models/en-ja/3.0-base-memory/model.enja.intgemm.alphas.bin"
+            },
+            {
+              "fileType": "shortlist",
+              "name": "lex.50.50.enja.s2t.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/83e22dc9-40c4-4ac1-8c25-5d3877b5f628.zst",
+              "size": 1751977,
+              "sha256": "8954d5b63432366992b22ad2aaa11895e2643014835049fe677655540a705915",
+              "decompressedSize": 4128360,
+              "decompressedSha256": "edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f",
+              "path": "translation-models/en-ja/3.0-base-memory/lex.50.50.enja.s2t.bin"
+            },
+            {
+              "fileType": "sourceVocabulary",
+              "name": "srcvocab.enja.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/d10e4482-b9ba-4565-ab44-5ba3cebcf94b.zst",
+              "size": 345747,
+              "sha256": "dd1e93d625d9a8d8a42f75255343f302ea37527933eda1a490652b66a7408a64",
+              "decompressedSize": 796275,
+              "decompressedSha256": "970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889",
+              "path": "translation-models/en-ja/3.0-base-memory/srcvocab.enja.spm"
+            },
+            {
+              "fileType": "targetVocabulary",
+              "name": "trgvocab.enja.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/e54d177c-1131-4fbf-90ea-6741a98d6675.zst",
+              "size": 361180,
+              "sha256": "5384abf34f0e1298f795bd14909a577272059041e60f91a5eb10500e35d0ee98",
+              "decompressedSize": 827144,
+              "decompressedSha256": "3b3d9f8f3a034d98d0a476f1794fa79c01e4e98a967ceb6777a66ba2d03ec1e1",
+              "path": "translation-models/en-ja/3.0-base-memory/trgvocab.enja.spm"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "model": "translation-models/en-ja/3.0-base-memory/model.enja.intgemm.alphas.bin",
+        "shortlist": "translation-models/en-ja/3.0-base-memory/lex.50.50.enja.s2t.bin",
+        "sourceVocabulary": "translation-models/en-ja/3.0-base-memory/srcvocab.enja.spm",
+        "targetVocabulary": "translation-models/en-ja/3.0-base-memory/trgvocab.enja.spm"
+      }
+    },
+    {
+      "name": "by type, in any order",
+      "input": {
+        "set": {
+          "source": "en",
+          "target": "ja",
+          "version": "3.0",
+          "architecture": "base-memory",
+          "directory": "translation-models/en-ja/3.0-base-memory",
+          "files": [
+            {
+              "fileType": "targetVocabulary",
+              "name": "trgvocab.enja.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/e54d177c-1131-4fbf-90ea-6741a98d6675.zst",
+              "size": 361180,
+              "sha256": "5384abf34f0e1298f795bd14909a577272059041e60f91a5eb10500e35d0ee98",
+              "decompressedSize": 827144,
+              "decompressedSha256": "3b3d9f8f3a034d98d0a476f1794fa79c01e4e98a967ceb6777a66ba2d03ec1e1",
+              "path": "translation-models/en-ja/3.0-base-memory/trgvocab.enja.spm"
+            },
+            {
+              "fileType": "sourceVocabulary",
+              "name": "srcvocab.enja.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/d10e4482-b9ba-4565-ab44-5ba3cebcf94b.zst",
+              "size": 345747,
+              "sha256": "dd1e93d625d9a8d8a42f75255343f302ea37527933eda1a490652b66a7408a64",
+              "decompressedSize": 796275,
+              "decompressedSha256": "970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889",
+              "path": "translation-models/en-ja/3.0-base-memory/srcvocab.enja.spm"
+            },
+            {
+              "fileType": "shortlist",
+              "name": "lex.50.50.enja.s2t.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/83e22dc9-40c4-4ac1-8c25-5d3877b5f628.zst",
+              "size": 1751977,
+              "sha256": "8954d5b63432366992b22ad2aaa11895e2643014835049fe677655540a705915",
+              "decompressedSize": 4128360,
+              "decompressedSha256": "edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f",
+              "path": "translation-models/en-ja/3.0-base-memory/lex.50.50.enja.s2t.bin"
+            },
+            {
+              "fileType": "model",
+              "name": "model.enja.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/a01a5318-41c7-4266-8fe1-66c105d6d711.zst",
+              "size": 32431590,
+              "sha256": "f92259b9904812350b71f440c3328f3e2e856f31c1a3ab6002756380dd908e00",
+              "decompressedSize": 43849787,
+              "decompressedSha256": "59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562",
+              "path": "translation-models/en-ja/3.0-base-memory/model.enja.intgemm.alphas.bin"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "model": "translation-models/en-ja/3.0-base-memory/model.enja.intgemm.alphas.bin",
+        "shortlist": "translation-models/en-ja/3.0-base-memory/lex.50.50.enja.s2t.bin",
+        "sourceVocabulary": "translation-models/en-ja/3.0-base-memory/srcvocab.enja.spm",
+        "targetVocabulary": "translation-models/en-ja/3.0-base-memory/trgvocab.enja.spm"
+      }
+    },
+    {
+      "name": "no shortlist",
+      "input": {
+        "set": {
+          "source": "ja",
+          "target": "en",
+          "version": "3.1",
+          "architecture": "base-memory",
+          "directory": "translation-models/ja-en/3.1-base-memory",
+          "files": [
+            {
+              "fileType": "model",
+              "name": "model.jaen.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+              "size": 31973916,
+              "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+              "decompressedSize": 43977787,
+              "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+              "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+            },
+            {
+              "fileType": "vocabulary",
+              "name": "vocab.jaen.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+              "size": 617539,
+              "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+              "decompressedSize": 1443222,
+              "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+            }
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "no target vocabulary",
+      "input": {
+        "set": {
+          "source": "en",
+          "target": "ja",
+          "version": "3.0",
+          "architecture": "base-memory",
+          "directory": "translation-models/en-ja/3.0-base-memory",
+          "files": [
+            {
+              "fileType": "model",
+              "name": "model.enja.intgemm.alphas.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/a01a5318-41c7-4266-8fe1-66c105d6d711.zst",
+              "size": 32431590,
+              "sha256": "f92259b9904812350b71f440c3328f3e2e856f31c1a3ab6002756380dd908e00",
+              "decompressedSize": 43849787,
+              "decompressedSha256": "59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562",
+              "path": "translation-models/en-ja/3.0-base-memory/model.enja.intgemm.alphas.bin"
+            },
+            {
+              "fileType": "shortlist",
+              "name": "lex.50.50.enja.s2t.bin",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/83e22dc9-40c4-4ac1-8c25-5d3877b5f628.zst",
+              "size": 1751977,
+              "sha256": "8954d5b63432366992b22ad2aaa11895e2643014835049fe677655540a705915",
+              "decompressedSize": 4128360,
+              "decompressedSha256": "edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f",
+              "path": "translation-models/en-ja/3.0-base-memory/lex.50.50.enja.s2t.bin"
+            },
+            {
+              "fileType": "sourceVocabulary",
+              "name": "srcvocab.enja.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/d10e4482-b9ba-4565-ab44-5ba3cebcf94b.zst",
+              "size": 345747,
+              "sha256": "dd1e93d625d9a8d8a42f75255343f302ea37527933eda1a490652b66a7408a64",
+              "decompressedSize": 796275,
+              "decompressedSha256": "970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889",
+              "path": "translation-models/en-ja/3.0-base-memory/srcvocab.enja.spm"
+            }
+          ]
+        }
+      },
+      "expected": null
+    }
+  ]
+}

@@ -26,12 +26,12 @@ function isolate({ hostConfigurable = true } = {}) {
   return { run: code => vm.runInContext(code, context, { timeout: 1000 }) };
 }
 
-// Synthetic chunk: module 27594 is a utility value and 14405 a factory whose
+// Synthetic chunk: module 27594 is a utility value and 40557 a factory whose
 // operation echoes keys for the given input, or misbehaves on request.
 function chunk(operation) {
   return `globalThis.__LOADABLE_LOADED_CHUNKS__ = [[[1], {
     27594(module) { module.exports = { utility: true }; },
-    14405(module) { module.exports = { __esModule: true, default: utilities => {
+    40557(module) { module.exports = { __esModule: true, default: utilities => {
       if (!utilities.utility) throw new Error('UTILITY');
       return ${operation};
     } }; },
@@ -75,7 +75,7 @@ test('loader refuses a missing queue, module or factory with closed categories',
   missing.run('globalThis.__LOADABLE_LOADED_CHUNKS__ = [[[1], { 27594(module) { module.exports = {}; } }]];');
   assert.equal(JSON.parse(missing.run(loader)).refused, 'MODULE');
   const factory = isolate(); factory.run(setup);
-  factory.run('globalThis.__LOADABLE_LOADED_CHUNKS__ = [[[1], { 27594(module) { module.exports = {}; }, 14405(module) { module.exports = 5; } }]];');
+  factory.run('globalThis.__LOADABLE_LOADED_CHUNKS__ = [[[1], { 27594(module) { module.exports = {}; }, 40557(module) { module.exports = 5; } }]];');
   assert.equal(JSON.parse(factory.run(loader)).refused, 'FACTORY');
 });
 

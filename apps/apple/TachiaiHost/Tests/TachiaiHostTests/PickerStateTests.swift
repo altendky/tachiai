@@ -101,7 +101,7 @@ final class PickerStateTests: XCTestCase {
     private func add(_ identity: String, _ title: String) async throws {
         _ = try await ConfiguredStreamStore(twitch, records: store).write(.add(entry: FindStreamsEntry(
             key: CatalogResourceKey(provider: "twitch", kind: "video", identity: identity, intent: "VIDEO"), title: title,
-            availability: .available, scheduledStartMs: nil, durationSeconds: 3600)))
+            availability: .available, scheduledStartMs: nil, durationSeconds: 3600, broadcastTimes: nil)))
     }
 
     private func rows(_ picker: PickerModel) -> [PickerState.Stream] { picker.state.providers.flatMap(\.streams) }
@@ -140,16 +140,17 @@ final class PickerStateTests: XCTestCase {
         XCTAssertTrue(next.state.watch)
     }
 
-    /// ABEMA's episodes play; its channels do not yet.
+    /// ABEMA's episodes, live channels (#1733) and broadcasts (#1747) play.
     func testAnAbemaEpisodeIsWatchedBesideATwitchStream() async throws {
         let abema = providerRegistryUncommittedDefault().instances[0]
         func add(_ kind: String, _ identity: String, _ intent: String, _ title: String) async throws {
             _ = try await ConfiguredStreamStore(abema, records: store).write(.add(entry: FindStreamsEntry(
                 key: CatalogResourceKey(provider: "abema", kind: kind, identity: identity, intent: intent), title: title,
-                availability: .available, scheduledStartMs: nil, durationSeconds: nil)))
+                availability: .available, scheduledStartMs: nil, durationSeconds: nil, broadcastTimes: nil)))
         }
         try await add("episode", "test-1_s1_p1", "VIDEO", "Episode")
         try await add("channel", "sumo", "CHANNEL", "Channel")
+        try await add("slot", "sumo/S1", "BROADCAST", "Broadcast")
         try await self.add("1", "Day 1")
         let picker = picker()
         await picker.refresh()
@@ -160,8 +161,13 @@ final class PickerStateTests: XCTestCase {
         XCTAssertEqual(picker.state.chosen?.a?.feed.playback, .abemaEpisode)
         XCTAssertEqual(picker.state.chosen?.b?.feed.playback, .twitchVideo)
         picker.assign(row("Channel"), to: .a, checked: true)
-        XCTAssertFalse(picker.state.watch)
-        XCTAssertEqual(picker.state.status, [pickerSelectionFailureText(failure: .unsupported).render()])
+        XCTAssertTrue(picker.state.watch)
+        XCTAssertEqual(picker.state.chosen?.a?.feed.playback, .abemaChannel)
+        XCTAssertEqual(picker.state.chosen?.a?.feed.kind, .live)
+        picker.assign(row("Broadcast"), to: .a, checked: true)
+        XCTAssertTrue(picker.state.watch)
+        XCTAssertEqual(picker.state.chosen?.a?.feed.playback, .abemaSlot)
+        XCTAssertEqual(picker.state.chosen?.a?.feed.kind, .replay)
         await picker.settled()
     }
 
@@ -191,6 +197,11 @@ final class PickerStateTests: XCTestCase {
         XCTAssertTrue(picker.state.watch)
         XCTAssertEqual(picker.state.messages(), [playbackNoticeText(notice: .choicesUnsaved).render()])
         keys.refuse(nil)
+        // They are tried again before the app ends.
+        await picker.finish()
+        XCTAssertEqual(picker.state.messages(), [])
+        let saved = try await store.selection()
+        XCTAssertNotNil(saved?.a)
         picker.assign(rows(picker)[0], to: .b, checked: true)
         await picker.settled()
         XCTAssertEqual(picker.state.messages(), [])

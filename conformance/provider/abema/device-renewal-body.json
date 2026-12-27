@@ -1,0 +1,90 @@
+{
+  "function": "reveal_abema_device_renewal_body",
+  "description": "The renewal request's JSON body for a device session's device ID (#1989).",
+  "cases": [
+    {
+      "name": "the device ID",
+      "input": {
+        "deviceId": "device-1"
+      },
+      "expected": {
+        "ok": "{\"device_id\":\"device-1\"}"
+      }
+    },
+    {
+      "name": "the longest device ID",
+      "input": {
+        "deviceId": "device-ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "expected": {
+        "ok": "{\"device_id\":\"device-ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}"
+      }
+    },
+    {
+      "name": "a device ID past 256 characters",
+      "input": {
+        "deviceId": "device-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an empty device ID",
+      "input": {
+        "deviceId": ""
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a quote",
+      "input": {
+        "deviceId": "device\"1"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a backslash",
+      "input": {
+        "deviceId": "device\\1"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a space",
+      "input": {
+        "deviceId": "device 1"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a character beyond ASCII",
+      "input": {
+        "deviceId": "device-é"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

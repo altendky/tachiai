@@ -47,6 +47,8 @@ class AbemaAccountHttpTransportTest {
         var streamCloseHook: () -> Unit = {}; var streamCloses = 0
         var streamError: Throwable? = null; var disconnectError: Throwable? = null
         var returnedStream: InputStream? = null
+        var headers: Map<String?, List<String>> = emptyMap()
+        override fun getHeaderFields() = headers
         override fun getResponseCode(): Int { responseHook(); return status }
         override fun getContentType() = mediaType
         override fun getContentLengthLong() = bytes.size.toLong()
@@ -68,6 +70,7 @@ class AbemaAccountHttpTransportTest {
     private fun transport(connection: Connection, gate: () -> Boolean = { true }, elapsed: () -> Long = { 1000 }) =
         AbemaAccountHttpTransport({ connection }, gate, elapsed, { 1000000 })
     private val profile = URL("https://api.p-c3-e.abema-tv.com/v1/users/guest")
+    private val token = URL("https://abema.tv/api/auth/oauth/device/token")
     private val email = URL("https://api.p-c3-e.abema-tv.com/v1/users/guest/email")
     @Test fun subscriptionProfileMakesOneUnchangedProfileGetAndCleansBeforeMatchingTypedResult() {
         val c = Connection(profile, bytes = """{"profile":{"userId":"guest"},"userSubscriptions":[{"expire":2000,"viewingAuthorities":[{"isPremium":true}],"featureAuthorities":[{"id":"fixture-authority","type":2}]}]}""".toByteArray())
@@ -206,6 +209,50 @@ class AbemaAccountHttpTransportTest {
             assertSame(if (status in listOf(401, 403)) AbemaAccountProfileResult.Rejected else AbemaAccountProfileResult.Inconclusive, result)
             assertEquals(0, c.opened); assertEquals(1, c.disconnected)
         }
+    }
+    // The device sign-in trial's token request (#196).
+    @Test fun deviceTokenPostsTheExactBodyAndReadsOnlyA200OrA4xxJsonAnswer() {
+        val answer = "{\"code\":16,\"message\":\"PRIVATE_PROVIDER_TEXT\"}"
+        for (status in listOf(200, 400, 403, 404)) {
+            val c = Connection(token, status, answer.toByteArray())
+            val reply = transport(c).deviceToken("PRIVATE_BODY", "guest-bearer")
+            assertEquals(status, reply.status); assertEquals(answer, reply.body); assertFalse(reply.toString().contains("PRIVATE"))
+            assertEquals("PRIVATE_BODY", c.sent.toString("UTF-8")); assertEquals("POST", c.requestMethod)
+            assertEquals("application/json", c.getRequestProperty("Content-Type"))
+            assertEquals("Bearer guest-bearer", c.getRequestProperty("Authorization")); assertEquals(1, c.disconnected)
+        }
+        for (status in listOf(201, 204, 302, 500, 503)) {
+            val c = Connection(token, status)
+            val reply = transport(c).deviceToken("PRIVATE_BODY", "guest-bearer")
+            assertEquals(status, reply.status); assertNull(reply.body); assertEquals(0, c.opened); assertEquals(1, c.disconnected)
+        }
+        val page = Connection(token, 403).apply { mediaType = "text/html" }
+        assertNull(transport(page).deviceToken("PRIVATE_BODY", "guest-bearer").body); assertEquals(0, page.opened)
+    }
+    // The trial's cookies and its one renewal (#1989).
+    @Test fun theDeviceTokenAndRenewalReturnTheirSetCookieHeadersAndTheRenewalSendsNoBearer() {
+        val cookies = mapOf<String?, List<String>>(null to listOf("HTTP/1.1 200 OK"), "set-cookie" to listOf("a=PRIVATE_A; HttpOnly"),
+            "Set-Cookie" to listOf("b=PRIVATE_B"), "Content-Type" to listOf("application/json"))
+        val c = Connection(token, 200, "{}".toByteArray()).apply { headers = cookies }
+        assertEquals(listOf("a=PRIVATE_A; HttpOnly", "b=PRIVATE_B"), transport(c).deviceToken("PRIVATE_BODY", "guest-bearer").cookies.sorted())
+        val renewal = URL(net.fstab.tachiai.core.abemaDeviceLinkRenewalUrl())
+        for (status in listOf(200, 401)) {
+            val r = Connection(renewal, status, "{\"access_token\":\"PRIVATE\"}".toByteArray()).apply { headers = cookies }
+            val reply = transport(r).accessToken("PRIVATE_BODY", "a=PRIVATE_A")
+            assertEquals(status, reply.status); assertEquals("{\"access_token\":\"PRIVATE\"}", reply.body); assertEquals(2, reply.cookies.size)
+            assertFalse(reply.toString().contains("PRIVATE")); assertEquals("POST", r.requestMethod)
+            assertNull(r.getRequestProperty("Authorization")); assertEquals("a=PRIVATE_A", r.getRequestProperty("Cookie"))
+            assertEquals("PRIVATE_BODY", r.sent.toString("UTF-8"))
+        }
+        val unsent = Connection(renewal, 401, ByteArray(0))
+        assertEquals(401, transport(unsent).accessToken("PRIVATE_BODY", null).status); assertNull(unsent.getRequestProperty("Cookie"))
+        for (bad in listOf("a=1\r\nX: y", "a".repeat(8193))) {
+            val refused = Connection(renewal)
+            try { transport(refused).accessToken("PRIVATE_BODY", bad); fail() } catch (_: AbemaAccountException) {}
+            assertEquals(0, refused.sent.size())
+        }
+        val profileRead = Connection(profile).apply { headers = cookies }
+        transport(profileRead).profile("guest", "guest-bearer"); assertNull(profileRead.getRequestProperty("Cookie"))
     }
     @Test fun strictUtf8MediaTypeByteBoundsAndOwnerLossDuringReadRefuseClosed() {
         for (bad in 0..3) {

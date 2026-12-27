@@ -1,4 +1,5 @@
 import Foundation
+import TachiaiCore
 
 /// A page at ABEMA's own origin, with ABEMA's own unchanged code, that signs a
 /// guest in and reads ABEMA's lists (Android's `AndroidAbemaMetadataRuntime`)
@@ -53,8 +54,33 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     case program(url: String, maximum: Int)
     case programSource(Int, arin: String, expiresAtMs: Int64, timeline: String?, gateway: String)
     case metadata
-    /// What the core refused, in the page's own words.
-    case refuse(phase: String?, failure: String)
+    /// What the core refused, in the page's own words, with a broadcast's
+    /// start when it has not begun.
+    case refuse(phase: String?, failure: String, startAt: Int64? = nil)
+    /// A live channel's steps (#1733): its list, ABEMA's selector, the
+    /// license's address, and the Clear Key exchange through ABEMA's helper.
+    case channels(url: String, maximum: Int)
+    case channelSource(String)
+    case license(String)
+    case ready
+    case begin(String)
+    case take
+    /// A broadcast slot's steps (#1747): the public region page and its CDN
+    /// check, the slot, and either its live channel or its catch-up's
+    /// playlists for ABEMA's selector.
+    case region(url: String, maximum: Int)
+    case regionCheck(url: String, maximum: Int)
+    case slot(url: String, maximum: Int)
+    case linear
+    case slotSource(playlists: String, chase: Bool, expiresAtMs: Int64, timeline: String?)
+    /// An account's airing slot's modern channel context (#1813): the
+    /// region object, for ABEMA's division and device type, then the modern
+    /// channel list the core names for them.
+    case context(String)
+    case modernChannels(url: String, maximum: Int)
+    /// A feed's saved account, or `GUEST`, for a page started without it
+    /// (#1777, Android's deferred account).
+    case account(String)
 
     public var function: String {
         switch self {
@@ -76,6 +102,20 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .programSource: "programSource"
         case .metadata: "metadata"
         case .refuse: "refuse"
+        case .channels: "channels"
+        case .channelSource: "channelSource"
+        case .license: "license"
+        case .ready: "ready"
+        case .begin: "begin"
+        case .take: "take"
+        case .region: "region"
+        case .regionCheck: "regionCheck"
+        case .slot: "slot"
+        case .linear: "linear"
+        case .slotSource: "slotSource"
+        case .context: "context"
+        case .modernChannels: "modernChannels"
+        case .account: "account"
         }
     }
 
@@ -91,7 +131,15 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .mediaToken(let token, let version): [token, version]
         case .programSource(let handle, let arin, let expiresAtMs, let timeline, let gateway):
             [handle, arin, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull(), gateway]
-        case .refuse(let phase, let failure): [phase.map { $0 as any Sendable } ?? NSNull(), failure]
+        // The page tells a start from none by its absence.
+        case .refuse(let phase, let failure, let startAt):
+            [phase.map { $0 as any Sendable } ?? NSNull(), failure] + (startAt.map { [$0] } ?? [])
+        case .channels(let url, let maximum), .modernChannels(let url, let maximum): [url, maximum]
+        case .channelSource(let text), .license(let text), .begin(let text), .account(let text), .context(let text): [text]
+        case .ready, .take, .linear: []
+        case .region(let url, let maximum), .regionCheck(let url, let maximum), .slot(let url, let maximum): [url, maximum]
+        case .slotSource(let playlists, let chase, let expiresAtMs, let timeline):
+            [playlists, chase, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull()]
         }
     }
 }
@@ -156,5 +204,60 @@ struct AbemaPageReader: Sendable {
             default: throw Stopped()
             }
         }
+    }
+}
+
+/// A feed's saved account, asked for while its page starts and given to the
+/// page once both are ready (Android's deferred account, #603 and #1777).
+/// The page holds a guest's place until then.
+struct AbemaPageAccount: Sendable {
+    private let task: Task<Result<AbemaFeedGrant?, FeedRefusal>, Never>
+
+    /// `acquire` gives the account, nil for a guest, or the feed's failure
+    /// (a `FeedRefusal`).
+    init(_ acquire: @escaping @Sendable () async throws -> AbemaFeedGrant?) {
+        task = Task { () async -> Result<AbemaFeedGrant?, FeedRefusal> in
+            do { return .success(try await acquire()) } catch {
+                return .failure(error as? FeedRefusal ?? FeedRefusal(.preparationFailed))
+            }
+        }
+    }
+
+    func cancel() { task.cancel() }
+
+    /// Waits for the account and gives it to the page: its account, or
+    /// nil for a guest. A failed account fails the feed.
+    func deliver(to page: AbemaPageReader) async throws -> AbemaFeedGrant? {
+        let task = task
+        let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        let grant = try result.get()
+        let payload = grant.flatMap(Self.payload) ?? "GUEST"
+        guard grant == nil || payload != "GUEST" else { throw AbemaPageReader.Unusable() }
+        while true {
+            switch try await page.call(.account(payload)) {
+            case "ACCEPTED": return grant
+            // Not started yet.
+            case nil: try await page.wait(Int64(abemaPreparationLimits().helperPollMs))
+            default: throw AbemaPageReader.Stopped()
+            }
+        }
+    }
+
+    /// The account as Android's page script takes it: the base64 of a JSON
+    /// object with exactly these four values, and, for a broadcast slot, its
+    /// published Premium and Chase windows (#1813).
+    private static func payload(_ grant: AbemaFeedGrant) -> String? {
+        var object: [String: Any] = [
+            "userId": grant.account.userId, "bearer": grant.account.bearer,
+            "expiresAtMs": NSNumber(value: grant.account.expiresAtMs), "deviceId": grant.deviceId,
+        ]
+        if let slot = grant.slot {
+            func window(_ expiresAtMs: Int64) -> [String: Any] {
+                ["channelId": slot.channelId, "slotId": slot.slotId, "expiresAtMs": NSNumber(value: expiresAtMs)]
+            }
+            if let premium = slot.account.premiumExpiresAtMs { object["slotPremium"] = window(premium) }
+            if let chase = slot.account.chaseExpiresAtMs { object["slotChase"] = window(chase) }
+        }
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))?.base64EncodedString()
     }
 }

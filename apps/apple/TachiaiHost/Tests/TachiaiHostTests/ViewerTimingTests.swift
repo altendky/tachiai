@@ -151,6 +151,50 @@ final class ViewerTimingTests: XCTestCase {
         XCTAssertFalse(try timing(viewer).rows[0].enabled)
     }
 
+    /// Two live feeds whose playlists' newest segments are `newest`, `startMs`
+    /// into their footage.
+    private func live(_ memory: FakeMemory, _ a: Int64, _ b: Int64, newest: ClosedRange<Int64>) async -> FakeViewer {
+        let viewer = FakeViewer(a: .twitch("1", title: "One"), b: .twitch("2", title: "Two"), memory: memory)
+        for (title, at) in [("One", a), ("Two", b)] {
+            let player = FakePlayer(.live(positionMs: 24_000, windowStartMs: newest.lowerBound * 2_000))
+            player.reading.liveSegments = newest.map {
+                HlsTimelineSample(sequence: $0, startTimeMs: $0 * 2_000, durationMs: 2_000, discontinuity: 0)
+            }
+            viewer.session(title).player = player
+            viewer.tick()
+            player.reading.sample?.positionMs = at
+        }
+        await settle(viewer)
+        return viewer
+    }
+
+    /// The marked times apply again while a later viewer still finds a segment
+    /// of then, and only the seconds after that.
+    func testMarksOnLiveFeedsAreFoundAgain() async throws {
+        let memory = FakeMemory()
+        let first = await live(memory, 20_000, 15_000, newest: 100...107)
+        first.model.toggle(.timing)
+        first.tick()
+        first.model.mark(.a)
+        // B shows the event 2 s later than A did.
+        for title in ["One", "Two"] { first.player(title).reading.sample?.positionMs! += 2_000 }
+        first.model.mark(.b)
+        await settle(first)
+        XCTAssertEqual(lead(first), 3_000)
+        let saved = await memory.offset
+        XCTAssertEqual(saved?.correspondence?.aLive, true)
+        guard case .hls(let samples) = saved?.correspondence?.aTimeline else { return XCTFail("\(String(describing: saved))") }
+        XCTAssertEqual(samples.map(\.sequence), Array(100...107))
+
+        XCTAssertEqual(saved?.offsetMs, -2_000)
+
+        for (newest, apart) in [(Int64(104)...111, Int64(3_000)), (200...207, 0)] {
+            let later = await live(FakeMemory(offset: saved), 20_000, 18_000, newest: newest)
+            XCTAssertEqual(lead(later), apart, "\(newest)")
+            XCTAssertTrue(later.player("One").asked && later.player("Two").asked)
+        }
+    }
+
     // MARK: The saved offset
 
     private func saved(_ offsetMs: Int64, enabled: Bool = true) -> FakeMemory {

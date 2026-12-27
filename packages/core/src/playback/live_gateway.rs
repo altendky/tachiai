@@ -18,7 +18,7 @@ use super::hls_recorder::{
     hls_recorder_references, hls_recorder_rewrite,
 };
 use super::tuning::native_player_tuning;
-use super::tuning::quality_codec_of_codecs;
+use super::tuning::{quality_codec_of_codecs, quality_format_limits};
 use crate::export;
 use crate::feed::{
     FeedFailure, FeedFailureLatchEvent, FeedFailureLatchSlot, FeedFailureReason,
@@ -27,9 +27,9 @@ use crate::feed::{
     media_retry_delay_ms, media_retry_gave_up_reason, provider_media_failure_reason,
 };
 use crate::provider::time::rfc3339_epoch_ms;
-use crate::timing::{HlsTimelineSample, MAX_TIMELINE_SAMPLES};
+use crate::timing::{AvPlayerControlStatus, HlsTimelineSample, MAX_TIMELINE_SAMPLES};
 use crate::twitch_low_latency_playlist;
-use crate::viewer::{QualityCodec, QualityKind};
+use crate::viewer::{QualityCodec, QualityKind, QualityTrack};
 
 const TARGET_DURATION: &str = "#EXT-X-TARGETDURATION:";
 const MEDIA_SEQUENCE: &str = "#EXT-X-MEDIA-SEQUENCE:";
@@ -232,11 +232,13 @@ pub enum LiveGatewayPlaylist {
     Refused { failure: LiveGatewayFailure },
     /// The renditions' playlists: serve `text` with each of `references`
     /// replaced ([`hls_replace_references`]). `roles` says what each of them
-    /// is, for [`live_gateway_listing`].
+    /// is, for [`live_gateway_listing`], and `pictures` a variant's video, as
+    /// Media3 reads it: the qualities the gateway can serve.
     Renditions {
         text: String,
         references: Vec<String>,
         roles: Vec<LiveGatewayRole>,
+        pictures: Vec<Option<QualityTrack>>,
     },
     /// One rendition's segments, for [`live_gateway_listing`]. The last
     /// `producing` references are segments still being produced, which arrive
@@ -253,8 +255,8 @@ pub enum LiveGatewayPlaylist {
 /// low-latency hints become segments ([`twitch_low_latency_playlist`]). The
 /// player gets only the tags it needs ([`hls_replace_references`]), and no
 /// renditions without video beside those with it, which Media3 does not play
-/// either. Advertisements stay: one that the player would have to load itself
-/// ends the feed, since the gateway does not serve it.
+/// either. Advertisements in the stream stay. One that the player would have to
+/// load itself is not shown, as on Android (#1722).
 #[export]
 pub fn live_gateway_playlist(text: String, keys: HlsKeys) -> LiveGatewayPlaylist {
     let refused = |failure| LiveGatewayPlaylist::Refused { failure };
@@ -292,6 +294,7 @@ pub fn live_gateway_playlist(text: String, keys: HlsKeys) -> LiveGatewayPlaylist
     match found.kind {
         HlsReferenceKind::Playlists => LiveGatewayPlaylist::Renditions {
             roles: roles(&kept),
+            pictures: pictures(&kept),
             text: kept,
             references: found.references,
         },
@@ -320,6 +323,55 @@ fn roles(text: &str) -> Vec<LiveGatewayRole> {
             _ => LiveGatewayRole::Whole,
         })
         .collect()
+}
+
+/// What each address of a multivariant playlist shows: a variant's video by its
+/// size, codec and bitrate, unless the playlist says nothing of it. The bitrate
+/// is its average one where it states it: the gateway's own DASH variants state
+/// their peak with room for later periods (#1743), and their average is the
+/// representation's bandwidth.
+fn pictures(text: &str) -> Vec<Option<QualityTrack>> {
+    let mut variant = None;
+    hls_lines(text)
+        .into_iter()
+        .filter_map(|line| {
+            if let Some(attributes) = line.strip_prefix(STREAM_INFO) {
+                variant = picture(attributes);
+            }
+            let address = hls_line(line)?.address_of()?;
+            Some(if address == HlsAddress::Own {
+                variant.take()
+            } else {
+                None
+            })
+        })
+        .collect()
+}
+
+fn picture(attributes: &str) -> Option<QualityTrack> {
+    if !video(attributes) {
+        return None;
+    }
+    let limits = quality_format_limits();
+    let within =
+        |value: &str, max: i64| value.parse().ok().filter(|value| (1..=max).contains(value));
+    let size = attribute(attributes, "RESOLUTION").and_then(|size| size.split_once('x'));
+    Some(QualityTrack {
+        kind: QualityKind::Video,
+        codec: attribute(attributes, "CODECS")
+            .into_iter()
+            .flat_map(|codecs| codecs.split(','))
+            .map(|codec| quality_codec_of_codecs(QualityKind::Video, codec.trim().to_owned()))
+            .find(|codec| *codec != QualityCodec::Other)
+            .unwrap_or(QualityCodec::Other),
+        bitrate_bps: attribute(attributes, "AVERAGE-BANDWIDTH")
+            .or_else(|| attribute(attributes, "BANDWIDTH"))
+            .and_then(|bps| within(bps, limits.bitrate_max_bps)),
+        width: size.and_then(|(width, _)| within(width, limits.size_max)),
+        height: size.and_then(|(_, height)| within(height, limits.size_max)),
+        channel_count: None,
+        sample_rate_hz: None,
+    })
 }
 
 /// What one feed's gateway remembers between playlists. Start with the empty
@@ -530,7 +582,7 @@ fn plain_kind(role: LiveGatewayRole, uri: &str) -> &'static str {
 }
 
 /// FNV-1a, which tells a playlist's few initializations and keys apart.
-fn fnv1a(text: &str) -> u64 {
+pub(super) fn fnv1a(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     })
@@ -538,7 +590,7 @@ fn fnv1a(text: &str) -> u64 {
 
 /// The newest segments of a playlist, timed as Media3 times them: from its
 /// first date, on through the segments' durations.
-fn timeline(text: &str) -> Vec<HlsTimelineSample> {
+pub(super) fn timeline(text: &str) -> Vec<HlsTimelineSample> {
     let mut sequence = first_sequence(text);
     let (mut discontinuity, mut elapsed_us, mut duration_us) = (0_i64, 0_i64, 0_i64);
     let mut began_us = None;
@@ -779,6 +831,17 @@ pub struct LiveGatewayPeakInput {
     pub live_read_ms: Option<i64>,
     /// The last answer.
     pub peak: Option<LiveGatewayPeak>,
+    /// The measured transfers still under way, if any (#1649).
+    pub under_way: Option<LiveGatewayUnderWay>,
+}
+
+/// What the measured transfers still under way brought since the last one
+/// ended, and over how long (#1649).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LiveGatewayUnderWay {
+    pub bytes: i64,
+    pub elapsed_ms: i64,
 }
 
 /// The peak bitrate the player may choose, or none for no limit. Segments
@@ -788,6 +851,11 @@ pub struct LiveGatewayPeakInput {
 /// Android's player does not count such reads. So while the player reads
 /// recorded segments, and for at most a minute after, it is limited to what the
 /// provider's own recent transfers carry.
+///
+/// Transfers still under way count once they have taken as long as the
+/// speed needs ([`SPEED_ELAPSED_MS`]): on a slow connection a segment of a
+/// high quality may take a minute, and the player would choose freely
+/// meanwhile (#1649).
 ///
 /// After steady playback near live there are none of those, so the last known
 /// speed stands in. It may long be wrong, so it gives way as soon as enough was
@@ -800,12 +868,20 @@ pub fn live_gateway_peak_bit_rate(input: LiveGatewayPeakInput) -> Option<LiveGat
         .memory_read_ms
         .filter(|read| now_ms.saturating_sub(*read) < MEMORY_READ_LIMIT_MS)?;
     let transfers = input.speed.transfers;
-    let recent = transfers
-        .iter()
-        .copied()
-        .filter(|transfer| now_ms.saturating_sub(transfer.ended_ms) < SPEED_AGE_MS)
-        .collect();
-    let (speed, dated) = match median(recent) {
+    let mut recent = LiveGatewaySpeed {
+        transfers: transfers
+            .iter()
+            .copied()
+            .filter(|transfer| now_ms.saturating_sub(transfer.ended_ms) < SPEED_AGE_MS)
+            .collect(),
+    };
+    if let Some(under_way) = input
+        .under_way
+        .filter(|under_way| under_way.elapsed_ms >= SPEED_ELAPSED_MS)
+    {
+        recent = live_gateway_speed_add(recent, under_way.bytes, under_way.elapsed_ms, now_ms);
+    }
+    let (speed, dated) = match median(recent.transfers) {
         Some(speed) => (speed, false),
         None if input.live_read_ms.is_none_or(|live| live <= read_ms) => (median(transfers)?, true),
         None => return None,
@@ -833,6 +909,7 @@ mod tests {
                 memory_read_ms: Some(now_ms),
                 live_read_ms,
                 peak,
+                under_way: None,
             })
         };
         let bits = |peak: Option<LiveGatewayPeak>| peak.map(|peak| peak.bits_per_second);
@@ -868,6 +945,36 @@ mod tests {
     }
 
     #[test]
+    fn a_long_transfer_under_way_counts_once_it_took_long_enough() {
+        let peak = |under_way| {
+            live_gateway_peak_bit_rate(LiveGatewayPeakInput {
+                speed: LiveGatewaySpeed::default(),
+                now_ms: 10_000,
+                memory_read_ms: Some(10_000),
+                live_read_ms: None,
+                peak: None,
+                under_way,
+            })
+        };
+        assert_eq!(peak(None), None);
+        let early = LiveGatewayUnderWay {
+            bytes: 60_000,
+            elapsed_ms: 1_999,
+        };
+        assert_eq!(peak(Some(early)), None);
+        // About 260 kb/s, of which a quality may use 70 %.
+        let slow = LiveGatewayUnderWay {
+            bytes: 65_000,
+            elapsed_ms: 2_000,
+        };
+        assert_eq!(
+            peak(Some(slow)).map(|peak| peak.bits_per_second),
+            Some(182_000)
+        );
+        assert!(peak(Some(slow)).is_some_and(|peak| !peak.dated));
+    }
+
+    #[test]
     fn only_a_request_that_may_still_succeed_is_made_again() {
         use LiveGatewayFailure as F;
         let retry = |failure, attempts| {
@@ -887,5 +994,190 @@ mod tests {
         ] {
             assert_eq!(retry(failure, 1), None, "{failure:?}");
         }
+    }
+}
+
+/// How long a request must have gone unanswered, and how recently the player
+/// left it, for the player's failure to name the provider (#1649).
+const SILENT_WAITED_MS: i64 = 5_000;
+const SILENT_LEFT_MS: i64 = 10_000;
+
+/// A provider request without any of its answer yet: still waiting, or left by
+/// the player.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LiveGatewaySilentRequest {
+    pub request: LiveGatewayRequest,
+    /// How long it had waited for an answer, until now or until the player
+    /// left it.
+    pub waited_ms: i64,
+    /// How long ago the player left it; 0 while it still waits.
+    pub left_ms_ago: i64,
+}
+
+/// What a feed whose player failed should name, when the gateway counted no
+/// failure itself. A player that gives up on a provider that does not answer
+/// leaves the gateway's request before the gateway's own time limit, so no
+/// failure is counted for it. When one of the provider requests still waiting,
+/// or left by the player shortly before, had waited a while without any of its
+/// answer, the provider is named as Android's player names it (#1649), by the
+/// one that waited longest; otherwise none, and the player's own error is used.
+/// Requests the player leaves after a seek don't end a feed by themselves: this
+/// only names a failure once the player failed.
+#[export]
+pub fn live_gateway_silent_failure(
+    silent: Vec<LiveGatewaySilentRequest>,
+    live: bool,
+) -> Option<FeedFailure> {
+    silent
+        .into_iter()
+        .filter(|silent| {
+            silent.waited_ms >= SILENT_WAITED_MS && silent.left_ms_ago <= SILENT_LEFT_MS
+        })
+        .max_by_key(|silent| silent.waited_ms)
+        .map(|silent| live_gateway_feed_failure(silent.request, LiveGatewayFailure::NoAnswer, live))
+}
+
+/// Target durations without a request for media after which a waiting player
+/// has given up (#1743).
+const STALL_TARGET_DURATIONS: i64 = 3;
+
+/// What a gateway knows of its player for [`live_gateway_stalled`]: times on
+/// one elapsed clock.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LiveGatewayStallInput {
+    pub control: AvPlayerControlStatus,
+    pub now_ms: i64,
+    /// When the player last asked for an initialization or a segment; none
+    /// before it did.
+    pub media_asked_ms: Option<i64>,
+    /// When the gateway last listed a newer segment; none when it does not
+    /// follow the stream by itself.
+    pub grew_ms: Option<i64>,
+    pub target_duration_s: i32,
+}
+
+/// Whether a live player gave up without failing: it is asked to play and
+/// waits for media (AVPlayer's `waitingToPlayAtSpecifiedRate`), yet has asked
+/// for none for three target durations while newer segments were listed.
+/// AVPlayer may do so once it dropped every variant (#1743); Android's player
+/// fails instead, and the feed is retried. Then the feed ends with
+/// [`live_gateway_stall_failure`].
+#[export]
+pub fn live_gateway_stalled(input: LiveGatewayStallInput) -> bool {
+    let (Some(asked), Some(grew)) = (input.media_asked_ms, input.grew_ms) else {
+        return false;
+    };
+    let wait_ms = i64::from(input.target_duration_s.max(1))
+        .saturating_mul(1000)
+        .saturating_mul(STALL_TARGET_DURATIONS);
+    input.control == AvPlayerControlStatus::WaitingToPlay
+        && grew > asked
+        && input.now_ms.saturating_sub(asked) >= wait_ms
+}
+
+/// The failure of a live feed whose player gave up ([`live_gateway_stalled`]):
+/// its live position could not be played, which a live feed retries.
+#[export]
+pub fn live_gateway_stall_failure() -> FeedFailure {
+    FeedFailure::new(FeedFailureReason::LivePositionFailed)
+}
+
+#[cfg(test)]
+mod stall_tests {
+    use super::*;
+
+    #[test]
+    fn a_player_that_gave_up_on_a_silent_provider_names_it() {
+        let silent = |request, waited_ms, left_ms_ago| LiveGatewaySilentRequest {
+            request,
+            waited_ms,
+            left_ms_ago,
+        };
+        let segment = LiveGatewayRequest::Segment;
+        let playlist = LiveGatewayRequest::Playlist;
+        let named = |request| {
+            Some(live_gateway_feed_failure(
+                request,
+                LiveGatewayFailure::NoAnswer,
+                true,
+            ))
+        };
+        assert_eq!(live_gateway_silent_failure(vec![], true), None);
+        assert_eq!(
+            live_gateway_silent_failure(vec![silent(segment, 4_999, 0)], true),
+            None
+        );
+        assert_eq!(
+            live_gateway_silent_failure(vec![silent(segment, 5_000, 10_001)], true),
+            None
+        );
+        assert_eq!(
+            live_gateway_silent_failure(vec![silent(segment, 5_000, 10_000)], true),
+            named(segment)
+        );
+        // The one that waited longest, whichever was left last.
+        assert_eq!(
+            live_gateway_silent_failure(
+                vec![silent(segment, 20_000, 3_000), silent(playlist, 6_000, 0)],
+                true
+            ),
+            named(segment)
+        );
+    }
+
+    fn waiting(asked: Option<i64>, grew: Option<i64>, now_ms: i64) -> LiveGatewayStallInput {
+        LiveGatewayStallInput {
+            control: AvPlayerControlStatus::WaitingToPlay,
+            now_ms,
+            media_asked_ms: asked,
+            grew_ms: grew,
+            target_duration_s: 2,
+        }
+    }
+
+    #[test]
+    fn a_player_that_waits_without_asking_while_the_stream_grows_gave_up() {
+        assert!(live_gateway_stalled(waiting(
+            Some(10_000),
+            Some(12_000),
+            16_000
+        )));
+        assert!(!live_gateway_stalled(waiting(
+            Some(10_000),
+            Some(12_000),
+            15_999
+        )));
+        // The stream did not grow since it asked: the provider is late.
+        assert!(!live_gateway_stalled(waiting(
+            Some(10_000),
+            Some(10_000),
+            60_000
+        )));
+        // Before it asked for any, or without a gateway that follows the stream.
+        assert!(!live_gateway_stalled(waiting(None, Some(12_000), 60_000)));
+        assert!(!live_gateway_stalled(waiting(Some(10_000), None, 60_000)));
+        for control in [
+            AvPlayerControlStatus::Paused,
+            AvPlayerControlStatus::Playing,
+        ] {
+            assert!(!live_gateway_stalled(LiveGatewayStallInput {
+                control,
+                ..waiting(Some(10_000), Some(12_000), 60_000)
+            }));
+        }
+        // A target duration of at least 1 s.
+        assert!(live_gateway_stalled(LiveGatewayStallInput {
+            target_duration_s: 0,
+            ..waiting(Some(10_000), Some(12_000), 13_000)
+        }));
+    }
+
+    #[test]
+    fn a_player_that_gave_up_is_retried_as_live() {
+        let failure = live_gateway_stall_failure();
+        assert_eq!(failure.reason, FeedFailureReason::LivePositionFailed);
+        assert_eq!(failure.http_status, None);
     }
 }

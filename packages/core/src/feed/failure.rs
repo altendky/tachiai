@@ -58,6 +58,18 @@ pub enum FeedFailureReason {
     /// The feed's stream was removed from the setup (user decision
     /// 2026-12-03). No recovery action.
     StreamRemoved,
+    /// ABEMA doesn't offer this broadcast or replay free to this viewer
+    /// (#1753). No recovery action.
+    AbemaNotFree,
+    /// The broadcast's or replay's viewing period on ABEMA has ended (#1753).
+    /// No recovery action.
+    AbemaWindowEnded,
+    /// ABEMA's region check did not place this connection in Japan (#1753).
+    /// No recovery action.
+    AbemaRegionRefused,
+    /// ABEMA restricts how this broadcast or replay may be watched, in a way
+    /// Tachiai doesn't play (#1753). No recovery action.
+    AbemaRestricted,
 }
 
 /// A player failure, normalized by the host from its player's own error.
@@ -235,7 +247,7 @@ pub fn feed_failure_limits() -> FeedFailureLimits {
 }
 
 /// Every reason, in declaration order.
-const FEED_FAILURE_REASONS: [FeedFailureReason; 35] = {
+const FEED_FAILURE_REASONS: [FeedFailureReason; 39] = {
     use FeedFailureReason as R;
     [
         R::LoginMissing,
@@ -273,6 +285,10 @@ const FEED_FAILURE_REASONS: [FeedFailureReason; 35] = {
         R::Stopped,
         R::ProviderRemoved,
         R::StreamRemoved,
+        R::AbemaNotFree,
+        R::AbemaWindowEnded,
+        R::AbemaRegionRefused,
+        R::AbemaRestricted,
     ]
 };
 
@@ -665,6 +681,10 @@ mod tests {
             R::Stopped => 32,
             R::ProviderRemoved => 33,
             R::StreamRemoved => 34,
+            R::AbemaNotFree => 35,
+            R::AbemaWindowEnded => 36,
+            R::AbemaRegionRefused => 37,
+            R::AbemaRestricted => 38,
         }
     }
 

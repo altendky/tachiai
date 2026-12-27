@@ -13,7 +13,7 @@ final class WatchedPositions {
     private var loading = false
     private var saver: ReplayPositionSaverState
     /// The writes asked for so far, one after the other.
-    private var writes: Task<Void, Never>?
+    private(set) var writes: Task<Void, Never>?
 
     init(_ streams: ChosenStreams, memory: (any ViewingMemory)?, nowMs: Int64) {
         let found = replayPositionKeys(slots: FeedSide.both.map { streams[$0]?.item })

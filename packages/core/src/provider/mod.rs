@@ -23,8 +23,8 @@ mod strict;
 mod text;
 pub(crate) mod time;
 mod twitch;
-mod url;
-mod xml;
+pub(crate) mod url;
+pub(crate) mod xml;
 
 pub use abema::*;
 pub use access_probe::*;

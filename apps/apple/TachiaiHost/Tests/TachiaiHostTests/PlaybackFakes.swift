@@ -21,8 +21,13 @@ final class FakePlayer: FeedPlayer {
     /// A seek leaves it waiting for media until a test says it is ready.
     var loadsAfterSeeks = false
     var acceptsPlay = true
+    /// The video and sound of every quality asked of it.
+    var qualities: [[QualityRequest]] = []
+    var acceptsQuality = true
     var closesCleanly = true
     private(set) var closed = false
+    /// Its pictures for Translate text in video; none by default.
+    var frameTextVideo: (any FrameTextVideo)?
 
     init(_ sample: TimingSample? = .replay(), aspect: Double? = nil) {
         reading = FeedReading(sample: sample, aspect: aspect)
@@ -41,6 +46,11 @@ final class FakePlayer: FeedPlayer {
     func setVolume(_ volume: Double) -> Bool {
         volumes.append(volume)
         return true
+    }
+
+    func setQuality(video: QualityRequest, audio: QualityRequest) -> Bool {
+        qualities.append([video, audio])
+        return acceptsQuality
     }
 
     func seek(toMs targetMs: Int64) -> SeekPlan {
@@ -85,6 +95,8 @@ final class FakeSession: FeedSession {
     var player: (any FeedPlayer)?
     var failure: FeedFailure?
     var evidence: RequestEvidence?
+    var refusedCategory: FailureJournalCategory?
+    var routeClosed: Task<Bool, Never>?
     var changed: (() -> Void)?
     var isAuthorized = true
     /// It may look up when its show starts.
@@ -126,7 +138,7 @@ extension ChosenStream {
                     provider: "twitch", kind: replay ? "video" : "broadcaster", identity: identity,
                     intent: replay ? "VIDEO" : "CHANNEL"),
                 playback: replay ? .twitchVideo : .twitchBroadcaster, kind: replay ? .replay : .live, collection: nil,
-                episodeTitle: nil))
+                episodeTitle: nil), id: "stream")
     }
 
     static func abemaEpisode(title: String) -> ChosenStream {
@@ -145,6 +157,7 @@ final class FakeViewer {
     /// The clock on the wall when `nowMs` is 0.
     var epochMs: Int64 = 1_795_226_400_000
     let audio = FakeAudio()
+    let recovery = PlaybackRecovery()
     /// Every session opened, oldest first, with its stream's title.
     var opened: [(title: String, session: FakeSession)] = []
     var finished: [String?] = []
@@ -156,7 +169,7 @@ final class FakeViewer {
     ) {
         let clock: () -> Int64 = { [unowned self] in nowMs }
         let watch = Watch(
-            ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, diagnostics: diagnostics, nowMs: clock,
+            ChosenStreams(a: a, b: b)!, audio: audio, memory: memory, recovery: recovery, diagnostics: diagnostics, nowMs: clock,
             wallMs: { [unowned self] in epochMs + nowMs }, jitter: { 0 }
         ) { [unowned self] stream, asksStart in
             let session = FakeSession()
@@ -221,6 +234,19 @@ actor FakeMemory: ViewingMemory {
     }
 
     func forgetReplayPositions(_ keys: [String]) { positions.removeAll { keys.contains($0.item) } }
+
+    private(set) var defaults = QualityDefaults()
+    private var qualityFails = false
+
+    func set(_ defaults: QualityDefaults, fails: Bool = false) { (self.defaults, qualityFails) = (defaults, fails) }
+
+    func quality(of stream: ChosenStream) -> QualityDefaults { defaults }
+
+    func save(_ request: QualityRequest, _ kind: QualityKind, for stream: ChosenStream) throws -> QualityDefaults {
+        if qualityFails { throw Failure() }
+        defaults[kind] = request
+        return defaults
+    }
 }
 
 /// Answers Twitch's requests from a script and records them. A path with

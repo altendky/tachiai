@@ -1,0 +1,14 @@
+{
+  "function": "sumo_glossary_words",
+  "description": "The sumo glossary's activation words (#1752, user decision 2026-12-16): it applies only to a stream whose title or channel names sumo.",
+  "cases": [
+    {
+      "name": "the words",
+      "input": {},
+      "expected": [
+        "相撲",
+        "sumo"
+      ]
+    }
+  ]
+}

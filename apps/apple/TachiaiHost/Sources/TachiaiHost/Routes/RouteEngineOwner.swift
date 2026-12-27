@@ -125,6 +125,22 @@ public actor RouteEngineOwner {
         for identity in identities.values { await identity.closeAll() }
     }
 
+    /// Closes every engine before the app ends. It waits for that for at most
+    /// `limit`: one that does not end may be why the app is ended.
+    public nonisolated func closeAll(within limit: Duration) async {
+        let (ends, end) = AsyncStream.makeStream(of: Void.self)
+        Task {
+            await closeAll()
+            end.finish()
+        }
+        let late = Task {
+            try? await Task.sleep(for: limit)
+            end.finish()
+        }
+        for await _ in ends {}
+        late.cancel()
+    }
+
     private static func direct(
         _ access: RouteAccess, start: () throws -> any RouteListener
     ) throws(RouteStartFailure) -> OpenRoute {

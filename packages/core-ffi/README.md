@@ -19,7 +19,8 @@ Swift sources, a C FFI header and module map can be generated on Linux. On
 macOS, `bash scripts/build-core-apple.sh` builds iOS and tvOS device and
 Simulator static libraries and packages them with the matching bindings as the
 Swift package `build/core/apple/TachiaiCore` (manifest in `apple/`), which
-`apps/apple` uses. Simulator UI tests and
+`apps/apple` uses. The bindings come from the first of those libraries, so no
+host library is built there. Simulator UI tests and
 unsigned device builds are not evidence of behavior on physical devices.
 
 The `0.1.0` API is evolving. Keep generated bindings and native libraries from

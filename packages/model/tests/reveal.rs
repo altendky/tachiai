@@ -12,8 +12,9 @@ use std::path::Path;
 /// Source file (relative to `src`) and its number of `.reveal()` calls.
 const REVIEWED: &[(&str, usize)] = &[
     // Storage serialization, rule checks, constant-time comparison and the
-    // `reveal_*` binding functions (`Authorization` headers, revocation).
-    ("grant/abema.rs", 12),
+    // `reveal_*` binding functions (`Authorization` headers, revocation, and
+    // ABEMA's device renewal body and `Cookie` header).
+    ("grant/abema.rs", 22),
     ("grant/twitch.rs", 10),
     // Rule checks on decoded legacy tokens.
     ("legacy/android_grants.rs", 2),

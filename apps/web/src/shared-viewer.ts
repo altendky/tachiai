@@ -14,6 +14,7 @@ import { MARK_HOLDING, TIMING_HOLDING, ViewerStatusNotices,
 import { coreSide, mediaKey, moved, remoteKey, webSide } from './viewer-transport';
 import { renderText, type Text as CoreText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
+import type { ScrubPreviewImage, ViewerScrubPreviews } from './scrub-previews';
 import type { QualityMessage, SkipHoldRefusal, ViewerControl, ViewerControls, ViewerControlsFeed, ViewerLine, PickerLine, ViewerStatus, ViewerTapState,
   ViewerTransportAction, ViewerTransportEvent, ViewerTransportMode, ViewerTransportState,
   ViewerScrubEvent, ViewerScrubState, ViewerTransportBar, ViewerTransportTarget } from '../../../build/core/web/tachiai_core_web.js';
@@ -33,6 +34,8 @@ export interface SharedViewerOptions extends PairBootstrap {
   // engine's line while it is tried or switched; none omits its line.
   routeName?(sourceId: string): string | undefined;
   routes?: SharedViewerRoutes;
+  // The feeds' scrub previews (#673); none shows no preview.
+  scrubPreviews?: ViewerScrubPreviews;
   onStopped?(cleanupConfirmed: boolean, failed: boolean): void;
 }
 export interface SharedViewer {
@@ -142,6 +145,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // Whether this viewer's own move still settles, and whether the pair is held.
   const settling = (state: PairObservation) => transportState?.skipInFlight === true && state.skipping;
   const pairHeld = (state: PairObservation) => state.busy || state.holding;
+  // While a delay builds (#618) the pair is busy, but Pause, Back to live,
+  // Live or a skip cancels the build instead of waiting, and a Timing step
+  // adjusts it (Android's adjustmentBusy).
+  const adjustmentHeld = (state: PairObservation) => pairHeld(state) && !state.delayBuild;
   let tapState: ViewerTapState = { windowMs: interaction.doubleTapMs, pendingTapMs: null, lastSkipMs: null };
   let tapTimer: number | undefined;
   const landscape = () => layoutOverride ?? true;
@@ -251,6 +258,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     // Notices are centred over the video, below where the top bar appears.
     const notice = element('viewer-notice'), place = viewerNoticePlace(core, next.stage.width, barHeights.top);
     Object.assign(notice.style, { top: `${place.top}px`, left: `${next.stage.width / 2}px`, maxWidth: `${place.maxWidth}px` });
+    placePreview();
   };
 
   const restoreFocus = (target: HTMLElement | undefined) => {
@@ -363,6 +371,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (view.action) recovery.setAttribute('aria-label', say({ kind: 'feedAction', label: labels[side], action: view.action.label }));
       else recovery.removeAttribute('aria-label');
       recovery.disabled = !view.action?.enabled;
+      // A building delay's countdown, centred in its held feed's pane while
+      // the pane shows no feed message, as Android's (#618).
+      const build = state.delayBuild, building = document.getElementById(`building-${side}`);
+      if (building) {
+        building.hidden = build?.side !== side || state.selected[side] === undefined || !view.hidden;
+        if (build && !building.hidden) {
+          building.textContent = renderText(core.delayBuildPaneText(build.remainingMs));
+          building.setAttribute('aria-label', say({ kind: 'feedLine', label: labels[side], text: building.textContent }));
+        }
+      }
       const muted = side === 'A' ? state.mix.muteA : state.mix.muteB;
       element(`mute-${side}`).textContent = say({ kind: 'mute', side: coreSide(side), muted });
       element(`mute-${side}`).setAttribute('aria-label', say({ kind: 'muteDescription', label: labels[side], muted }));
@@ -507,11 +525,11 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const keepWatching = () => { if (!confirming) return; confirming = false; render(); };
   const sources = (background = false): Promise<void> => {
     if (bootstrap.picker !== false) {
-      stopRepeat(); clearIdle(); panel = undefined; menu = false; confirming = false; controls = true;
+      stopRepeat(); clearIdle(); clearPreviews(); panel = undefined; menu = false; confirming = false; controls = true;
       return pair.stop(background);
     }
     if (!stopping) stopping = Promise.resolve().then(async () => {
-      stopRepeat(); clearIdle(); panel = undefined; menu = false; confirming = false; controls = true;
+      stopRepeat(); clearIdle(); clearPreviews(); panel = undefined; menu = false; confirming = false; controls = true;
       try {
         await pair.stop(background);
         if (!pair.cleanupConfirmed) throw new Error('Viewer cleanup unconfirmed.');
@@ -531,7 +549,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     setStatus(result === 'cancelled' ? undefined : pair.lastPlayStatus ?? playStatus(core, result, pair.observe().transportMode));
     return result;
   };
-  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(core, result, pair.observe().transportMode)); return result; };
+  // A Pause that canceled a building delay says so (#618).
+  const pause = () => {
+    const result = pair.pause();
+    setStatus(pair.lastPauseStatus ?? pauseStatus(core, result, pair.observe().transportMode));
+    return result;
+  };
   const timing = (result: Promise<CommandResult>, stepMs: number) => {
     // A step that dispatched holds both until its target settles.
     if (pair.observe().busy) setStatus(TIMING_HOLDING);
@@ -614,6 +637,11 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   liveButton.onclick = () => { reveal(); goLive(); };
   transportRow.append(skipButtons[0], skipButtons[1], transport, skipButtons[2], skipButtons[3], liveButton);
   element('bottom-bar').append(positionRow, transportRow);
+  // Scrub preview (#673): the target tile, above the scrub bar at the
+  // pending position. Hidden when there is none; scrubbing is unchanged.
+  const scrubPreview = document.createElement('canvas');
+  scrubPreview.id = 'scrub-preview'; scrubPreview.hidden = true; scrubPreview.setAttribute('aria-hidden', 'true');
+  dock.append(scrubPreview);
   // ⋯ More: Start over first; each live feed's own Back to live before Stop.
   const startOverItem = document.createElement('button');
   startOverItem.id = 'start-over'; startOverItem.setAttribute('role', 'menuitem'); startOverItem.hidden = true;
@@ -626,7 +654,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     item.onclick = () => { menu = false; reveal(); requestBackToLive(side); };
     element('more-menu').insertBefore(item, element('stop-menu'));
   }
-  generated.push(positionRow, transportRow, startOverItem, ...Object.values(backToLiveItems));
+  generated.push(positionRow, transportRow, scrubPreview, startOverItem, ...Object.values(backToLiveItems));
 
   const sourceLabel = (state: PairObservation, side: Side) => fixtures.find(source => source.id === state.selected[side])?.label ?? side;
   // What each control shows (the shared core's rules, Android's): Play stays
@@ -641,8 +669,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       // The web's pair also refuses a Timing step or Mark while a quality save runs.
       pairBusy: pairHeld(state) || state.savingQuality,
       skipHold: transportState?.skipInFlight === true && pairHeld(state),
-      // The web builds no delay (#618 is Android's).
-      delayBuilding: null, canMark: marks.canMark, landscape: landscape(), television: false,
+      delayBuilding: state.delayBuild ? coreSide(state.delayBuild.side) : null, canMark: marks.canMark, landscape: landscape(), television: false,
       startOver: state.startOver !== undefined, quality: true });
   };
   const describe = (control: HTMLElement, state: CoreText | null) => {
@@ -678,7 +705,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const requestSkip = (deltaMs: number, flash: boolean) => {
     const state = pair.observe(), target = state.transport;
     if (state.mode !== 'viewer' || !target) return;
-    const action = transportNext({ kind: 'skip', deltaMs, flash, target: coreTarget(target), settling: settling(state), busy: pairHeld(state) });
+    const action = transportNext({ kind: 'skip', deltaMs, flash, target: coreTarget(target), settling: settling(state), busy: adjustmentHeld(state) });
     if (action?.kind === 'flash') flashPosition(action.flash.deltaMs, action.flash.positionMs, target);
     else if (action?.kind === 'skip') dispatchSkip(action.deltaMs, action.flash, target);
   };
@@ -701,8 +728,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     // uses Back to live, as on Android.
     const shown = SIDES.filter(side => state.backToLive[side] !== undefined);
     const side = !pair.paired && shown.length === 1 ? shown[0] : undefined;
-    const action = transportNext({ kind: 'live', target: coreTarget(target), atLive: state.atLive, settling: settling(state),
-      busy: pairHeld(state), backToLive: side ? coreSide(side) : null });
+    const action = transportNext({ kind: 'live', target: coreTarget(target), atLive: state.atLive && !state.delayBuild, settling: settling(state),
+      busy: adjustmentHeld(state), backToLive: side ? coreSide(side) : null });
     if (action?.kind === 'live' && target) dispatchLive(target);
     else if (action?.kind === 'backToLive') requestBackToLive(webSide(action.side));
     else if (action?.kind === 'refresh') render();
@@ -763,7 +790,52 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (!target || scrubbingMs === undefined) return;
     positionTime.textContent = scrubTarget(scrubbingMs, target);
     clearIdle();
+    requestPreview(target, scrubbingMs);
   };
+  // The scrub preview, as Android's: the shown target's tile, or none; a
+  // delivery for an older request or after the scrub ended is dropped.
+  const previews = bootstrap.scrubPreviews;
+  let previewTicket = 0;
+  function requestPreview(target: TransportTarget, positionMs: number) {
+    if (!previews) return;
+    const ticket = ++previewTicket;
+    previews.request(target.side, positionMs, target.durationMs, image => {
+      if (ticket !== previewTicket || scrubbingMs === undefined || disposed) return;
+      if (image) drawPreview(image); else hidePreview();
+    });
+    placePreview();
+  }
+  function drawPreview({ sheet, bounds }: ScrubPreviewImage) {
+    const context = scrubPreview.getContext('2d');
+    if (!context) { hidePreview(); return; }
+    scrubPreview.width = bounds.width; scrubPreview.height = bounds.height;
+    context.drawImage(sheet, bounds.left, bounds.top, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
+    scrubPreview.hidden = false;
+    placePreview();
+  }
+  function hidePreview() {
+    if (scrubPreview.hidden) return;
+    scrubPreview.hidden = true; scrubPreview.width = 0; scrubPreview.height = 0;
+  }
+  // The scrub ended: no more for it. The viewer ended: forget everything.
+  function endPreview() { previewTicket++; hidePreview(); previews?.stop(); }
+  function clearPreviews() { endPreview(); previews?.clear(); }
+  // 16:9 above the position row, centred on the pending position within the
+  // bottom bar (the core's scrub_preview_size and scrub_preview_place).
+  function placePreview() {
+    if (scrubPreview.hidden || positionRow.hidden) return;
+    const origin = dock.getBoundingClientRect(), bar = element('bottom-bar').getBoundingClientRect();
+    const row = positionRow.getBoundingClientRect(), track = scrub.getBoundingClientRect(), style = getComputedStyle(scrub);
+    // Its border stands in Android's padding, on which its stroke is drawn.
+    const inset = 2 * (parseFloat(getComputedStyle(scrubPreview).borderLeftWidth) || 0);
+    const size = core.scrubPreviewSize(Math.round(origin.width), 1, Math.round(inset), Math.round(inset));
+    const left = parseFloat(style.paddingLeft) || 0, right = parseFloat(style.paddingRight) || 0;
+    const max = Number(scrub.max), fraction = max > 0 ? Number(scrub.value) / max : 0;
+    const thumb = Math.round(track.left - origin.left + left + Math.max(0, track.width - left - right) * fraction);
+    const at = core.scrubPreviewPlace(size, { left: Math.round(bar.left - origin.left), top: Math.round(bar.top - origin.top),
+      width: Math.round(bar.width), height: Math.round(bar.height) }, Math.round(row.top - origin.top), thumb, 1);
+    Object.assign(scrubPreview.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+  }
   const updateScrub = () => {
     const target = shownTarget;
     if (!target || scrubbingMs === undefined) return;
@@ -771,13 +843,13 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     scrub.value = String(Math.floor(scrubbingMs / 1000));
     scrub.setAttribute('aria-valuetext', positionDescription(scrubbingMs, target));
   };
-  function cancelScrub() { scrubNext({ kind: 'cancel' }); scrubKeyAt = undefined; }
+  function cancelScrub() { scrubNext({ kind: 'cancel' }); scrubKeyAt = undefined; endPreview(); }
   // A scrub is a skip by the distance from the target feed's current position.
   function commitScrub(touchEnd = false) {
     const chosen = scrubbingMs, current = coreBar(pair.observe().transport);
     const skip = scrubNext(touchEnd ? { kind: 'touchEnd', current } : { kind: 'commit', current });
     if (chosen === undefined) return;
-    scrubKeyAt = undefined;
+    scrubKeyAt = undefined; endPreview();
     if (skip !== undefined) requestSkip(skip, false);
     if (controls) reveal(); else render();
   }
@@ -866,6 +938,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     generated.push(row); element('source-list').append(row);
   }
   for (const side of SIDES) {
+    const building = document.createElement('p');
+    building.id = `building-${side}`; building.className = 'building'; building.hidden = true;
+    generated.push(building); element(`pane-${side}`).append(building);
     element(`retry-${side}`).onclick = () => { reveal(); void pair.recover(side); };
     element(`mute-${side}`).onclick = () => {
       const mix = pair.observe().mix;
@@ -878,8 +953,11 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         reveal();
         // A busy step ignores presses, as on Android (#617), rather than
         // reporting the pair's refusal.
-        const steps = viewerControls(pair.observe());
+        const state = pair.observe(), steps = viewerControls(state);
         if ((side === 'A' ? steps.advanceA : steps.advanceB).dimmed) return;
+        // While a delay builds, a step adds to or reduces it; the build
+        // words its own Status line (#618).
+        if (state.delayBuild) { void pair.advance(side, step); return; }
         timing(pair.advance(side, step), step);
       };
       generated.push(button); element(`advance-${side}`).append(button);
@@ -1137,7 +1215,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     dispose() {
       if (disposed) return;
       if (!stopped) throw new Error('Viewer still owns playback.');
-      disposed = true; keepAwake(false); resetPointers(); clearIdle(); clearNotice(); events.abort(); resize.disconnect(); navigation?.dispose();
+      disposed = true; keepAwake(false); resetPointers(); clearIdle(); clearNotice(); clearPreviews(); events.abort(); resize.disconnect(); navigation?.dispose();
       if (dialog.open) dialog.close();
       pair.release();
       if (mounted === pair) mounted = undefined;

@@ -11,6 +11,8 @@ final class PairOffset {
     private(set) var run = pairOffsetRunStart(pair: true)
     /// The pair the session last took.
     private(set) var owner: Int64?
+    /// Why the last delay did not become the offset, in the Status line's words.
+    private(set) var delayReason = ""
 
     private var intent: ViewerRetryIntentState?
     private var estimate: PairOffsetRetryReference?
@@ -59,11 +61,13 @@ final class PairOffset {
         return applied.outcomes.first
     }
 
-    /// A feed failed, which leaves the pair's offset unknown.
-    func feedFailed(pair: Int64?) {
+    /// A feed failed, which leaves the pair's offset unknown. `building`: a
+    /// delay was being built for it.
+    func feedFailed(pair: Int64?, building: Bool) {
         note(
             .feedFailed(
-                enabled: view?.preference?.enabled == true, enabledApplied: view?.enabledApplied == true, buildingDelay: false),
+                enabled: view?.preference?.enabled == true, enabledApplied: view?.enabledApplied == true,
+                buildingDelay: view?.busy == true && building),
             pair: pair)
     }
 
@@ -98,6 +102,18 @@ final class PairOffset {
     func plan(_ event: PairOffsetSessionEvent) -> PairOffsetCommand? {
         guard case .planned(let command) = apply(event) else { return nil }
         return command
+    }
+
+    /// A delay ended before it was applied.
+    func delayEnded(_ end: DelayBuildEnd, pair: Int64) {
+        delayReason = viewerStatusText(status: end.status).render()
+        apply(.delayBuildEnded(pair: pair, restored: end.restored, reason: .hostReason(id: 0)))
+    }
+
+    /// A Timing step changes the delay that builds; whether the session's
+    /// command can follow.
+    func adjustPending(_ stepMs: Int64, pair: Int64) -> Bool {
+        session == nil || apply(.adjustPending(pair: pair, extraDeltaMs: stepMs)) == .adjusted(accepted: true)
     }
 
     func isCurrent(_ command: PairOffsetCommand) -> Bool {
@@ -191,10 +207,10 @@ extension ChosenStream {
 
 extension FeedReading {
     /// What tells whether the feed still plays the media it was marked in: a
-    /// replay's length. AVPlayer names no live playlist's segments.
+    /// replay's length, or a live playlist's newest segments. Never logged.
     var timeline: TimelineEvidence? {
-        guard let sample, !sample.live, !sample.dynamic, !sample.playingAd, let durationMs = sample.durationMs, durationMs > 0
-        else { return nil }
-        return .replay(durationMs: durationMs)
+        guard let sample, !sample.playingAd else { return nil }
+        if sample.live || sample.dynamic { return liveSegments.isEmpty ? nil : .hls(samples: liveSegments) }
+        return sample.durationMs.flatMap { $0 > 0 ? .replay(durationMs: $0) : nil }
     }
 }

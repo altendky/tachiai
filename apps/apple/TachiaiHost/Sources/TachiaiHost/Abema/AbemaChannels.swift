@@ -21,21 +21,22 @@ actor AbemaChannels {
     /// failure means for the next one.
     func attempt() async -> AttemptOutcome {
         started = nil
-        var answered = false
+        var answer: AbemaPublicAnswer?
         do {
-            let answer = try await request()
-            answered = true
-            started = try channels(answer)
+            let read = try await request()
+            answer = read
+            started = try channels(read)
             return .admitted
         } catch {
             if Task.isCancelled { return .rejected(rejection: StartupRejection(reason: .cancelled, transport: nil)) }
+            report(error, answer)
             if error as? RouteRefused == .denied { return .rejected(rejection: StartupRejection(reason: .revoked, transport: nil)) }
             return .rejected(
                 rejection: providerStartupRejection(
                     read: StartupRead(
                         transport: AbemaUnanswered(error)?.transport.map { transportRecordEvidence(record: $0) },
                         failure: abemaStartupReadFailure(failure: (error as? CatalogRefusal)?.failure ?? .temporary),
-                        httpStatusSeen: answered, cleanupConfirmed: true)))
+                        httpStatusSeen: answer != nil, cleanupConfirmed: true)))
         }
     }
 
@@ -46,8 +47,27 @@ actor AbemaChannels {
     }
 
     func read() async throws(CatalogRefusal) -> [AbemaChannel] {
-        do { return try channels(try await request()) } catch {
+        var answer: AbemaPublicAnswer?
+        do {
+            let read = try await request()
+            answer = read
+            return try channels(read)
+        } catch {
+            if !Task.isCancelled { report(error, answer) }
             throw error as? CatalogRefusal ?? CatalogRefusal(failure: .temporary)
+        }
+    }
+
+    /// A status ABEMA refused the read with is no failure of it, and a route
+    /// that did not start has an entry of its own.
+    private func report(_ error: any Error, _ answer: AbemaPublicAnswer?) {
+        if let answer {
+            guard answer.status == 200 else { return }
+            routes.failures.report(.catalogLoad, failureJournalAbemaChannelCategory(failure: .invalidResponse))
+        } else if !(error is RouteRefused) {
+            routes.failures.report(
+                .catalogLoad, failureJournalAbemaChannelCategory(failure: .networkFailed),
+                cause: AbemaUnanswered(error)?.transport.map { failureJournalTransportCategory(transport: $0) })
         }
     }
 

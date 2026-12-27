@@ -1,0 +1,44 @@
+{
+  "function": "translator_prepare_sources",
+  "description": "The Source languages whose models are fetched ahead once translation is on: each once, in order, never the device language itself.",
+  "cases": [
+    {
+      "name": "each once, in order",
+      "input": {
+        "sources": [
+          "ja",
+          "ko",
+          "ja",
+          "zh"
+        ],
+        "target": "en"
+      },
+      "expected": [
+        "ja",
+        "ko",
+        "zh"
+      ]
+    },
+    {
+      "name": "never the device language",
+      "input": {
+        "sources": [
+          "en",
+          "ja"
+        ],
+        "target": "en"
+      },
+      "expected": [
+        "ja"
+      ]
+    },
+    {
+      "name": "none",
+      "input": {
+        "sources": [],
+        "target": "en"
+      },
+      "expected": []
+    }
+  ]
+}

@@ -7,20 +7,55 @@ extension ProviderPages {
     /// For UI tests: records and keys that end with the launch, and answers
     /// made here in place of the providers', which approve a Twitch sign-in at
     /// its second poll. ABEMA's `pages` are real, with code and answers made
-    /// here: nothing they ask leaves them.
+    /// here: nothing they ask leaves them. Provider text is translated by a
+    /// stand-in that marks what it translated, with no model to fetch.
     public static func test(helper: AbemaHelper, pages: any AbemaPages) -> ProviderPages {
         let twitch = TestTwitch()
         let directory = FileManager.default.temporaryDirectory.appending(path: "test-\(UUID().uuidString)")
         let abema = TestAbema()
         let records = RecordStore(directory: directory, keys: TestKeys())
-        return ProviderPages(
+        let made = ProviderPages(
             records: records, oauth: twitch, api: twitch,
             routes: ProviderRoutes(records: records, owner: RouteEngineOwner(bridge: TestBridge())),
             abema: AbemaParts(
                 helper: AbemaHelper(control: TestAbema.answers + helper.control, initialize: helper.initialize,
                     playback: TestAbema.answers + helper.playback),
-                code: abema, pages: pages, connection: abema))
+                code: abema, pages: pages, connection: abema),
+            translation: ProviderTextTranslation(records: records, engine: { TestTranslation() }, locale: { "en-US" }))
+        // ABEMA's sign-in page opens with nothing in it: the rules refuse it.
+        made.abemaSignInStart = URL(string: "about:blank")
+        made.translation.signInRecognizer = { TestSignInRecognizer() }
+        return made
     }
+}
+
+/// Reads one line of Japanese on any sign-in page, as if the page showed it,
+/// so its translation is drawn over the blank page without a model to fetch.
+private struct TestSignInRecognizer: FrameTextRecognizing {
+    func recognize(_ frame: TextRecognizerFrame) async throws -> [TextRecognizerLine] {
+        let text = "ログイン"
+        let (left, top, size) = (Int32(frame.width / 8), Int32(frame.height / 6), Int32(48))
+        let characters = text.enumerated().map { index, character in
+            TextRecognizerCharacter(text: String(character), left: left + Int32(index) * size, top: top, width: size, height: size)
+        }
+        return [
+            TextRecognizerLine(
+                text: text, confidence: 0.99, corners: [], left: left, top: top, width: size * Int32(characters.count),
+                height: size, vertical: false, characters: characters)
+        ]
+    }
+
+    func unload() async {}
+}
+
+/// Reads Latin text as French, and translates it into the device's English
+/// by marking it.
+private struct TestTranslation: TextTranslationEngine {
+    func identify(_ text: String) async -> String? { text.allSatisfy(\.isASCII) ? "fr" : nil }
+    func supports(target: String, enabled: Bool) async -> Bool? { target == "en" }
+    func supports(source: String, target: String, enabled: Bool) async -> Bool? { target == "en" }
+    func prepare(source: String, target: String, enabled: Bool) async throws {}
+    func translate(_ text: String, source: String, target: String) async throws -> String { "Translated: \(text)" }
 }
 
 /// Starts no route.
@@ -143,28 +178,28 @@ private struct TestAbema: AbemaCodeSource, AbemaConnecting {
                   e.FH = { apiOrigin: 'https://api.p-c3-e.abema-tv.com' };
                   e.kt = { api: 'https://api.p-c3-e.abema-tv.com' };
                 },
-                14405: (m, e, load) => { load.r(e); load.d(e, { default: () => () => () => undefined }); },
+                40557: (m, e, load) => { load.r(e); load.d(e, { default: () => () => () => undefined }); },
                 27594: () => {},
                 60506: (m, e) => { e.N = { browser: { name: 'Test', version: '1' }, os: { name: 'Test', version: '1' } }; },
                 87328: (m, e) => { e.xl = () => false; },
                 17453: (m, e) => { e.sD = () => ({ stringVariation: (name, fallback) => fallback }); },
                 91060: (m, e) => { e.OW = { fromJSON: value => value }; },
-                18278: (m, e) => {
+                55886: (m, e) => {
                   e.WebStreamFilter = class { async isAvailableStream() { return true; } isAvailableManifest() { return true; } };
                 },
-                29067: (m, e) => { e.WebManifestComparator = class {}; },
-                43306: (m, e) => {
+                88099: (m, e) => { e.WebManifestComparator = class {}; },
+                85682: (m, e) => {
                   e.STREAMING_TECHNOLOGY_MAPPING = { HLS: 'hls', DASH: 'dash' };
                   e.DRM_SYSTEMID_MAPPING = { custom: '81376844-f976-481e-a84e-cc25d39b0b33' };
                   e.isRawKeyStream = stream => stream.rawKey;
                 },
-                87: (m, e) => { e.DOMAINS = { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' }; },
-                45808: (m, e) => { e.PlaybackResourceAdInsertionMode = { AD_INSERTION_MODE_NONE: 0 }; },
-                32025: (m, e) => { e.getManifestQuery = () => []; },
-                65364: (m, e) => {
+                69823: (m, e) => { e.DOMAINS = { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' }; },
+                31496: (m, e) => { e.PlaybackResourceAdInsertionMode = { AD_INSERTION_MODE_NONE: 0 }; },
+                16385: (m, e) => { e.getManifestQuery = () => []; },
+                53580: (m, e) => {
                   e.createMediaURL = ({ playbackURL, query }) => `${playbackURL}?t=${query.t}&enc=${query.enc}`;
                 },
-                17046: (m, e) => {
+                55902: (m, e) => {
                   e.PlaybackResourceGateway = class {
                     constructor(content, filter, comparator, domains) { Object.assign(this, { content, filter, domains }); }
                     async fetchAvailableStreams(useCase) {

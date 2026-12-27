@@ -15,6 +15,7 @@ import net.fstab.tachiai.core.AbemaRequest
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.abemaAccountContentType
+import net.fstab.tachiai.core.abemaDeviceLinkRenewalUrl
 import net.fstab.tachiai.core.abemaProfileAnswer
 import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.logTag
@@ -34,7 +35,18 @@ internal interface AbemaAccountTransport : AutoCloseable {
     fun profile(id: String, bearer: String): AbemaAccountProfileResult
     fun subscriptionProfile(id: String, bearer: String): AbemaSubscriptionProfileResult = AbemaSubscriptionProfileResult.Inconclusive
     fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult = AbemaAccountEmailResult.INCONCLUSIVE
+    // One device-token request: the TV's QR sign-in (#1989) and the debug trial (#196).
+    fun deviceToken(body: String, bearer: String): AbemaDeviceTokenReply = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
+    // One bearer renewal as ABEMA's web client sends it, with the saved
+    // session cookie and no bearer: a device session's renewal and the
+    // debug trial (#1989).
+    fun accessToken(body: String, cookie: String?): AbemaDeviceTokenReply = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
     fun cancelActiveRequest()
+}
+// body is null when it was not read: not a 200 or 4xx, or a refusal that is not JSON.
+// cookies are the answer's Set-Cookie headers (secret), kept only in memory.
+internal class AbemaDeviceTokenReply(val status: Int, val body: String?, val cookies: List<String> = emptyList()) {
+    override fun toString() = "AbemaDeviceTokenReply(redacted)"
 }
 
 // Account-owned native close only. Each resource has one bounded first attempt;
@@ -110,6 +122,7 @@ internal class AbemaAccountHttpTransport(
     companion object {
         // Rejected/late/failed cleanup remains retained until process restart.
         private val retained = ConcurrentLinkedQueue<Handle>()
+        private const val COOKIE_CHARS = 8192
     }
     init { require(cleanupWaitMs in 1..5000) }
     private class Handle(val connection: HttpsURLConnection, waitMs: Long) {
@@ -146,8 +159,13 @@ internal class AbemaAccountHttpTransport(
         synchronized(lock) { poisoned = true }
         if (handle != null && handle.retainedOnce.compareAndSet(false, true)) retained.add(handle)
     }
-    private class Reply(val status: Int, val body: String?) { override fun toString() = "AbemaAccountReply(redacted)" }
-    private fun request(url: URL, bearer: String): Reply {
+    private class Reply(val status: Int, val body: String?, val cookies: List<String> = emptyList()) {
+        override fun toString() = "AbemaAccountReply(redacted)"
+    }
+    // A null bearer sends no Authorization; cookie is sent as written. With
+    // keepCookies the answer's Set-Cookie headers are returned, never stored.
+    private fun request(url: URL, bearer: String?, sent: String? = null, cookie: String? = null,
+        keepCookies: Boolean = false): Reply {
         val revision = synchronized(lock) {
             if (closed || poisoned || busy) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             busy = true; this.revision
@@ -165,7 +183,8 @@ internal class AbemaAccountHttpTransport(
         var input: java.io.InputStream? = null
         try {
             checkCurrent()
-            if (!validGuestBearer(bearer)) accountRefused()
+            if (bearer != null && !validGuestBearer(bearer)) accountRefused()
+            if (cookie != null && (cookie.length > COOKIE_CHARS || cookie.any { it < ' ' || it > '~' })) accountRefused()
             handle = Handle(open(url), cleanupWaitMs)
             synchronized(lock) { active = handle }
             val connection = handle.connection
@@ -173,18 +192,32 @@ internal class AbemaAccountHttpTransport(
             if (connection.url.toExternalForm() != url.toExternalForm()) accountRefused()
             connection.instanceFollowRedirects = false; connection.useCaches = false
             connection.connectTimeout = ABEMA_CONNECT_MS; connection.readTimeout = ABEMA_READ_MS
-            connection.requestMethod = "GET"
+            connection.requestMethod = if (sent == null) "GET" else "POST"
             connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Authorization", "Bearer $bearer")
+            if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
+            if (cookie != null) connection.setRequestProperty("Cookie", cookie)
+            if (sent != null) {
+                val bytes = sent.toByteArray(Charsets.UTF_8)
+                if (bytes.size > ABEMA_ACCOUNT_BYTES.requestBytes) accountRefused()
+                connection.doOutput = true; connection.setFixedLengthStreamingMode(bytes.size)
+                connection.setRequestProperty("Content-Type", "application/json")
+                try { connection.outputStream.use { checkCurrent(); it.write(bytes); checkCurrent() } }
+                finally { bytes.fill(0) }
+            }
             checkCurrent(); val status = connection.responseCode; refuseProviderRedirect(connection, status); checkCurrent()
             if (connection.url.toExternalForm() != url.toExternalForm()) accountRefused()
-            // Unknown success/refusal/redirect never opens a response body.
-            if (status != 200) return Reply(status, null)
+            val cookies = if (!keepCookies) emptyList() else connection.headerFields.entries
+                .filter { (name, _) -> name.equals("Set-Cookie", ignoreCase = true) }.flatMap { it.value.orEmpty() }
+            // Unknown success/refusal/redirect never opens a response body; a
+            // device-token refusal's names why, when it is JSON.
+            val refusal = sent != null && status in 400..499
+            if (status != 200 && !refusal) return Reply(status, null, cookies)
+            if (refusal && !abemaAccountContentType(connection.contentType)) return Reply(status, null, cookies)
             val type = connection.contentType ?: accountRefused()
             if (!abemaAccountContentType(type)) accountRefused()
             val length = connection.contentLengthLong
             if (length > ABEMA_ACCOUNT_BYTES.responseBytes) accountRefused()
-            input = connection.inputStream
+            input = if (refusal) connection.errorStream ?: return Reply(status, null, cookies) else connection.inputStream
             handle.own(input)
             val bytes = ByteArrayOutputStream()
             val buffer = ByteArray(4096)
@@ -197,7 +230,7 @@ internal class AbemaAccountHttpTransport(
                 }
                 if (length >= 0 && length != bytes.size().toLong()) accountRefused()
                 val response = bytes.toByteArray()
-                try { return Reply(status, strictAccountUtf8(response)) } finally { response.fill(0) }
+                try { return Reply(status, strictAccountUtf8(response), cookies) } finally { response.fill(0) }
             } finally { buffer.fill(0) }
         } catch (error: AbemaAccountException) { throw error }
         catch (error: Throwable) { throw AbemaAccountException(AbemaAccountFailure.TEMPORARY, providerTransportEvidence(error)) }
@@ -231,6 +264,14 @@ internal class AbemaAccountHttpTransport(
         if (!accountId(id)) accountRefused()
         val result = request(URL(abemaUrl(AbemaRequest.Email(id))), bearer)
         return abemaAccountEmailResult(result.status, result.body)
+    }
+    override fun deviceToken(body: String, bearer: String): AbemaDeviceTokenReply {
+        val result = request(URL(abemaUrl(AbemaRequest.DeviceToken)), bearer, body, keepCookies = true)
+        return AbemaDeviceTokenReply(result.status, result.body, result.cookies)
+    }
+    override fun accessToken(body: String, cookie: String?): AbemaDeviceTokenReply {
+        val result = request(URL(abemaDeviceLinkRenewalUrl()), null, body, cookie, keepCookies = true)
+        return AbemaDeviceTokenReply(result.status, result.body, result.cookies)
     }
     override fun cancelActiveRequest() {
         val pending = synchronized(lock) { revision++; active }

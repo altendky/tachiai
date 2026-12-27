@@ -134,7 +134,8 @@ class ProviderTextTranslationTest {
         assertEquals("ABEMA broadcast · sumo/CQ2AnExAX8s7LT", slot.title)
         assertTrue(tachiaiCatalogTitle(slot.resource, slot.title))
         assertNull(catalogTitleSource(slot.resource, slot.title, abema))
-        assertEquals(abema, catalogTitleSource(slot.resource, "大相撲LIVE 十一月場所", abema))
+        // The resource's identity is among the names that choose the glossary (#1771).
+        assertEquals(abema.forStream(slot.resource.identity), catalogTitleSource(slot.resource, "大相撲LIVE 十一月場所", abema))
         listOf("https://abema.tv/channels/abema-news", "https://abema.tv/video/episode/90-1_s1_p1",
             "https://abema.tv/video/title/90-1").forEach {
             val entry = checkNotNull(net.fstab.tachiai.provider.abema.parseAbemaPublicResource(it))
@@ -148,7 +149,8 @@ class ProviderTextTranslationTest {
         // A configured link saved before metadata keeps its placeholder untranslated.
         val configured = ConfiguredSource("12345678-1234-1234-1234-123456789abd", abema.instanceId!!, slot)
         assertNull(configuredSourceTextSource(configured))
-        assertEquals(abema, configuredSourceTextSource(configured.copy(entry = slot.copy(title = "大相撲LIVE"))))
+        assertEquals(abema.forStream("大相撲LIVE", slot.resource.identity),
+            configuredSourceTextSource(configured.copy(entry = slot.copy(title = "大相撲LIVE"))))
     }
 
     @Test fun targetLanguageIsThePlainDeviceLanguage() {
@@ -167,7 +169,8 @@ class ProviderTextTranslationTest {
         // Tachiai's own legacy label is never translated; a provider title is.
         assertNull(configuredSourceTextSource(legacy))
         val provider = legacy.copy(entry = legacy.entry.copy(title = "Provider title"))
-        assertEquals(ProviderTextSource(PrototypeService.TWITCH, instance.id), configuredSourceTextSource(provider))
+        assertEquals(ProviderTextSource(PrototypeService.TWITCH, instance.id, listOf("Provider title", provider.entry.resource.identity)),
+            configuredSourceTextSource(provider))
     }
 
     @Test fun displayEmitsOriginalThenTranslationAndCaches() = runBlocking {
@@ -269,6 +272,43 @@ class ProviderTextTranslationTest {
         requests.forEach { translator.translate(it) }
         assertNull(translator.cached(requests[0]))
         assertEquals("[ja>en] 三", translator.cached(requests[2]))
+    }
+
+    @Test fun glossaryAppliesOnSumoProgrammesOnly() {
+        val ja = ProviderSourceLanguage("ja")
+        // The text itself names a sumo programme: the forms replace their sources before translation.
+        assertEquals(TranslationRequest("大相撲LIVE 十一月 Basho（Makuuchi）", ja, "en", glossary = true),
+            on.request("大相撲LIVE 十一月場所（幕内）", abema, "en"))
+        // A tab of a sumo stream: no Japanese is left, so it is shown as it is.
+        assertEquals(TranslationRequest("Makuuchi", ja, "en", glossary = true, literal = true),
+            on.request("幕内", abema.forStream("大相撲LIVE"), "en"))
+        // A Twitch channel's login names it.
+        assertEquals(TranslationRequest("Yokozuna 戦", ProviderSourceLanguage.AUTO, "en", glossary = true),
+            on.request("横綱戦", twitch.forStream("midnightsumo"), "en"))
+        // Another programme, or a Japanese target: translated as before.
+        assertEquals(TranslationRequest("居場所", ja, "en"), on.request("居場所", abema.forStream("ABEMA NEWS"), "en"))
+        assertEquals(TranslationRequest("幕内", ProviderSourceLanguage.AUTO, "ja"),
+            on.request("幕内", twitch.forStream("midnightsumo"), "ja"))
+        // The switch still decides.
+        assertNull(ProviderTextTranslationSettings().request("幕内", abema.forStream("大相撲LIVE"), "en"))
+    }
+
+    @Test fun glossaryTranslationsAreCachedApart() = runBlocking {
+        val engine = FakeEngine()
+        val translator = ProviderTextTranslator(engine, scope)
+        val plain = checkNotNull(on.request("十一月 Basho", abema, "en"))
+        val glossed = checkNotNull(on.request("十一月場所", abema.forStream("大相撲LIVE"), "en"))
+        assertEquals(plain.text, glossed.text)
+        assertNotEquals(plain, glossed)
+        assertEquals("[ja>en] 十一月 Basho", translator.translate(plain))
+        assertNull(translator.cached(glossed))
+        assertEquals("[ja>en] 十一月 Basho", translator.translate(glossed))
+        assertEquals(2, engine.translated.size)
+        // A literal needs no engine.
+        val literal = checkNotNull(on.request("幕内", abema.forStream("大相撲LIVE"), "en"))
+        assertEquals("Makuuchi", translator.cached(literal))
+        assertEquals(listOf("Makuuchi"), translator.display(literal).toList())
+        assertEquals(2, engine.translated.size)
     }
 
     @Test fun availabilityText() {

@@ -1,0 +1,183 @@
+{
+  "function": "abema_playback_account_start",
+  "description": "What an ABEMA feed's preparation does with its instance's saved account (Android AbemaAccountAccessOwner.validate, #1777): without one it plays as a guest; an unreadable record is a storage failure; a clock before the acceptance or the latest usable time, or an account past its expiry, has expired; a bearer that does not give its saved expiry is then refused; otherwise the account is validated. A failed account never plays as a guest.",
+  "cases": [
+    {
+      "name": "no account plays as a guest",
+      "input": {
+        "saved": {
+          "kind": "missing"
+        },
+        "nowWallMs": 2000,
+        "lastWallMs": 0
+      },
+      "expected": {
+        "kind": "guest"
+      }
+    },
+    {
+      "name": "an unreadable record is a storage failure",
+      "input": {
+        "saved": {
+          "kind": "unreadable"
+        },
+        "nowWallMs": 2000,
+        "lastWallMs": 0
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "storageFailed"
+      }
+    },
+    {
+      "name": "a usable account is validated",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": true
+        },
+        "nowWallMs": 2000,
+        "lastWallMs": 1500
+      },
+      "expected": {
+        "kind": "validate"
+      }
+    },
+    {
+      "name": "at its acceptance",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": true
+        },
+        "nowWallMs": 1000,
+        "lastWallMs": 0
+      },
+      "expected": {
+        "kind": "validate"
+      }
+    },
+    {
+      "name": "at expiry it has expired",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": true
+        },
+        "nowWallMs": 5000,
+        "lastWallMs": 0
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "expired"
+      }
+    },
+    {
+      "name": "a clock before the acceptance has expired",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": true
+        },
+        "nowWallMs": 999,
+        "lastWallMs": 0
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "expired"
+      }
+    },
+    {
+      "name": "a clock before the latest usable time has expired",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": true
+        },
+        "nowWallMs": 2000,
+        "lastWallMs": 2001
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "expired"
+      }
+    },
+    {
+      "name": "a bearer that disagrees is refused",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": false
+        },
+        "nowWallMs": 2000,
+        "lastWallMs": 0
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "a clock set back wins over the bearer",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": false
+        },
+        "nowWallMs": 999,
+        "lastWallMs": 0
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "expired"
+      }
+    },
+    {
+      "name": "an expiry wins over the bearer",
+      "input": {
+        "saved": {
+          "kind": "saved",
+          "grant": {
+            "acceptedWallMs": 1000,
+            "expiresWallMs": 5000
+          },
+          "consistent": false
+        },
+        "nowWallMs": 5000,
+        "lastWallMs": 0
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "expired"
+      }
+    }
+  ]
+}

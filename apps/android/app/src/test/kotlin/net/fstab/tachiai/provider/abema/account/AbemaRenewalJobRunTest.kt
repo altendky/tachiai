@@ -231,6 +231,19 @@ class AbemaRenewalJobRunTest {
         }
     }
 
+    // A device session's temporary answer is retryable evidence; its refusal
+    // and sign-out are not (#1989, the core's abema_device_renewal_retryable).
+    @Test fun onlyADeviceSessionsTemporaryAnswerSchedulesARetry() {
+        for (reason in listOf(AbemaRenewalDiagnostic.Reason.DEVICE_TEMPORARY, AbemaRenewalDiagnostic.Reason.DEVICE_REFUSED)) {
+            val f = Fixture(); f.run.start(); f.pump()
+            f.complete(AbemaRenewalOperationOutcome(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, true,
+                AbemaRenewalDiagnostic(AbemaRenewalDiagnostic.Phase.DEVICE_RENEWAL, reason,
+                    cleanup = AbemaRenewalDiagnostic.Cleanup.CONFIRMED)))
+            f.pump()
+            assertEquals(reason == AbemaRenewalDiagnostic.Reason.DEVICE_TEMPORARY, f.ledger.snapshot().single().pending)
+        }
+    }
+
     @Test fun partialOrRejectedCompletionPostingStillEndsThePlatformInvocationOnlyOnce() {
         for (throws in listOf(false, true)) {
             val f = Fixture(); f.posting = { action -> f.main.add(action); if (throws) throw IOException("Fixture post refused") else false }

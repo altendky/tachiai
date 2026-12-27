@@ -21,6 +21,8 @@ public struct PickerState: Equatable, Sendable {
         public let title: String
         /// The lines below its title.
         public let lines: [String]
+        /// It is a series, whose episodes are listed on a page of their own.
+        public let episodes: Bool
         /// Each feed's checkbox, A before B.
         public let feeds: [Feed]
 
@@ -55,6 +57,10 @@ public struct PickerState: Equatable, Sendable {
     private let problem: String?
     /// Why the feeds' choices could not be read or saved.
     private let choices: String?
+    /// What holds playback, if something does.
+    public let blocked: String?
+    /// Recovery options is offered beside it.
+    public let recoveryOptions: Bool
     /// The lines below the providers.
     public let status: [String]
     /// Watch is enabled.
@@ -62,15 +68,21 @@ public struct PickerState: Equatable, Sendable {
     /// The streams Watch plays, when they are chosen.
     public let chosen: ChosenStreams?
 
+    /// `text` translates provider text for display (#643); without it, it
+    /// shows as supplied.
+    @MainActor
     init(
         _ setup: Setup, assignments: PickerAssignments = PickerAssignments(a: nil, b: nil), choices: String? = nil,
-        live: (FindStreamsStream) -> PickerLiveStatus? = { _ in nil }
+        block: PickerPlaybackBlock = pickerPlaybackBlock(recoveryCode: nil, stopping: false, saving: false),
+        live: (FindStreamsStream) -> PickerLiveStatus? = { _ in nil }, text: ProviderTextTranslation? = nil
     ) {
         setupReady = setup.ready
         self.choices = choices
+        blocked = block.line?.render()
+        recoveryOptions = block.recoveryOptions
         let instances = setup.registry?.instances ?? []
         providers = instances.compactMap {
-            Provider($0, streams: setup.streams, assignments: assignments, showingRoute: setup.ready, live: live)
+            Provider($0, streams: setup.streams, assignments: assignments, showingRoute: setup.ready, live: live, text: text)
         }
         problem = setup.registry != nil && !setup.ready ? playbackNoticeText(notice: .setupUnreadable).render() : nil
 
@@ -81,8 +93,8 @@ public struct PickerState: Equatable, Sendable {
                     PickerInstance(id: instance.id, provider: $0, routeChosen: !instance.routes.isEmpty)
                 }
             },
-            // ABEMA's channels and broadcasts do not play here yet (#1646).
-            capabilities: PickerCapabilities(collectionEpisodes: false, abemaEpisodes: true, abemaChannels: false, abemaSlots: false))
+            // ABEMA's live channels (#1733) and broadcasts (#1747) play.
+            capabilities: PickerCapabilities(collectionEpisodes: true, abemaEpisodes: true, abemaChannels: true, abemaSlots: true))
         let failure: PickerSelectionFailure?
         switch selection {
         case .failed(let reason): (failure, chosen) = (reason, nil)
@@ -91,12 +103,20 @@ public struct PickerState: Equatable, Sendable {
                 guard let feed, setup.streams.indices.contains(Int(feed.stream)) else { return nil }
                 let stream = setup.streams[Int(feed.stream)]
                 guard let instance = instances.first(where: { $0.id == stream.instance }) else { return nil }
-                return ChosenStream(instance: instance.id, provider: instance.names, title: stream.displayTitle, feed: feed)
+                let title = feed.episodeTitle.map { configuredStreamDisplayTitle(resource: feed.resource, title: $0) }
+                // The viewer's title is the stream's text, with all its names
+                // (Android's frameTextStreamNames), unless Tachiai made it.
+                let names = ProviderTextSource(service: instance.service, instance: instance.id).forStream(
+                    stream.entry.title, feed.episodeTitle, feed.resource.identity, feed.collection?.identity)
+                let shown = title ?? stream.displayTitle
+                return ChosenStream(
+                    instance: instance.id, provider: instance.names, title: shown, feed: feed, id: stream.id,
+                    titleSource: names.catalogTitle(title != nil ? feed.resource : stream.entry.key, shown), textSource: names)
             }
             (failure, chosen) = (nil, ChosenStreams(a: stream(a), b: stream(b)))
         }
         let shown = pickerStatus(
-            failure: failure, setupLoaded: setup.registry != nil, setupReady: setup.ready, playbackAvailable: true)
+            failure: failure, setupLoaded: setup.registry != nil, setupReady: setup.ready, playbackAvailable: block.playbackAvailable)
         status = pickerStatusLines(status: shown).map { $0.render() }
         watch = shown.watch
     }
@@ -127,14 +147,17 @@ extension ProviderInstance {
 }
 
 extension PickerAssignments {
-    fileprivate func choice(_ side: FeedSide) -> PickerChoice? { (side == .a ? a : b)?.choice }
+    func slot(_ side: FeedSide) -> PickerSlot? { side == .a ? a : b }
+
+    fileprivate func choice(_ side: FeedSide) -> PickerChoice? { slot(side)?.choice }
 }
 
 extension PickerState.Provider {
     /// Nil for a service this version does not support, as on Android.
+    @MainActor
     fileprivate init?(
         _ instance: ProviderInstance, streams all: [FindStreamsStream], assignments: PickerAssignments, showingRoute: Bool,
-        live: (FindStreamsStream) -> PickerLiveStatus?
+        live: (FindStreamsStream) -> PickerLiveStatus?, text: ProviderTextTranslation?
     ) {
         guard serviceTitle(service: instance.service) != nil else { return nil }
         let name = instance.inlineName
@@ -150,14 +173,24 @@ extension PickerState.Provider {
                 ? .feedSelected(provider: name, feed: side.letter) : .feedNotSelected(provider: name, feed: side.letter)
             return PickerState.Feed(side: side, selected: selected, label: pickerText(line: line).render())
         }
+        let source = ProviderTextSource(service: instance.service, instance: instance.id)
+        func shown(_ value: String, _ from: ProviderTextSource?) -> String { text?.display(value, from) ?? value }
         streams = own.map { stream in
-            let choice = PickerChoice(stream: stream.id, instance: instance.id)
-            let title = stream.displayTitle
+            let choice = stream.choice
+            let title = shown(stream.displayTitle, source.forStream(stream.entry.title).catalogTitle(stream.entry.key, stream.displayTitle))
+            // Text within a configured stream, such as its episodes.
+            let configured = source.forStream(stream.entry.title, stream.entry.key.identity)
+            let chosen = FeedSide.both.compactMap { side -> PickerChosenEpisode? in
+                guard let slot = assignments.slot(side), slot.choice == choice, let episode = slot.episode else { return nil }
+                let episodeTitle = episode.displayTitle
+                return PickerChosenEpisode(
+                    feed: side.letter, title: shown(episodeTitle, configured.catalogTitle(episode.episode, episodeTitle)))
+            }
             let row = pickerStreamRow(
-                resource: stream.entry.key, episodesListed: false, chosen: [], live: live(stream),
+                resource: stream.entry.key, episodesListed: true, chosen: chosen, live: live(stream),
                 availability: stream.entry.availability)
             return PickerState.Stream(
-                choice: choice, title: title, lines: row.lines.map { $0.render() },
+                choice: choice, title: title, lines: row.lines.map { $0.render() }, episodes: row.episodes,
                 feeds: FeedSide.both.map { side in
                     let line: PickerLine = isDefault
                         ? .assign(title: title, feed: side.letter) : .assignUsing(title: title, provider: name, feed: side.letter)

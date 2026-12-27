@@ -29,7 +29,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -78,7 +79,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": null
@@ -110,7 +112,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": null
@@ -142,7 +145,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -186,7 +190,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -235,7 +240,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -284,7 +290,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -337,7 +344,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -381,7 +389,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -430,7 +439,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -479,7 +489,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -523,7 +534,8 @@
           "rate": 0.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": true
+          "ended": true,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -572,7 +584,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -621,7 +634,8 @@
           "rate": 0.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -670,7 +684,8 @@
           "rate": 0.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -719,7 +734,8 @@
           "rate": 0.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -768,7 +784,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -817,7 +834,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": true,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -866,7 +884,8 @@
           "rate": 1.25,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -915,7 +934,8 @@
           "rate": 0.0,
           "defaultRate": 1.5,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -964,7 +984,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -1013,7 +1034,8 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
@@ -1062,11 +1084,116 @@
           "rate": 1.0,
           "defaultRate": 1.0,
           "seeking": false,
-          "ended": false
+          "ended": false,
+          "liveEdge": null
         }
       },
       "expected": {
         "positionMs": 30001,
+        "durationMs": 60000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 60000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a live point moves on with the clock from the least lead its range's end had (#1731)",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": {
+            "leadS": -1799999843.0
+          }
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
+        "durationMs": 57000,
+        "bufferedMs": 45500,
+        "liveOffsetMs": null,
+        "targetLiveOffsetMs": null,
+        "windowStartMs": null,
+        "defaultPositionMs": 57000,
+        "live": true,
+        "dynamic": true,
+        "seekable": true,
+        "canSeekDefault": true,
+        "playingAd": false,
+        "ready": true,
+        "playRequested": true,
+        "playing": true,
+        "speed": "normal"
+      }
+    },
+    {
+      "name": "a live point never passes the range's end",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": {
+            "leadS": -1799999837.0
+          }
+        }
+      },
+      "expected": {
+        "positionMs": 30000,
         "durationMs": 60000,
         "bufferedMs": 45500,
         "liveOffsetMs": null,

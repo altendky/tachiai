@@ -66,6 +66,9 @@
         "text": "#EXTM3U\n#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,VIDEO=\"chunked\"\nhttps://edge.example/a.m3u8\n",
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          null
         ]
       }
     },
@@ -85,6 +88,26 @@
         "roles": [
           "whole",
           "whole"
+        ],
+        "pictures": [
+          {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 6000000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          },
+          {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 230000,
+            "width": null,
+            "height": null,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
         ]
       }
     },
@@ -102,6 +125,9 @@
         "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=160000,CODECS=\"mp4a.40.2\"\nhttps://edge.example/s.m3u8\n",
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          null
         ]
       }
     },
@@ -219,6 +245,10 @@
         "roles": [
           "alternate",
           "variant"
+        ],
+        "pictures": [
+          null,
+          null
         ]
       }
     },
@@ -433,6 +463,9 @@
         "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nhigh.m3u8\n",
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          null
         ]
       }
     },
@@ -727,10 +760,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -838,6 +873,17 @@
         ],
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 6000000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
         ]
       }
     },
@@ -848,10 +894,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -861,10 +909,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -874,10 +924,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -887,10 +939,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -900,10 +954,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -928,10 +984,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -941,10 +999,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -954,10 +1014,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -967,10 +1029,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -980,10 +1044,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1008,10 +1074,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1021,10 +1089,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1034,10 +1104,12 @@
         "keys": "refused"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1047,10 +1119,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1060,10 +1134,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1073,10 +1149,12 @@
         "keys": "aes128"
       },
       "expected": {
-        "failure": {
-          "kind": "unsupported"
-        },
-        "kind": "refused"
+        "kind": "segments",
+        "text": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\n7.ts\n#EXT-X-ENDLIST\n",
+        "references": [
+          "7.ts"
+        ],
+        "producing": 0
       }
     },
     {
@@ -1095,6 +1173,10 @@
         "roles": [
           "subtitles",
           "whole"
+        ],
+        "pictures": [
+          null,
+          null
         ]
       }
     },
@@ -1118,6 +1200,12 @@
           "subtitles",
           "variant",
           "variant"
+        ],
+        "pictures": [
+          null,
+          null,
+          null,
+          null
         ]
       }
     },
@@ -1135,6 +1223,9 @@
         ],
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          null
         ]
       }
     },
@@ -1246,6 +1337,45 @@
         ],
         "roles": [
           "whole"
+        ],
+        "pictures": [
+          {
+            "kind": "video",
+            "codec": "hevc",
+            "bitrateBps": 6000000,
+            "width": 2560,
+            "height": 1440,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a variant's quality is named by its average bitrate where it states one (#1743)",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6384000,AVERAGE-BANDWIDTH=3192000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080\nhttps://edge.example/a.m3u8\n",
+        "keys": "refused"
+      },
+      "expected": {
+        "kind": "renditions",
+        "references": [
+          "https://edge.example/a.m3u8"
+        ],
+        "text": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6384000,AVERAGE-BANDWIDTH=3192000,CODECS=\"avc1.64001f,mp4a.40.2\",RESOLUTION=1920x1080\nhttps://edge.example/a.m3u8\n",
+        "roles": [
+          "whole"
+        ],
+        "pictures": [
+          {
+            "kind": "video",
+            "codec": "avc",
+            "bitrateBps": 3192000,
+            "width": 1920,
+            "height": 1080,
+            "channelCount": null,
+            "sampleRateHz": null
+          }
         ]
       }
     }

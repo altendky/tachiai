@@ -45,6 +45,9 @@ public protocol FeedPlayer: AnyObject {
     func setPlaying(_ playing: Bool) -> Bool
     /// The feed's own gain, 0 to 1; never the device's volume.
     func setVolume(_ volume: Double) -> Bool
+    /// Asks for a quality of each kind, or Auto; `quality` says what came of
+    /// it.
+    func setQuality(video: QualityRequest, audio: QualityRequest) -> Bool
     /// Seeks to a position of `reading`'s sample, as far as the core's plan
     /// for that position allows.
     func seek(toMs targetMs: Int64) -> SeekPlan
@@ -52,6 +55,13 @@ public protocol FeedPlayer: AnyObject {
     func seekLiveDefault() -> SeekPlan
     /// Stops and lets go of the media; whether that is confirmed.
     func close() -> Bool
+    /// Its pictures for Translate text in video (#664); nil for a player
+    /// whose pictures cannot be read.
+    var frameTextVideo: (any FrameTextVideo)? { get }
+}
+
+extension FeedPlayer {
+    public var frameTextVideo: (any FrameTextVideo)? { nil }
 }
 
 extension TimingSample {

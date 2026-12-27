@@ -1,0 +1,19 @@
+{
+  "function": "live_gateway_stall_failure",
+  "description": "The failure of a live feed whose player gave up without failing (#1743): its live position could not be played, which a live feed retries.",
+  "cases": [
+    {
+      "name": "the failure",
+      "input": {},
+      "expected": {
+        "httpStatus": null,
+        "player": null,
+        "reason": "livePositionFailed",
+        "routes": [],
+        "scheduledStartEpochMs": null,
+        "startup": null,
+        "transientPreparation": false
+      }
+    }
+  ]
+}

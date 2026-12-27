@@ -1,0 +1,25 @@
+{
+  "function": "translator_state_new",
+  "description": "A translator's empty state: nothing cached, asked or downloaded.",
+  "view": "translator_state_availability",
+  "cases": [
+    {
+      "name": "provider text's cache",
+      "input": {
+        "cacheEntries": 1024
+      },
+      "expected": {
+        "kind": "idle"
+      }
+    },
+    {
+      "name": "a cache of no entries",
+      "input": {
+        "cacheEntries": 0
+      },
+      "expected": {
+        "kind": "idle"
+      }
+    }
+  ]
+}

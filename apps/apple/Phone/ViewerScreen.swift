@@ -51,9 +51,13 @@ struct ViewerScreen: View {
         .onChange(of: model.wantsLandscape, initial: true) { _, landscape in
             Orientation.ask(landscape ? .landscape : .portrait)
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            ViewerStatusBar.show()
+        }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            ViewerStatusBar.hide()
             Orientation.release()
         }
     }
@@ -210,12 +214,11 @@ struct ViewerScreen: View {
                         .accessibilityAddTraits(model.fitsVideo ? .isSelected : [])
                     }
                 }
-                // The Quality panel comes with a later slice (#1607).
                 switch panel {
                 case .audio: AudioPanel(model: model)
                 case .timing: if let timing = model.timing { TimingPanel(model: model, timing: timing) }
                 case .status: if let status = model.status { StatusPanel(status: status) }
-                case .quality: EmptyView()
+                case .quality: if let quality = model.quality { QualityPanel(model: model, quality: quality) }
                 }
             }
             .font(.subheadline)
@@ -333,7 +336,10 @@ private struct FeedPaneView: View {
     var body: some View {
         let pane = model.panes[side]
         ZStack {
-            PlayerPicture(player: (model.player(side) as? AVFeedPlayer)?.player)
+            PlayerPicture(
+                player: (model.player(side) as? AVFeedPlayer)?.player, text: model.frameText[side],
+                insets: layout.insets[side] ?? ViewerInsets(top: 0, right: 0, bottom: 0)
+            ) { [model, side] in model.videoShown(side, width: $0, height: $1) }
                 .background(Color.black)
                 .contentShape(Rectangle())
                 .gesture(touch)
@@ -341,6 +347,16 @@ private struct FeedPaneView: View {
                 .accessibilityLabel(pane?.description ?? "")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { model.tap(side) }
+            if let pane, let delay = pane.delay {
+                Text(delay)
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.text)
+                    .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                    .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
+                    .allowsHitTesting(false)
+                    .accessibilityLabel(pane.spokenDelay)
+            }
             if let pane, let message = pane.message {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -519,6 +535,52 @@ private struct TimingPanel: View {
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel(line.spoken)
+    }
+}
+
+/// The Quality panel: each feed's video and sound, its choices in a menu.
+private struct QualityPanel: View {
+    let model: ViewerModel
+    let quality: ViewerModel.Quality
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(quality.note)
+            ForEach(quality.feeds, id: \.side) { feed in
+                Text(feed.label)
+                ForEach(feed.fields, id: \.kind, content: field)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func field(_ field: ViewerModel.Quality.Field) -> some View {
+        Menu {
+            ForEach(Array(field.choices.enumerated()), id: \.offset) { _, choice in
+                Toggle(choice.title, isOn: Binding { choice.checked } set: { _ in model.choose(choice, for: field) })
+            }
+        } label: {
+            Text(field.choose).frame(maxWidth: .infinity)
+        }
+        .menuOrder(.fixed)
+        .menuStyle(.button)
+        .buttonStyle(ControlStyle())
+        .disabled(!field.enabled)
+        .accessibilityLabel(field.spokenChoose)
+        Text(field.readback)
+        Text(field.capability).font(.caption)
+        HStack(spacing: 0) {
+            Button { model.saveQuality(of: field, reset: false) } label: {
+                Text(quality.save).frame(maxWidth: .infinity)
+            }
+            .accessibilityLabel(field.spokenSave)
+            Button { model.saveQuality(of: field, reset: true) } label: {
+                Text(quality.reset).frame(maxWidth: .infinity)
+            }
+            .accessibilityLabel(field.spokenReset)
+        }
+        .buttonStyle(ControlStyle())
+        .disabled(!field.enabled)
     }
 }
 

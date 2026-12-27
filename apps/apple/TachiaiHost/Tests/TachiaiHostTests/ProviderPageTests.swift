@@ -437,7 +437,7 @@ final class ProviderPageTests: XCTestCase {
         let records = RecordStore(directory: directory, keys: keys)
         _ = try await ConfiguredStreamStore(twitch, records: records).write(.add(entry: FindStreamsEntry(
             key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: "40934651", intent: "CHANNEL"),
-            title: "MidnightSumo", availability: .offline, scheduledStartMs: nil, durationSeconds: nil)))
+            title: "MidnightSumo", availability: .offline, scheduledStartMs: nil, durationSeconds: nil, broadcastTimes: nil)))
         let api = FakeTwitch([.answer(200, FakeTwitch.liveStream)])
         let picker = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock).picker
         await picker.refresh()

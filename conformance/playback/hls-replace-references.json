@@ -236,7 +236,7 @@
           "http://127.0.0.1:1/s/b.ts"
         ]
       },
-      "expected": null
+      "expected": "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.000,\nhttp://127.0.0.1:1/s/b.ts\n#EXT-X-ENDLIST\n"
     },
     {
       "name": "an unknown tag with an address",

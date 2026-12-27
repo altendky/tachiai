@@ -11,7 +11,8 @@ final class ViewerStatusPanelTests: XCTestCase {
                 playing: [
                     AvPlayerFormat(
                         kind: .video, codec: "avc1", width: 1_280, height: 720, channelCount: nil, sampleRateHz: nil)
-                ], variants: [], indicatedBps: 3_000_000, observedBps: 9_000_000))
+                ], variants: [], indicatedBps: 3_000_000, observedBps: 9_000_000, renditions: [],
+                videoRequest: QualityRequest(track: nil), audioRequest: QualityRequest(track: nil)))
         XCTAssertNil(viewer.model.status)
         XCTAssertTrue(viewer.model.controls.menu.contains { $0.action == .status && $0.enabled })
         viewer.model.choose(.status)

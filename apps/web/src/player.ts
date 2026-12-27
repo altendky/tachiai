@@ -5,6 +5,7 @@ import { PlayerQuality, type QualityPreferences, type QualitySnapshot } from './
 import { relativePlan as planRelative, dispatchRelativeSeek, seekTo as settleSeek } from './player-commands';
 import { failureObservation, playbackFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import type { FeedObservation } from './feed-failure';
+import type { FeedProvider, PlayerFailureEvidence } from '../../../build/core/web/tachiai_core_web.js';
 import { startingVolume } from './starting-volume';
 
 export type TimingCore = typeof import('../../../build/core/web/tachiai_core_web.js');
@@ -28,6 +29,14 @@ export interface ConfiguredProviderSource {
   // A live channel (CHANNEL intent) rather than an exact broadcast or video:
   // a channel that isn't live waits as a channel (#587).
   readonly channel?: boolean;
+  // Its provider, for the core's waiting lookup rule (feed_waiting_lookup).
+  readonly provider?: FeedProvider;
+  // Set by the pair on each attempt: this attempt may ask its provider for
+  // a published scheduled start (#587).
+  readonly startLookup?: boolean;
+  // Set by the pair on a retry that checks its provider account first, as
+  // Android's feed retry runs ABEMA's account readiness (#1856).
+  readonly accountCheck?: boolean;
 }
 export type Source = FixtureSource | DiagnosticProviderSource | ConfiguredProviderSource;
 
@@ -56,6 +65,9 @@ export interface Observation {
   // Optional bounded native frame-callback evidence, never pixel/media data.
   decodedFrames?: number;
   mediaAdvanceMs?: number;
+  // Its player reached the end of its media (#553): a replay's last segment,
+  // or a live stream the provider closed. A player fact, never elapsed time.
+  ended?: boolean;
 }
 
 export interface PlayerAdapter {
@@ -77,6 +89,8 @@ export interface RelativePlan {
   readonly outcome: CommandResult | 'requested' | 'clamped';
   readonly targetMs?: bigint;
   readonly originMs?: number;
+  // The position it was planned from: the player's own reading.
+  readonly fromMs?: number;
   // How far from its target the seek may land (the core's playback limits).
   readonly toleranceMs?: number;
 }
@@ -100,7 +114,15 @@ export interface PlayerSession extends Omit<PlayerAdapter, 'video'> {
   // canContinue. The pair's held transactions report it to the core.
   // Without it (owned media) the feed is admitted. A pure check.
   admitted?(): boolean;
+  // A failed player's evidence for its retry burst, when it knows any.
+  failureEvidence?(): PlayerFailureRecord | undefined;
 }
+
+// A failed player's evidence for its automatic retry burst (#722): its own
+// failure record (the core's reading of its error) and how long before it
+// failed its live stream crossed a period boundary, as Android's player
+// snapshot carries them.
+export interface PlayerFailureRecord { playerFailure: PlayerFailureEvidence | null; periodBoundaryAgeMs: number | null }
 
 export type PlayerFactory = (source: Source, core: TimingCore, changed: () => void) => PlayerSession;
 

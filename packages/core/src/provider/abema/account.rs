@@ -98,7 +98,7 @@ fn base64_url(part: &str) -> Option<Vec<u8>> {
 
 /// The bearer's payload: three non-empty base64url parts, the middle one
 /// strict UTF-8 JSON of at most 8192 bytes.
-fn claims(bearer: &str) -> Result<Strict, AbemaAccountError> {
+pub(super) fn claims(bearer: &str) -> Result<Strict, AbemaAccountError> {
     let parts: Vec<&str> = bearer.split('.').collect();
     let base64url = |part: &&str| {
         !part.is_empty()

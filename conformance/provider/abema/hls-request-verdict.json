@@ -1,12 +1,13 @@
 {
   "function": "abema_hls_request_verdict",
-  "description": "What an HLS player may ask for beside a selected ABEMA playlist: its own host's playlists, segments and keys (#1646).",
+  "description": "What an HLS player may ask for beside a selected ABEMA playlist: its own host's playlists, segments and keys, and keys from the license server (#1646).",
   "cases": [
     {
       "name": "a rendition playlist",
       "input": {
         "url": "https://vod-abematv.akamaized.net/program/fixture-episode/1080/playlist.m3u8?t=TOKEN",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "allowed"
     },
@@ -14,7 +15,8 @@
       "name": "a segment",
       "input": {
         "url": "https://vod-abematv.akamaized.net/program/fixture-episode/1080/1.ts",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "allowed"
     },
@@ -22,7 +24,8 @@
       "name": "a key",
       "input": {
         "url": "https://vod-abematv.akamaized.net/program/fixture-episode/1080/key?t=TOKEN",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
       },
       "expected": "allowed"
     },
@@ -30,7 +33,8 @@
       "name": "another host of the family",
       "input": {
         "url": "https://ds-vod-abematv.akamaized.net/program/fixture-episode/key",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "authority"
     },
@@ -38,7 +42,8 @@
       "name": "a key on an unknown host",
       "input": {
         "url": "https://keys.example.com/key",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
       },
       "expected": "authority"
     },
@@ -46,7 +51,8 @@
       "name": "not https",
       "input": {
         "url": "http://vod-abematv.akamaized.net/key",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "authority"
     },
@@ -54,7 +60,8 @@
       "name": "another scheme",
       "input": {
         "url": "abematv-license://fixture",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
       },
       "expected": "authority"
     },
@@ -62,7 +69,8 @@
       "name": "a port",
       "input": {
         "url": "https://vod-abematv.akamaized.net:8443/key",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "authority"
     },
@@ -70,7 +78,8 @@
       "name": "user information",
       "input": {
         "url": "https://user@vod-abematv.akamaized.net/key",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "userInfo"
     },
@@ -78,7 +87,8 @@
       "name": "a fragment",
       "input": {
         "url": "https://vod-abematv.akamaized.net/program/fixture-episode/key#part",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "fragment"
     },
@@ -86,7 +96,8 @@
       "name": "a parent segment",
       "input": {
         "url": "https://vod-abematv.akamaized.net/program/fixture-episode/../key",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "path"
     },
@@ -94,7 +105,8 @@
       "name": "an unescaped query",
       "input": {
         "url": "https://vod-abematv.akamaized.net/program/fixture-episode/key?t=a b",
-        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear"
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
       },
       "expected": "query"
     },
@@ -102,9 +114,109 @@
       "name": "a playlist that is not a media URL",
       "input": {
         "url": "https://vod-abematv.akamaized.net/program/fixture-episode/key",
-        "playlist": "https://example.com/playlist.m3u8"
+        "playlist": "https://example.com/playlist.m3u8",
+        "key": false
       },
       "expected": "source"
+    },
+    {
+      "name": "a key from the license server",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/fixture/key?t=TOKEN&cid=fixture-episode",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a segment from the license server",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/fixture/1.ts",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": false
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a key from another ABEMA server",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a key from a lookalike of the license server",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com.example.com/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a key from the license server without https",
+      "input": {
+        "url": "http://license.p-c3-e.abema-tv.com/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a key from the license server with a port",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com:8443/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a key from the license server with user information",
+      "input": {
+        "url": "https://user@license.p-c3-e.abema-tv.com/key",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a key from the license server with a fragment",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/key#part",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a key from the license server for another playlist",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/key",
+        "playlist": "https://example.com/playlist.m3u8",
+        "key": true
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a long key address from the license server",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/key?t=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a key address from the license server that is too long",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/key?t=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "playlist": "https://vod-abematv.akamaized.net/program/fixture-episode/playlist.m3u8?t=TOKEN&enc=clear",
+        "key": true
+      },
+      "expected": "size"
     }
   ]
 }

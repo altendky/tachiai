@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.AbemaSlotSpan
+import net.fstab.tachiai.core.CatalogBroadcastTimes
 import net.fstab.tachiai.core.abemaChannelAiring as coreChannelAiring
 import net.fstab.tachiai.core.abemaSchedulePage
 import net.fstab.tachiai.provider.catalog.*
@@ -66,7 +67,11 @@ internal class AbemaScheduleCatalog(
             // The shared core's page of the snapshot (#991).
             val slice = abemaSchedulePage(offset, pageSnapshot.entries.size)
                 ?: run { clear(); return@synchronized CatalogResult.Failure(CatalogFailure.INVALID_INPUT) }
-            val entries = pageSnapshot.entries.subList(offset, slice.end).toList()
+            // Each row shows its slot's times (#1754).
+            val entries = (offset until slice.end).map { at ->
+                pageSnapshot.entries[at].copy(broadcastTimes = pageSnapshot.times[at]?.let {
+                    CatalogBroadcastTimes(it.startEpochSeconds * 1000, it.endEpochSeconds * 1000) })
+            }
             val nextOffset = slice.end
             val token = if (slice.more) UUID.randomUUID().toString() else null
             val published = synchronized(lock) {
@@ -98,7 +103,7 @@ internal class AbemaScheduleCatalog(
         return if (cleanup) result else CatalogResult.Failure(CatalogFailure.TEMPORARY)
     }
     // A channel's scheduled program now and next (#560), from one fresh
-    // channel-filtered snapshot. The times stay here: browsable rows never get them.
+    // channel-filtered snapshot.
     override fun airing(resource: CatalogResource, nowEpochMs: Long): CatalogResult<CatalogAiring> {
         if (resource.providerId != providerId || resource.kind != "channel" || resource.intent != CatalogIntent.CHANNEL ||
             !AbemaSlotRequest.validId(resource.identity) || nowEpochMs < 0) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)

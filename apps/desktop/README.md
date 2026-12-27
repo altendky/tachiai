@@ -148,8 +148,8 @@ run against real providers yet.
     bar is a static `data:` page in its own in-memory profile that runs no
     script; its request guard admits only that page and nothing from the
     network, and a bar that cannot load ends the sign-in. Only its sandboxed
-    preload sets the status and reports Return, which main accepts only from
-    that bar. ABEMA's view has its own
+    preload sets the status and the Translate checkbox and reports Return and
+    the checkbox, which main accepts only from that bar. ABEMA's view has its own
     persistent profile per provider instance
     (`persist:abema-approval-<instance>`), no preload or bridge, the
     sandbox, context isolation, no Node, no `<webview>`, no dialogs and
@@ -160,6 +160,14 @@ run against real providers yet.
     opens in the default browser, and a TLS error or a lost renderer ends
     the sign-in, as on Android. The app's own window policy applies to every
     other window, including the bar.
+  - The bar's **Translate** checkbox (#1936, `src/sign-in-*.ts`), shown where
+    the text engine is built: off the first time, then remembered in the
+    profile's `model-sign-in-settings.json`. While it is checked, main
+    captures ABEMA's view (`capturePage`, in memory only), reads its text with
+    the text engine's recognizer, translates it and shows the translations in
+    a view of Tachiai's own static page above ABEMA's, present only while
+    there are translations. That view hands the pointer's input it gets to
+    ABEMA's view, so clicks reach the page; nothing is injected into it.
   - Android's region check: ABEMA's `/region` request is sent with only
     `Accept` and a canonical ABEMA Origin, no cookie is kept from it, and a
     redirect, credentials or an unexpected CORS grant end the sign-in. A 403
@@ -189,8 +197,9 @@ run against real providers yet.
     10-minute limit or a closed window without a grant save nothing.
   - Saved accounts are encrypted with `safeStorage` like saved routes, with
     the same keyring and ciphertext checks (`abema-accounts/<instance>.bin`,
-    written atomically, with a generation per replacement). The account id
-    and bearer never leave main; the page gets only status. **Forget**
+    written atomically, with a generation per replacement). The bearer never
+    leaves main, and the account id leaves it only for playback (below);
+    otherwise the page gets only status. **Forget**
     deletes the saved grant and keeps the sign-in window's login; **Sign in
     again** also clears that window's cookies, storage and cache first.
     Deleting the provider instance ends its sign-in, deletes its grant and
@@ -244,23 +253,49 @@ run against real providers yet.
     with live events), its first page proving its access separately from My
     List's, its own single-use tokens and the bridge's `history` call. The
     requests and both lists' pages are the shared core's rules.
+  - **Playback with the account** (#1856, `src/abema-playback-account.ts`,
+    `src/abema-playback-ipc.ts`), ported from Android's account step for a
+    feed, as the iPhone ports it. Watch, an Episodes page and an ABEMA feed's
+    retry first run Android's readiness check (renewing an expired grant,
+    with Android's "Renewing the remembered ABEMA account…"). Each ABEMA
+    feed then asks main for its account: without a saved account it plays
+    as a guest; otherwise main checks the profile and email registration
+    over the route as above, takes the bearer's device and asks for the
+    media token with the bearer, and the page gets an opaque lease with only
+    the user id, that device id and the token, in memory for that feed's
+    playback (user approval on #1856, 2026-12-20). A failed account fails
+    the feed. Main reads an episode's program and a broadcast slot (after
+    the profile again, for its Premium) with the bearer and gives the page
+    the answer or the core's slot plan. Every 5 seconds main checks each
+    lease: Forget, another sign-in, the expiry or a lapsed Premium ends it
+    and the feed fails with Android's account message; a renewal of the same
+    account keeps it. A feed's lease ends with its attempt, and the page's
+    leases end when it reloads or closes. The rules are the shared core's.
   - Nothing here logs a URL, header, id or token.
-- **Twitch grants** (#975). Each provider instance's Twitch grant record is
-  encrypted with `safeStorage` like saved routes, with the same keyring and
-  ciphertext checks (`twitch-accounts/<instance>.bin`, written atomically),
-  as Android keeps it in Keystore-protected storage. Main keeps the browser
-  store's record and rules (`src/twitch-account-store.ts`): the revision
-  compare-and-set, the refresh marker and its atomic replacement, and
-  Forget's empty record under a new revision, which also follows deleting
-  the instance. Only storage moved: the page still makes every Twitch
-  request, so it reads the grant through the bridge. Without OS encryption
-  Twitch accounts are unavailable, never stored weakly, and Forget deletes
-  the file, as ABEMA's does. Records an earlier build kept in the app
-  origin's IndexedDB move once at startup: main saves one only when the
-  instance has none, reads it back and compares it, and only then does the
-  page delete its copy, so a crash or an unavailable keyring loses nothing.
-  An unreadable former record is deleted without moving. Nothing here logs
-  a grant.
+- **Twitch grants** (#975). Each provider instance's Twitch grant is the
+  shared model's record (#991), as on Android, kept in main and encrypted
+  with `safeStorage` like saved routes, with the same keyring and ciphertext
+  checks (`model-twitch-grants/<instance>.bin`, written atomically), as
+  Android keeps it in Keystore-protected storage
+  (`src/twitch-account-store.ts`). Main stores the model's document with its
+  own write revision for compare-and-set; Forget writes the model's cleared
+  record under a new revision, which also follows deleting the instance.
+  Only storage moved: the page still makes every Twitch request, so it reads
+  the grant through the bridge. Without OS encryption Twitch accounts are
+  unavailable, never stored weakly, and Forget deletes the file, as ABEMA's
+  does. Former records are migrated with the model: records an earlier
+  build kept in the app origin's IndexedDB move once at startup (main saves
+  one only when the instance has none and reads it back, and only then does
+  the page delete its copy), and main's own former files
+  (`twitch-accounts/<instance>.bin`) when first read, so a crash or an
+  unavailable keyring loses nothing. A former record the model refuses, in
+  IndexedDB or in main's former `twitch-accounts/<instance>.bin`, is deleted
+  without moving, and that account reads as not connected, so the user
+  connects again (user decision,
+  [#1858](https://github.com/altendky/tachiai/issues/1858); the browser app
+  keeps such a record under #991 Q9). Nothing is revoked for it. A failure to
+  read the record, or unavailable OS encryption, deletes nothing. Nothing
+  here logs a grant.
 - **Pair offsets** (#897). The Timing offset each pair of specific streams
   last settled on is remembered as on Android: up to 64 pairs, keyed by
   Android's SHA-256 pair identity, encrypted with `safeStorage` like saved
@@ -268,6 +303,17 @@ run against real providers yet.
   written atomically). A 65th pair, an unreadable record or unavailable OS
   encryption is refused, never evicted, reset or stored weakly. The page reads
   or saves one pair's record at a time by its key.
+- **Live rewind buffer** (#974). A live Twitch channel keeps Android's
+  in-memory rewind buffer, with the same floor, growth and 6:00 or 256 MB cap,
+  so it seeks, skips and holds within it. It is the interface's
+  (`apps/web/src/live-rewind.ts`, `hls-live-recorder.ts`), as in the browser:
+  the bodies are byte arrays in the renderer's memory, never written to the
+  profile or anywhere else, and dropped with the feed's player. Its
+  recordings are ordinary Twitch media requests under the rule above. A
+  live ABEMA channel or broadcast slot keeps the same buffer in its provider
+  frame (`dash-live-recorder.ts`), its segments still encrypted as fetched;
+  so the frame can run the core, `tachiai://abema` serves the core's files
+  and its player page allows WebAssembly.
 - **Lockdown.** No page gets Node access; context isolation and the
   renderer sandbox are on. The app window's top frame gets one preload, the
   routes bridge, and only when it shows the app page
@@ -304,8 +350,12 @@ run against real providers yet.
     the window is destroyed.
   - Media keys and the system's media controls play and pause the pair
     through its transport (`apps/web/src/viewer-media-keys.ts`), rather than
-    Chromium pausing each video itself. Stop does nothing, as on Android, and
-    seeking does nothing until the viewer can skip (#956).
+    Chromium pausing each video itself. Stop does nothing, as on Android;
+    seek forward and backward skip 10 s through the viewer's skip (#956), and
+    a seek to a position does nothing. While only ABEMA's frames play, the
+    key still reaches the app page's handlers; Chromium also pauses those
+    frames' videos itself as the pair pauses them, and never resumes them
+    itself.
 - **Diagnostics file** (#1206). Every build writes redacted diagnostic lines,
   Android's logcat lines for the same events, to `logs/diagnostics.log` in
   the profile directory (Electron's `userData`: for installed builds
@@ -357,7 +407,8 @@ run against real providers yet.
 ## Not done yet
 
 - **Real-provider runs.** Neither rule set has been tried against Twitch or
-  ABEMA yet, nor has the runtime fetch reached ABEMA. ABEMA replay also
+  ABEMA yet, nor has the runtime fetch reached ABEMA. ABEMA playback with a
+  saved account (#1856) has not been tried with a real account. ABEMA replay also
   needs the refreshed public bundle pins (see #817) and, for most content, a
   Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
@@ -528,6 +579,37 @@ TAP code, and no gateway hardware address reported on any desktop).
 Main asks both sidecars for their kinds at startup and starts each route with
 the one that runs its kind. Startup may take up to 35 s for the native kinds,
 and stopping a route cancels a native preparation still in progress.
+
+## Provider text translation
+
+```sh
+scripts/build-desktop-text-engine.sh linux-x86_64   # or darwin-arm64, windows-x86_64
+```
+
+This builds `tachiai-text-engine` (#950), the process the app translates
+provider text with: the shared Bergamot translator (`packages/translator`)
+and the core's text recognizer (`packages/ocr`, for sign-in pages, #1936)
+behind framed messages on its standard input and output
+(`packages/text-engine`). The recognizer loads Microsoft's official ONNX
+Runtime shared library from beside the engine at run time
+(`scripts/fetch-onnxruntime.py --shared`); without it, or on macOS before 14
+or Windows without the Visual C++ runtime, only recognition is unavailable. As the native sidecar, Linux builds in the pinned
+`manylinux_2_28` container with Docker, macOS on Apple silicon for macOS 12
+and newer, and Windows cross-builds with the same pinned llvm-mingw, its C++
+runtime linked statically. Its notices go to `licenses/` beside it, which
+the installers ship under `native-licenses/text-engine/`.
+
+Development runs use `build/text-engine/<target>/` (or
+`TACHIAI_DESKTOP_TEXT_ENGINE`); without it, translation shows as
+unavailable. Only packaged builds download models, from Mozilla's
+Remote Settings (and the recognizer's from ModelScope); a development run needs `TACHIAI_DESKTOP_MODEL_FETCH=1` and
+keeps them in its profile's `model-cache/` (or `TACHIAI_DESKTOP_MODEL_CACHE`).
+Likewise only packaged builds check the Japan Sumo Association's names list
+for the sumo glossary (#1906); a development run needs
+`TACHIAI_DESKTOP_JSA_NAMES_FETCH=1` and stores it in the same folder, under
+`jsa-names/`.
+`python3 scripts/tests/desktop-text-engine-smoke.py <engine> [<model directory>]`
+checks a build, and translates with a Japanese-to-English model directory.
 
 ## Installers and updates
 

@@ -1,0 +1,64 @@
+name: Build the Android debug app
+description: Build the debug app, and optionally its instrumented tests, under the computed pre-release version
+
+# Shared by CI's Android / APKs job and the on-demand Build workflow. The
+# calling job checks out the full history (the version code is the number of
+# commits) after this run's route and core library jobs. Gradle signs the APKs
+# with a throwaway debug key; sign-android-prerelease re-signs the app with the
+# shared development key. The app is at
+# apps/android/app/build/outputs/apk/debug/app-debug.apk and its instrumented
+# tests at apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk.
+inputs:
+  device-tests:
+    description: Also build the instrumented test APK
+    required: false
+    default: "true"
+
+outputs:
+  version-code:
+    description: The pre-release version code
+    value: ${{ steps.version.outputs.code }}
+  version-name:
+    description: The pre-release version name
+    value: ${{ steps.version.outputs.name }}
+
+# Run steps use bash -e, the default shell of the jobs they came from.
+runs:
+  using: composite
+  steps:
+    - name: Compute pre-release version
+      id: version
+      shell: bash -e {0}
+      run: |
+        code="$(git rev-list --count HEAD)"
+        {
+          printf 'code=%s\n' "$code"
+          printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)"
+          printf 'commit=%s\n' "$(git rev-parse HEAD)"
+        } >> "$GITHUB_OUTPUT"
+
+    - uses: ./.github/actions/setup-android
+
+    - name: Build the debug app and its device tests
+      shell: bash -e {0}
+      working-directory: apps/android
+      env:
+        VERSION_CODE: ${{ steps.version.outputs.code }}
+        VERSION_NAME: ${{ steps.version.outputs.name }}
+        SOURCE_COMMIT: ${{ steps.version.outputs.commit }}
+        DEVICE_TESTS: ${{ inputs.device-tests }}
+      run: |
+        tasks=(:app:assembleDebug)
+        apks=(app/build/outputs/apk/debug/app-debug.apk)
+        if [[ "$DEVICE_TESTS" == true ]]; then
+          tasks+=(:app:assembleDebugAndroidTest)
+          apks+=(app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk)
+        fi
+        ./gradlew --no-daemon -x verifySharedDebugKeystore "${tasks[@]}" "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME" "-Ptachiai.sourceCommit=$SOURCE_COMMIT"
+        badging="$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 1)"
+        printf '%s\n' "$badging"
+        if [[ "$badging" != *"versionCode='$VERSION_CODE'"* || "$badging" != *"versionName='$VERSION_NAME'"* ]]; then
+          printf '%s\n' '::error::APK version does not match the computed pre-release version'
+          exit 1
+        fi
+        sha256sum "${apks[@]}"

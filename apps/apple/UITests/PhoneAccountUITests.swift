@@ -15,22 +15,59 @@ final class PhoneAccountUITests: XCTestCase {
         return screenshot
     }
 
+    /// Types into `field` once it has the keyboard's focus. CI's simulator once
+    /// lost the tap on a field at rest, so a second one is tried, and named in the log.
+    ///
+    /// Typed keys reach the app apart from taps, and on a busy simulator the
+    /// next tap can overtake the last of them (#1928), so this waits until the
+    /// field holds all of the text. Text that the keyboard's Return ends needs
+    /// no wait: Return comes after the keys it follows.
+    @MainActor
+    private func enter(_ text: String, into field: XCUIElement, _ app: XCUIApplication) {
+        field.tap()
+        let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        if !focused.waitForExistence(timeout: 5) {
+            XCTContext.runActivity(named: "The first tap gave no focus") { _ in field.tap() }
+        }
+        field.typeText(text)
+        if !text.hasSuffix("\n") {
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+            XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 10), .completed)
+        }
+    }
+
+    /// Taps `button` until `shown` appears. A busy CI simulator may lose a tap
+    /// made just after a page closed (#1967), so a second one is tried, and
+    /// named in the log.
+    @MainActor
+    private func reach(
+        _ shown: XCUIElement, by button: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        button.tap()
+        if !shown.waitForExistence(timeout: 15), button.exists, button.isHittable {
+            XCTContext.runActivity(named: "The first tap opened nothing") { _ in button.tap() }
+        }
+        XCTAssertTrue(shown.waitForExistence(timeout: 30), file: file, line: line)
+    }
+
     @MainActor
     private func add(_ link: String, _ app: XCUIApplication) {
         let open = app.buttons["Add link"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        // Below the provider's settings.
+        reveal(open, app)
         open.tap()
         let field = app.textFields["Provider URL or channel"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(link)
+        enter(link, into: field, app)
         let add = app.navigationBars.buttons["Add"]
         add.tap()
-        XCTAssertTrue(app.buttons["Edit link"].waitForExistence(timeout: 10))
+        // A freshly booted CI simulator can take well over 10 seconds here.
+        XCTAssertTrue(app.buttons["Edit link"].waitForExistence(timeout: 30))
         _ = capture(app, "Add by link")
         add.tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(field.waitForNonExistence(timeout: 30))
     }
 
     /// Scrolls the page until `element` can be tapped.
@@ -69,6 +106,13 @@ final class PhoneAccountUITests: XCTestCase {
         // Added by its link before.
         XCTAssertEqual(app.buttons["Add MidnightSumo"].value as? String, "Already added")
         _ = capture(app, "Find streams, Following")
+        // Well inside the screen, so that it stays there on the way back,
+        // when the video added below moves it down.
+        for _ in 0..<4 where channel.frame.midY > app.frame.height * 0.6 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+        }
+        XCTAssertTrue(channel.isHittable)
 
         channel.tap()
         XCTAssertTrue(app.staticTexts["Videos from MidnightSumo"].waitForExistence(timeout: 10))
@@ -108,16 +152,19 @@ final class PhoneAccountUITests: XCTestCase {
         last.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Add Sumo day 3"].waitForExistence(timeout: 10))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        // A busy CI simulator sometimes drops the swipe, so it is tried again
+        // while the channel's page is still showing.
+        for attempt in 0..<3 where attempt == 0 || (back.exists && !last.waitForExistence(timeout: 5)) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        }
         XCTAssertTrue(last.waitForExistence(timeout: 10))
         stays(last, at: place, app)
         XCTAssertFalse(back.exists)
 
         let search = app.textFields["Search streams"]
         for _ in 0..<8 where !(search.exists && search.isHittable) { app.swipeDown() }
-        search.tap()
-        search.typeText("test\n")
+        enter("test\n", into: search, app)
         find(app.staticTexts["Search results"], app)
         find(app.buttons["Browse Test channel"], app)
         _ = capture(app, "Find streams, search")
@@ -149,6 +196,83 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertLessThan(first.frame.minY, second.frame.minY)
     }
 
+    /// ABEMA's sign-in page opens over the app with the instance's own website
+    /// data and, from iOS 18.4, the app's extension, and Return to Tachiai
+    /// closes it (#1777). In UI tests it opens on a blank page, which its
+    /// rules refuse: nothing reaches ABEMA.
+    @MainActor
+    func testOpeningAndReturningFromAbemaSignIn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", "/dev/null"]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.waitForExistence(timeout: 30))
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        providers.tap()
+        let abema = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ABEMA'")).firstMatch
+        XCTAssertTrue(abema.waitForExistence(timeout: 10))
+        abema.tap()
+        let connect = app.buttons["Connect by email"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 30))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reveal(connect, app)
+        let back = app.buttons["Return to Tachiai"]
+        reach(back, by: connect)
+        XCTAssertTrue(app.staticTexts["ABEMA sign-in"].exists)
+        _ = capture(app, "ABEMA, sign-in")
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+    }
+
+    /// The sign-in header's Translate checkbox (#1936) is off the first time,
+    /// draws translations over the page while checked, and is remembered.
+    /// The page is blank here and a stand-in reads one line on it: no model
+    /// is fetched and nothing reaches ABEMA.
+    @MainActor
+    func testTranslatingTheAbemaSignInPage() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", "/dev/null"]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.waitForExistence(timeout: 30))
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        providers.tap()
+        let abema = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ABEMA'")).firstMatch
+        XCTAssertTrue(abema.waitForExistence(timeout: 10))
+        abema.tap()
+        let connect = app.buttons["Connect by email"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 30))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reveal(connect, app)
+        let back = app.buttons["Return to Tachiai"]
+        reach(back, by: connect)
+        // A checkbox reads to accessibility as a switch.
+        let translate = app.switches["Translate"]
+        XCTAssertTrue(translate.waitForExistence(timeout: 10))
+        XCTAssertEqual(translate.value as? String, "0")
+        translate.tap()
+        for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "1")
+        // The chips are drawn once the page settles; they are hidden from
+        // accessibility, so the picture shows them.
+        sleep(3)
+        _ = capture(app, "ABEMA, sign-in translated")
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10))
+
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reach(back, by: connect)
+        XCTAssertTrue(translate.waitForExistence(timeout: 10))
+        for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "1")
+        translate.tap()
+        for _ in 0..<25 where translate.value as? String != "0" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "0")
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10))
+    }
+
     /// ABEMA's lists, and the preparation of an episode, come through real web
     /// views, whose code and answers the app makes itself.
     @MainActor
@@ -171,12 +295,18 @@ final class PhoneAccountUITests: XCTestCase {
 
         let search = app.textFields["Search streams"]
         reveal(search, app)
-        search.tap()
-        search.typeText("sumo\n")
+        enter("sumo\n", into: search, app)
         find(app.staticTexts["Search results"], app)
         let series = app.buttons["Browse Test series"]
         find(series, app)
         _ = capture(app, "ABEMA, search")
+        let addSeries = app.buttons["Add Test series"]
+        XCTAssertTrue(addSeries.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        addSeries.tap()
+        let addedSeries = app.buttons.matching(
+            NSPredicate(format: "label == 'Add Test series' AND value == 'Already added'")).firstMatch
+        XCTAssertTrue(addedSeries.waitForExistence(timeout: 10))
+        find(series, app)
         series.tap()
         XCTAssertTrue(app.buttons["Add Bouts 1"].waitForExistence(timeout: 30))
         let highlights = app.buttons["Highlights"]
@@ -202,9 +332,31 @@ final class PhoneAccountUITests: XCTestCase {
         reveal(chosen, app)
         chosen.tap()
         XCTAssertTrue(app.buttons["Watch"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        pickASeriesEpisode(app)
         app.buttons["Watch"].tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 60))
         _ = capture(app, "ABEMA, watching")
+    }
+
+    /// Chooses an episode for the configured series in feed A's other choice's
+    /// place.
+    @MainActor
+    private func pickASeriesEpisode(_ app: XCUIApplication) {
+        let episodes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Episodes'")).firstMatch
+        reveal(episodes, app)
+        episodes.tap()
+        let highlights = app.buttons["Highlights"]
+        XCTAssertTrue(highlights.waitForExistence(timeout: 30))
+        highlights.tap()
+        let episode = app.descendants(matching: .any)["Assign Highlights 2 to feed A"]
+        XCTAssertTrue(episode.waitForExistence(timeout: 30))
+        find(episode, app)
+        episode.tap()
+        _ = capture(app, "A series' episodes on the streams screen")
+        app.buttons["‹ Back"].tap()
+        find(app.staticTexts["A: Highlights 2"], app)
+        _ = capture(app, "A series' chosen episode")
+        XCTAssertTrue(app.buttons["Watch"].isEnabled)
     }
 
     /// Names the provider, adds another, moves it up and deletes it.
@@ -215,8 +367,7 @@ final class PhoneAccountUITests: XCTestCase {
         edit.tap()
         let name = app.textFields.matching(NSPredicate(format: "label == 'Name' OR placeholderValue == 'Twitch'")).firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 10))
-        name.tap()
-        name.typeText("Sumo")
+        enter("Sumo", into: name, app)
         XCTAssertTrue(app.staticTexts["Changes save automatically."].waitForExistence(timeout: 10))
         _ = capture(app, "Provider name")
         app.buttons["Done"].firstMatch.tap()
@@ -287,15 +438,25 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(connect.waitForExistence(timeout: 10))
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         _ = capture(app, "Twitch, not connected")
-        connect.tap()
-        XCTAssertTrue(app.buttons["Open Twitch activation"].waitForExistence(timeout: 5))
+        reach(app.buttons["Open Twitch activation"], by: connect)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ABCDWXYZ'")).firstMatch.exists)
         let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil))
+        // The code may be drawn a moment after the button, later still on a busy
+        // CI simulator, so the screen is read for up to about 10 seconds.
         var links: [String?] = []
-        for _ in 0..<5 where links.isEmpty {
-            let image = try XCTUnwrap(CIImage(image: capture(app, "Twitch, connecting").image))
+        var shot = app.screenshot()
+        for attempt in 0..<20 where links.isEmpty {
+            if attempt > 0 {
+                usleep(500_000)
+                shot = app.screenshot()
+            }
+            let image = try XCTUnwrap(CIImage(image: shot.image))
             links = detector.features(in: image).map { ($0 as? CIQRCodeFeature)?.messageString }
         }
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "Twitch, connecting"
+        attachment.lifetime = .keepAlways
+        add(attachment)
         XCTAssertEqual(links, ["https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ"])
 
         // Approved at the second poll, about ten seconds later.

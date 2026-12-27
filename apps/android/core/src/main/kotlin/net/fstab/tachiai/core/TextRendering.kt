@@ -20,6 +20,8 @@ interface TextFormats {
     fun timeWithSeconds(epochMs: Long): String
     /** A short weekday, e.g. "Sat". */
     fun weekday(epochMs: Long): String
+    /** A short month and day without the year, in the locale's order, e.g. "Dec 5". */
+    fun date(epochMs: Long): String
     /** A local date and time with seconds in the medium style, e.g. "Dec 5, 2026, 9:30:15 PM". */
     fun dateTime(epochMs: Long): String
     /** Whether both fall on the same local day. */
@@ -37,6 +39,9 @@ class LocalTextFormats(private val zone: ZoneId = ZoneId.systemDefault(),
     override fun timeWithSeconds(epochMs: Long): String =
         DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withLocale(locale).format(at(epochMs))
     override fun weekday(epochMs: Long): String = DateTimeFormatter.ofPattern("EEE", locale).format(at(epochMs))
+    // The locale's own pattern for the "MMMd" skeleton, e.g. "MMM d" or "d MMM".
+    override fun date(epochMs: Long): String = DateTimeFormatter.ofPattern(
+        android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd"), locale).format(at(epochMs))
     // As java.text.DateFormat.getDateTimeInstance(), which Android's screens used.
     override fun dateTime(epochMs: Long): String =
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale)
@@ -60,6 +65,7 @@ fun Text.render(formats: TextFormats = LocalTextFormats()): String = buildString
                 is TextDayPart.Literal -> append(day.text)
                 is TextDayPart.Time -> append(formats.time(day.epochMs))
                 is TextDayPart.Weekday -> append(formats.weekday(day.epochMs))
+                is TextDayPart.Date -> append(formats.date(day.epochMs))
             }
     }
 }

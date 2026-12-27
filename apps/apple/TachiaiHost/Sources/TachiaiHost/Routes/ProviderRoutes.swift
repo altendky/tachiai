@@ -11,9 +11,22 @@ import Network
 /// own connection when that is the route the user chose for the provider.
 public struct RoutePath: Sendable {
     let route: OpenRoute?
+    /// The connections that this path's own requests (`sendOnce`) share; nil
+    /// for a connection of its own each.
+    var connections: SharedConnections? = nil
 
     /// The device's own connection (Android's System network).
     static let system = RoutePath(route: nil)
+
+    /// The same path, whose own requests share their connections until
+    /// `connections.end()`, which must come before its route is closed. For
+    /// one start, whose requests follow one another within seconds, and the
+    /// gateway of the feed it starts (#1749).
+    func sharingConnections() -> RoutePath {
+        var path = self
+        path.connections = SharedConnections()
+        return path
+    }
 
     #if canImport(Network)
     /// For a session's `proxyConfigurations`: each of its requests goes through
@@ -24,6 +37,43 @@ public struct RoutePath: Sendable {
         return [try route.proxy()]
     }
     #endif
+}
+
+/// The one session of a path whose requests share their connections, made
+/// for the first of them. Like a request's own (`sendOnce`), it caches
+/// nothing and keeps no cookie or credential.
+final class SharedConnections: @unchecked Sendable {
+    private let lock = NSLock()
+    private var session: URLSession?
+    private var ended = false
+
+    /// The session, which `make` makes the first time; nil once it ended.
+    func session(_ make: () throws -> URLSession) rethrows -> URLSession? {
+        try using(make) { $0 }
+    }
+
+    /// What `use` gives with the session, which `make` makes the first time;
+    /// nil once it ended. It cannot end meanwhile, so a request `use` makes on
+    /// it is cancelled with it rather than made on a session that ended.
+    func using<T>(_ make: () throws -> URLSession, _ use: (URLSession) -> T) rethrows -> T? {
+        try lock.withLock {
+            guard !ended else { return nil }
+            if let session { return use(session) }
+            let made = try make()
+            session = made
+            return use(made)
+        }
+    }
+
+    /// Ends the session and the requests it has under way.
+    func end() {
+        let ending = lock.withLock { () -> URLSession? in
+            ended = true
+            defer { session = nil }
+            return session
+        }
+        ending?.invalidateAndCancel()
+    }
 }
 
 /// The route of a playing feed.
@@ -43,11 +93,17 @@ final class PlaybackRoute: Sendable {
     func holds() async -> Bool { await check() }
 
     /// Its requests fail from then on.
-    func close() { Task { await ended() } }
+    func close() {
+        // Its shared connections end before it does (#1749).
+        path.connections?.end()
+        Task { await ended() }
+    }
 
-    /// Closes it; whether that was confirmed.
+    /// Closes it, and first its shared connections; whether that was
+    /// confirmed.
     @discardableResult
     func ended() async -> Bool {
+        path.connections?.end()
         guard let route = path.route else { return true }
         // A repeated call reports the first one's outcome.
         do { try await route.close() } catch { return false }
@@ -75,6 +131,8 @@ public struct ProviderRoutes: Sendable {
     private let records: RecordStore
     private let owner: RouteEngineOwner
     private let chosen = Chosen()
+    /// Where what fails on the routes, and they themselves, is noted.
+    private(set) var failures: Failures
 
     /// The routes an open viewer uses.
     private final class Chosen: @unchecked Sendable {
@@ -86,9 +144,20 @@ public struct ProviderRoutes: Sendable {
         }
     }
 
-    public init(records: RecordStore, owner: RouteEngineOwner) {
+    public init(records: RecordStore, owner: RouteEngineOwner) { self.init(records: records, owner: owner, failures: .none) }
+
+    public init(records: RecordStore, owner: RouteEngineOwner, failures: Failures) {
         self.records = records
         self.owner = owner
+        self.failures = failures
+    }
+
+    /// The same routes for another page or viewer, whose failures belong
+    /// together.
+    public func separate() -> ProviderRoutes {
+        var routes = self
+        routes.failures = failures.separate()
+        return routes
     }
 
     /// What `instance` uses from now on in place of its first route.
@@ -134,17 +203,22 @@ public struct ProviderRoutes: Sendable {
 
     /// Prepares a feed of `instance` whose requests all use the provider's
     /// route until the feed is closed. `prepare` finds the media on that path,
-    /// and `serve` gives the player a source whose requests take it.
+    /// and `serve` gives the player a source whose requests take it. When
+    /// `sharingConnections`, the path's own requests and its gateway's share
+    /// their connections until the route is closed, as Android's route
+    /// session shares one pool (#1749).
     func playback(
-        _ instance: String, service: FeedProvider, prepare: @Sendable (RoutePath) async throws(FeedRefusal) -> FeedMedia,
+        _ instance: String, service: FeedProvider, sharingConnections: Bool = false,
+        prepare: @Sendable (RoutePath) async throws(FeedRefusal) -> FeedMedia,
         serve: @Sendable (FeedMedia, RoutePath) async throws(FeedRefusal) -> FeedMedia
     ) async throws(FeedRefusal) -> FeedMedia {
         guard let candidate = await claim(instance).check() else {
             let route = if let chosen = chosen[instance] { chosen } else { await pool(of: instance)?.candidates.first }
             throw Self.refusal(service, route?.name)
         }
-        let path: RoutePath
+        var path: RoutePath
         do { path = try await open(candidate, for: .playback) } catch { throw Self.refusal(service, candidate.name) }
+        if sharingConnections { path = path.sharingConnections() }
         let route = PlaybackRoute(path, failure: Self.refusal(service, candidate.name).failure) {
             await current(candidate, of: instance) != nil
         }
@@ -202,7 +276,10 @@ public struct ProviderRoutes: Sendable {
             guard let route = try? await SavedRoutes(records: records).route(id),
                 parsedRouteInfo(route: route).configurationKey == candidate.configuration
             else { throw .denied }
-            do { return RoutePath(route: try await owner.open(route, for: purpose)) } catch { throw .notStarted(error) }
+            do { return RoutePath(route: try await owner.open(route, for: purpose)) } catch {
+                if !Task.isCancelled { failures.report(.routeCreate, error.category) }
+                throw .notStarted(error)
+            }
         }
     }
 
@@ -245,6 +322,17 @@ public struct ProviderRoutes: Sendable {
         case .twitch: .twitch
         case .abema: .abema
         default: nil
+        }
+    }
+}
+
+extension RouteStartFailure {
+    /// As Android's journal names what starting a route throws.
+    fileprivate var category: FailureJournalCategory {
+        switch self {
+        case .unavailable: .illegalArgument
+        case .refused: .illegalState
+        case .failed: .io
         }
     }
 }

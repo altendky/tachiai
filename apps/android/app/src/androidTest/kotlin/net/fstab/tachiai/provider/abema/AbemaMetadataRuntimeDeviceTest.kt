@@ -188,13 +188,13 @@ class AbemaMetadataRuntimeDeviceTest {
               2953(module) { module.exports = { pG: { toJSON: value => ({client_id:value.clientId}) },
                 dK: { toJSON: value => ({client_id:value.clientId, device_code:value.deviceCode, grant_type:value.grantType, device_type:3}) } }; },
               74284(module) { module.exports = { FH: { apiOrigin: 'https://api.p-c3-e.abema-tv.com' } }; },
-              14405() { throw new Error('LICENSE_HELPER_MUST_NOT_RUN'); },
+              40557() { throw new Error('LICENSE_HELPER_MUST_NOT_RUN'); },
               92546() { throw new Error('REQUEST_DRIVER_MUST_NOT_RUN'); },
               9355() { throw new Error('RECOVERY_DRIVER_MUST_NOT_RUN'); }
             }, () => { throw new Error('ENTRY_MUST_NOT_RUN'); }]);
             window.__LOADABLE_LOADED_CHUNKS__.push([[2], {32746(module) { module.exports = {}; }}]);
             window.__LOADABLE_LOADED_CHUNKS__.push([[3], {21470() { throw new Error('SOURCE_MUST_NOT_RUN'); }}]);
-            window.__LOADABLE_LOADED_CHUNKS__.push([[4], {75284() { throw new Error('DRM_MUST_NOT_RUN'); }}]);
+            window.__LOADABLE_LOADED_CHUNKS__.push([[4], {18876() { throw new Error('DRM_MUST_NOT_RUN'); }}]);
             window.__tachiaiStartGuestBootstrap('$nonce', '$operation');
         """.trimIndent()
         val browser = AtomicReference<WebView>()

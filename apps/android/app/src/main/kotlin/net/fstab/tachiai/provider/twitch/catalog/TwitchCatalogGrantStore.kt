@@ -40,7 +40,7 @@ import net.fstab.tachiai.presentation.defaultProviderInstanceId
 import net.fstab.tachiai.presentation.validProviderInstanceId
 
 internal enum class TwitchCatalogGrantState { READY, REFRESHING, RECONNECT, CLEARED }
-internal enum class TwitchCatalogStoreFailure { STORAGE, INVALID_RECORD, CLIENT_MISMATCH }
+internal typealias TwitchCatalogStoreFailure = net.fstab.tachiai.core.TwitchGrantStoreFailure
 internal class TwitchCatalogStoreException(val failure: TwitchCatalogStoreFailure) : Exception(failure.name)
 
 // One sign-in, from its start until Twitch accepted it. It changes nothing

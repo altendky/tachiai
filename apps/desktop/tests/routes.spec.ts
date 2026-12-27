@@ -358,11 +358,12 @@ test.describe('desktop routes', () => {
           expect(await databases(page)).not.toContain(LEGACY);
           await seed(page, [[moved, legacyRecord], [broken, { schema: 1, instanceId: broken, revision, grant: { malformed: true } }]]);
         } else {
-          // Moved at startup; a record the model refuses stays in the database (#991 Q9).
+          // Moved at startup; a record the model refuses is deleted (#1858),
+          // so the database is deleted too and that account reads as not connected.
           await expect.poll(async () => ((await twitch(page, 'read', moved)) as any).value?.document ?? '').toContain('PRIVATE_LEGACY_ACCESS');
           expect(await onDisk(moved)).not.toContain('PRIVATE_LEGACY_ACCESS');
           expect(await twitch(page, 'read', broken)).toEqual({ ok: true, value: null });
-          expect(await databases(page)).toContain(LEGACY);
+          await expect.poll(() => databases(page)).not.toContain(LEGACY);
           const cleared = await twitch(page, 'clear', saved) as any;
           expect(cleared).toEqual({ ok: true, value: { previous: stored.value, unknown: false } });
           expect(cleared.value.previous.document).toContain('PRIVATE_SAVED_ACCESS');
@@ -478,6 +479,24 @@ test.describe('desktop routes', () => {
       await expect(bar.getByRole('button', { name: 'Return to Tachiai', exact: true })).toBeVisible();
       await expect(bar.getByRole('status')).toHaveText(/^(Preparing ABEMA’s browser|If already signed in|ABEMA’s page could not be loaded)/);
       expect(await bar.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe('rgb(255, 255, 255)');
+      // The Translate checkbox (#1936), with the core's label, only where the
+      // text engine is built: off the first time, then remembered.
+      const translate = bar.getByRole('checkbox', { name: 'Translate', exact: true });
+      const targets: Record<string, string> = { 'linux-x64': 'linux-x86_64', 'darwin-arm64': 'darwin-arm64', 'win32-x64': 'windows-x86_64' };
+      const target = targets[`${process.platform}-${process.arch}`];
+      const engine = target && join(desktop, 'build', 'text-engine', target, process.platform === 'win32' ? 'tachiai-text-engine.exe' : 'tachiai-text-engine');
+      if (engine && existsSync(engine)) {
+        await expect(translate).toBeVisible();
+        await expect(translate).not.toBeChecked();
+        await translate.check();
+        await expect.poll(async () => JSON.parse(await readFile(join(userData, 'model-sign-in-settings.json'), 'utf8').catch(() => '{}')).translate)
+          .toBe(true);
+        await translate.uncheck();
+        await expect.poll(async () => JSON.parse(await readFile(join(userData, 'model-sign-in-settings.json'), 'utf8')).translate ?? false)
+          .toBe(false);
+      } else {
+        await expect(translate).toHaveCount(0);
+      }
       // Wide enough for ABEMA's desktop site, within the app window's display.
       const sizes = await app.evaluate(({ BaseWindow, screen }) => {
         const windows = BaseWindow.getAllWindows();

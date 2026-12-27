@@ -84,6 +84,14 @@ internal fun AbemaAccountSettings(instanceId: String, onAccountAction: () -> Uni
             true
         } catch (_: Exception) { owner.browserOpened = false; false }
     }
+    // A TV sign-in by ABEMA's QR code (#1989): no browser opens.
+    fun connectDevice() {
+        act {
+            owner.connectionFlow = true
+            owner.browserOpened = false
+            it.connectDevice()
+        }
+    }
     fun connect(fresh: Boolean) {
         act {
             owner.connectionFlow = true
@@ -102,7 +110,7 @@ internal fun AbemaAccountSettings(instanceId: String, onAccountAction: () -> Uni
                 onSignInAgain = { connect(true) }, enabled = enabled, onBack = onBack,
                 onCancelConnection = if (owner.connectionFlow && owner.foreground) {
                     { act { owner.connectionFlow = false; owner.browserOpened = false; it.cancelAction() } }
-                } else null)
+                } else null, onConnectDevice = ::connectDevice)
         }
     }
 }

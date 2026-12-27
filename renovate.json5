@@ -40,6 +40,13 @@
       "overrideDatasource": "custom.gvisor-go"
     },
     {
+      "description": "Look up the mise Linux tooling in conda-forge",
+      "matchManagers": ["mise"],
+      "matchDatasources": ["conda"],
+      "matchPackageNames": ["xorg-xvfb-server", "rpm-tools", "createrepo_c"],
+      "registryUrls": ["https://api.anaconda.org/package/conda-forge/"]
+    },
+    {
       "description": "Keep Python on the selected minor release",
       "matchManagers": [
         "mise"

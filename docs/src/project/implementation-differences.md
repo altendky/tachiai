@@ -29,9 +29,11 @@ before its feeds retry. The viewer notices a settings change by reading the
 provider setup again every three seconds while it plays, and by any other
 settings read in the process (a provider page's startup, a media request's
 owner check); a stream removed from its provider's list is noticed by the same
-check. Desktop keeps its interim playback hold until it adopts the engine. The
-web viewer gives no provider a route yet; the approved common UX
-applies when it does. The iPhone/iPad app's part is [below](#other-implementations).
+check. Desktop and the browser build run the same engine
+([below](#route-engine-on-web-and-desktop)): desktop in its main process,
+over its saved routes, and the browser build on its page, where only a
+configured System network can carry a provider. The iPhone/iPad app's part is
+[below](#other-implementations).
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
@@ -49,15 +51,104 @@ recorder is format specific: ABEMA's DASH manifest normalizer keeps retained
 timeline entries, and Twitch's HLS playlist recorder keeps retained segments in
 the live media playlist. The 6:00 delay limit, its refusal message and resuming a feed
 paused past its oldest recorded point are the common UX the user approved on
-2026-11-25. The iPhone/iPad app has the same buffer for Twitch, with the same
-limits ([below](#other-implementations)); none is established for the web viewer.
-Building a delay longer than the recorded history (#618, user 2026-11-25) is
-Android-only as well: the held Media3 player first seeks back into its
-recorded history, then is paused while the other plays. The countdown comes
-from both players' clocks, Timing steps adjust it, and it resumes with a seek
-so Media3's live speed control keeps the delay. The web fixture has no live
-rewind buffer, so it has no building delay; it would need the same hold,
-countdown, step and cancel rules before offering it.
+2026-11-25. The iPhone/iPad app has the same buffer for Twitch and ABEMA, with
+the same limits ([below](#other-implementations)). The web and desktop viewer
+has it for live Twitch channels since
+[#974](https://github.com/altendky/tachiai/issues/974), and for ABEMA's live
+channels and broadcast slots, in ABEMA's provider frame, since #974's second
+step. The mechanisms differ:
+
+- **Where the bytes live.** Android keeps bodies in shared memory outside the
+  Java heap; the web keeps them as byte arrays in the viewer page's memory
+  (`live-rewind.ts`), never in IndexedDB, Cache Storage or a file. Both are
+  bounded by the core's index (`live_cache_index_*`), which counts each
+  body's bytes against the 256 MB cap. A live ABEMA feed's buffer is in its
+  provider frame's memory, beside its player, and holds the segments as
+  fetched, still encrypted; it goes with the frame's player.
+- **The core in ABEMA's live frame.** Android's DASH normalizer runs on the
+  core, and so does the web's (`dash-live-recorder.ts`): ABEMA's provider
+  frame for a live channel or slot loads the core from its own origin, before
+  any provider code runs, so its page allows WebAssembly
+  (`'wasm-unsafe-eval'`) and the desktop serves that origin the core's
+  files. The replay frame and the computation host still do not load it, and
+  the rules the frames copy from the core stay copies.
+- **Recorder and transport.** Android's HLS recorder rewrites the playlist in
+  its data source and serves held bodies from its bounded data source; the
+  web's (`hls-live-recorder.ts`) rewrites each admitted media playlist in the
+  Twitch media plugin, and the plugin's route serves held segments from
+  memory, marked as cached so Shaka leaves them out of its bandwidth
+  estimate. Recordings go through the route's own admission, limits and
+  retries, two at a time, as Android's recording queue. Both use the core's
+  `hls_recorder_rewrite` and `live_cache_index_apply`. For ABEMA, the
+  frame's DASH media plugin serves held segments from memory and records
+  through the same admission, limits and retries as its player's requests;
+  the license path and its one exchange are unchanged. Android's DASH
+  normalizer and the web's both use the core's `dash_timeline_retention`
+  and `dash_live_window_extension_ms`: they prepend the retained timeline
+  entries and widen `timeShiftBufferDepth`.
+- **The recorded rendition.** Android pins its adaptive selection to the
+  rendition the buffer recorded (#711). The provider frame's player has
+  adaptive selection off, so it never changes rendition and needs no pin.
+- **Retained periods.** Both keep a period ABEMA's manifest dropped, such
+  as an advertisement break the window has passed, while the buffer holds all
+  of it (#722, on the web since
+  [#1885](https://github.com/altendky/tachiai/issues/1885)), by the core's
+  `dash_retained_periods` and the index's `PeriodRetainable`, so a live ABEMA
+  feed rewinds across it. Android writes the kept periods back into the
+  manifest Media3 reads. Shaka keeps a dropped period's segment references
+  itself until the widened window passes them, so the web leaves the
+  manifest as the provider sent it and goes on declaring the kept periods'
+  segments to the buffer and starting the window with the first of them.
+  Android also refuses a refresh whose periods are out of step with
+  Media3's; Shaka has no such failure, so the web does not.
+- **Distance behind live.** Android samples Media3's live offset on its poll;
+  the web gives the core's `behind_live_ms` the feed's distance behind its
+  seek range end, on each media event and each playlist refresh, so a paused
+  feed's buffer grows with every refresh.
+- **The window the player sees.** Shaka's live seek range for HLS is the
+  listed segments' span, so the retained segments widen it as Media3's
+  window widens. For DASH, Shaka keeps every segment reference it has seen
+  until the widened window drops it, whether or not the buffer holds it, so
+  the ABEMA frame starts the window at the later of Shaka's seek range start
+  and the retained timelines' first entry, as Media3's window starts there.
+- **A playing feed its window passes.** Both resume it where the core's
+  `stale_live_resume` says (#895): once its position and loaded media both
+  lie before the window, 5 s inside the oldest listed point (at most half the
+  window), or at its live default if it fell behind again before it played
+  since its last seek. Android asks on its poll and seeks Media3. Shaka moves
+  such a playhead itself, as soon as the window passes it and to its own
+  offsets, with no setting to leave it, so the web's Twitch player refuses
+  media position changes it did not ask for while its playhead is behind the
+  window (`stale-live-resume.ts`), asks the core on the core's player tick
+  (`native_player_tuning`) and seeks itself; ABEMA's live frame does the
+  same. A feed has played since its seek
+  when a time update finds it playing, not seeking, with media to play, as
+  Media3's `isPlaying`. Its live default is its Live action's, Shaka's live
+  edge.
+- **A playlist that jumps past the player.** After a stall, a provider's
+  playlist can jump ahead with no overlap, past the segment the player would
+  go on with, which the recorder never held (#1874). Both feeds then fail
+  behind the live window, offering Go live and the core's automatic
+  recovery. Media3 finds this itself on Android: the segment it asks for next
+  is no longer listed (1002). Shaka places such a playlist's segments
+  elsewhere on its timeline and stalls, so the web's recorder asks the core's
+  `hls_recorder_behind_live` after each refresh and fails the feed itself.
+- **Diagnostics.** Android writes `TachiaiLiveRewind` lines for the
+  recorder's refreshes; the web keeps the same closed counts but writes no
+  such line yet.
+
+Building a delay longer than the recorded history (#618, user 2026-11-25)
+runs the shared core's `delay_build_next` on both Android and the web and
+desktop app (#973, [#1855](https://github.com/altendky/tachiai/issues/1855)):
+the held player first seeks back into its recorded history, then is paused
+while the other plays. The countdown comes from both players' clocks, Timing
+steps adjust it, Pause, Play, a skip, Live and Back to live cancel it, and it
+resumes with a seek. Android holds a Media3 player, and the resume's seek
+also gives Media3's live speed control the delay as its target. The web
+holds a browser player over its rewind buffer and seeks it through its
+relative seek, as for a move; a browser player has no live speed control, so
+that seek only places the feed. The web polls the build on its viewer tick,
+where Android polls on its viewer refresh.
 
 Android translates provider text
 ([#643](prototype-ux.md#provider-text-translation--643)) with Google ML Kit's
@@ -71,9 +162,9 @@ datatransport Firelog backend registration is removed too, so ML Kit's
 ([#751](https://github.com/altendky/tachiai/issues/751)). Models
 download from `dl.google.com` through Android's DownloadManager. That download
 uses the system network, not a provider's route, because it is not provider
-traffic. Phone and TV share the same code and settings. The same rules are
-expected to use Apple's Translation framework on iOS and macOS and Chrome's
-built-in Translator API on the web; neither is implemented. Whether text may
+traffic. Phone and TV share the same code and settings. The web app in a
+browser has no provider text translation (UX-044); the desktop app's is
+described below. Whether text may
 be in a fixed source language written in its own script comes from the
 shared core (`text_may_be_in_language`,
 [#1357](https://github.com/altendky/tachiai/issues/1357)), by each
@@ -83,7 +174,82 @@ language or an answer means, when a failed model download is retried, the
 limits, the Source language labels and the settings' wording, including each
 translator language's English name, come from the shared core too
 ([#1383](https://github.com/altendky/tachiai/issues/1383)); Android keeps ML
-Kit's calls, its model state and the cache.
+Kit's calls, its model state and the cache. On sumo programmes the shared
+core applies the glossary to provider text before translation
+(`provider_text_glossary`,
+[#1771](https://github.com/altendky/tachiai/issues/1771)); Android passes
+each text's stream names and uses the process-wide sumo glossary it builds
+for text in the video.
+
+The iPhone translates provider text
+([#1751](https://github.com/altendky/tachiai/issues/1751)) with the shared
+core's Bergamot translator (`TextTranslator`) and Firefox's translation
+models, so that later implementations can share one translator in the core.
+The same core rules choose the text, the Source language, the answers and
+the settings' wording as on Android. Which model set serves a language pair,
+through English when there is no direct one, how each file is fetched,
+checked and stored, and which directories are stale come from the core
+(`translation_model_*`); the iPhone uses the smaller models made for
+Android. They are fetched only while a Translate provider text switch is on,
+from `firefox.settings.services.mozilla.com` (the models list) and
+`firefox-settings-attachments.cdn.mozilla.net` (the files), over the system
+network, never a provider's route, without following redirects. They are kept
+in the app's Application Support under `translation-models/`, outside backups.
+At most two models are loaded at once.
+
+Bergamot has no language identification, so the iPhone's Auto Source language
+uses the core's (`translation_identify`), the `whatlang` crate (MIT), with the
+same confidence threshold as ML Kit's identification on Android. It runs in
+the core, so every implementation can share it, and it is deterministic, so
+its conformance vectors pin its answers. Apple's `NLLanguageRecognizer` was
+not used because it would keep a second detection rule in Swift. `whatlang`
+answers fewer short texts than ML Kit: it reads kana as Japanese and Han
+alone as Chinese, and leaves some short or closely related text (Norwegian
+beside Danish, a short Arabic title) unclear, which keeps its original
+(UX-039, approved on 2026-12-17).
+A fixed Source language does not need identification.
+
+The device language is iOS's first preferred language
+(`Locale.preferredLanguages`), which the core maps to the models' tags
+(`translation_model_target`: `zh-Hant` for Traditional Chinese, `nb` for
+Norwegian) and a provider text's language to theirs
+(`translation_model_language`). Chinese provider text is translated with the
+Simplified Chinese models. Its sumo glossary has the names the app ships and
+those its daily check of the Japan Sumo Association's list stored
+([#1796](https://github.com/altendky/tachiai/issues/1796)), as Android's. The iPhone translates its
+Find streams, configured streams, episodes and viewer labels as Android does;
+it has no waiting pane with a schedule's airing title.
+
+The desktop app translates provider text
+([#950](https://github.com/altendky/tachiai/issues/950)) with the same
+shared Bergamot translator, run in a process of its own, the text engine
+(`packages/text-engine`, `tachiai-text-engine` beside the route sidecars),
+so that a model's memory is freed when it exits and a native failure ends
+only that process. Electron's main process starts it on first use, talks to
+it over its standard input and output in length-prefixed frames, and ends
+it after a minute without work; when it ends, the core's model lifecycle
+(`EngineEnded`) forgets every loaded set and loads again when next needed.
+The interface (`apps/web/src/app-provider-text.ts`) asks main through the
+preload bridge (`window.tachiaiDesktop.translation`) and keeps the iPhone's
+cache, in-flight and model state through the core (`translator_state_*`);
+which text gets a translation, through the glossary on sumo programmes,
+comes from the core's `provider_text_translation_key`. Main fetches,
+checks and stores the models through the core's rules as the iPhone does,
+with Electron's network stack in a session of its own (no cookies, cache or
+credentials, the system proxy, redirects refused), only in packaged builds.
+It uses Firefox desktop's larger "base" models rather than the iPhone's
+smaller ones, and keeps them in the system's cache directory (Linux
+`$XDG_CACHE_HOME/<app>`, macOS `~/Library/Caches/<app>`, Windows
+`%LOCALAPPDATA%\<app>`), outside roaming profiles and backups. Auto uses
+the core's `whatlang` as on the iPhone (UX-039). Its sumo glossary has the
+names the app ships and those its daily check of the Japan Sumo
+Association's list stored
+([#1906](https://github.com/altendky/tachiai/issues/1906)), as Android's;
+main checks and stores them, and the interface asks main for the stored
+lists and builds the glossary with them again when main says they changed.
+The desktop app translates Find streams, configured streams, episodes,
+viewer labels and the waiting pane's airing title, with the stream names of
+the feed's label choosing the glossary, as Android does.
 
 Android translates text in the video
 ([#664](prototype-ux.md#text-in-the-video--664)) by copying the main feed's
@@ -94,14 +260,169 @@ one worker thread and translating with the #643 engine. It works because the
 native viewer renders into a `TextureView` and its feeds are clear or ClearKey
 with a software CDM; a secure-decoder feed would be reported unavailable.
 Phone and TV share the code, setting and More item. The controlled browser
-fixture and the web client do not implement it, and no Apple implementation
-exists; a web version would need readable frames (for example a canvas copy of
+fixture and the web client do not implement it; the iPhone's is described
+below. A web version would need readable frames (for example a canvas copy of
 a non-protected video element) and its own recognizer. The shared core
 ([#1383](https://github.com/altendky/tachiai/issues/1383)) decides when it
 runs and what the viewer says about it, sizes the sample and maps its boxes,
 compares frame signatures, holds stable text, pairs and romanizes names'
-printed readings and judges player discontinuities; Android captures frames,
-computes their signatures, recognizes text and translates it.
+printed readings, applies the glossary
+([#1752](https://github.com/altendky/tachiai/issues/1752)), decides which
+names choose it (including a live channel's airing programme) and judges player
+discontinuities; Android captures frames,
+computes their signatures, recognizes text and translates it, and looks up a
+live ABEMA channel's schedule. The core also decides when to check the JSA's
+names list for the glossary, which pages to read, what each answer means, the
+list built from them, what is stored and the Debug log's line; Android makes
+the requests, stores the core's text and swaps its glossary. The iPhone does
+the same for the glossary its provider text uses
+([#1796](https://github.com/altendky/tachiai/issues/1796)): it checks while
+the app is not in the background (`scenePhase`), where Android checks while
+its activity is resumed, and stops a check before its next request when the app leaves, as
+Android does. `URLSession` cannot time connecting apart from waiting for the
+answer, so the longer of Android's two timeouts (15 s) applies to each, as for
+the iPhone's Twitch requests. Its store is `jsa-names/jsa-names.json` in
+Application Support, excluded from backups, where Android's is in its
+no-backup storage; both replace it atomically under a lock file beside it,
+which on the iPhone guards against a second check in its one process.
+The desktop app does the same in Electron's main process
+([#1906](https://github.com/altendky/tachiai/issues/1906),
+`apps/desktop/src/jsa-names.ts`): it checks while its window is shown, the
+desktop's foreground ([#1249](https://github.com/altendky/tachiai/issues/1249)),
+and stops a check before its next request when the window is hidden or
+minimized or the app quits. Its requests use Electron's network stack in a
+session of their own, as its model downloads do (no cookies, cache or
+credentials, the system proxy, redirects refused, no proxy sign-in), and
+only packaged builds make them. Electron cannot time connecting apart from
+waiting for the answer either, so the longer timeout (15 s) applies to each
+wait, as on the iPhone. Its store is `jsa-names/jsa-names.json` in the
+system's cache directory beside the translation models, outside roaming
+profiles and backups; it is written beside and renamed over, and the app's
+single-instance lock keeps one process, which checks one at a time, so it
+needs no lock file. Only development builds print the check's line.
+
+The iPhone translates text in the video
+([#1607](https://github.com/altendky/tachiai/issues/1607) slice 9) with the
+same rules from the core: since #1607 these also include the frame signature,
+grouping recognized lines into blocks and words, each sample's steps
+(`frame_text_sample`), which held texts wait for a translation, the chips, the
+⋯ More item and its notice, the chip style and every `TachiaiFrameText` line,
+which Android now uses too. Its mechanisms differ:
+
+- **Pictures.** An `AVPlayerItemVideoOutput` on the main feed's current item
+  copies the decoded picture as BGRA only while it runs; vImage scales it to
+  the core's sample size, from the displayed video's size in pixels as
+  Android's `TextureView` does. While a name's reading is sought the higher
+  resolution picture is scaled from the same decoded picture, where Android
+  draws the sample from its higher-resolution capture. Every feed reaches
+  AVPlayer readable: Twitch is clear, ABEMA's live channels and slots are
+  decrypted in memory by the app's gateway and its episodes use AES-128 HLS.
+  No feed uses FairPlay.
+- **Recognition.** The core's PaddleOCR (PP-OCRv5 mobile through ONNX Runtime,
+  [#1751](https://github.com/altendky/tachiai/issues/1751)) with two threads,
+  where Android uses ML Kit's bundled Japanese recognizer. Its models download
+  from ModelScope when Text in video is turned on in a provider's settings or
+  first runs, checked against hashes built into the app. PaddleOCR gives lines
+  only: each character's box comes from the recognizer's CTC steps, and the
+  core groups characters into words (runs of kanji, of kana with ー and ・,
+  and of anything else, split at spaces) and lines into blocks (horizontal
+  lines of similar height that continue one another), standing in for ML
+  Kit's elements and blocks. ML Kit's own grouping is not published, so
+  blocks may split or join differently, and PaddleOCR also reads vertical
+  lines, each a block of its own whose line height is the column's width.
+- **Translation.** The shared Bergamot engine, with a frame translator of its
+  own cache (`cacheEntries`, 128) as on Android.
+- **Jumps.** AVPlayer names no reason for a jump: its item's
+  `timeJumpedNotification` counts as a seek and drops held text, logged as
+  `RESET cause=DISCONTINUITY` without Android's Media3 `DISCONTINUITY` line.
+  The position check reads the item's own clock, which a sliding live window
+  does not move. No position is read until the item is ready to play, nor
+  while it waits to play before it first plays.
+- **Logs.** Debug builds only, through `os.Logger` (subsystem
+  `net.fstab.tachiai`, category `translation`); release builds log nothing.
+- **Airing programme.** A live ABEMA channel's schedule is read as a guest
+  from ABEMA's timetable of that channel on the instance's route, as Android's
+  schedule catalog does; the core chooses the programme and when to look
+  again.
+
+The iPhone translates a provider's sign-in page
+([#1936](https://github.com/altendky/tachiai/issues/1936),
+[boundary](security-and-privacy.md#sign-in-page-translation--2026-12-21))
+from the Translate checkbox in its sign-in header, with the core's rules for
+the checkbox's text, when to capture, which recognized text to translate,
+the chips and every `TachiaiSignInText` line; the stored checkbox is the
+model's `tachiai-sign-in-settings` document in the app's encrypted records.
+Android and desktop have it too, with the same rules. The iPhone's
+mechanisms:
+
+- **Pictures.** `WKWebView.takeSnapshot` of the page's visible area, drawn
+  as BGRA at the core's capture size with Core Graphics.
+- **Events.** The navigation delegate's start, finish and failure are the
+  core's load events; key-value observation of the page's scroll offset and
+  zoom, and its host view's size, are its moves. No script in the page
+  reports anything.
+- **Recognition and translation.** The core's PaddleOCR, as for text in the
+  video, and the shared Bergamot engine through a translator and cache of the
+  page's own, dropped when the page closes or the checkbox is cleared.
+- **Chips.** Text in the video's `FrameTextChips` view, above the web view
+  and covering it, with no touches and hidden from accessibility.
+
+Android translates its ABEMA sign-in page (`AbemaApprovalBrowserActivity`)
+from the same checkbox, after the heading's title, with the same core rules;
+the stored checkbox is the same document in its own encrypted record
+(`model-sign-in-settings`), read in the page's approval process. Its
+mechanisms:
+
+- **Pictures.** The `WebView` draws its visible area into a bitmap at the
+  core's capture size (the page's size in dp, as the iPhone's in points), a
+  fresh bitmap for each capture, released once it is read. `PixelCopy` would
+  also catch the chips over the page.
+- **Events.** The `WebViewClient`'s page start and finish are the core's load
+  events; its scale changes, the `WebView`'s scroll changes and its changes of
+  size are its moves. No script in the page reports anything.
+- **Recognition and translation.** ML Kit's bundled Japanese recognizer and
+  ML Kit's translator, as for text in the video, through a translator and
+  cache of the page's own, dropped when translation stops.
+- **Pausing.** Translation stops while the page's screen is paused and
+  starts again when it resumes, so nothing is captured out of sight.
+- **Chips.** Text in the video's `FrameTextLayer`, above the `WebView` in the
+  same frame, with no touches and hidden from accessibility.
+- **Logs.** Debug builds only, under the `TachiaiSignInText` logcat tag.
+
+Desktop's, in ABEMA's sign-in window (the only provider sign-in page desktop
+shows), with the checkbox at the end of the window's own bar:
+
+- **Pictures.** Electron's `webContents.capturePage()` of ABEMA's view (never
+  the chips above it), resized to the core's capture size and drawn over
+  white as BGRA, in main's memory.
+- **Events.** The view's `did-start-loading` and `did-stop-loading` are the
+  core's load events. Electron reports no scroll offset without a script in
+  the page, so its moves are approximated from the view's own input events
+  (wheel, scroll and pinch gestures, and the keys that scroll or move focus),
+  its zoom changes and the window's size. A scroll the page makes by itself
+  is seen at the next periodic capture.
+- **Recognition and translation.** The core's PaddleOCR in the text engine
+  process (`tachiai-text-engine`, #950), which loads Microsoft's official
+  ONNX Runtime 1.31.0 shared library shipped beside it at run time (`ort`'s
+  `load-dynamic`): the pinned static library needs a newer glibc than the
+  Linux build's baseline. Its models download into the model cache with the
+  core's pinned sizes and SHA-256, following ModelScope's one redirect to its
+  CDN only as the core allows. Where the runtime cannot load (macOS before 14,
+  or Windows without the Visual C++ runtime) recognition is unavailable and
+  provider-text translation still works. Translation is the shared
+  `ProviderTextTranslator` in main over the existing Bergamot engine, with a
+  translator and cache of the page's own for each start. The Source language
+  is the instance's as the app page last reported its text settings to main,
+  else the service's default; the target is Electron's `app.getLocale()`.
+- **Chips.** A transparent view of Tachiai's own static page, with its own
+  in-memory profile, added above ABEMA's view only while chips show. Electron
+  cannot let the pointer through a view, so the chips' page reports the
+  pointer's input over it to main, which sends it to ABEMA's view with
+  `sendInputEvent` and keeps the keyboard focus there; the pointer's shape
+  follows the page's. The chips' text is measured in that page; the core
+  places them.
+- **Stored checkbox.** The model's `tachiai-sign-in-settings` document as a
+  plain file in the profile (one boolean, not encrypted, never synced).
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).
@@ -136,6 +457,30 @@ or Apple equivalent is established here. Since #682, every in-flight renewal
 also holds one unpersisted
 [JobScheduler hold job](source-network-routing.md#renewal-stalls-in-frozen-processes--2026-11-24),
 so Android's cached-app freezer doesn't stop it. This is internal as well.
+
+A saved ABEMA grant with a TV sign-in's device session
+([#1989](https://github.com/altendky/tachiai/issues/1989)) renews with one
+native request (`POST https://abema.tv/api/auth/accessToken` with its saved
+`user_session` cookie) instead of the approval browser, by the shared core's
+`abema_renewal_method`. It runs in the ordinary process, without the browser
+process or the hold job, and keeps the browser renewal's triggers, schedule,
+gates and results; the renewed grant and newest cookie are saved before the
+account checks. Only the Android TV's QR sign-in saves such a grant. Other
+implementations have no device session and keep their browser renewal
+([details](abema-metadata-runtime.md#renewal-with-a-tvs-device-session)).
+
+Android TV's ABEMA sign-in by QR code
+([#1989](https://github.com/altendky/tachiai/issues/1989), UX-052 in the
+[UX variation register](ux-variations.md)) prepares a fresh guest and ABEMA's
+device challenge in the isolated metadata runtime, which hands them to the
+ordinary process over the same-UID bootstrap service that validation already
+uses. The ordinary process then polls ABEMA's device token through the saved
+route on its own thread, runs the email sign-in's account checks and saves the
+account with its `user_session` cookie as a device session. The shared core
+decides each step (`abema_device_sign_in_apply`) and what an approved answer
+must hold (`abema_device_sign_in_grant_check`). No other implementation has a
+TV sign-in yet
+([details](abema-metadata-runtime.md#tv-sign-in-by-qr-code)).
 
 Android playback and the ABEMA guest and approval WebViews run in separate
 processes. Their WireGuard routes lease
@@ -201,9 +546,14 @@ differ:
   core's `viewer_navigation` gives none to a feed its player cannot seek, live
   or replay (#1376), and Android's players seek every replay. Owned media and the app's
   Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
-  [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
-  Twitch channels and the app's ABEMA player do not seek on the web yet, so
-  they show no transport.
+  [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)), and so
+  do the app's ABEMA episode replays across their whole length and an ended
+  ABEMA broadcast slot's static catch-up, as a replay, as Android's do
+  ([#1855](https://github.com/altendky/tachiai/issues/1855)), and live
+  Twitch channels and ABEMA's live channels and broadcast slots, over their
+  window and rewind buffer (#974), as on Android. ABEMA's frame performs the
+  seek the app plans with the core, as for a replay. Every feed the app
+  plays therefore seeks once its player reports a window.
 - **Readiness.** A browser feed is ready to hold, skip or save once its media
   can play and is not seeking, as for pair offsets. The web has no
   advertisement signal (#973), so it never holds or refuses a skip, scrub,
@@ -240,15 +590,39 @@ differ:
   transport of a feed the web cannot seek as UX-022, in the
   [UX variation register](ux-variations.md).
 
-Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
-sprite or Twitch storyboard source, and no provider replay it can scrub. The
-request, address checks, sheet layouts and sprite allowlists are the shared
-core's ([#991](https://github.com/altendky/tachiai/issues/991),
-[shared core](shared-rust-core.md#provider-responses)) for when another
-platform shows them, as are the tile at a scrub position, its pixels in a
-decoded sheet, the sheets fetched around it and the loading limits
-([#1383](https://github.com/altendky/tachiai/issues/1383)). Android keeps the
-fetching, decoding and memory cache.
+Scrub previews (#673) follow Android in the desktop app
+([#956](https://github.com/altendky/tachiai/issues/956)): while a scrub
+target is chosen on an ABEMA replay or catch-up whose preparation named its
+timeline thumbnails, or on a Twitch video, the target feed's tile shows
+above the position row with Android's border, placed by the core's
+`scrub_preview_size` and `scrub_preview_place` (a CSS pixel for a dp), and
+it goes when the scrub commits or is abandoned. A feed without previews, a
+failed request or a missing tile shows none and leaves scrubbing unchanged.
+The request, address checks, sheet layouts and sprite allowlists, the tile
+at a scrub position, its pixels in a decoded sheet, the sheets fetched
+around it and the loading limits are the shared core's
+([#991](https://github.com/altendky/tachiai/issues/991),
+[#1383](https://github.com/altendky/tachiai/issues/1383),
+[shared core](shared-rust-core.md#provider-responses)). The web reads an
+ABEMA slot's or program's prefix from the answer its guest already fetched
+(`abema_timeline_answer_prefix`), where Android's bootstrap reads it. The
+mechanisms differ: the page's own `fetch` reads each file within Android's
+limits and timeouts, without redirects, cookies or the HTTP cache, and the
+desktop app's route dispatcher sends it over the provider's route; the
+browser decodes a sheet to an `ImageBitmap` and checks the core's largest
+sheet after decoding rather than before; and the memory cache counts each
+sheet at the size of Android's 16-bit decode, so the same sheets stay
+cached, although the browser holds them at 32 bits. Lines go to the
+`TachiaiScrubPreview` tag, which the page may now write.
+
+Neither image host grants CORS. The desktop app's main process relieves
+ABEMA's sprites with a rule of their own (`abema-timeline-sprite`, by
+`abema_timeline_sprite_possible`) and Twitch's storyboard and sheets with
+its Twitch media rule, and the page's content security policy lists
+ABEMA's image host ([approval](media-origin-approvals.md#scrub-preview-image-hosts--2026-11-24)).
+The plain browser build cannot read either host, so it shows no scrub
+previews (UX-045, approved on 2026-12-20 on [#956](https://github.com/altendky/tachiai/issues/956#issuecomment-7894297233); the plain browser
+build is deferred as a whole, [#1907](https://github.com/altendky/tachiai/issues/1907)).
 
 Android keeps its provider registry, each instance's stream list, the viewer
 selection, the provider text settings and the saved route profiles as the
@@ -372,24 +746,51 @@ surfaces.
 The iPhone/iPad app, in `apps/apple` (its `README.md` describes the parts), has
 the streams screen, the Routes page, the Providers list, a Twitch provider's
 page with its account, Add link and Find streams, an ABEMA provider's page with
-Add link and Find streams, the viewer, and the Open-source licenses pages. There,
+its account, Add link and Find streams, the viewer, and the Open-source licenses pages. There,
 a listing opened from another is one more page of the system's navigation, so
 that its Back and edge swipe return to the list first, as Android's Back does.
-Its menu has no Screen sharing or Developer tools, because those pages do not
-exist there yet. ABEMA's page has no account, so it lists what a guest finds, and
-of its streams only episodes can be watched, not channels, broadcasts or an
-episode chosen from a series on the streams screen. A provider's page has no text
-settings, because nothing there translates or reads text yet. Its viewer has
-no frame text or Setup pages, its Quality is disabled, a Timing step goes back
-only as far as a live feed's history and builds no further delay, marks on a
-live feed are not found again by a later viewer, which applies the offset in
-seconds, and a failed feed is retried only by hand. These are temporary gaps of
+Its menu has no Developer tools, because those pages do not exist there yet.
+ABEMA's account signs in, is checked and is forgotten as on
+Android, is renewed automatically while the app is open, and episodes, live
+channels and broadcast slots play with it, and the page lists what a guest
+finds. Its viewer has no Setup pages. These are temporary gaps of
 an unfinished app
 ([#1607](https://github.com/altendky/tachiai/issues/1607)), not approved UX
-differences. Stored records follow
+differences. Its menu also has no Screen sharing: the user chose to leave it
+out on iPhone and iPad (UX-041,
+[#1840](https://github.com/altendky/tachiai/issues/1840)). Stored records follow
 Android's `AndroidPrivateSecretStore`, with each key as a Keychain item instead
 of an Android Keystore key: the app itself can read it, where Android's never
 leaves the Keystore. A write also refuses to replace a record whose key is gone.
+The records are in the app's App Group, so that a Share extension can read
+them ([#1841](https://github.com/altendky/tachiai/issues/1841)): the files in
+the group's container and the keys in the group's Keychain access group, since
+xtool's signing gives each target a Keychain group of its own. The app moves
+them there once from its own Application Support and Keychain group, and keeps
+them where they were while its signing has no group. Android's are in the
+app's own storage. The app and its Share extension are two processes that
+change the same records, so each change holds a lock on a file beside them
+(`records.lock`) from its read to its write; Android's share entry runs in
+the app's own process.
+
+While its viewer is open, the status bar's time and icons are light over the
+viewer's black, as Android paints the system bars black with light icons
+([#1956](https://github.com/altendky/tachiai/issues/1956)). SwiftUI gives a
+view no say over the status bar, so the viewer shows a window of its own
+above the app's, which draws nothing, takes no touches and asks for light
+content (`ViewerStatusBar`); Android sets its window's bar colours and icon
+appearance.
+
+The iPhone and iPad Share extension is Android's `AbemaShareActivity` and the
+Manage streams it hands the item to, in one process of its own
+([#1841](https://github.com/altendky/tachiai/issues/1841), UX-046). It starts
+its own routes and ABEMA pages, reads the saved ABEMA account for My List and
+History without renewing it, and writes only the chosen provider's streams.
+Its failures are not written to the app's failure journal. Its ABEMA public
+code and translation models, when provider text is on, are kept in the
+extension's own caches and Application Support, apart from the app's. The app
+reads the streams again when it comes to the front, as it does after any
+return.
 
 One process owns an instance's Twitch account there, so its checks, Connect and
 Forget take turns in memory, where Android also locks a file against its other
@@ -403,6 +804,128 @@ expiry (`TwitchSignInEvent::PollUnreached`).
 
 Deleting a Twitch provider there also asks Twitch to revoke its token, as Forget
 does, where Android only clears the saved account.
+
+ABEMA's sign-in page there ([#1777](https://github.com/altendky/tachiai/issues/1777))
+is a `WKWebView`, which cannot read request headers as Android's approval
+browser does. On iOS 18.4 and later an app-owned WebExtension with no content
+script observes only ABEMA's email request and sends its URL, method and
+`Authorization` values to the app
+([boundary](security-and-privacy.md#abema-sign-in-on-iphone-and-ipad--2026-12-16)).
+The extension does not see the request's `Origin`, so where Android requires
+none or ABEMA's account page (`abema_email_request_origins_allowed`), the
+iPhone requires that the page showing is ABEMA's account page
+(`abema_approval_trusted_email_page`), which Android also requires. The page's
+loads are limited by a content rule list from the core's filters
+(`abema_approval_resource_filters`), coarser than Android's per-request check
+because it cannot see the method; the navigation delegate applies the core's
+request rule to pages and frames. The region resources load in the page over
+the route, where Android's browser fetches them itself, so the iPhone has no
+"rejected this route's region" line. The instance's login is kept in its own
+`WKWebsiteDataStore(forIdentifier:)`, as in Android's per-instance profile.
+When the app returns from another app, the sign-in page's route is started
+again and the page takes its new proxies, since the app closes route engines
+iOS may have suspended. As on desktop, a closing page's grant is verified at
+once.
+
+On iPad, WebKit asks for desktop sites by default, with a Mac's user agent,
+and ABEMA then serves its desktop site: on 2026-12-22, `https://abema.tv/account`
+answered that user agent with its `app` script chunks, and Android WebView's
+phone and tablet user agents, the iPhone's and the iPad's mobile one with its
+`app-mobile` chunks. So the sign-in page, its renewals and the app's and the
+Share extension's out-of-sight ABEMA pages ask for mobile content
+(`WKWebpagePreferences.preferredContentMode = .mobile`), on iPhone too, where
+it changes nothing
+([#1956](https://github.com/altendky/tachiai/issues/1956)). The user agent is
+WebKit's own iPad one; Android's ABEMA sign-in and page browsers also keep
+their WebView's default.
+
+A saved ABEMA account is renewed there as on Android
+([#1777](https://github.com/altendky/tachiai/issues/1777)), by desktop's port
+(`abema-account.ts`) of Android's timer, job, readiness and renewal
+operation, with the shared core's rules. A renewal opens ABEMA's account page
+out of sight with the sign-in page's browser, the instance's own website data,
+its route, rules and extension; ABEMA's remembered login makes its email
+request there, and its grant must decode, name the saved account, which the
+profile and email checks confirm over the route, and expire later before it
+replaces the saved grant (`abema_renewal_candidate_verdict`); a grant, Forget
+or sign-in that changed first keeps it from being saved. Nothing is entered on
+the page. As on desktop, the website data is per instance, so one renewal runs
+per instance, an open sign-in page holds it, and the ledger's plan is kept in
+an encrypted record (`model-abema-renewal-jobs`, the core's document). iOS
+gives an app no closed-app execution like Android's job, so the timer and the
+job run only while the app is open; a renewal in flight ends when the app
+leaves the screen, and a plan that came due meanwhile runs when it returns. So
+an account that expired while the app was closed shows the renewing line
+before playback more often than on Android ([UX-040](ux-variations.md)).
+Before the viewer opens, each ABEMA instance whose startup kept a route waits
+for its readiness as Android's picker does, showing the renewing message while
+a renewal runs, and the core's readiness message if one fails. The account
+section renews an expired grant before its first check, as on Android. A
+feed keeps playing after a renewal saved the same account's successor, as
+Android's leases follow it. The extension needs iOS 18.4, so earlier systems
+do not renew.
+
+A saved ABEMA account plays there as on Android
+([#1777](https://github.com/altendky/tachiai/issues/1777)). Before playback the
+viewer reads its profile and then its email registration on each route it
+tries (`abema_viewer_startup_start`, `abema_viewer_checks`), and holds the
+route without a read for a guest or an expired account. Each episode or live
+channel feed validates the account again (`abema_playback_account_start`),
+then gives it, with the bearer's device (`abema_bearer_device_id`), to its
+page through the page script's deferred account, as Android's feeds do. A
+failed account fails the feed (`abema_account_feed_failure`) and never plays
+as a guest. While a feed plays, each authorization re-check reads the saved
+account again, and Forget, another sign-in or its expiry stops the feed with
+the account message (`abema_admission_feed_failure` for a held account).
+Behind the scenes, one process owns the account, so a viewer's feeds of the
+same account share one validation in memory, where Android's service shares
+it across processes. The startup's account reads carry no transport evidence,
+so a route that cannot reach ABEMA is rejected as a temporary failure.
+
+A broadcast slot plays with the account as on Android
+([#1813](https://github.com/altendky/tachiai/issues/1813)). After the account
+is validated, its profile is read once more on the instance's route before
+the slot's readiness deadline, as Android's `AbemaBorrowedSlotProfile` reads
+it, and the core reads its subscriptions (`abema_subscription_profile`) into
+the slot's Premium and Chase receipts (`abema_slot_account_start`): a profile
+that is refused, inconclusive or no longer the saved account's fails the feed
+as not verified. The page is given the account with the slot's Premium and
+Chase windows, the slot's read is given them (`abema_bootstrap_slot`), and its
+source mode is selected and checked as Android's source binding does
+(`abema_slot_authority_select`). Each authorization re-check then checks the
+account, its Premium and its Chase in Android's order
+(`abema_slot_authority_check`), and a catch-up ends with its Premium or Chase
+(`abema_slot_available_until`). Like Android's picker, the app plays slots
+continuously, so a slot on air plays its channel, and its Chase is never
+selected. An airing slot's channel is read in ABEMA's modern channel context
+with the account, as Android's page does: the page names ABEMA's division and
+device type, and the core gives the modern channel list
+(`abema_bootstrap_context_channels_url`). Behind the scenes, the iPhone decides
+that context before the page opens, from whether the instance's saved account
+would be validated (`abema_playback_account_start`), so the page's policy
+allows the modern channel list and the device type request and has no guest;
+Android decides it once the account step has given the account. If Forget
+removes the saved account before it is validated, the slot is prepared again
+in a guest's page, so it plays as a guest's, as on Android.
+
+The ABEMA provider page's **My List** and **History** in Find streams there
+([#1838](https://github.com/altendky/tachiai/issues/1838)) are the saved
+account's, as Android's read-only collection adapter gives them
+(`AbemaCollectionAccountBinding`, `AbemaAccountCollectionsCatalog`), with the
+shared core's rules for their access, requests, pages and failures
+(`abema_catalog_access`, `abema_collection_first_page_access`,
+`abema_collection_plan`). Behind the scenes, the page's lists validate the
+saved account once for both with a feed's validation (`AbemaAccountAccess`:
+the profile, the email registration and the bearer's device), where Android's
+shared account owner reads the profile and email registration. An expired
+saved grant waits for the renewal's readiness (`AbemaRenewals`) up to the
+renewal's own time limit, where Android's wait ends shortly before its
+validation deadline. Each list's first page is read with the grant over the
+instance's route (the account-collection route purpose, as Android's
+`OwnedAbemaMyListTransport`), kept in memory for the first browse, and its
+continuation kept with the page's other continuations. Leaving the page does
+not stop a list's first read already sent; its answer is not shown. Only a
+Debug build logs each list request's step and HTTP status.
 
 Its routes ([#1640](https://github.com/altendky/tachiai/issues/1640)) run in the
 same Go route bridge as Android's, linked into the app. It runs WireGuard,
@@ -431,9 +954,20 @@ a feed moves to the provider's next route once its automatic attempts on the
 first are used up and its requests' evidence says that the route was
 unavailable. `URLSession` does not say what a route's proxy answered, so a
 connection lost while waiting for that counts as the route being unavailable
-(`url_session_connect_status`). A provider's page tries the routes in order and
+(`url_session_connect_status`). After Stop,
+`PlaybackRecovery` waits for the routes of the viewer's feeds and raises
+Android's recovery when their end is not confirmed. The core's cleanup limit
+counts only time in which the app runs: iOS suspends it when the user leaves.
+The dialog's Restart ends the process with `exit(0)`
+([UX-037](ux-variations.md)), where Android starts itself again. Before that a
+token refresh that has begun ends, because one that is cut off costs its
+account, and the choices, the replays' positions and the journals are written.
+Routes get one second to close.
+A provider's page tries the routes in order and
 keeps the one its account uses, as on Android. Once Twitch has validated the
-account there, the page does not check it a second time, as Android does. An
+account there, the page does not check it a second time, as Android does. When
+none works, Retry in its lists tries them again, as on Android
+([#1709](https://github.com/altendky/tachiai/issues/1709)). An
 ABEMA page asks for the channels on each route, also as on Android, and the
 answer is its first list.
 
@@ -444,19 +978,22 @@ requests, only that request is repeated with the new token, where Android reads
 the list again from its beginning.
 
 It reads ABEMA's lists with Android's page script (`metadata-runtime.js`) and
-the same public code, in a `WKWebView` for each read where Android has a
-process for them. A `WKWebView` answers no `https` request from the app, so the
-scripts are user scripts instead of files of the page, the page's text is the
-app's and the core's content security policy (`abema_metadata_csp`) is an
-element of it. Nor does it show the app its requests: the core admits each
-(`abema_metadata_admit`) before the app asks the page to send it, where Android
-checks what the page sends, and a CORS preflight is not seen. As a script the
-page loaded would not be seen either, its policy allows none
-(`abema_injected_scripts_csp`), where Android's allows the page's own files,
-which the app serves. WebKit's own user agent is used unchanged. All of a read's
-requests, the public code's included, take its provider's route
-(`abema_metadata_route_purpose`): the view's data store has the route's local
-proxy as its only way out, where Android sets the proxy of the process.
+the same public code, in the core's page without a browser (`ScriptPage`,
+[#1980](https://github.com/altendky/tachiai/issues/1980)) for each read, where
+Android has a WebView process for them. The page runs the scripts in QuickJS-ng
+on a thread of its own, with the browser objects they use (fetch, URL,
+TextEncoder, timers, Web Crypto's HMAC, a minimal `Intl` and a console that
+keeps nothing) written in JavaScript in the core. It loads nothing itself: the
+scripts are the app's and the pinned public code. Its fetch is the app's, which
+makes each request only where the core's content security policy
+(`abema_metadata_csp`) names the address in `connect-src`, as WebKit reads it,
+and follows a redirect only where the request allows one and the policy names
+its address. The page names itself with a user agent of WebKit's form. All of a
+read's requests take its provider's route (`abema_metadata_route_purpose`): the
+app's session for the page has the route as its only way out, where Android
+sets the proxy of the process. A debug build launched with
+`TACHIAI_ABEMA_PAGES=web` reads them in a `WKWebView` instead, to compare the
+two.
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
@@ -482,31 +1019,114 @@ needs three things Media3 does not:
   the network's speed. Media3 leaves them out of its measurement. Without enough
   recent transfers the last known speed stands in, until enough is measured
   anew or the player is back near live.
+  Transfers still under way count once they have run 2 s, so a slow
+  connection is limited before its first segment finishes
+  ([#1649](https://github.com/altendky/tachiai/issues/1649)).
+- When AVPlayer gives up on a provider that doesn't answer, it leaves the
+  gateway's request before the gateway's own 15 s limit, so the gateway counts
+  no failure. If a provider request still waiting, or left within the last
+  10 s, had waited 5 s or more without any answer, the feed's failure names the
+  provider's missing answer, as Android's player does
+  (`live_gateway_silent_failure`, #1649). A later answer to the same kind of
+  request clears what was left.
 
 An ABEMA episode is prepared with Android's page script
-(`native-bootstrap.js`), in a `WKWebView` as for the lists
-([#1646](https://github.com/altendky/tachiai/issues/1646)). That script signs
+(`native-bootstrap.js`), in the core's page without a browser as for the lists
+([#1646](https://github.com/altendky/tachiai/issues/1646),
+[#1980](https://github.com/altendky/tachiai/issues/1980)). That script signs
 its guest in by itself, so the core admits that request
-(`abema_bootstrap_request_allowed`) before the app starts the script, which it
-does once the page has loaded with its policy; Android starts it with the page
-and checks the request when the page sends it. AVPlayer plays no
+(`abema_bootstrap_request_allowed`) before the app starts the script; Android
+starts it with the page and checks the request when the page sends it. AVPlayer plays no
 DASH, so the app names the replay streams it plays when it starts the script
 (`abema_replay_delivery_argument`): HLS with an ordinary key. Android leaves
 that out and plays DASH with Clear Key. ABEMA's own code chooses among those,
 and any other choice ends the preparation. The page never asks for a license:
 AVPlayer asks for the key the playlist names, through the gateway, which
-admits every address of an episode on its playlist's own host
-(`abema_hls_request_verdict`).
+admits every address of an episode on its playlist's own host, and a key also
+on ABEMA's license server (`abema_hls_request_verdict`).
+
+A live channel is prepared with the same page script's channel steps, as
+Android's do: ABEMA's selector is asked for DASH, and ABEMA's own helper
+answers the standard Clear Key request with `ct=channel`
+([#1733](https://github.com/altendky/tachiai/issues/1733)). AVPlayer plays
+neither DASH nor Clear Key, so where Android's Media3 plays the manifest and
+decrypts with the licence itself, the iPhone keeps the key in memory and its
+gateway serves the stream as HLS: the core plans each manifest refresh
+(`dash_hls_plan`) and writes the playlists (`dash_hls_multivariant`,
+`dash_hls_media_playlist`), and the gateway decrypts each segment in memory
+(`cenc_media_segment_decrypt`) before AVPlayer reads it
+([security](security-and-privacy.md#abema-live-channels-on-iphone--2026-12-15)).
+The gateway plans first the manifest that the preparation read, so ABEMA is
+asked for it once, as Android's player asks; the preparation's own requests
+and then the gateway's share their connections until the feed's route is
+closed, as Android's route session keeps one connection pool, so the gateway's
+first requests reuse the connection that read the manifest
+([#1749](https://github.com/altendky/tachiai/issues/1749)).
+Sound representations of one language are bitrate tiers there: only the
+highest is offered, so the player shows no language choice between them,
+where Media3 adapts among them. A refresh that keeps the key IDs plays on and
+one that names another ends the feed, by Android's rule
+(`abema_manifest_transition`), which also admits a clear period after the
+protected start. Where Media3 plays each period in turn, the gateway's
+playlists are fixed when the channel starts and go on through the periods
+([#1743](https://github.com/altendky/tachiai/issues/1743)): each with the
+period's nearest representation, after an HLS discontinuity and the period's
+initialization, and a clear period's segments pass as they are. Each variant
+declares twice the highest bandwidth it was served from as its `BANDWIDTH`,
+its own as `AVERAGE-BANDWIDTH` (which names its quality, as before) and no
+frame rate, since AVPlayer drops a variant whose segments exceed its
+`BANDWIDTH` and a later period may differ (`dash_hls_variant_bandwidths`).
+AVPlayer may still stop asking for media and wait without failing; where
+Media3 fails, the gateway ends a live channel whose player waits and has asked
+for nothing for three target durations while newer segments were listed, as
+`LivePositionFailed`, which a live feed retries (`live_gateway_stalled`). A
+live channel has the same rewind buffer as Twitch
+([#1745](https://github.com/altendky/tachiai/issues/1745)): the plan declares
+each window's segments and initializations to `LiveCacheIndex`, which records
+them as for Android, and what left ABEMA's manifest stays listed while the
+buffer holds it, with its numbers, discontinuities and initializations, ad
+periods ABEMA dropped among them. Where Android's manifest keeps each
+representation's own entries, a quality the buffer did not record lists the
+recorded quality's segments, after that quality's initialization and without
+a discontinuity, as Twitch's lists another quality's under its own names.
+Segments are kept as ABEMA sent them and decrypted as AVPlayer asks for them.
+The 6:00 building delay ([above](#android-phone-and-tv)) is not established
+for it, as for Twitch.
+
+A broadcast slot is prepared with the same page script's slot steps, as
+Android's are ([#1747](https://github.com/altendky/tachiai/issues/1747)):
+ABEMA's region page and its CDN check, then the slot, which the core reads for
+a guest or, as above, for the account (`abema_bootstrap_slot`). A slot that has not begun is refused with its start, and one
+on air plays its live channel, as above. A finished slot's
+catch-up is chosen by ABEMA's selector (`abema_bootstrap_slot_source`) and its
+key comes from ABEMA's helper with `ct=slot`, and the gateway serves it as for
+a channel. Its manifest is expected to be a whole presentation (`static`),
+which Media3 plays as a replay of known length: the core plans it once,
+counting a template without a timeline by its duration, and writes a playlist
+of the whole broadcast with `EXT-X-PLAYLIST-TYPE:VOD` and `EXT-X-ENDLIST`,
+without dates. The gateway reads it once and keeps no rewind buffer for it;
+AVPlayer seeks across it, and the feed's position and length come from
+AVPlayer's clocks (`av_player_sample`). A catch-up that is still a live
+manifest plays as live. Its seek previews are the slot's timeline pictures,
+as Android's.
 
 It keeps Android's three [journals](failure-diagnostics.md) with the core's
 records, text and limits, in app-private storage that is not backed up, and
 shows them nowhere, as Android does
 ([#1695](https://github.com/altendky/tachiai/issues/1695)). Less goes into them:
 
-- The failure journal has only the viewer's entries: a failed feed, the request
-  behind it, and an end of a player or route that is not confirmed. Failures of
-  accounts, lists, settings and route setup are not in it, and no entry names
-  places in the code, which an iOS error does not carry.
+- The failure journal has the viewer's entries (a failed feed, the request or
+  preparation behind it, an end of a player or route that is not confirmed, and
+  a quality default that could not be saved) and those of Twitch accounts,
+  lists, saved streams and providers, and routes that do not start
+  ([#1699](https://github.com/altendky/tachiai/issues/1699)), with the core's
+  categories. Ends of pages, lists and accounts are not in it, and no entry
+  names places in the code, which an iOS error does not carry.
+- A list that ABEMA's page refused a guest has an entry with the category of how
+  its last request ended (`failure_journal_abema_metadata_category`). Android
+  writes such a result only to its log. Both log it with the request's name and
+  its HTTP status (`GUEST_SEARCH_HTTP_403`), and an episode's preparation with
+  its phase and HTTP status.
 - A failed connection has the core's transport category (`TRANSPORT_DNS`) also
   when the player made the request, where Android has the media one. Only the
   request that ended the feed is named, not one that a retry made good.
@@ -516,6 +1136,15 @@ shows them nowhere, as Android does
 Twitch also offers sound alone as a quality. Media3 never plays it beside
 qualities with video, and AVPlayer might on a slow connection, so the gateway
 leaves it out.
+
+AVPlayer takes limits on the quality but no exact choice. So the gateway
+gives it the chosen quality under every variant's address, and AVPlayer opens
+the gateway's address again at the same footage, since it reads a replay's
+playlist only once and keeps what it has loaded. Media3 1.11.1 also drops what
+it has loaded when the choice changes, and loads again from the playing position
+(`HlsSampleStreamWrapper.selectTracks`). The feed's session, route and rewind
+buffer stay. How long the picture stands still on a phone has not been
+compared.
 
 The buffer of one feed is Android's 256 MB, or a quarter of the memory iOS
 still grants the app if that is less. When iOS warns of low memory, the oldest
@@ -533,12 +1162,12 @@ variants have none either, since the sound would not reach as far back.
 
 An advertisement that the player would have to load itself (an interstitial:
 `#EXT-X-DATERANGE` with `X-ASSET-URI`, `X-ASSET-LIST` or Apple's interstitial
-or preload class) also ends a feed that goes through the gateway. The gateway does not
-serve it, and leaving it out would remove it. The viewer then says "This
-prototype cannot play the media format or provider configuration." and offers no
-Retry for that feed. On Android the same stream plays on without the
-interstitial: Media3 only loads one through its `HlsInterstitialsAdsLoader`,
-which the app does not use. No stream with interstitials has been seen yet.
+or preload class) is not shown, and the stream plays on, as on Android. The
+reason differs: Media3 only loads one through its
+`HlsInterstitialsAdsLoader`, which the app does not use, while AVPlayer would
+load it by itself, so the gateway leaves the mark out (user decision,
+2026-12-14, [#1722](https://github.com/altendky/tachiai/issues/1722)). No
+stream with interstitials has been seen yet.
 
 A Twitch replay goes through the gateway too, which keeps none of it
 ([#1623](https://github.com/altendky/tachiai/issues/1623)). As on Android, it
@@ -822,15 +1451,15 @@ players for the inputs. On Android, “settling” is the pair's hold, or a move
 feed still buffering, within the settle limit. On the web it is the pair's
 `skipping` observation. On Android, “busy” is the pair's playback hold without
 a building delay. On the web it is a Timing or offset run, or the pair's move
-hold. Both pass a single live feed's side for Back to live when there is no
+hold, also without a building delay. Both pass a single live feed's side for Back to live when there is no
 position row (#1299).
 
 Both render the core's `viewer_controls` (#1304). Android passes its
 `playbackBusy` as playback busy and its pair's hold as pair busy. The web
 passes its Timing or offset run or move hold as both, and also counts a
 quality save as pair busy, because its pair refuses a Timing step or Mark
-during one; its steps then show dimmed and ignore presses. The web builds no
-delay, so it never passes a building side. Its attached feeds are those
+during one; its steps then show dimmed and ignore presses. Both pass the side
+a building delay holds. Its attached feeds are those
 `viewer_transport_mode` counts.
 
 Both ask the core's `viewer_transport_mode` which controller runs the
@@ -855,6 +1484,17 @@ is pending. It asks the core's `command_seek_step` whether to seek the same
 target again. Android's Media3 lands a seek into unbuffered media where asked
 and has no such step. Both end at the requested position, so the visible
 result is the same.
+
+ABEMA's provider frame cannot compile the core, so for an episode replay the
+app plans the seek with the core (`plan_relative_seek`) and the frame
+performs it (#1855). The frame's snapshots can trail its playhead by a few
+hundred milliseconds, more than a Timing step, so the app first asks the
+frame for its observation at that moment and plans on that. It sends the
+target and the core's tolerance; the frame refuses one outside its
+presentation and seeks with the core's `command_seek_step` written out as a
+table (`commandSeekTable`), as its retry rule is. Android's Media3 player
+plans and seeks in one place. The seek adds no license request: the replay's
+one license exchange covers every key its manifest declares.
 
 ### Media kept behind the playhead
 
@@ -896,16 +1536,54 @@ differ:
   Status panel report. A feed stops recording when it fails; other sessions
   report their one failure.
 - A Twitch channel is offline when its exact user lookup succeeds and its
-  stream list is empty; a missing user is the missing stream. Android uses a
-  separate status request on the first check. The web makes no schedule
-  request, so a waiting Twitch channel shows no scheduled start.
+  stream list is empty; a missing user is the missing stream. Android's
+  first check of a waiting period tells the two apart with a separate status
+  request (user, streams and schedule). The web's live check already tells
+  them apart, so on that first check it reads only the offline channel's
+  Helix schedule, once, through the instance's account and route, and the
+  pane counts down to the earliest published start, as on Android. Which
+  check may read it is the core's `feed_waiting_lookup`, and the core reads
+  the answer (`twitch_helix_schedule_start`); a schedule read that fails
+  leaves the start unknown, as Android's failed status request does.
 - Waiting checks run on a one-second ticker in the pair controller, with the
   core's state as a plain record. The viewer requests a screen wake lock while
   open, as Android's keep-screen-on flag does, where the browser grants one.
-  The desktop app's permission handler lists no wake-lock permission, so the
-  desktop app may not hold one; this is unverified.
-- The web refuses a provider whose route is not ready before the viewer opens,
-  so no feed carries a provider startup failure.
+  The desktop app refuses the page's wake lock and holds an Electron
+  `powerSaveBlocker` instead ([desktop application](#desktop-application)).
+- A Watch whose route walk selects no route still opens the viewer, as on
+  Android ([#955](https://github.com/altendky/tachiai/issues/955)): the feed
+  shows the route engine's failure, naming its route or the closed reason
+  its startup selected none. A desktop route attempt does not read the
+  provider ([route engine](#route-engine-on-web-and-desktop)), so a
+  provider's own refusal reaches the feed from the feed's own requests.
+- A feed has ended when its own player reaches the end of its media
+  ([#553](https://github.com/altendky/tachiai/issues/553)): the core's
+  `feed_ended_reason` for the feed's playback kind (the picker's, as
+  Android's slot kind), so a replay shows "This replay has ended." with Play
+  again and a live channel waits for its next show. Android reads Media3's
+  ended state on its viewer tick; the web reads the media element's end
+  (`HTMLMediaElement.ended`), the Twitch player's own and the ABEMA frame's
+  in its observation, and closes the feed's player, as Android closes an
+  ended feed. The web has no advertisement signal, so no end is an
+  advertisement's.
+- An ABEMA live channel or slot whose first manifest is refused for playback
+  is "not airing" by the core's `abema_channel_not_airing`
+  ([#1553](https://github.com/altendky/tachiai/issues/1553)), as Android
+  decides it. Android calls the core where it reads that manifest. ABEMA's
+  player frame calls it on the core it loads for a live source's rewind
+  buffer (#974) and sends the app only the answer, over its port before the
+  failure it causes. The manifest stays in the frame and is never logged or
+  kept.
+- A waiting ABEMA channel's scheduled program
+  ([#560](https://github.com/altendky/tachiai/issues/560)) comes from the
+  same channel-filtered timetable read as Find streams' Schedule, through a
+  fresh metadata guest over the instance's route, as Android's
+  `AbemaScheduleCatalog.airing`. The core picks the program now and next
+  (`abema_channel_airing`) and decides when to look again
+  (`feed_airing_apply`). Android translates the program's title with its
+  provider text (#1771); the web app in a browser has no provider text
+  translation (UX-044), and the desktop app does not translate this title
+  yet (#950), so both show it as ABEMA gives it.
 - A retried feed rejoins a partner requested playing by Android's rules
   ([#1495](https://github.com/altendky/tachiai/issues/1495)): it waits while
   the partner buffers, outside an advertisement (the shared core's
@@ -1074,13 +1752,23 @@ mechanisms differ:
   audio focus to lose, so on the web only Play, Pause and the timing actions
   end it.
 
-Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
-needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
-check (the core's `abema_channel_not_airing`, which Android calls, #1553),
-route-named failures, automatic feed and route recovery, the ended
-state, the live-window check and detection of a removed provider or stream
-during playback. These are
-open parity work, not exceptions.
+- A live feed's I/O failure near a DASH period boundary is retried by the
+  core's rule on both ([#722](https://github.com/altendky/tachiai/issues/722)).
+  Android's player records its failure (Media3's code and whether it was a
+  source error) and when its timeline's periods changed in number or its
+  position moved into another period other than by a seek. The web's ABEMA
+  player frame records the same two boundaries from its live manifest's
+  periods and its media element's playhead, and its player's first error as
+  Shaka's category and code. Only these numbers cross the frame's port. The
+  app reads them with the core (`shaka_player_failure` for the failure's
+  category, `shaka_player_failure_evidence` for the player's own record: a
+  Shaka network error is a source error, and Shaka has no stale-manifest
+  failure of Media3's kind), and the page sends them with the feed's failure
+  to the retry burst, which the desktop main process checks with
+  `page_run_event`. With that record the failure also names its player
+  category to the burst and the route engine, as Android's does. Twitch
+  feeds have no period boundaries and send no player record, so their
+  failures reach both as before.
 
 Provider redirects (#1237) fail the same way on both, by different
 mechanisms. The web's provider fetches use `redirect: 'error'`, so the
@@ -1207,8 +1895,10 @@ that removes its item, and an older record's stale choice when it is read.
 While Watch starts, the picker shows the shared route engine's startup
 status lines (Android's `providerStartupStatus`) as it walks each selected
 instance's routes; see [Route engine on web and desktop](#route-engine-on-web-and-desktop).
-ABEMA plays as a guest here, so the account renewal message
-of Android's startup does not occur. Recovery's Restart relaunches the desktop
+ABEMA plays as a guest in a browser, so the account renewal message
+of Android's startup does not occur there; desktop shows it while Watch
+waits for a saved ABEMA account's renewal
+([#1856](https://github.com/altendky/tachiai/issues/1856)). Recovery's Restart relaunches the desktop
 app through its main process (`app.relaunch`, then the normal quit, which
 stops routes first) and reloads the page in a browser; Android restarts its
 own process. In development web builds Developer tools opens the playback
@@ -1270,7 +1960,10 @@ streams come from the saved setup instead of a separate read, and the session
 is told again when they change on another screen (`StreamsChanged`); Android's
 controller reads them when it loads. The capability read is answered once the
 accounts have checked each list's access, and when the accounts change a list's
-access afterwards the session loads again. Without accounts, only Add link uses
+access afterwards the session loads again. Web and desktop do not tell the
+session when no route works (`NoRoute`), so only Android's and the iPhone's
+Retry looks for a route
+([#1709](https://github.com/altendky/tachiai/issues/1709)). Without accounts, only Add link uses
 the session, with the shared model's link parsers.
 
 ### ABEMA media URL rules on web and desktop
@@ -1403,8 +2096,10 @@ Android's mechanisms:
   `viewer_tick_ms`) a Twitch feed's player checks that its login is still
   current, as Android's tick asks each session whether it can continue. An
   invalidation (signing out, a replaced login, its stated expiry) retires
-  the feed at once. ABEMA plays as a guest on web and desktop, so there is
-  no ABEMA account to check.
+  the feed at once. ABEMA plays as a guest on the web, so there is no ABEMA
+  account to check there. Desktop main checks each ABEMA feed's account
+  lease at the same cadence; see
+  [ABEMA account playback on desktop](#abema-account-playback-on-desktop).
 - **Route install.** Android installs ABEMA's route as the process-wide
   WebView proxy override, and fails ABEMA's feeds if it isn't applied within
   3 s (`route_install_ms`). Desktop main points the app session at its
@@ -1419,7 +2114,9 @@ Android's mechanisms:
   A saved route's sidecar start waits the core's 40 s ready bound
   (`route_transport_limits`), above the route bridge's 35 s startup bound. That start is Android's route session start,
   not the install. The browser runs only the System network, so it installs
-  no route.
+  no route. The iPhone app installs none either: each feed's pages and
+  requests take its own route, so it tells the core at once that the route is
+  applied.
 - **First live position.** Android's Media3 player seeks a live feed to its
   default position once the feed is ready. If no valid live position
   follows within 8 s (`live_catch_up_ms`), the feed fails with
@@ -1696,10 +2393,13 @@ through its transport by `navigator.mediaSession` handlers in the app page, as
 Android TV's foreground media session routes them to the pair; Stop does
 nothing on either, seek forward and backward skip 10 s through the viewer's
 skip ([#956](https://github.com/altendky/tachiai/issues/956)), and a seek to a
-position does nothing, since a pair has no shared timeline. Chromium routes a key to the topmost frame that has both
-playing media and handlers, so by that rule, while only ABEMA's frames play,
-Chromium pauses or resumes their videos itself; this has not been tried with
-hardware keys.
+position does nothing, since a pair has no shared timeline. While only ABEMA's
+frames play, the key still reaches the app page's handlers, since those frames
+set none, and the pair pauses and plays through its transport. Chromium also
+pauses the frames' videos itself as the pair pauses them, and never resumes
+them itself, so the pair's state and the videos stay together. This was checked
+on Linux with the system's Play/Pause (MPRIS) on an owned ABEMA and ABEMA pair
+in Chrome ([#975](https://github.com/altendky/tachiai/issues/975)).
 
 Leaving the foreground ends Watch as Android's does
 ([#1249](https://github.com/altendky/tachiai/issues/1249), the user's decision
@@ -1762,7 +2462,13 @@ browser store's record, revision compare-and-set, refresh marker and Forget
 record, one file per provider instance; the page still makes every Twitch
 request and refreshes through the browser code described above. Records an
 earlier build kept in the app origin's IndexedDB move to main once and are then
-deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
+deleted there. Unlike the browser app, which keeps a former record the shared
+model refuses ([Q9](core-data-model.md#decisions-2026-12-03)), desktop deletes
+such a record, in IndexedDB or in main's former file, and the account reads as
+not connected (user decision,
+[#1858](https://github.com/altendky/tachiai/issues/1858)); nothing is revoked
+for it, and a storage or read failure deletes nothing. Without a real OS
+keyring, Twitch accounts are unavailable; see
 [desktop Twitch grant storage](security-and-privacy.md#desktop-twitch-grant-storage--975).
 
 Route changes during playback follow the engine's rules for every platform
@@ -1861,7 +2567,11 @@ runtime does ([#1300](https://github.com/altendky/tachiai/issues/1300)); the
 web asks newest first only. Android runs each page in
 its metadata runtime, account-bound when an account is saved, and first runs
 the account readiness check (#581); the web lists as a guest, as its ABEMA
-playback prepares, so it has no account check. Both page the listing by the
+playback prepares. A browser has no saved ABEMA account and so no account
+check; desktop runs Android's check before a first page or Retry
+([#966](https://github.com/altendky/tachiai/issues/966)), with the renewing
+line while it waits and the readiness message in place of the listing if it
+fails, though its pages are still read as a guest. Both page the listing by the
 shared core's rules (`collection_episodes_apply`) and show its footer
 (`collection_episodes_footer`). Both check the parent and read each page by
 the core's series rules (`abema_series_request`, `abema_series_step`,
@@ -2122,13 +2832,13 @@ and the section's own **Reading…** and **Checking…** follow. Desktop reads t
 saved grant in main before it renews, so it has no separate **Checking account
 connection…** phase. As on Android, **Check connection** does not renew an
 expired grant: the account needs reconnection
-([#1245](https://github.com/altendky/tachiai/issues/1245)). Desktop
-playback does not use the saved grant, so Watch makes no account check and
-shows no renewal message, and My List does not renew on access (Android's
-account access for catalogues joins or starts a renewal): it reports
-reconnection until the timer or the account section renews the grant. #969
-also asks for the renewal message while Watch starts; that waits for desktop
-playback to use the saved grant.
+([#1245](https://github.com/altendky/tachiai/issues/1245)). Watch, an
+Episodes page and an ABEMA feed's retry run the same readiness check, with
+the renewing line, since desktop playback uses the saved grant
+([#1856](https://github.com/altendky/tachiai/issues/1856)). My List does not
+renew on access (Android's account access for catalogues joins or starts a
+renewal): it reports reconnection until the timer, the account section or
+one of those checks renews the grant.
 
 Android pauses the ABEMA account while the app is in the background
 (`setForeground`): the account reads **Paused**, a check in progress ends,
@@ -2282,7 +2992,7 @@ last playing relationship, else the saved seconds offset, as Android does
 without consistent timestamps. It samples a live feed's distance behind its window
 end, since its observations carry no continuous live offset, and it has no
 playback-speed or advertisement check. The web viewer has no timeline
-evidence or building delay, so it never creates a
+evidence, so it never creates a
 correspondence or restores marked timestamps: a Mark's alignment is saved as
 the seconds offset alone, as an Advance is. Android's Offset state
 description is exposed as `aria-description`.
@@ -2317,10 +3027,10 @@ target. Both then poll the held feeds with the core's settle steps and play
 again, if both feeds were playing, through the core's
 `transaction_resume_next` with each target's proof and the untouched feed's
 buffered continuation (#1328). A browser feed reports no
-timeline evidence, so its marks carry no continuity witness. Without the
-live rewind buffer (#974) a step that needs more recorded history is refused
-instead of building delay, and without an advertisement signal a mark or step
-is never refused for an advertisement. Android's Mark state descriptions are exposed as
+timeline evidence, so its marks carry no continuity witness. A step that
+needs more recorded history than a live feed holds builds the delay on both
+(#618, [above](#android-phone-and-tv)). Without an advertisement signal a
+mark or step on the web is never refused for an advertisement. Android's Mark state descriptions are exposed as
 `aria-description`, and its selected Mark as `aria-pressed`.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
@@ -2365,3 +3075,61 @@ sandbox works there.
 [media-session]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900
 [manifest]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/AndroidManifest.xml#L9-L33
 [detection]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/TelevisionPresentation.kt#L23-L26
+
+### ABEMA account playback on desktop
+
+Desktop plays ABEMA with the saved account as Android does
+([#1856](https://github.com/altendky/tachiai/issues/1856)): live channels,
+broadcast slots and episodes. The user approved on 2026-12-20, on #1856, that
+the app page and ABEMA's provider frame may hold the account's user ID, the
+bearer's device ID and a media token for each feed, in memory and only for
+playback. The bearer stays in the Electron main process
+(`apps/desktop/src/abema-playback-account.ts`), which makes every request that
+needs it over ABEMA's route, as the account section's checks are made, and
+hands the page only an opaque lease for the feed with those three values.
+Nothing of them is stored or logged; the page passes them only to ABEMA's own
+playback requests, as it passes a guest's.
+
+The rules are the shared core's, run in main through its Node build. Before
+the viewer opens, Watch runs Android's readiness for each selected ABEMA
+instance whose route walk chose a route: an expired account is renewed first,
+with **Renewing the remembered ABEMA account…** on the picker, and one that is
+not ready stops Watch with the core's readiness message
+(`abema_account_readiness_text`, through `abema_readiness_screen`). A feed's
+retry runs it too, with **Checking account connection…** and the renewing line
+in the feed's pane, and a failure shows the readiness message there
+(`ABEMA_ACCOUNT_UNAVAILABLE`). Each feed then validates the account
+(`abema_playback_account_start`, the profile and email checks of
+`abema_viewer_checks`), takes the bearer's device (`abema_bearer_device_id`)
+and asks for its media token with the bearer; a failed account fails the feed
+(`abema_account_feed_failure`) and never plays as a guest. An episode's
+program is read with the bearer, and main passes that answer to the page and
+its worker, which read the account's eligibility and stream choice from it as
+they do a guest's. It holds no credential and is neither stored nor logged; the
+user approved passing it on 2026-12-20 ([#1856](https://github.com/altendky/tachiai/issues/1856#issuecomment-7893860825)). A broadcast slot reads the account's profile
+again for its subscriptions (`abema_subscription_profile`,
+`abema_slot_account_start`), is read with the bearer and planned with them
+(`abema_account_slot_plan`, the slot rules of `abema_bootstrap_slot` without
+its page), and its source mode is selected (`abema_slot_authority_select`);
+a catch-up ends with its Premium (`abema_slot_available_until`). The page's
+provider runtime then prepares the source and license as it does a guest's.
+
+While a feed plays, main checks its lease every 5 seconds
+(`authorization_poll_ms`): the saved account must still be the one the feed
+holds, or a renewal's same-account successor, usable by the clock
+(`abema_account_wall_usable`), and a slot's Premium must still hold
+(`abema_slot_authority_check`). Forget, another sign-in, the expiry or a lapsed
+Premium ends the lease, and the feed fails with Android's account message.
+Desktop renews the saved account only while the app is open, so an account
+that expired while it was closed shows the renewing line at Watch more often
+than on Android (UX-040).
+A feed's lease ends with its attempt, and a page that reloads or closes drops
+its leases.
+
+Behind the scenes, an airing slot plays through the existing legacy channel
+path with the account (the guest's channel list and channel selection),
+where Android's page reads ABEMA's modern channel context with the account.
+What plays and what the user sees are the same. Desktop's route walk still
+does not read the account on each route it tries (see
+[Route engine on web and desktop](#route-engine-on-web-and-desktop)); the
+feed's own validation reads it on the route the walk chose.

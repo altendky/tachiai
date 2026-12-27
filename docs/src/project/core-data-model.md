@@ -425,6 +425,19 @@ Local. Android only today (`A/feature/connections/ProviderTextTranslationStore.k
 - Sync exports `languages` as each provider's `sourceLanguage`, with `null` for
   the default (setup-sync D1). The switches stay local.
 
+### Sign-in settings
+
+Local: each device keeps its own, never synced
+([#1936](https://github.com/altendky/tachiai/issues/1936)).
+
+```json
+{ "translate": true }
+```
+
+- `translate`: the sign-in header's Translate checkbox, as the device last
+  left it. Absent, and with no document stored, it is off: the checkbox is
+  off the first time (`sign_in_settings_new`).
+
 ### Saved route profiles
 
 #### Inventory
@@ -756,6 +769,12 @@ desktop, which keeps this record since #991: `D/abema-account-store.ts`.
 | `expiresAtMs` | ms | from the bearer's `exp` claim, see below |
 | `acceptedAtMs` | ms | ≥ 0 (Android); desktop requires > 0 |
 | `generation` | integer ≥ 1 | previous + 1 on every replacement |
+| `deviceSession` | object, optional (1.1) | a TV's QR sign-in (#1989): `deviceId` and `cookie`, below |
+
+| `deviceSession` field | Type | Rule |
+| --- | --- | --- |
+| `deviceId` | `Secret` | printable ASCII 0x21–0x7E without `"` or `\`, 1..=256; the bearer's `dev` claim |
+| `cookie` | `Secret` | exactly `user_session=<value>`, the value 1..=2048 RFC 6265 cookie-octets (printable ASCII without `"`, `,`, `;`, `\` or space) |
 
 - `account: null` is a forgotten or never-connected record. Android writes it
   with a pending-forget marker; desktop deletes the file, which reads as the
@@ -767,6 +786,18 @@ desktop, which keeps this record since #991: `D/abema-account-store.ts`.
   model and refuses as Android does.
 - A successor (renewal) must have the same user, a later expiry and
   generation `+1` (`:133-142`).
+- **Device session** (schema 1.1, #1989): a TV's QR sign-in keeps the bearer's
+  device ID and ABEMA's `user_session` cookie with the account, in protected
+  storage on that TV, to renew the bearer without a browser (the user's
+  2026-12-26 decision). The cookie is sent only on the renewal and never
+  logged, shown or exported. `abema_grant_replace_device` applies the
+  replacement rules above and requires the bearer's `dev` claim to be the
+  device ID (`DeviceMismatch` otherwise; a device ID or cookie outside the
+  rules is `Malformed`). `abema_grant_replace` (the email sign-in and the
+  browser's renewal) leaves the account without one. `AbemaGrantInfo` shows
+  only whether there is one (`deviceSession`). A 1.0 reader keeps the object
+  as an unknown account field, and drops it with the account when it
+  replaces the bearer; the 16 KiB limit holds the largest record with one.
 - **Bearer decoding** (`A/provider/abema/account/AbemaAccountAuthorization.kt:106-116`,
   `D/abema-account-policy.ts:120-149`): three dot-separated base64url parts
   without padding; a part whose length is `1 mod 4` is refused; the payload is
@@ -779,7 +810,8 @@ desktop, which keeps this record since #991: `D/abema-account-store.ts`.
 - Not persisted on any platform, and not part of the model: the registered
   email (checked during sign-in only), profile IDs (must equal `userId` at
   acceptance), device and guest tokens, the device-flow refresh token (Android
-  type-checks and discards it), the `dev` claim (derived at use).
+  type-checks and discards it), the `dev` claim (derived at use; a device
+  session keeps it as its `deviceId`).
 - The renewal plan (Android `abema-renewal-jobs-v1.bin`; in memory on desktop)
   is Phase 3.
 
@@ -898,6 +930,7 @@ Every document is UTF-8 JSON without a byte-order mark:
 | `StreamList` | `tachiai-stream-list` | one instance's streams | no |
 | `ViewerSelection` | `tachiai-viewer-selection` | A/B slots | no |
 | `ProviderTextSettings` | `tachiai-text-settings` | languages and switches | no |
+| `SignInSettings` | `tachiai-sign-in-settings` | the sign-in header's Translate checkbox | no |
 | `SetupBundle` | `tachiai-setup-bundle` | the four above in one document, for platforms that store setup as one record (the web) | no |
 | `RouteInventory` | `tachiai-route-inventory` | profiles | yes |
 | `PairOffsets` | `tachiai-pair-offsets` | records | no |
@@ -1035,7 +1068,7 @@ objects to the helpers.
 | `tachiai-route-profiles` / `profiles` / `inventory` | 1 | `migrate_from_web_route_inventory` | Implemented: decrypted with the origin key (AAD `tachiai-route-profiles-v1:<origin>:<revision>`, formerly `W/app-route-store.ts:17`, 5d32f8d); the document's storage bytes are re-encrypted under the same key as `model-inventory` (AAD `tachiai-route-inventory-v1:<origin>:<revision>`), written in the transaction that deletes `inventory` |
 | `tachiai-pair-offsets` / `records` / `pairs` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document is encrypted under the same key as `model-pairs` (AAD `tachiai-pair-offsets-model-v1:<origin>:<revision>`), written in the transaction that deletes `pairs`. Same shape as canonical (formerly `W/pair-offset-record.ts:81-98`, 5d32f8d). Keys for ABEMA slot feeds were derived with `LIVE` (drift 18). The web now derives the Android key (`pair_offset_feeds_identity`) and, where it differs, the legacy web key (`pair_offset_legacy_web_identity`); the store reads under the Android key and, when absent, moves a record found under the legacy key to it (`pair_offsets_adopt_legacy_key`) and writes the document. The fallback is removed after one release |
 | `tachiai-replay-positions` / `records` / `positions` | 1 | `migrate_from_web_replay_positions` | Implemented: `item` becomes `key`, most recently saved first; the document is encrypted under the same key as `model-positions` (AAD `tachiai-replay-positions-model-v1:<origin>:<revision>`), written in the transaction that deletes `positions`. One the model refuses reads as empty, as before, and the next save replaces it |
-| `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | Implemented: the record's canonical JSON text is stored with the store's write revision under `model-<instance>` in the same store, read back in the same transaction, and the former record deleted. Formerly `W/twitch-app-account-store.ts:19-66` (d4bfc7c). `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation. A former record the model refuses is kept (**Q9**). A former record found beside the model's was written by a tab still running the former code: its Forget (`grant: null`) clears the model's record, and anything else it wrote is deleted |
+| `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | Implemented: the record's canonical JSON text is stored with the store's write revision under `model-<instance>` in the same store, read back in the same transaction, and the former record deleted. Formerly `W/twitch-app-account-store.ts:19-66` (d4bfc7c). `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation. A former record the model refuses is kept (**Q9**); the desktop app deletes one instead (#1858, see [Desktop](#desktop)). A former record found beside the model's was written by a tab still running the former code: its Forget (`grant: null`) clears the model's record, and anything else it wrote is deleted |
 
 Not migrated: `tachiai-fixture-quality`, `tachiai-provider-diagnostic-quality`
 (developer fixtures) and `sessionStorage` history (`W/viewer-history.ts:24`).
@@ -1044,7 +1077,9 @@ Not migrated: `tachiai-fixture-quality`, `tachiai-provider-diagnostic-quality`
 
 The desktop page runs the web helpers against its `persist:tachiai` partition
 for the setup bundle; its former IndexedDB Twitch grants move to the main
-process, which migrates them with `migrate_from_web_twitch_grant`. The main
+process, which migrates them with `migrate_from_web_twitch_grant`. A former
+IndexedDB record the model refuses is deleted rather than kept, and the
+account reads as not connected (desktop exception to **Q9**, #1858). The main
 process runs its own:
 
 | Legacy file | Schema | Helper | Notes |
@@ -1053,7 +1088,7 @@ process runs its own:
 | `userData/pair-offsets.bin` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document goes to `userData/model-pair-offsets.bin`, which is read back before the former file is deleted. Same plaintext and key fallback as the web |
 | `userData/replay-positions.bin` | 1 | `migrate_from_web_replay_positions` | Implemented: the document goes to `userData/model-replay-positions.bin`, read back before the former file is deleted. Same plaintext as the web; one the model refuses reads as empty and the next save replaces it |
 | `userData/abema-accounts/<id>.bin` | 1 | `migrate_from_desktop_abema_grant` | Implemented: formerly `D/abema-account-store.ts:13-22` (0d74367); `acceptedAtMs` and the generation keep their values. The record goes to `userData/model-abema-grants/<id>.bin`, read back before the former file is deleted; a former file the model refuses stays untouched and the account reports a storage failure. Forget deletes the former file, then the record |
-| `userData/twitch-accounts/<id>.bin` | 1 | `migrate_from_web_twitch_grant` | Implemented: same record as the web store. The canonical JSON text, with the store's write revision, is written to `userData/model-twitch-grants/<id>.bin`, read back, and the former file deleted; a former file the model refuses is kept (**Q9**) |
+| `userData/twitch-accounts/<id>.bin` | 1 | `migrate_from_web_twitch_grant` | Implemented: same record as the web store. The canonical JSON text, with the store's write revision, is written to `userData/model-twitch-grants/<id>.bin`, read back, and the former file deleted; a former file the model refuses is deleted and the account reads as not connected (desktop exception to **Q9**, #1858). One that cannot be read or decrypted is kept |
 
 Desktop writes stay temp-file-then-rename with mode 0600 and refuse to write
 without OS encryption, as now (`D/route-store.ts:85-92`, `D/policy.ts:394-408`).
@@ -1388,3 +1423,10 @@ user's. Q9 was decided on 2026-12-04.
   `viewer-selection`, an episode choice that cannot be decoded (for example a
   title with a format character, drift 44) is dropped and its slot kept;
   Android's old reader reported the whole selection as invalid.
+  Desktop exception, user decision on 2026-12-19
+  ([#1858](https://github.com/altendky/tachiai/issues/1858), “desktop should
+  probably delete it”): a former Twitch sign-in record the model refuses, in
+  the renderer's IndexedDB `tachiai-twitch-accounts` or main's former
+  `twitch-accounts/<instance>.bin`, is deleted instead, and the account reads
+  as not connected. Nothing is revoked for it, and a storage or read failure
+  deletes nothing. The browser app keeps such a record as above.

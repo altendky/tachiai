@@ -18,6 +18,8 @@ export interface CollectionEpisodesState {
   failure?: string;
   groups: { id: string; title: string }[];
   group?: string;
+  // The account check's status while the first page waits for it (#966).
+  status?: string;
 }
 const empty = (): CollectionEpisodesState => ({ entries: [], loading: false, loaded: false, more: false, groups: [] });
 
@@ -113,11 +115,14 @@ export class ReplayLengthRequests {
   }
 }
 
-// Android's PickerCollectionEpisodes, without its account readiness check:
-// the web lists through an anonymous guest, as its ABEMA playback prepares.
-// The shared core decides each read, its single-use continuation, a group
+// Android's PickerCollectionEpisodes. A first page or Retry waits for the
+// provider's account readiness when the host has one (the desktop app's
+// saved ABEMA account, #966): its status shows while loading, and a refusal
+// shows instead of the listing. The shared core decides each read, its single-use continuation, a group
 // switch replacing a pending read and which episodes are listed; this keeps
 // the entries and makes the requests.
+// The account check's refusal, shown in place of the listing.
+class AccountRefused extends Error { constructor(readonly text: string) { super('Account unavailable.'); } }
 export class PickerCollectionEpisodes {
   private readonly states = new Map<string, CollectionEpisodesState>();
   private readonly pagings = new Map<string, CollectionEpisodesPaging>();
@@ -142,6 +147,9 @@ export class PickerCollectionEpisodes {
     // The real lengths of listed broadcasts, when the provider reads them.
     private readonly replayLengths?: (source: AppConfiguredSource, resources: AppResource[], signal: AbortSignal) => Promise<AppReplayLength[]>,
     cache: ReplayLengthCache = ReplayLengthCache.session,
+    // Answers undefined to list, or the message to show instead; `status`
+    // reports progress (renewing) while it runs.
+    private readonly accountReady?: (source: AppConfiguredSource, signal: AbortSignal, status: (line: string) => void) => Promise<string | undefined>,
   ) { this.lengths = new ReplayLengthRequests(cache); }
   private key(source: AppConfiguredSource) { return [source.instanceId, source.resource.kind, source.resource.identity].join('|'); }
   state(source: AppConfiguredSource): CollectionEpisodesState { return this.states.get(this.key(source)) ?? empty(); }
@@ -164,14 +172,25 @@ export class PickerCollectionEpisodes {
     // The listing comes first: a background length run yields to it.
     this.stopLengths();
     const current = this.state(source), paging = this.pagings.get(key)!;
-    this.states.set(key, { ...current, ...(read.cleared ? { entries: [] } : {}), group: paging.group ?? undefined, loading: true, more: paging.more, failure: undefined });
+    this.states.set(key, { ...current, ...(read.cleared ? { entries: [] } : {}), group: paging.group ?? undefined, loading: true, more: paging.more, failure: undefined,
+      status: undefined });
     this.requests.get(key)?.abort();
     const controller = new AbortController(), local = this.generation;
     this.requests.set(key, controller);
     const latest = () => local === this.generation && this.pagings.get(key)?.request === read.request;
     this.changed();
     const keyOf = (entry: AppEpisodeEntry) => ({ provider: source.service, kind: entry.resource.kind, identity: entry.resource.identity, intent: entry.resource.intent });
-    void Promise.resolve().then(() => this.browse(source, read.group ?? undefined, read.cursor ?? undefined, controller.signal)).then(page => {
+    // Later pages continue an already admitted listing.
+    const ready = read.cursor !== null || !this.accountReady ? Promise.resolve(undefined) : this.accountReady(source, controller.signal, status => {
+      const waiting = this.states.get(key);
+      if (latest() && waiting?.loading) { this.states.set(key, { ...waiting, status }); this.changed(); }
+    });
+    void ready.then(refused => {
+      if (refused !== undefined) throw new AccountRefused(refused);
+      const waiting = this.states.get(key);
+      if (latest() && waiting?.status !== undefined) { this.states.set(key, { ...waiting, status: undefined }); this.changed(); }
+      return this.browse(source, read.group ?? undefined, read.cursor ?? undefined, controller.signal);
+    }).then(page => {
       if (local !== this.generation) return;
       const previous = this.states.get(key) ?? empty();
       const listed = this.apply(core, key, { kind: 'page', request: read.request, keys: page.entries.map(keyOf), nextCursor: page.cursor ?? null,
@@ -186,10 +205,11 @@ export class PickerCollectionEpisodes {
       // Android's collectionEpisodesFailureMessage: the shared core's rule
       // and English (#991), loaded with the picker.
       const reason = error instanceof AppEpisodesError ? error.failure : 'TEMPORARY';
-      const failure = await loadCatalogCore().then(core => collectionEpisodesFailureMessage(core, reason), () => BEFORE_CORE.episodesUnloaded);
+      const failure = error instanceof AccountRefused ? error.text :
+        await loadCatalogCore().then(core => collectionEpisodesFailureMessage(core, reason), () => BEFORE_CORE.episodesUnloaded);
       if (!latest() || this.apply(core, key, { kind: 'failed', request: read.request }).kind !== 'failureShown') return;
       const previous = this.states.get(key) ?? empty();
-      this.states.set(key, { ...previous, loading: false, loaded: true, more: false, failure });
+      this.states.set(key, { ...previous, loading: false, loaded: true, more: false, failure, status: undefined });
       this.changed();
     });
   }

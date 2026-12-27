@@ -14,7 +14,8 @@ import type { TwitchLivePermission as CorePermission, PickerLiveLookup, TwitchSo
 // (twitch_source_phase, #1372). Reported before each request is queued.
 export type { TwitchSourcePhase };
 const STAGES: Record<TwitchSourcePhase, PlaybackFailureStage> = { identity: 'identity', stream: 'stream', gql: 'gql', confirm: 'identity' };
-const unavailable = (failure: PlaybackFailure) => new PlaybackFailureError('Twitch resource unavailable.', failure);
+// A scheduled start is kept within the core's limits, so only with its core.
+const unavailable = (failure: PlaybackFailure, core?: TwitchHelixCore) => new PlaybackFailureError('Twitch resource unavailable.', failure, core);
 // A live answer's permission as diagnostics name it (the core's, #1372).
 const livePermission = (core: TwitchHelixCore, permission: CorePermission): TwitchLivePermission =>
   core.twitchLivePermissionCodes(permission) as TwitchLivePermission;
@@ -38,11 +39,23 @@ async function gated<T>(core: TwitchHelixCore, account: TwitchAccountRequests, h
   }
 }
 
+// A waiting period's first check of an offline channel (#587), as Android's
+// twitchNotLiveFailure: one schedule read for its published start, over the
+// same account and route. Any failure leaves the start unknown; a
+// rate-limited read holds the account's later requests, as Android's gate.
+async function scheduledStart(core: TwitchHelixCore, account: TwitchAccountRequests, broadcasterId: string,
+  signal: AbortSignal): Promise<number | undefined> {
+  try { return await gated(core, account, () => {}, () => new TwitchAppCatalog(account).scheduleStart(broadcasterId, signal)); }
+  catch { return undefined; }
+}
+
 // Trusted browser adapter: signed sources never enter public setup or UI state.
 // liveChecked hears how a live channel's lookup ended: found, or not found (a
 // channel that is not live, or no such broadcaster), for the picker (#1223).
+// startLookup: this attempt may ask for an offline channel's published
+// scheduled start (the shared core's feed_waiting_lookup).
 export async function prepareTwitchAppSource(account: TwitchAccountRequests, resource: AppResource, signal: AbortSignal,
-  progress?: (phase: TwitchSourcePhase) => void, liveChecked?: (lookup: PickerLiveLookup) => void): Promise<string> {
+  progress?: (phase: TwitchSourcePhase) => void, liveChecked?: (lookup: PickerLiveLookup) => void, startLookup = false): Promise<string> {
   // Each request records only its step and numeric response status. Every
   // refusal keeps the original message and carries that closed classification.
   let phase: TwitchSourcePhase | undefined, status: number | undefined;
@@ -104,8 +117,14 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     if (signal.aborted) throw unavailable({ stage: 'cancelled', phase: phase ?? 'source', reason: 'stopped' });
     // A broadcaster that isn't live waits for its show (#587); one that
     // doesn't exist is Android's missing stream (the shared core's rule).
-    if (error instanceof TwitchLiveUnavailable)
-      throw unavailable({ ...step(), reason: webFeedReason(core.twitchNotLiveReason(error.kind === 'offline' ? 'offline' : 'unavailable')) });
+    if (error instanceof TwitchLiveUnavailable) {
+      const failure: PlaybackFailure = { ...step(), reason: webFeedReason(core.twitchNotLiveReason(error.kind === 'offline' ? 'offline' : 'unavailable')) };
+      // Only a configured broadcaster, as on Android; a login alias is not one.
+      const start = startLookup && resource.kind === 'broadcaster' && failure.reason === 'not-live-yet' && error.broadcasterId !== undefined ?
+        await scheduledStart(core, account, error.broadcasterId, signal) : undefined;
+      if (signal.aborted) throw unavailable({ stage: 'cancelled', phase: phase ?? 'source', reason: 'stopped' });
+      throw unavailable({ ...failure, ...(start === undefined ? {} : { scheduledStartMs: start }) }, core);
+    }
     throw unavailable(step(error));
   }
 }

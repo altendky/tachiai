@@ -582,6 +582,9 @@ class TwitchCatalogConnectionControllerTest {
             assertTrue("The request was not stopped", closed.await(5, TimeUnit.SECONDS))
             assertNull(controller.state.value.operation)
             withTimeout(5_000) { controller.state.first { it.status == connected.status } }
+            // The page showed that status during the check too. This read waits
+            // until the cancelled check put the lease back (#1680).
+            assertEquals(TwitchCatalogSessionState.CONNECTED, fixture.createdSession.readSummary().state)
             assertTrue(fixture.createdSession.hasLocallyCurrentLease())
             assertArrayEquals(saved, fixture.storage.bytes)
             assertEquals(validations + 1, fixture.validations.get())

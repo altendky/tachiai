@@ -1,0 +1,383 @@
+{
+  "function": "translation_model_download_push",
+  "description": "A model file's download checked as it arrives (#1751): zstd-compressed bytes in, decompressed bytes out; the last push compares both sizes and SHA-256 with the record. More bytes than the record states fail at once. The file is a small zstd frame of test text, with and without its frame checksum.",
+  "cases": [
+    {
+      "name": "the whole file at once",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a623d8acf"
+        },
+        "last": true
+      },
+      "expected": {
+        "ok": {
+          "utf8": "Firefox translation model test file\n"
+        }
+      }
+    },
+    {
+      "name": "a frame without a checksum",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 45,
+              "sha256": "4fe6a8d83b35c36cf7f535c458cea3d07d8745b7b5a81a30351c667eeed7db8a",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd202421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a"
+        },
+        "last": true
+      },
+      "expected": {
+        "ok": {
+          "utf8": "Firefox translation model test file\n"
+        }
+      }
+    },
+    {
+      "name": "not yet the last bytes",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a623d8acf"
+        },
+        "last": false
+      },
+      "expected": {
+        "ok": {
+          "utf8": "Firefox translation model test file\n"
+        }
+      }
+    },
+    {
+      "name": "the header alone waits for more",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046"
+        },
+        "last": false
+      },
+      "expected": {
+        "ok": {
+          "utf8": ""
+        }
+      }
+    },
+    {
+      "name": "cut short",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileCorrupt"
+        }
+      }
+    },
+    {
+      "name": "nothing",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": ""
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileCorrupt"
+        }
+      }
+    },
+    {
+      "name": "more bytes than the record states",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 48,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a623d8acf"
+        },
+        "last": false
+      },
+      "expected": {
+        "error": {
+          "kind": "fileTooLarge"
+        }
+      }
+    },
+    {
+      "name": "more decompressed bytes than the record states",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 35,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a623d8acf"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileTooLarge"
+        }
+      }
+    },
+    {
+      "name": "a compressed hash that differs",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a623d8acf"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileMismatch"
+        }
+      }
+    },
+    {
+      "name": "a decompressed hash that differs",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a623d8acf"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileMismatch"
+        }
+      }
+    },
+    {
+      "name": "fewer bytes than the record states",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 50,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a623d8acf"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileMismatch"
+        }
+      }
+    },
+    {
+      "name": "a changed byte",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 49,
+              "sha256": "a5a60de3a4077af8dd6c9e40be2bd250183d404a8b73bbaffa35ef59ca44e6e2",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "28b52ffd242421010046697264666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a623d8acf"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileMismatch"
+        }
+      }
+    },
+    {
+      "name": "not zstd",
+      "input": {
+        "download": {
+          "$call": "translation_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "vocabulary",
+              "name": "vocab.test.spm",
+              "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/test.zst",
+              "size": 36,
+              "sha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "decompressedSize": 36,
+              "decompressedSha256": "0ec5c46e64679ad4df4a18f923752ea5ab37529e2652a8fa381e73838ad74921",
+              "path": "translation-models/ja-en/3.1-base-memory/vocab.test.spm"
+            }
+          }
+        },
+        "bytes": {
+          "hex": "46697265666f78207472616e736c6174696f6e206d6f64656c20746573742066696c650a"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileCorrupt"
+        }
+      }
+    }
+  ]
+}

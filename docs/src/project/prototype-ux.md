@@ -278,9 +278,11 @@ and preserve already-added feedback. Configured streams use compact rows with dr
 icons. Dragging previews a new order and saves it once on drop; tapping a handle
 also offers move actions for keyboard and accessibility use. Browsable titles
 and subtitles form one target; the existing subtitle names the action, such as
-“Browse programs › · Availability unknown”. A result with a known length
-(an ABEMA scheduled broadcast or a Twitch video) ends its subtitle with it, in
-the same format as episode rows (#608). Browse episodes shows replay
+“Browse programs › · Availability unknown”. An ABEMA scheduled broadcast's
+subtitle also shows when it airs or aired
+([#1754](#broadcast-times-in-abemas-program-lists--1754)). A result with a
+known length (an ABEMA scheduled broadcast or a Twitch video) ends its
+subtitle with it, in the same format as episode rows (#608). Browse episodes shows replay
 lengths like the picker's Episodes page (#672): while the listing is shown,
 each finished ABEMA broadcast's real length is read in the background, a page
 at a time, and replaces the slot span when it arrives. Live, in-progress,
@@ -845,8 +847,9 @@ the same replay and live transport, with the mechanisms the
 [ledger](implementation-differences.md) records (#956). There it covers owned
 media and Twitch videos (VODs), including Start over and resume (user
 decisions, 2026-12-03,
-[Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
-Twitch channels and ABEMA feeds don't seek there yet and show no transport. As
+[Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)), and
+ABEMA episode replays (#1855). Live Twitch channels and ABEMA's live channels
+and broadcast slots don't seek there yet and show no transport. As
 on Android, seeking past where an ad would play is ordinary seeking, and
 nothing is held for Twitch's stitched ads, which neither platform detects.
 
@@ -997,6 +1000,11 @@ tiles to within one tile. The Twitch path was verified against real responses
 from a JVM check; its on-device check is still pending because the emulator's
 Twitch connection needs reconnecting. The tile mapping and the provider parsing
 have JVM tests; the viewer placement has no instrumentation test.
+
+The desktop app's viewer shows the same previews
+([#956](https://github.com/altendky/tachiai/issues/956)); the plain browser
+build cannot read the image hosts and shows none (see
+[implementation differences](implementation-differences.md)).
 
 ### Replay navigation — #655 part 2
 
@@ -1647,7 +1655,12 @@ setting:
 No setting rebuffered after startup. Since
 [#618](https://github.com/altendky/tachiai/issues/618), live Twitch feeds keep
 the same rewind buffer as ABEMA, beyond Twitch's window of about 30 s, with the
-same floor, growth and 6:00 cap; the low-latency live edge is unchanged.
+same floor, growth and 6:00 cap; the low-latency live edge is unchanged. The
+web and desktop viewer keeps the same buffer for live Twitch channels, with the
+same limits, refusal, oldest-point resume and notice
+([#974](https://github.com/altendky/tachiai/issues/974)), and so do its live
+ABEMA channels and broadcast slots, except that ad periods the provider has
+dropped are not kept yet.
 
 Each device stores its own encrypted, bounded pair preferences. Identity uses
 the exact public source and provider-instance identities, excluding titles,
@@ -2489,8 +2502,10 @@ starting a competing device. The pane is the same on phone, tablet and TV.
 - **Checks.** The known start times the waiting checks like any known start:
   every 15 s within 2 minutes of it. It takes effect from the next scheduled
   check.
-- **Boundaries.** Times appear only in this line. Channel **Browse programs**,
-  the Schedule collection and configured rows still show no times; see
+- **Boundaries.** In the pane, times appear only in this line. Channel
+  **Browse programs** and the Schedule collection show each broadcast's times
+  since [#1754](#broadcast-times-in-abemas-program-lists--1754); configured
+  rows still show none. See
   [ABEMA catalog access](abema-catalog-access.md#public-schedule-snapshot).
   Logs hold no title, identity or URL.
 
@@ -2498,6 +2513,73 @@ Provider-free JVM and JS tests cover the projection, the now/next selection,
 the wording, cadence and dropped results. The device acceptance in #560 is
 still open: the line appearing within the deadline while the other feed plays,
 and a Retry during a lookup staying unaffected.
+
+### Broadcast times in ABEMA's program lists — #1754
+
+[#1754](https://github.com/altendky/tachiai/issues/1754) (user decision,
+2026-12-15): a channel's programs after **Browse programs** and the Schedule
+collection repeat the same titles every day, so each broadcast row in Find
+streams shows when it airs or aired. This is common UX: Android phone and TV,
+iPhone and the web and desktop apps show the same text from the shared core
+(`catalog_entry_details_text`); the platforms only pass the schedule's times
+and their clock through. No control is added; only the row's subtitle, which
+is also its accessibility text, changes.
+
+- **The subtitle.** The times follow the availability and come before the
+  length, in the device's zone and 12/24-hour setting:
+  - "Specific broadcast · Availability unknown · 9:00 PM–10:00 PM · 1h" for
+    a broadcast starting today, whether it has aired or is still to come;
+  - "Specific broadcast · Availability unknown · Tue Dec 8 9:00 PM–10:00 PM ·
+    1h" for one starting on another day, with its short weekday and its month
+    and day in the device's locale order. The timetable runs from a week back
+    to a week ahead, so the date tells last week's or next week's day from
+    today's weekday (user decision, 2026-12-15);
+  - "Specific broadcast · Availability unknown · Scheduled now · 6:00 AM–9:00
+    AM · 3h" from its start until just before its end, the waiting pane's
+    "Scheduled now" and the channel's now/next rule.
+- **Source.** ABEMA's timetable gives each slot's start and end; the rows show
+  them when both are known and they span 1 second to a week. Others show no
+  times, as before. The times are read against the clock when the row is
+  shown.
+- **Boundaries.** The times are display only: Add saves no times with a
+  configured stream, configured rows show none and availability stays
+  unknown. Provider-wide Search, Episodes and series rows are unchanged.
+
+Rust unit tests and the shared conformance vectors cover the wording, the
+"Scheduled now" boundaries and the timetable and projection times; the
+platforms' tests cover passing the times through. No device observation is
+implied.
+
+### ABEMA refusals of a broadcast or replay — December 15, 2026
+
+[#1753](https://github.com/altendky/tachiai/issues/1753) (user decision,
+2026-12-15: "yes, be clear"): when ABEMA's own rules refuse a past broadcast or
+a replay, the pane says why instead of "This prototype cannot play the media
+format or provider configuration.". The reason comes from the shared core, so
+Android phone and TV, iPhone and the web and desktop viewers show the same
+text. The user approved the wording on 2026-12-15.
+
+| ABEMA's refusal | Message |
+| --- | --- |
+| Not free to this viewer: a broadcast without Free catch-up (`SLOT_FREE`), or a replay not labelled free (`REPLAY_FREE`) | "ABEMA doesn't offer this free to watch." |
+| Its viewing window has closed (`SLOT_WINDOW`, `REPLAY_WINDOW`) | "ABEMA's free viewing period for this has ended." |
+| ABEMA's region page refused (`SLOT_REGION_PAGE`, `CHANNEL_REGION_PAGE`) | "ABEMA's region check didn't confirm this connection is in Japan. Check ABEMA's route in Providers." |
+| Another restriction: a paused, DRM-marked, pay-per-view or region-limited broadcast (`SLOT_RESTRICTIONS`), or a replay's rental, early access, device, trial, partner, external or terms rule (the other `REPLAY_*` phases) | "ABEMA restricts how this can be watched, and Tachiai can't play it." |
+
+- **No action.** None offers Retry, waits or starts automatic recovery, as
+  before: trying again gets the same answer.
+- **Unchanged.** A refused or failed request keeps its HTTP or network
+  message, a broadcast that hasn't started still waits for it, and a Premium
+  that lapsed during a continuous run still reads as a preparation timeout.
+- **Journal.** The failure journal names the new reasons (`ABEMA_NOT_FREE`,
+  `ABEMA_WINDOW_ENDED`, `ABEMA_REGION_REFUSED`, `ABEMA_RESTRICTED`).
+
+The page reports one phase per rule, so a reason covers everything that phase
+covers: `REPLAY_FREE` also refuses another program's answer and a download-only
+DRM status, and a region page refusal can also be ABEMA's sorry page or a
+page Tachiai can't read. Tachiai plays only replays ABEMA labels free, so a
+Premium account doesn't change a `REPLAY_FREE` refusal; it does open a
+broadcast's Premium catch-up on Android.
 
 ### Provider text translation — #643
 
@@ -2550,20 +2632,28 @@ Only the engine differs; see the
     Russian Cyrillic, and so on. Latin-script languages are not checked.
 - **On-device.** Provider text is translated on the device and is not sent to
   a translation service. Turning a provider's translation on allows a one-time model
-  download from the platform's engine, about 30 MB per source language.
+  download from the platform's engine, tens of MB per source language.
 - **Unavailable.** If the device language or a source language is unsupported,
   or a model cannot be downloaded, originals stay and the setting says
   translation is unavailable. A failed download is retried after 5 minutes.
 - **Cache.** Translations are cached in memory per process, at most 1,024
-  entries. A key is the source text with its language pair; no provider
-  identity or account data is kept with it. Nothing is cached on disk.
-- **No glossary.** There is no sumo or other domain glossary, as decided.
+  entries. A key is the text sent to the translator with its language pair
+  and whether the glossary applied, so a translation made without the
+  glossary is never reused for it; no provider identity or account data is
+  kept with it. Nothing is cached on disk.
+- **Glossary on sumo programmes.** The sumo glossary of text in the video
+  applies to provider text on sumo programmes too (user decision
+  2026-12-16, [#1771](https://github.com/altendky/tachiai/issues/1771),
+  revising #643's "no domain glossary for now"); other text has no
+  glossary. See [the glossary](#text-in-the-video--664) under text in the
+  video for its rules.
 
 Provider-free JVM tests cover the translator states (original first,
 replacement, unsure, unsupported and same-language text kept, cache hits,
 download failure and retry), Source language defaults, the script guard,
 Tachiai-made titles, the per-provider switch and the stored setting,
-including a record written with the former global switch.
+including a record written with the former global switch, and the glossary on
+sumo programmes with its separate cache key.
 The device record in #643 is still open: model download and translation on the
 phone and SHIELD, and the quality of representative ABEMA titles. The ML Kit
 usage terms raise a question for TV; see
@@ -2673,8 +2763,157 @@ tablet and TV have the same setting, control and display.
     below it, is translated like any other text. The rule follows the general
     reading-above-name convention and is not specific to sumo.
   - When the device language is Japanese, nothing is romanized.
-  - **Limitation:** a name with no printed reading is still translated, and may
-    be garbled. A name source such as provider metadata could come later.
+  - **Limitation:** a name with no printed reading and not in the glossary
+    below is still translated, and may be garbled.
+- **Glossary** ([#1752](https://github.com/altendky/tachiai/issues/1752)).
+  Held text passes through the shared core's glossary before it is
+  translated. Each entry is source text with an optional kana reading, an
+  optional official English form and a `standalone` option. Entries come in
+  batches, each with its own title-match words and boundary terms, so the
+  special cases are data rather than code (user request 2026-12-16,
+  [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7774647669));
+  the glossary knows nothing about sumo.
+  - Where an entry's source appears, longest first, its English form replaces
+    it, separated by a space from a letter or digit beside it. Text left with
+    no kana or kanji shows the forms instead of a translation; other text is
+    translated with the forms in place, so the translator keeps them. With
+    another offline translator, the #1751 spike got 21 of 22 rikishi names
+    right this way, against 3 unaided.
+  - A **standalone** entry matches only where it stands alone: as the whole
+    text, set off by white space or punctuation (including Japanese
+    punctuation such as 「」、・), or right after one of its batch's boundary
+    terms, and followed by white space, punctuation or the end. The
+    rikishi names' adapter makes every one-kanji shikona standalone (user
+    decision 2026-12-16, "Only when standalone",
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7774614915)),
+    and the sumo boundary terms are the ranks: 天 alone, 「天」, 前頭 天 and
+    前頭天 show Amane, while 天皇賜杯 and 天気 are unchanged. Longer names
+    match anywhere. A rank followed by a numbered position (東前頭三枚目天)
+    is not a boundary; such cards normally set the name apart.
+  - The English form is the official form as given: for rikishi the Japan
+    Sumo Association's romaji, without macrons (Onosato, Hoshoryu, Oho; user
+    decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770349250),
+    replacing the earlier choice of macrons). The reading romanized as above
+    is a check: without macrons it should equal the official form, ignoring
+    case, and an entry where it does not is reported to tests and tooling.
+    For 美ノ海 (ちゅらのうみ) the rule gives Churanōmi, but の + うみ is a word
+    boundary, not a long vowel, and the official Churanoumi is right. Only an
+    entry without an official form shows its romanized reading, with
+    macrons.
+  - A glossary entry comes before a printed reading and needs none. A name
+    not in the glossary keeps its printed reading's romaji, with macrons
+    (おうほう → Ōhō).
+  - When the device language is Japanese, the glossary is not applied.
+  - **Sumo programmes only** (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770203589)).
+    Each batch carries its own title-match words and applies to a feed only
+    when one of the stream's names contains one, ignoring case (full-width
+    Latin letters match as Latin). Android passes the saved stream title, a
+    chosen episode's title and the stream's and collection's identities (for
+    example a Twitch channel's login). The sumo glossary's words are 相撲 and
+    "sumo": 大相撲LIVE and the midnightsumo channel use it, while a news
+    channel is translated exactly as before, so 居場所 there is not touched.
+  - **Provider text** (user decision 2026-12-16,
+    [#1771](https://github.com/altendky/tachiai/issues/1771)). The same
+    batches, title-match words, `standalone` entries and boundary terms
+    apply to translated provider text (titles, channel names, tabs and
+    descriptions) before it is translated. A text uses a batch when the
+    text itself or one of its stream's names contains one of the batch's
+    words. Android passes these names: for a configured stream's title, its
+    episodes (the picker's **A:**/**B:** lines and Episodes rows) and its
+    Episodes tabs, the stream's saved title and identity; in Find streams, a
+    row's own identity and, inside a browsed parent, the parent's title and
+    identity, also for its group tabs; in the viewer's feed labels and a
+    waiting channel's scheduled program title, the same names as text in
+    the video, without the airing-programme lookup. So 大相撲LIVE
+    十一月場所（幕内） is sent to the translator as 大相撲LIVE 十一月
+    Basho（Makuuchi）, and a 幕内 tab of a sumo stream shows Makuuchi
+    without a translation.
+    Provider text follows its **Translate provider text** switch, and the
+    glossary changes only what is shown: search, matching, identities and
+    stored data keep the original.
+  - **A live ABEMA channel's airing programme** (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770976056)).
+    While Translate text in video runs on a live ABEMA channel whose names
+    alone don't choose the glossary, Android looks up the channel's schedule
+    (the same lookup and route as the waiting pane's scheduled program) and
+    the title of the programme airing now counts among the names, so a
+    sports channel airing 大相撲LIVE uses the glossary. The shared core
+    decides: the programme covering now (from its start until before its
+    end) counts, and the schedule is looked up again at its end, or with
+    none airing at the next listed start. The names stay as decided until
+    that answer. A failed lookup keeps the schedule already known (its next
+    programme may count once it begins), and with none known the names
+    alone decide until the stream is opened again; nothing is shown. When the
+    glossary turns on or off, held text keeps its recognized form and is
+    re-evaluated at the next sample, so chips switch between glossary forms
+    and translations without being dropped. Titles are not logged.
+  - The sumo terms, both batches' title-match words and the boundary terms
+    are data in `providers/jsa/sumo-glossary.json`, edited by hand and read
+    by the shared core, which checks it in its tests (each term's spelling
+    against its kana; Makuuchi and Stable are exempt, as explained there).
+    It has a `terms` batch (`words`, `boundaries`, `entries` of `source`,
+    `english` and an optional `standalone`) and a `names` batch (`words`
+    and `boundaries`) for the rikishi names.
+  - The glossary holds 37 fixed sumo terms, romanized rather than
+    translated (user decision 2026-12-15): 前頭 → Maegashira, 場所 → Basho,
+    千秋楽 → Senshuraku, 優勝 → Yusho and the divisions, ranks and words
+    around a tournament, including words with everyday meanings (初日, 中日,
+    部屋), as they apply only on sumo programmes. They follow the Japan Sumo
+    Association's English site (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7770366254)):
+    its spelling and capitalization where it uses the term (ranks and
+    divisions in its banzuke, Kimarite in its results, Shukun-sho in its
+    prizes, Oyakata in its members list; 部屋 → Stable, its English for the
+    word), and the same style otherwise: capitalized and without macrons.
+  - **Rikishi names.** The app ships a names-only copy of the Japan Sumo
+    Association's banzuke, all six divisions (user decisions 2026-12-15,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7754487868),
+    and 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7772852899)).
+    For each rikishi it keeps only the JSA's rikishi id, the shikona in kanji
+    (what is recognized), its kana reading (the check above) and the JSA's
+    official romaji (what is shown), per basho. Nothing else from the JSA's
+    pages is kept: no rank, stable, profile, record, photo or page markup,
+    and the entries are ordered by id rather than rank. The shared core
+    combines the two most recent basho, the newer one winning for a kanji
+    both have, so a replay of the previous basho still finds names that
+    changed or left; a sumo term wins over a name with the same kanji. The
+    JSA's site serves only the current banzuke, so the first copy holds one
+    basho (November 2026); the next refresh keeps it beside the new one.
+  - **Checking for a new list** (user decision 2026-12-16,
+    [#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7776082932)).
+    While the app runs, Android checks the JSA's English banzuke about once a
+    day, directly over the device's normal network rather than a provider
+    route. A check is due at once on the first start, a day after the last
+    completed one, and after one that did not complete in 1 h, doubled for
+    each further one up to a day; it starts when the viewer activity resumes
+    and stops before its next request when it pauses. A check makes the six
+    banzuke requests and then reads profile pages only for rikishi whose
+    kanji and reading no shipped or stored list has under the same id and
+    romaji (new or renamed rikishi), at most 120 per check. Requests are
+    made one at a time, at least 1.5 s apart, with a generic User-Agent,
+    no cookies or redirects, 10 s to connect, 15 s to read and at most 1 MiB
+    per answer. The answers go only to the core's parsers. The app stores the
+    resulting names-only lists in its no-backup storage (`jsa-names.json`,
+    the core's text): of the two most recent basho among the shipped and
+    stored lists, those the shipped copy does not have, so an app update that
+    ships a basho replaces the stored copy. Names read before a check stops
+    are kept, so the next check reads only what is still missing. A stored
+    list replaces the process's glossary at once; text in the video picks it
+    up at the next viewer tick, as for a programme change. A failed check
+    changes nothing visible: the shipped and stored lists stay in use. Debug
+    builds log one `NAMES_UPDATE` line per check under `TachiaiFrameText`
+    with its result, request count and duration only.
+  - The shipped copy is `providers/jsa/rikishi-names.json`, written by
+    `mise run jsa-names` (`tools/jsa-names`). The tool reads the current
+    English banzuke (six requests) and the Japanese profile page of each
+    rikishi whose kanji and reading are not already shipped under the same
+    id and romaji, one request at a time at least a second apart, with a
+    generic User-Agent. It caches only the parsed names, never the pages,
+    so a rerun fetches only what it lacks, and keeps the newest basho
+    already shipped as the previous one.
 - **On-device and transient.** Frames, recognized text and translations stay
   in memory; Tachiai never saves, logs or sends them off the device. ML Kit's
   on-device translator may write recognized text and its translation to the
@@ -2690,8 +2929,9 @@ tablet and TV have the same setting, control and display.
 Provider-free JVM tests cover stability and hold, box mapping and chip
 placement within the overlay insets, enablement (provider default, temporary
 override, unavailable frames, inset skipped), the unchanged-frame check,
-romanization, the reading-above-name pairing, the stored setting, and that
-logs carry only numbers.
+romanization, the reading-above-name pairing, the glossary, the names list
+check's requests and stored lists, the stored setting, and that logs carry only
+numbers.
 
 On 2026-11-25 the coordinator measured a SHIELD Android TV (Android 11)
 playing an ABEMA sumo day-15 replay as a single feed:

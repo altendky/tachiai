@@ -1,0 +1,21 @@
+{
+  "function": "abema_start_request_note",
+  "description": "How one of an ABEMA start's own HTTP requests got its connection, as the iPhone's Debug build notes it (#1749): REQUEST, its step's closed name, the name lookup's, connection's and TLS handshake's milliseconds when measured, and whether the connection was reused. A negative time is written 0. Never an address, host, token or value.",
+  "cases": [
+    {
+      "name": "a new connection",
+      "input": {"step": "manifest", "timing": {"dnsMs": 3, "connectMs": 412, "tlsMs": 388, "reused": false}},
+      "expected": "REQUEST MANIFEST dns_ms=3 connect_ms=412 tls_ms=388 reused=0"
+    },
+    {
+      "name": "a reused connection measures none",
+      "input": {"step": "bundles", "timing": {"dnsMs": null, "connectMs": null, "tlsMs": null, "reused": true}},
+      "expected": "REQUEST BUNDLES reused=1"
+    },
+    {
+      "name": "what was not measured is left out",
+      "input": {"step": "manifest", "timing": {"dnsMs": null, "connectMs": 412, "tlsMs": -1, "reused": false}},
+      "expected": "REQUEST MANIFEST connect_ms=412 tls_ms=0 reused=0"
+    }
+  ]
+}

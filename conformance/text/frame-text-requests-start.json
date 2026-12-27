@@ -1,0 +1,15 @@
+{
+  "function": "frame_text_requests_start",
+  "description": "Nothing held or asked.",
+  "cases": [
+    {
+      "name": "start",
+      "input": {},
+      "expected": {
+        "held": [],
+        "originals": [],
+        "pending": []
+      }
+    }
+  ]
+}

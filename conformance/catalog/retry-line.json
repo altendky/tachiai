@@ -7,7 +7,8 @@
       "input": {
         "streamsUnreadable": true,
         "failure": "notFound",
-        "capabilitiesKnown": true
+        "capabilitiesKnown": true,
+        "noRoute": false
       },
       "expected": {
         "kind": "retry"
@@ -18,7 +19,8 @@
       "input": {
         "streamsUnreadable": false,
         "failure": null,
-        "capabilitiesKnown": true
+        "capabilitiesKnown": true,
+        "noRoute": false
       },
       "expected": null
     },
@@ -27,7 +29,8 @@
       "input": {
         "streamsUnreadable": false,
         "failure": "temporary",
-        "capabilitiesKnown": true
+        "capabilitiesKnown": true,
+        "noRoute": false
       },
       "expected": {
         "kind": "retryCatalog"
@@ -38,7 +41,8 @@
       "input": {
         "streamsUnreadable": false,
         "failure": "rateLimited",
-        "capabilitiesKnown": true
+        "capabilitiesKnown": true,
+        "noRoute": false
       },
       "expected": {
         "kind": "retryCatalog"
@@ -49,7 +53,8 @@
       "input": {
         "streamsUnreadable": false,
         "failure": "accessRequired",
-        "capabilitiesKnown": true
+        "capabilitiesKnown": true,
+        "noRoute": false
       },
       "expected": {
         "kind": "retryCatalog"
@@ -60,7 +65,8 @@
       "input": {
         "streamsUnreadable": false,
         "failure": "invalidInput",
-        "capabilitiesKnown": false
+        "capabilitiesKnown": false,
+        "noRoute": false
       },
       "expected": {
         "kind": "retryCatalog"
@@ -71,7 +77,8 @@
       "input": {
         "streamsUnreadable": false,
         "failure": "invalidInput",
-        "capabilitiesKnown": true
+        "capabilitiesKnown": true,
+        "noRoute": false
       },
       "expected": null
     },
@@ -80,7 +87,8 @@
       "input": {
         "streamsUnreadable": false,
         "failure": "notFound",
-        "capabilitiesKnown": false
+        "capabilitiesKnown": false,
+        "noRoute": false
       },
       "expected": null
     },
@@ -89,7 +97,40 @@
       "input": {
         "streamsUnreadable": false,
         "failure": "unsupported",
-        "capabilitiesKnown": true
+        "capabilitiesKnown": true,
+        "noRoute": false
+      },
+      "expected": null
+    },
+    {
+      "name": "not verified",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "notVerified",
+        "capabilitiesKnown": true,
+        "noRoute": false
+      },
+      "expected": null
+    },
+    {
+      "name": "not verified while no route works",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": "notVerified",
+        "capabilitiesKnown": true,
+        "noRoute": true
+      },
+      "expected": {
+        "kind": "retryCatalog"
+      }
+    },
+    {
+      "name": "no failure while no route works",
+      "input": {
+        "streamsUnreadable": false,
+        "failure": null,
+        "capabilitiesKnown": true,
+        "noRoute": true
       },
       "expected": null
     }

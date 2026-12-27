@@ -21,22 +21,35 @@ struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
         if Viewing.testAccounts != nil || Viewing.test != nil {
-            return .test(helper: .bundled, pages: AbemaWebPages())
+            return withAbemaSignIn(.test(helper: .bundled, pages: abemaPages()))
         }
         #endif
         let pages = ProviderPages(
             records: records, routes: routes,
             abema: AbemaParts(
-                helper: .bundled, pages: AbemaWebPages(), connection: AbemaConnection(),
+                helper: .bundled, pages: abemaPages(), connection: AbemaConnection(),
                 directory: .cachesDirectory.appending(path: "abema")),
             background: .phone)
         if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
-        return pages
+        return withAbemaSignIn(pages)
     }()
-    private static let records = RecordStore(
-        directory: .applicationSupportDirectory.appending(path: "records"), keys: KeychainRecordKeys())
+    /// ABEMA's sign-in needs iOS 18.4 for its extension; before that it is
+    /// not offered (#1777).
+    private static func withAbemaSignIn(_ pages: ProviderPages) -> ProviderPages {
+        if #available(iOS 18.4, *) {
+            pages.abemaSignIn = true
+            pages.abemaRenewals.pages = { AbemaRenewalPage.open($0) }
+        }
+        pages.clearAbemaSignIn = { await AbemaSignInBrowser.clear($0) }
+        return pages
+    }
+    /// In the App Group, which the records are moved to first (#1841).
+    private static let records: RecordStore = {
+        let location = RecordLocation.app()
+        return RecordStore(directory: location.directory, keys: location.keys)
+    }()
     private static let engines = RouteEngineOwner(bridge: NativeRoutes())
-    private static let routes = ProviderRoutes(records: records, owner: engines)
+    private static let routes = ProviderRoutes(records: records, owner: engines, failures: Failures(Viewing.journals))
 
     @Environment(\.scenePhase) private var scenePhase
     /// The app is on screen, and the accounts know it.
@@ -48,6 +61,8 @@ struct StreamsScreen: View {
     @State private var viewer: ViewerModel?
     /// Tries the providers' routes before the viewer opens.
     @State private var checking: Task<Void, Never>?
+    /// The series whose episodes are in the streams' place.
+    @State private var browsing: PickerState.Stream?
     /// What playback returned with, or what that is doing.
     @State private var returned: String?
 
@@ -63,7 +78,8 @@ struct StreamsScreen: View {
         .environment(\.inForeground, foreground)
         // The accounts first: a request made while the app is away is refused.
         .task(id: scenePhase == .background) {
-            let here = scenePhase != .background
+            // Nothing starts again in an app that is about to end.
+            let here = scenePhase != .background && !recovery.restarting
             if here {
                 let accounts = Self.providers.accounts
                 await Self.engines.closeAll { await accounts.refreshed() }
@@ -71,8 +87,15 @@ struct StreamsScreen: View {
                 guard !Task.isCancelled else { return }
             }
             await Self.providers.accounts.setForeground(here)
+            Self.providers.abemaRenewals.setForeground(here)
             if !here { await Self.engines.closeIdle() }
             if !Task.isCancelled { foreground = here }
+        }
+        // The JSA names list is checked about once a day while the app is in
+        // the foreground (#1796), as Android checks it while resumed. A
+        // passing overlay (Control Center, a call's banner) does not stop it.
+        .onChange(of: scenePhase == .background, initial: true) { _, away in
+            if away { JsaNamesUpdates.app.pause() } else { JsaNamesUpdates.app.resume() }
         }
         // Read again each time it is returned to, as Android does.
         .task(id: front) {
@@ -81,7 +104,10 @@ struct StreamsScreen: View {
         }
         // A route's configuration, opened or shared in another app.
         .onOpenURL { if $0.isFileURL { importRoute($0) } }
-        .task { await Self.providers.routes.launched() }
+        .task {
+            await Self.providers.routes.launched()
+            await Self.providers.startAbemaRenewals()
+        }
         .onChange(of: pages.contains(.routes)) { _, open in if open { routes.opened() } else { routes.closed() } }
         // An import's preview is in front until Back discards it.
         .onChange(of: routes.draft?.id) { before, draft in
@@ -94,7 +120,10 @@ struct StreamsScreen: View {
             }
         }
         #if DEBUG
-        .onAppear { if let viewing = Viewing.test { watch(viewing) } }
+        .onAppear {
+            if let viewing = Viewing.test { watch(viewing) }
+            if UserDefaults.standard.bool(forKey: "test-recovery") { recovery.fail() }
+        }
         #endif
     }
 
@@ -107,8 +136,16 @@ struct StreamsScreen: View {
         checking = Task {
             let ready = await routes.prepare { returned = $0 }
             guard !Task.isCancelled else { return routes.stop() }
+            // Each ABEMA account is ready first, renewed if it expired.
+            let refused = ready ? await Self.providers.abemaRenewals.viewer(routes.abemaInstances) { returned = $0 } : nil
+            guard !Task.isCancelled else { return routes.stop() }
             checking = nil
-            if ready { open(viewing) }
+            if let refused {
+                routes.stop()
+                returned = refused
+            } else if ready {
+                open(viewing)
+            }
         }
     }
 
@@ -124,7 +161,10 @@ struct StreamsScreen: View {
 
     private func open(_ viewing: Viewing) {
         returned = nil
-        viewer = viewing.viewer(memory: Self.providers.records) { line in
+        browsing = nil
+        viewer = viewing.viewer(
+            memory: Self.providers.records, recovery: Self.providers.picker.recovery, translation: Self.providers.translation
+        ) { line in
             returned = line
             viewer = nil
         }
@@ -203,26 +243,79 @@ struct StreamsScreen: View {
 
     private var streams: some View {
         let picker = Self.providers.picker.state
-        return VStack(alignment: .leading, spacing: 8) {
+        return Group {
+            // With Recovery options the whole screen scrolls, as on Android.
+            if picker.recoveryOptions { ScrollView { content(picker) } } else { content(picker) }
+        }
+        .screen()
+        .alert(
+            pickerText(line: .recoveryRequired).render(),
+            isPresented: Binding(get: { front && recovery.asking }, set: { _ in })
+        ) {
+            Button(pickerText(line: .ignore).render(), role: .cancel) { recovery.ignore() }
+            Button(settingsText(line: .restart).render()) { restart() }
+        } message: {
+            Text(recovery.explanation)
+        }
+        .navigationTitle(pickerText(line: .tachiai).render())
+        // The screen's own heading row takes the bar's place.
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var recovery: PlaybackRecovery { Self.providers.picker.recovery }
+
+    /// Ends the app, which iOS does not let start itself again (UX-037). What
+    /// did not stop ends with it.
+    private func restart() {
+        guard recovery.restart() else { return }
+        Task {
+            await Self.providers.finish()
+            await Self.engines.closeAll(within: .seconds(1))
+            Viewing.journals.flushBeforeEnd()
+            // An ordinary end, which iOS does not record as a crash.
+            exit(0)
+        }
+    }
+
+    private func content(_ picker: PickerState) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             heading
             actions(picker)
             ForEach(picker.messages(playback: returned), id: \.self) { Text($0) }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(picker.providers) { provider in
-                        ProviderStreams(provider: provider) { stream, side, checked in
-                            Self.providers.picker.assign(stream, to: side, checked: checked)
-                        }
+            if let blocked = picker.blocked {
+                if picker.recoveryOptions {
+                    HStack(spacing: 8) {
+                        Text(blocked)
+                            .font(.caption)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ActionButton(title: pickerText(line: .recoveryOptions).render()) { recovery.ask() }
                     }
+                } else {
+                    Text(blocked)
                 }
+            }
+            if let browsing, let episodes = Self.providers.picker.episodes(of: browsing) {
+                EpisodesPage(
+                    picker: Self.providers.picker, stream: browsing, episodes: episodes, scrolls: !picker.recoveryOptions
+                ) { self.browsing = nil }
+            } else if picker.recoveryOptions {
+                streams(of: picker)
+            } else {
+                ScrollView { streams(of: picker) }
             }
             ForEach(picker.status, id: \.self) { Text($0) }
         }
         .padding(16)
-        .screen()
-        .navigationTitle(pickerText(line: .tachiai).render())
-        // The screen's own heading row takes the bar's place.
-        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func streams(of picker: PickerState) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(picker.providers) { provider in
+                ProviderStreams(provider: provider, browse: { browsing = $0 }) { stream, side, checked in
+                    Self.providers.picker.assign(stream, to: side, checked: checked)
+                }
+            }
+        }
     }
 
     private var heading: some View {
@@ -265,6 +358,7 @@ struct StreamsScreen: View {
 /// that says there are none.
 private struct ProviderStreams: View {
     let provider: PickerState.Provider
+    let browse: (PickerState.Stream) -> Void
     let assign: (PickerState.Stream, FeedSide, Bool) -> Void
 
     var body: some View {
@@ -305,26 +399,52 @@ private struct ProviderStreams: View {
                     .padding(.leading, 24)
             }
             ForEach(provider.streams) { stream in
-                StreamRow(stream: stream) { assign(stream, $0, $1) }
+                StreamRow(stream: stream, browse: { browse(stream) }) { assign(stream, $0, $1) }
             }
         }
     }
 }
 
-/// A configured stream with a checkbox for each feed.
+/// A configured stream with a checkbox for each feed, and its episodes when it
+/// is a series.
 private struct StreamRow: View {
     let stream: PickerState.Stream
+    let browse: () -> Void
     let assign: (FeedSide, Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
+        PickerRow(feeds: stream.feeds, assign: assign) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(stream.title)
                     .font(.headline)
-                ForEach(stream.lines, id: \.self) { Text($0).font(.caption) }
+                ForEach(stream.lines, id: \.self) {
+                    Text($0)
+                        .font(.caption)
+                        .lineLimit(stream.episodes ? 1 : nil)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(stream.feeds) { feed in
+            if stream.episodes {
+                Button(pickerText(line: .episodes).render(), action: browse)
+                    .foregroundStyle(Palette.primary)
+                    .frame(minHeight: 48)
+                    .padding(.horizontal, 8)
+            }
+        }
+        .padding(.leading, 24)
+    }
+}
+
+/// What can be chosen, with a checkbox for each feed.
+struct PickerRow<Content: View>: View {
+    let feeds: [PickerState.Feed]
+    let assign: (FeedSide, Bool) -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            content
+            ForEach(feeds) { feed in
                 Button {
                     assign(feed.side, !feed.selected)
                 } label: {
@@ -340,6 +460,5 @@ private struct StreamRow: View {
         .padding(.leading, 12)
         .padding(.vertical, 4)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
-        .padding(.leading, 24)
     }
 }

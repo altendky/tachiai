@@ -1,0 +1,194 @@
+{
+  "function": "glossary_merge",
+  "description": "Two lists combined, as the two most recent lists are used together (#1752): every entry of the newer list, then the older list's entries for sources the newer one does not have. Where both have a source (matched without surrounding white space), the newer entry wins whole; within a list, its first entry for a source does. Entries are kept as given.",
+  "cases": [
+    {
+      "name": "both empty",
+      "input": {
+        "newer": [],
+        "older": []
+      },
+      "expected": []
+    },
+    {
+      "name": "names that left stay from the older list",
+      "input": {
+        "newer": [
+          {
+            "source": "大の里",
+            "reading": "おおのさと",
+            "english": "Onosato",
+            "standalone": false
+          }
+        ],
+        "older": [
+          {
+            "source": "豊昇龍",
+            "reading": "ほうしょうりゅう",
+            "english": "Hoshoryu",
+            "standalone": false
+          },
+          {
+            "source": "大の里",
+            "reading": "おおのさと",
+            "english": "Onosato",
+            "standalone": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "大の里",
+          "reading": "おおのさと",
+          "english": "Onosato",
+          "standalone": false
+        },
+        {
+          "source": "豊昇龍",
+          "reading": "ほうしょうりゅう",
+          "english": "Hoshoryu",
+          "standalone": false
+        }
+      ]
+    },
+    {
+      "name": "the newer reading wins",
+      "input": {
+        "newer": [
+          {
+            "source": "甲山",
+            "reading": "こうやま",
+            "english": null,
+            "standalone": false
+          }
+        ],
+        "older": [
+          {
+            "source": "甲山",
+            "reading": "かぶとやま",
+            "english": null,
+            "standalone": false
+          },
+          {
+            "source": "王鵬",
+            "reading": "おうほう",
+            "english": "Oho",
+            "standalone": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "甲山",
+          "reading": "こうやま",
+          "english": null,
+          "standalone": false
+        },
+        {
+          "source": "王鵬",
+          "reading": "おうほう",
+          "english": "Oho",
+          "standalone": false
+        }
+      ]
+    },
+    {
+      "name": "sources match without surrounding white space and keep their own spelling",
+      "input": {
+        "newer": [
+          {
+            "source": "甲山 ",
+            "reading": null,
+            "english": "Koyama",
+            "standalone": false
+          }
+        ],
+        "older": [
+          {
+            "source": " 甲山",
+            "reading": null,
+            "english": "Kabutoyama",
+            "standalone": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "甲山 ",
+          "reading": null,
+          "english": "Koyama",
+          "standalone": false
+        }
+      ]
+    },
+    {
+      "name": "the first entry within a list wins",
+      "input": {
+        "newer": [
+          {
+            "source": "甲山",
+            "reading": null,
+            "english": "A",
+            "standalone": false
+          },
+          {
+            "source": "甲山",
+            "reading": null,
+            "english": "B",
+            "standalone": false
+          }
+        ],
+        "older": [
+          {
+            "source": "甲山",
+            "reading": null,
+            "english": "C",
+            "standalone": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "甲山",
+          "reading": null,
+          "english": "A",
+          "standalone": false
+        }
+      ]
+    },
+    {
+      "name": "only an older list",
+      "input": {
+        "newer": [],
+        "older": [
+          {
+            "source": "王鵬",
+            "reading": "おうほう",
+            "english": "Oho",
+            "standalone": false
+          },
+          {
+            "source": "欧勝馬",
+            "reading": "おうしょうま",
+            "english": "Oshoma",
+            "standalone": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "source": "王鵬",
+          "reading": "おうほう",
+          "english": "Oho",
+          "standalone": false
+        },
+        {
+          "source": "欧勝馬",
+          "reading": "おうしょうま",
+          "english": "Oshoma",
+          "standalone": false
+        }
+      ]
+    }
+  ]
+}

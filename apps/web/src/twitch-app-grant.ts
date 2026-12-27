@@ -17,7 +17,8 @@ export const accountRecord = (value: unknown, keys: string[]): value is Record<s
   Object.values(Object.getOwnPropertyDescriptors(value)).every(property => 'value' in property);
 const storageError = () => Error('Twitch account storage unavailable');
 // A saved record, or a former one, that the model cannot read: kept on reads
-// (#991 Q9), and replaced only by Connect or Forget.
+// (#991 Q9), and replaced only by Connect or Forget. The desktop app deletes a
+// former one the model refuses instead (#1858).
 export class TwitchAppRecordUnreadable extends Error { constructor() { super('Twitch account record unreadable'); } }
 
 // The largest document, the model's (document_byte_limits).
@@ -54,7 +55,8 @@ export function checkedTwitchAppDocument(model: TachiaiModel, document: unknown,
   return document;
 }
 // A record the former web store wrote ({schema: 1, instanceId, revision,
-// grant}), migrated by the model; a record it refuses throws and is kept.
+// grant}), migrated by the model; a record it refuses throws and is kept
+// (#991 Q9), or on desktop deleted (#1858).
 export function migratedTwitchAppDocument(model: TachiaiModel, former: unknown, instanceId: string): string {
   if (!validTwitchAppInstance(model, instanceId)) throw storageError();
   let encoded: Uint8Array;

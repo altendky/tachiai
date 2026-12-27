@@ -101,10 +101,11 @@ const FOREIGN = -1;
 
 // One viewer's intended correction relative to its first prepared pair, as
 // Android's PairOffsetSession: the rules are the shared core's (#991), and
-// pair tokens and commands cross as ids, and its reasons are the core's
-// messages. The owner serializes calls; a save request contains an already
-// settled preference. The browser has no timeline evidence and settles each
-// command itself, so its settlements are the session's only revisions.
+// pair tokens and commands cross as ids, and the host's own reasons as
+// handles to their text. The owner serializes calls; a save request contains
+// an already settled preference. The browser has no timeline evidence and
+// settles each command itself, so its settlements are the session's only
+// revisions.
 export class PairOffsetSession {
   private state_: SessionState;
   private token: object | undefined;
@@ -113,6 +114,8 @@ export class PairOffsetSession {
   private command: PairOffsetCommand | undefined;
   private commandInstance = FOREIGN;
   private revision = 0;
+  private readonly hostReasons = new Map<number, string>();
+  private nextReason = 0;
 
   constructor(private readonly core: SessionCore, initial: PairOffsetPreference | undefined) {
     this.state_ = core.pairOffsetSessionStart(initial ? corePreference(initial) : null);
@@ -131,6 +134,11 @@ export class PairOffsetSession {
       message: view.message === null ? undefined : this.messageText(view.message), enabledApplied: view.enabledApplied };
   }
   bound(token: object): boolean { return this.token === token; }
+  // A host reason's own text, for the Timing readback.
+  get hostReasonText(): string {
+    const message = this.state_.message;
+    return message?.kind === 'hostReason' ? this.hostReasons.get(message.id) ?? '' : '';
+  }
 
   private idOf(token: object): number { return this.token === token ? this.pairId : FOREIGN; }
   private instanceOf(value: PairOffsetCommand): number { return value === this.command ? this.commandInstance : FOREIGN; }
@@ -138,6 +146,8 @@ export class PairOffsetSession {
     const update = this.core.pairOffsetSessionApply(this.state_, [event]);
     this.state_ = update.state;
     if (this.state_.pair === null) { this.token = undefined; this.pairId = FOREIGN; }
+    const message = this.state_.message, current = message?.kind === 'hostReason' ? message.id : undefined;
+    for (const id of [...this.hostReasons.keys()]) if (id !== current) this.hostReasons.delete(id);
     return update.outcomes[0];
   }
   private planned(token: object, event: PairOffsetSessionEvent): PairOffsetCommand | undefined {
@@ -148,10 +158,16 @@ export class PairOffsetSession {
     return this.command = { id: planned.id, origin: planned.origin.toUpperCase() as Origin, token, deltaMs: planned.deltaMs,
       targetEnabled: planned.targetEnabled, targetOffsetMs: planned.targetOffsetMs, fallbackOffsetMs: planned.fallbackOffsetMs };
   }
-  // The core's English; the web has no host reasons of its own.
+  // The host's own text, kept here under a handle the core shows.
+  private hostReason(text: string): PairOffsetMessage {
+    const id = ++this.nextReason;
+    this.hostReasons.set(id, text);
+    return { kind: 'hostReason', id };
+  }
+  // The core's English, or a host reason's own text.
   private messageText(message: PairOffsetMessage): string {
     const text = this.core.pairOffsetMessageText(message);
-    return text ? renderText(text) : '';
+    return text ? renderText(text) : message.kind === 'hostReason' ? this.hostReasons.get(message.id) ?? '' : '';
   }
 
   // The first binding's applied offset is zero, or a resumed pair's
@@ -217,6 +233,39 @@ export class PairOffsetSession {
   }
 
   saveCompleted(id: number, success: boolean): void { this.apply({ kind: 'saveCompleted', id, success }); }
+
+  // #618: a command that builds a delay was accepted as it began building,
+  // as Android's dispatched REQUESTED; it settles once the build is applied.
+  buildStarted(value: PairOffsetCommand): void {
+    const instance = this.instanceOf(value);
+    if (this.core.pairOffsetSessionIsCurrent(this.state_, instance))
+      this.apply({ kind: 'dispatched', instance, outcome: 'requested', movementUncertain: false });
+  }
+  // #618: the build was applied: the pair's next timing settlement, with the
+  // build's movement, which a Timing step during the build may have changed.
+  buildCompleted(token: object, settlementDeltaMs: number): void {
+    const command = this.state_.command;
+    if (!command || this.idOf(token) === FOREIGN) return;
+    this.revision = command.beforeSettlementRevision + 1;
+    this.apply({ kind: 'observe', pair: this.pairId, settlementRevision: this.revision, settlementDeltaMs, busy: false });
+  }
+  // #618: a building delay ended before it was applied. A restored feed is
+  // back in its previous relationship, so the applied offset is unchanged;
+  // otherwise its baseline is unknown. `reason` is the build's own status
+  // line, shown as the host's text.
+  delayBuildEnded(token: object, restored: boolean, reason: string): void {
+    this.apply({ kind: 'delayBuildEnded', pair: this.idOf(token), restored, reason: this.hostReason(reason) });
+  }
+  // #618: a saved-offset restore that has to build delay can't while a feed
+  // is still paused at startup. It is not attempted yet: it is planned again
+  // once both feeds play.
+  deferRestore(value: PairOffsetCommand): void { this.apply({ kind: 'deferRestore', instance: this.instanceOf(value) }); }
+  // #618: a Timing step while a delay builds adjusts the build, so the
+  // pending command requests that much more or less.
+  adjustPending(token: object, extraDeltaMs: number): boolean {
+    const outcome = this.apply({ kind: 'adjustPending', pair: this.idOf(token), extraDeltaMs });
+    return outcome.kind === 'adjusted' && outcome.accepted;
+  }
 }
 
 // Session-only retry fallback (Android's PairOffsetRetryEstimate): the last
@@ -371,11 +420,11 @@ export class PairOffsetRun {
   // the incident's restore no longer applies.
   burstsCancelled(): void { this.apply({ kind: 'burstsCancelled' }); }
   // A feed failed: the incident's restore is captured once, then the pair's
-  // applied offset is unknown. The web has no building delay.
-  feedFailed(): void {
+  // applied offset is unknown. `buildingDelay`: the pair builds a delay (#618).
+  feedFailed(buildingDelay = false): void {
     const state = this.session?.state;
     this.apply({ kind: 'feedFailed', enabled: state?.preference?.enabled === true, enabledApplied: state?.enabledApplied === true,
-      buildingDelay: false });
+      buildingDelay: buildingDelay && state?.busy === true });
     this.apply({ kind: 'baselineLost' });
   }
   toggleRequested(enabled: boolean): void { this.applyIntent([{ kind: 'offsetToggleRequested', enabled }]); }
@@ -414,6 +463,16 @@ export class PairOffsetRun {
   // Play resumed a feed alone at its oldest recorded point (#618): the pair
   // no longer holds its applied offset, as on Android.
   resumedFromOldest(): void { this.apply({ kind: 'resumedFromOldest' }); }
+  // A pair offset command was dispatched; `deferred`: a startup restore that
+  // has to build delay waits until both feeds play (#618).
+  dispatched(deferred: boolean): void { this.apply({ kind: 'dispatched', deferred }); }
+  get restoreAwaitsPlay(): boolean { return this.state.restoreAwaitsPlay; }
+  // A building delay's command (#618), for the bound pair.
+  buildStarted(command: PairOffsetCommand): void { this.session?.buildStarted(command); }
+  buildCompleted(settlementDeltaMs: number): void { if (this.token) this.session?.buildCompleted(this.token, settlementDeltaMs); }
+  delayBuildEnded(restored: boolean, reason: string): void { if (this.token) this.session?.delayBuildEnded(this.token, restored, reason); }
+  deferRestore(command: PairOffsetCommand): void { this.session?.deferRestore(command); }
+  adjustPending(extraDeltaMs: number): boolean { return !!this.token && this.session?.adjustPending(this.token, extraDeltaMs) === true; }
   // Back to live, Live returning each feed to its own live point, or Start
   // over moving only a replay (#660, 2026-12-02): the pair no longer holds its
   // applied offset, and nothing restores the saved one in this viewer session.
@@ -441,7 +500,9 @@ export class PairOffsetRun {
   // continuity is never verified.
   readback(bound: boolean): PairOffsetReadback {
     const session = this.loading ? undefined : this.session;
-    return this.core.pairOffsetRunReadback(this.state, session?.view ?? null, this.token !== undefined, bound, null);
+    const readback: PairOffsetReadback = this.core.pairOffsetRunReadback(this.state, session?.view ?? null, this.token !== undefined, bound, null);
+    const hostText = session?.hostReasonText;
+    return hostText ? { ...readback, hostText } : readback;
   }
 }
 

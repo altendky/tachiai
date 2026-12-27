@@ -148,6 +148,15 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertEqual(titles(), ["Day 1"])
         let key = streams.entries(streams.shown)[0].entry.key
         XCTAssertEqual(key, CatalogResourceKey(provider: "abema", kind: "slot", identity: "sumo/s1", intent: "BROADCAST"))
+        // The row shows when the broadcast airs (#1754).
+        let times = CatalogBroadcastTimes(startEpochMs: 1_765_152_000_000, endEpochMs: 1_765_159_200_000)
+        XCTAssertEqual(streams.entries(streams.shown)[0].entry.broadcastTimes, times)
+        let details = catalogEntryDetailsText(
+            details: CatalogEntryDetails(
+                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7200,
+                broadcastTimes: times, nowEpochMs: streams.nowWallMs())
+        ).render()
+        XCTAssertEqual(streams.result(streams.entries(streams.shown)[0]).details, details)
         let (opened, ended) = (await abema.opened, await abema.ended)
         XCTAssertEqual(opened.count, 1)
         XCTAssertEqual(ended, 1)
@@ -162,6 +171,46 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertTrue(contents.policy.contains(abemaRequestUrl(request: .timetable)!))
         XCTAssertTrue(contents.policy.contains("script-src 'none'"), "the page loads no script")
         XCTAssertFalse("\(contents)".contains(nonce))
+    }
+
+    /// A channel's programs show their times against the device's clock
+    /// (#1754): the one on air now is marked, and today's show no weekday.
+    /// ABEMA's timetable starts seven Tokyo days back, so the same hour a
+    /// week ago is listed too, unmarked and with its weekday and date.
+    func testAChannelsProgramsShowTheirTimesAgainstTheClock() async {
+        // ABEMA's times are epoch seconds; the fake clock's wall time is
+        // 1,800,000,000,000 ms.
+        let now: Int64 = 1_800_000_000
+        let week = now - 7 * 86_400
+        await abema.set(
+            .timetable,
+            #"{"slots":[{"id":"s0","channelId":"sumo","title":"A week ago","startAt":\#(week - 1800),"endAt":\#(week + 1800)},"#
+                + #"{"id":"s1","channelId":"sumo","title":"On now","startAt":\#(now - 1800),"endAt":\#(now + 1800)},"#
+                + #"{"id":"s2","channelId":"sumo","title":"Next","startAt":\#(now + 1800),"endAt":\#(now + 3600)}],"#
+                + #""channels":[{"id":"sumo"}],"availableDates":[]}"#)
+        await page.enter()
+        await settle()
+        await browse("Sumo")
+        let rows = streams.entries(streams.shown).map { streams.result($0).details }
+        func expected(_ start: Int64, _ end: Int64) -> String {
+            catalogEntryDetailsText(
+                details: CatalogEntryDetails(
+                    intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil,
+                    durationSeconds: end - start,
+                    broadcastTimes: CatalogBroadcastTimes(startEpochMs: start * 1000, endEpochMs: end * 1000),
+                    nowEpochMs: now * 1000)
+            ).render()
+        }
+        XCTAssertEqual(
+            rows, [expected(week - 1800, week + 1800), expected(now - 1800, now + 1800), expected(now + 1800, now + 3600)])
+        let formats = LocalTextFormats()
+        XCTAssertFalse(rows[0].contains("Scheduled now"), rows[0])
+        let weekStart = (week - 1800) * 1000
+        XCTAssertTrue(
+            rows[0].contains(" · \(formats.weekday(weekStart)) \(formats.date(weekStart)) \(formats.time(weekStart))–"), rows[0])
+        XCTAssertTrue(rows[1].contains(" · Scheduled now · "), rows[1])
+        XCTAssertFalse(rows[2].contains("Scheduled now"), rows[2])
+        XCTAssertTrue(rows[2].contains(" · \(formats.time((now + 1800) * 1000))–"), rows[2])
     }
 
     func testAChannelsProgramsAreItsOwn() async {
@@ -277,9 +326,9 @@ final class AbemaListingsTests: XCTestCase {
         await settle()
         streams.search("sumo")
         await settle()
-        guard streams.canAddLink else { return }
         await add("https://abema.tv/channels/sumo/slots/S1")
-        streams.refresh(streams.rows![0].id)
+        guard let added = streams.rows?.first else { return }
+        streams.refresh(added.id)
         await settle()
     }
 
@@ -338,13 +387,82 @@ final class AbemaListingsTests: XCTestCase {
         await page.enter()
         await settle()
         XCTAssertEqual(page.connectionStatus, "All configured routes failed")
-        XCTAssertEqual(streams.shown.failure?.failure, .accessRequired)
-        streams.retry()
-        await settle()
+        XCTAssertEqual(streams.shown.failure?.failure, .notVerified)
         streams.select(tab: "schedule")
         await settle()
         let paths = await abema.paths
         XCTAssertEqual(paths.map { $0.route != nil }, [true, false])
+    }
+
+    func testRetryLooksForARouteAgain() async throws {
+        try await choose(saveRoute(), then: [.system])
+        await abema.fail(.all)
+        await page.enter()
+        await settle()
+        let notice = streams.notice
+        XCTAssertEqual(streams.retryLabel, settingsText(line: .retryCatalog).render())
+        XCTAssertTrue(streams.canRetry)
+        // Both look in the same search.
+        streams.retry()
+        streams.retry()
+        XCTAssertTrue(streams.loading)
+        XCTAssertNil(streams.notice)
+        await settle()
+        XCTAssertEqual(streams.notice, notice)
+        XCTAssertEqual(page.connectionStatus, "All configured routes failed")
+        var paths = await abema.paths
+        XCTAssertEqual(paths.map { $0.route != nil }, [true, false, true, false])
+
+        await abema.fail(.saved)
+        let before = streams
+        streams.retry()
+        await settle()
+        XCTAssertTrue(streams === before)
+        XCTAssertEqual(page.connectionStatus, "Using System network")
+        XCTAssertEqual(titles(), ["ABEMA NEWS", "Sumo"])
+        XCTAssertNil(streams.retryLabel)
+        paths = await abema.paths
+        XCTAssertEqual(paths.count, 6)
+        await abema.set(.timetable, #"{}"#)
+        streams.select(tab: "schedule")
+        await settle()
+        let last = await abema.paths.last
+        XCTAssertNil(last?.route)
+    }
+
+    func testAnotherListOrClosingThePageStopsTheSearchForARoute() async throws {
+        await abema.fail(.all)
+        await page.enter()
+        await settle()
+        let status = page.connectionStatus
+        await abema.fail(nil)
+        await abema.hold(channels: true)
+        streams.retry()
+        await eventually { await self.abema.publicRequests.count == 2 }
+        XCTAssertFalse(page.accountRead)
+        streams.select(tab: "schedule")
+        await settle()
+        await eventually { self.page.accountRead }
+        XCTAssertEqual(page.connectionStatus, status)
+        XCTAssertEqual(streams.shown.failure?.failure, .notVerified)
+
+        streams.retry()
+        await eventually { await self.abema.publicRequests.count == 3 }
+        page.closed()
+        await abema.hold(channels: false)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertNil(page.streams)
+        let asked = await abema.publicRequests.count
+        XCTAssertEqual(asked, 3)
+
+        open()
+        await abema.fail(.all)
+        await page.enter()
+        await settle()
+        await abema.fail(nil)
+        streams.retry()
+        await settle()
+        XCTAssertEqual(titles(), ["ABEMA NEWS", "Sumo"])
     }
 
     func testClosingThePageEndsTheGuest() async {
@@ -408,6 +526,34 @@ final class AbemaListingsTests: XCTestCase {
         XCTAssertEqual(streams.notice, catalogFailureText(notice: catalogFailureNotice(failure: .notFound, retryAtEpochMs: nil)).render())
     }
 
+    /// A refresh saves the length it read, and keeps one it did not read
+    /// (#1990).
+    func testRefreshReadsTheLengthAndKeepsWhatItDidNotRead() async {
+        await page.enter()
+        await settle()
+        await add("https://abema.tv/video/episode/E1")
+        await add("https://abema.tv/channels/sumo/slots/S1")
+        let before = streams.rows!.map(\.details)
+        await abema.set(.program(episodeId: "E1"), #"{"id":"E1","episode":{"title":"Day one"},"info":{"duration":5400}}"#)
+        await abema.set(
+            .slot(slotId: "S1"),
+            #"{"slot":{"id":"S1","channelId":"sumo","title":"Day two","startAt":1700000000,"endAt":1700007200}}"#)
+        for row in streams.rows! {
+            streams.refresh(row.id)
+            await settle()
+        }
+        let read = streams.rows!.map(\.details)
+        XCTAssertNotEqual(read[0], before[0])
+        XCTAssertNotEqual(read[1], before[1])
+        await abema.set(.program(episodeId: "E1"), #"{"id":"E1","episode":{"title":"Day one"}}"#)
+        await abema.set(.slot(slotId: "S1"), #"{"slot":{"id":"S1","channelId":"sumo","title":"Day two"}}"#)
+        for row in streams.rows! {
+            streams.refresh(row.id)
+            await settle()
+        }
+        XCTAssertEqual(streams.rows!.map(\.details), read)
+    }
+
     // MARK: Replay lengths
 
     private func replayable(_ slot: String) -> String {
@@ -432,7 +578,8 @@ final class AbemaListingsTests: XCTestCase {
         await page.enter()
         let length = catalogEntryDetailsText(
             details: CatalogEntryDetails(
-                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7083)).render()
+                intent: .broadcast, action: nil, availability: .unknown, scheduledStartEpochMs: nil, durationSeconds: 7083,
+                broadcastTimes: nil, nowEpochMs: 0)).render()
         await eventually { page.streams?.rows?.first?.details == length }
         let selected = await abema.selected
         XCTAssertEqual(selected, [#"{"dash":"https://vod-abematv.akamaized.net/slot/S1/playlist.mpd"}"#])

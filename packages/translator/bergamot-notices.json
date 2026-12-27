@@ -1,0 +1,182 @@
+{
+  "comment": [
+    "The components packages/translator compiles into the library (#1751), with their",
+    "licenses and license texts (paths under build/bergamot/source, as",
+    "scripts/fetch-bergamot-sources.py unpacks bergamot-sources.json). packages/core-ffi/collect-licenses.py",
+    "copies the texts into the notices the Apple builds ship and checks each license against",
+    "scripts/license-policy.json. Not compiled: the SentencePiece trainer, ONNX export, faiss,",
+    "fbgemm, zlib/zstr, cpuinfo and the LGPL nonbreaking-prefix data of ssplit-cpp."
+  ],
+  "notices": [
+    {
+      "name": "bergamot-translator (mozilla/translations inference)",
+      "license": "MPL-2.0",
+      "source": "https://github.com/mozilla/translations/tree/69c16b73f5e907466799d79e14b8df2241479c41/inference",
+      "texts": [
+        "translations/LICENSE"
+      ]
+    },
+    {
+      "name": "Marian (browsermt marian-fork)",
+      "license": "MIT",
+      "source": "https://github.com/mozilla/translations/tree/69c16b73f5e907466799d79e14b8df2241479c41/inference/marian-fork",
+      "texts": [
+        "translations/inference/marian-fork/LICENSE.md"
+      ]
+    },
+    {
+      "name": "CLI11 (in Marian)",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/CLI/LICENSE"
+      ]
+    },
+    {
+      "name": "cnpy (in Marian)",
+      "license": "MIT",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/cnpy/LICENSE"
+      ]
+    },
+    {
+      "name": "half_float (in Marian)",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/half_float/umHalf.h"
+      ]
+    },
+    {
+      "name": "mio (in Marian)",
+      "license": "MIT",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/mio/LICENSE"
+      ]
+    },
+    {
+      "name": "pathie-cpp (in Marian)",
+      "license": "BSD-2-Clause",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/pathie-cpp/LICENSE"
+      ]
+    },
+    {
+      "name": "phf (in Marian)",
+      "license": "MIT",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/phf/LICENSE"
+      ]
+    },
+    {
+      "name": "spdlog (in Marian)",
+      "license": "MIT",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/spdlog/LICENSE"
+      ]
+    },
+    {
+      "name": "fmt (in Marian's spdlog)",
+      "license": "BSD-2-Clause",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/spdlog/details/format.h"
+      ]
+    },
+    {
+      "name": "yaml-cpp (in Marian)",
+      "license": "MIT",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/yaml-cpp/LICENSE"
+      ]
+    },
+    {
+      "name": "ThreadPool (in Marian)",
+      "license": "Zlib",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/threadpool.h"
+      ]
+    },
+    {
+      "name": "ExceptionWithCallStack (CNTK, in Marian)",
+      "license": "MIT",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/ExceptionWithCallStack.h"
+      ]
+    },
+    {
+      "name": "sse_mathfun and avx_mathfun (in Marian, x86 only)",
+      "license": "Zlib",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/sse_mathfun.h"
+      ]
+    },
+    {
+      "name": "simd_utils",
+      "license": "BSD-2-Clause",
+      "source": "https://github.com/browsermt/simd_utils/tree/d0793d86aea9036a5bc77b9ca7791dff024168ca",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/simd_utils/LICENSE",
+        "translations/inference/marian-fork/src/3rd_party/simd_utils/neon_mathfun.h"
+      ]
+    },
+    {
+      "name": "ruy",
+      "license": "Apache-2.0",
+      "source": "https://github.com/google/ruy/tree/2d950b3bfa7ebfbe7a97ecb44b1cc4da5ac1d6f0",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/ruy/LICENSE"
+      ]
+    },
+    {
+      "name": "intgemm (x86 only)",
+      "license": "MIT",
+      "source": "https://github.com/kpu/intgemm/tree/f7401513da71758dacce52fed1c7855549abee59",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/intgemm/LICENSE"
+      ]
+    },
+    {
+      "name": "SentencePiece (browsermt)",
+      "license": "Apache-2.0",
+      "source": "https://github.com/browsermt/sentencepiece/tree/ae41b7740d7006596bb9257e83340b2620db9d00",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/sentencepiece/LICENSE"
+      ]
+    },
+    {
+      "name": "protobuf-lite (in SentencePiece)",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/sentencepiece/third_party/protobuf-lite/LICENSE"
+      ]
+    },
+    {
+      "name": "Abseil (in SentencePiece)",
+      "license": "Apache-2.0",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/sentencepiece/third_party/absl/LICENSE"
+      ]
+    },
+    {
+      "name": "Darts-clone (in SentencePiece)",
+      "license": "BSD-2-Clause",
+      "texts": [
+        "translations/inference/marian-fork/src/3rd_party/sentencepiece/third_party/darts_clone/LICENSE"
+      ]
+    },
+    {
+      "name": "ssplit-cpp",
+      "license": "Apache-2.0",
+      "source": "https://github.com/browsermt/ssplit-cpp/tree/a311f9865ade34db1e8e080e6cc146f55dafb067",
+      "texts": [
+        "translations/inference/3rd_party/ssplit-cpp/LICENSE.md"
+      ]
+    },
+    {
+      "name": "PCRE2 10.49",
+      "license": "BSD-3-Clause WITH PCRE2-exception",
+      "source": "https://github.com/PCRE2Project/pcre2/releases/tag/pcre2-10.49",
+      "texts": [
+        "pcre2/LICENCE.md"
+      ]
+    }
+  ]
+}

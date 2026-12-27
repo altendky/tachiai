@@ -18,6 +18,7 @@ extension Watch {
     /// Moves feed A `deltaMs` later relative to feed B: a Timing step, or the
     /// alignment of two marks, whose times are saved with it.
     func adjust(_ deltaMs: Int64, marked: PairOffsetCorrespondence? = nil) -> SeekOutcome {
+        if marked == nil, buildingDelay != nil { return adjustDelay(deltaMs) }
         guard offset?.busy != true else { return .unavailable }
         processOffset(allowStartup: false)
         endRejoins(marked == nil ? .timingAdjustment : .markAlignment)
@@ -35,6 +36,28 @@ extension Watch {
         followTiming(marked == nil ? .relative : .markAlignment, deltaMs: deltaMs, since: pair, outcome)
         dispatched(command, outcome, since: pair)
         return outcome
+    }
+
+    /// The delay that is building, with its held feed and the countdown.
+    var buildingDelay: DelayBuildState? { transport.delayBuild }
+
+    /// A step that holds the feed further behind adds to the delay, the
+    /// opposite reduces it. The offset to save follows.
+    private func adjustDelay(_ deltaMs: Int64) -> SeekOutcome {
+        guard let pair = transport.pair, offset?.adjustPending(deltaMs, pair: pair.id) != false else { return .unavailable }
+        let adjusted = transport.adjustDelay(deltaMs)
+        if !adjusted { _ = offset?.adjustPending(-deltaMs, pair: pair.id) }
+        followDelay()
+        return adjusted ? .requested : .unavailable
+    }
+
+    /// Tells the session of a delay that ended before it was applied. One that
+    /// was applied settles as every adjustment does.
+    func followDelay() {
+        guard let pair = transport.pair, let end = transport.takeDelayEnd(), !end.completed else { return }
+        // The user ended it, which is no failure.
+        if end.canceled { dropTiming() }
+        offset?.delayEnded(end, pair: pair.id)
     }
 
     /// Applies the saved offset, or undoes it.
@@ -66,7 +89,15 @@ extension Watch {
         if transport.pair?.dispatches != pair.dispatches {
             followTiming(.savedOffset, deltaMs: command.deltaMs, since: pair, outcome)
         }
-        offset.note(.dispatched(deferred: false), pair: pair.id)
+        // Its delay can be built only once both feeds play, when it is planned
+        // again.
+        let deferred = command.origin == .startup && outcome == .unavailable
+            && transport.pair?.dispatches == pair.dispatches && transport.delayPlan?.outcome == .notPlaying
+        offset.note(.dispatched(deferred: deferred), pair: pair.id)
+        if deferred {
+            offset.apply(.deferRestore(instance: command.instance))
+            return
+        }
         dispatched(command, outcome, since: pair)
         if offset.session?.appliedMs == nil, outcome != .requested, outcome != .noChange { intend(false, .offsetUnconfirmed) }
     }
@@ -114,6 +145,7 @@ extension Watch {
                 pair.id, baselineMs: pairOffsetResumeBaselineMs(resumed: resumed, a: a?.sample, b: b?.sample),
                 restores: pairOffsetRestoresAfterResume(resumed: resumed, feeds: playbacks))
         }
+        followDelay()
         let before = offset.view
         let settled = pair.settlement?.revision ?? 0
         offset.apply(
@@ -203,7 +235,9 @@ extension Watch {
     /// restore.
     func cancelOffset(_ action: FeedRetryBurstAction) {
         endRejoins(action)
+        dropTiming()
         offset?.note(.skipStartup, pair: transport.pair?.id)
-        if let pair = transport.pair { offset?.apply(.cancelPending(pair: pair.id, reason: .adjustmentCanceled)) }
+        // A building delay's command ends with the delay itself.
+        if let pair = transport.pair, buildingDelay == nil { offset?.apply(.cancelPending(pair: pair.id, reason: .adjustmentCanceled)) }
     }
 }

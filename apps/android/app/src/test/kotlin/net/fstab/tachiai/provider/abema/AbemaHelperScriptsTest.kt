@@ -31,7 +31,7 @@ class AbemaHelperScriptsTest {
         assertEquals(1, source.split("__DASH_MANIFEST_BYTES__").size - 1)
         val script = abemaHelperScript(source)
         assertFalse(script.contains("__DASH_MANIFEST_BYTES__"))
-        assertTrue(script.contains("Math.max(8 * 1024 * 1024, ${dashManifestLimits().bytes})"))
+        assertTrue(script.contains("Math.max(16 * 1024 * 1024, ${dashManifestLimits().bytes})"))
     }
 
     @Test fun aScriptWithoutTheTokenIsRefused() {

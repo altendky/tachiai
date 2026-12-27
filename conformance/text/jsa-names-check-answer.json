@@ -1,0 +1,2043 @@
+{
+  "function": "jsa_names_check_answer",
+  "description": "A check after the answer to its next request (#1796, #1752): a division is kept, and after the sixth the profiles of new or renamed rikishi are wanted; a refused or unreadable division, or a network failure, ends it as failed; a refused or unreadable profile is skipped; a stop ends it before the request, which is not counted. An answer after the end changes nothing. Answers are synthetic, in the JSA's shape.",
+  "cases": [
+    {
+      "name": "a division",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [],
+          "wanted": [],
+          "profiles": [],
+          "requests": 0,
+          "ended": null
+        },
+        "answer": {
+          "kind": "text",
+          "text": "{\"basho_id\":100001,\"BanzukeTable\":[{\"banzuke_id\":1,\"rikishi_id\":900001,\"shikona\":\"Koyama\"},{\"banzuke_id\":1,\"rikishi_id\":900002,\"shikona\":\"Otsuyama\"},{\"banzuke_id\":1,\"rikishi_id\":900003,\"shikona\":\"Heiyama\"}]}"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          }
+        ],
+        "ended": null,
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 1,
+        "wanted": []
+      }
+    },
+    {
+      "name": "the sixth division: the new rikishi's profiles are wanted",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [],
+          "profiles": [],
+          "requests": 5,
+          "ended": null
+        },
+        "answer": {
+          "kind": "text",
+          "text": "{\"basho_id\":100001,\"BanzukeTable\":[{\"banzuke_id\":1,\"rikishi_id\":900001,\"shikona\":\"Koyama\"}]}"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": null,
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 6,
+        "wanted": [
+          900002,
+          900003
+        ]
+      }
+    },
+    {
+      "name": "the sixth division with every name known: nothing is wanted",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [],
+          "profiles": [],
+          "requests": 5,
+          "ended": null
+        },
+        "answer": {
+          "kind": "text",
+          "text": "{\"basho_id\":100001,\"BanzukeTable\":[{\"banzuke_id\":1,\"rikishi_id\":900001,\"shikona\":\"Koyama\"}]}"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": null,
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 6,
+        "wanted": []
+      }
+    },
+    {
+      "name": "a refused division ends it",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [],
+          "profiles": [],
+          "requests": 2,
+          "ended": null
+        },
+        "answer": {
+          "kind": "refused"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": "failed",
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 3,
+        "wanted": []
+      }
+    },
+    {
+      "name": "a division that is not a banzuke ends it",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [],
+          "profiles": [],
+          "requests": 2,
+          "ended": null
+        },
+        "answer": {
+          "kind": "text",
+          "text": "<html>maintenance</html>"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": "failed",
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 3,
+        "wanted": []
+      }
+    },
+    {
+      "name": "a network failure ends it",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [],
+          "profiles": [],
+          "requests": 2,
+          "ended": null
+        },
+        "answer": {
+          "kind": "unreached"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": "failed",
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 3,
+        "wanted": []
+      }
+    },
+    {
+      "name": "a stop before a division",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [],
+          "profiles": [],
+          "requests": 2,
+          "ended": null
+        },
+        "answer": {
+          "kind": "stopped"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": "stopped",
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 2,
+        "wanted": []
+      }
+    },
+    {
+      "name": "a profile",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [
+            900002,
+            900003
+          ],
+          "profiles": [],
+          "requests": 6,
+          "ended": null
+        },
+        "answer": {
+          "kind": "text",
+          "text": "<html><body><span class=\"fntXL\">乙山 太郎</span><br>(おつやま たろう)</body></html>"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": null,
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [
+          {
+            "name": {
+              "reading": "おつやま",
+              "shikona": "乙山"
+            },
+            "rikishiId": 900002
+          }
+        ],
+        "requests": 7,
+        "wanted": [
+          900003
+        ]
+      }
+    },
+    {
+      "name": "a refused profile is skipped",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [
+            900002,
+            900003
+          ],
+          "profiles": [],
+          "requests": 6,
+          "ended": null
+        },
+        "answer": {
+          "kind": "refused"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": null,
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 7,
+        "wanted": [
+          900003
+        ]
+      }
+    },
+    {
+      "name": "an unreadable profile is skipped",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [
+            900002,
+            900003
+          ],
+          "profiles": [],
+          "requests": 6,
+          "ended": null
+        },
+        "answer": {
+          "kind": "text",
+          "text": "<html><body>no name</body></html>"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": null,
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 7,
+        "wanted": [
+          900003
+        ]
+      }
+    },
+    {
+      "name": "a network failure while reading profiles ends it",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [
+            900003
+          ],
+          "profiles": [
+            {
+              "rikishiId": 900002,
+              "name": {
+                "shikona": "乙山",
+                "reading": "おつやま"
+              }
+            }
+          ],
+          "requests": 7,
+          "ended": null
+        },
+        "answer": {
+          "kind": "unreached"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": "failed",
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [
+          {
+            "name": {
+              "reading": "おつやま",
+              "shikona": "乙山"
+            },
+            "rikishiId": 900002
+          }
+        ],
+        "requests": 8,
+        "wanted": [
+          900003
+        ]
+      }
+    },
+    {
+      "name": "a stop while reading profiles",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [
+            900003
+          ],
+          "profiles": [
+            {
+              "rikishiId": 900002,
+              "name": {
+                "shikona": "乙山",
+                "reading": "おつやま"
+              }
+            }
+          ],
+          "requests": 7,
+          "ended": null
+        },
+        "answer": {
+          "kind": "stopped"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": "stopped",
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [
+          {
+            "name": {
+              "reading": "おつやま",
+              "shikona": "乙山"
+            },
+            "rikishiId": 900002
+          }
+        ],
+        "requests": 7,
+        "wanted": [
+          900003
+        ]
+      }
+    },
+    {
+      "name": "an answer after the end changes nothing",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [],
+          "profiles": [],
+          "requests": 3,
+          "ended": "failed"
+        },
+        "answer": {
+          "kind": "text",
+          "text": "{\"basho_id\":100001,\"BanzukeTable\":[{\"banzuke_id\":1,\"rikishi_id\":900001,\"shikona\":\"Koyama\"}]}"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": "failed",
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [],
+        "requests": 3,
+        "wanted": []
+      }
+    },
+    {
+      "name": "an answer after the last profile changes nothing",
+      "input": {
+        "run": {
+          "lists": [
+            {
+              "edition": 100000,
+              "entries": [
+                {
+                  "id": 900001,
+                  "source": "甲山",
+                  "reading": "こうやま",
+                  "english": "Koyama"
+                }
+              ]
+            }
+          ],
+          "divisions": [
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                },
+                {
+                  "rikishiId": 900002,
+                  "shikona": "Otsuyama"
+                },
+                {
+                  "rikishiId": 900003,
+                  "shikona": "Heiyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            },
+            {
+              "bashoId": 100001,
+              "rikishi": [
+                {
+                  "rikishiId": 900001,
+                  "shikona": "Koyama"
+                }
+              ]
+            }
+          ],
+          "wanted": [],
+          "profiles": [
+            {
+              "rikishiId": 900002,
+              "name": {
+                "shikona": "乙山",
+                "reading": "おつやま"
+              }
+            },
+            {
+              "rikishiId": 900003,
+              "name": {
+                "shikona": "丙山",
+                "reading": "へいやま"
+              }
+            }
+          ],
+          "requests": 8,
+          "ended": null
+        },
+        "answer": {
+          "kind": "refused"
+        }
+      },
+      "expected": {
+        "divisions": [
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              },
+              {
+                "rikishiId": 900002,
+                "shikona": "Otsuyama"
+              },
+              {
+                "rikishiId": 900003,
+                "shikona": "Heiyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          },
+          {
+            "bashoId": 100001,
+            "rikishi": [
+              {
+                "rikishiId": 900001,
+                "shikona": "Koyama"
+              }
+            ]
+          }
+        ],
+        "ended": null,
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "english": "Koyama",
+                "id": 900001,
+                "reading": "こうやま",
+                "source": "甲山"
+              }
+            ]
+          }
+        ],
+        "profiles": [
+          {
+            "name": {
+              "reading": "おつやま",
+              "shikona": "乙山"
+            },
+            "rikishiId": 900002
+          },
+          {
+            "name": {
+              "reading": "へいやま",
+              "shikona": "丙山"
+            },
+            "rikishiId": 900003
+          }
+        ],
+        "requests": 8,
+        "wanted": []
+      }
+    }
+  ]
+}

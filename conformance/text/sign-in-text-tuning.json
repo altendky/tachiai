@@ -1,0 +1,20 @@
+{
+  "function": "sign_in_text_tuning",
+  "description": "Sign-in page translation's tuning (#1936).",
+  "cases": [
+    {
+      "name": "tuning",
+      "input": {},
+      "expected": {
+        "captureScale": 2.0,
+        "captureLongEdge": 1920,
+        "settleMs": 500,
+        "loadWaitMs": 4000,
+        "minGapMs": 1000,
+        "intervalMs": 2000,
+        "minLineHeightPx": 10,
+        "maxBlocks": 48
+      }
+    }
+  ]
+}

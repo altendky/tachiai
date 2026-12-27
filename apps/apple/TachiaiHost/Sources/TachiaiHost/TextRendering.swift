@@ -12,6 +12,8 @@ public protocol TextFormats {
     func timeWithSeconds(_ epochMs: Int64) -> String
     /// A short weekday, e.g. "Sat".
     func weekday(_ epochMs: Int64) -> String
+    /// A short month and day without the year, in the locale's order, e.g. "Dec 5".
+    func date(_ epochMs: Int64) -> String
     /// A local date and time with seconds in the medium style.
     func dateTime(_ epochMs: Int64) -> String
     /// Whether both fall on the same local day.
@@ -62,6 +64,10 @@ public struct LocalTextFormats: TextFormats {
         format(epochMs) { $0.dateFormat = "EEE" }
     }
 
+    public func date(_ epochMs: Int64) -> String {
+        format(epochMs) { $0.setLocalizedDateFormatFromTemplate("MMMd") }
+    }
+
     public func dateTime(_ epochMs: Int64) -> String {
         format(epochMs) {
             $0.dateStyle = .medium
@@ -95,6 +101,7 @@ extension Text {
                     case let .literal(text): text
                     case let .time(epochMs): formats.time(epochMs)
                     case let .weekday(epochMs): formats.weekday(epochMs)
+                    case let .date(epochMs): formats.date(epochMs)
                     }
                 }.joined()
             }

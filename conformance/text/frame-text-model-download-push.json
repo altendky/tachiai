@@ -1,0 +1,143 @@
+{
+  "function": "frame_text_model_download_push",
+  "description": "A model file's download checked as it arrives (#1751): the bytes are counted and hashed, and the last push compares the size and SHA-256 with the file's. More bytes than the file has fail at once.",
+  "cases": [
+    {
+      "name": "the whole file at once",
+      "input": {
+        "download": {
+          "$call": "frame_text_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "detection",
+              "name": "test.onnx",
+              "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/test.onnx",
+              "size": 41,
+              "sha256": "0fc287f46a3cd14e53d1f42c6eab5054e9134d5dbad02f101984a24cf554a126",
+              "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/test.onnx"
+            }
+          }
+        },
+        "bytes": {
+          "utf8": "Tachiai text recognition model test file\n"
+        },
+        "last": true
+      },
+      "expected": {
+        "ok": {
+          "received": 41,
+          "size": 41
+        }
+      }
+    },
+    {
+      "name": "a first part",
+      "input": {
+        "download": {
+          "$call": "frame_text_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "detection",
+              "name": "test.onnx",
+              "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/test.onnx",
+              "size": 41,
+              "sha256": "0fc287f46a3cd14e53d1f42c6eab5054e9134d5dbad02f101984a24cf554a126",
+              "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/test.onnx"
+            }
+          }
+        },
+        "bytes": {
+          "utf8": "Tachiai te"
+        },
+        "last": false
+      },
+      "expected": {
+        "ok": {
+          "received": 10,
+          "size": 41
+        }
+      }
+    },
+    {
+      "name": "the file cut short",
+      "input": {
+        "download": {
+          "$call": "frame_text_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "detection",
+              "name": "test.onnx",
+              "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/test.onnx",
+              "size": 41,
+              "sha256": "0fc287f46a3cd14e53d1f42c6eab5054e9134d5dbad02f101984a24cf554a126",
+              "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/test.onnx"
+            }
+          }
+        },
+        "bytes": {
+          "utf8": "Tachiai te"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileMismatch"
+        }
+      }
+    },
+    {
+      "name": "a changed byte",
+      "input": {
+        "download": {
+          "$call": "frame_text_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "detection",
+              "name": "test.onnx",
+              "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/test.onnx",
+              "size": 41,
+              "sha256": "0fc287f46a3cd14e53d1f42c6eab5054e9134d5dbad02f101984a24cf554a126",
+              "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/test.onnx"
+            }
+          }
+        },
+        "bytes": {
+          "utf8": "tachiai text recognition model test file\n"
+        },
+        "last": true
+      },
+      "expected": {
+        "error": {
+          "kind": "fileMismatch"
+        }
+      }
+    },
+    {
+      "name": "a byte too many",
+      "input": {
+        "download": {
+          "$call": "frame_text_model_download_new",
+          "input": {
+            "file": {
+              "fileType": "detection",
+              "name": "test.onnx",
+              "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/det/test.onnx",
+              "size": 41,
+              "sha256": "0fc287f46a3cd14e53d1f42c6eab5054e9134d5dbad02f101984a24cf554a126",
+              "path": "text-recognition-models/pp-ocrv5-mobile-rapidocr-3.4.0/test.onnx"
+            }
+          }
+        },
+        "bytes": {
+          "utf8": "Tachiai text recognition model test file\n!"
+        },
+        "last": false
+      },
+      "expected": {
+        "error": {
+          "kind": "fileTooLarge"
+        }
+      }
+    }
+  ]
+}

@@ -4,11 +4,17 @@ import androidx.media3.common.AdPlaybackState
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import net.fstab.tachiai.core.frameTextTuning
@@ -202,10 +208,13 @@ class FrameTextTranslationTest {
         val cache = mutableMapOf<String, String>()
         val requests = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
+        // How many translations stop before they answer.
+        @Volatile var cancels = 0
         override fun cached(text: String) = synchronized(cache) { cache[text] }
         override suspend fun translate(text: String): String? {
             synchronized(requests) { requests += text }
             gate?.await()
+            if (cancels > 0) { cancels--; throw CancellationException("stopped") }
             return translations[text]?.also { synchronized(cache) { cache[text] = it } }
         }
     }
@@ -216,8 +225,13 @@ class FrameTextTranslationTest {
         val translator = FakeTranslator(mapOf(secret to translation))
         val gate = CompletableDeferred<Unit>().also { translator.gate = it }
         val ready = CompletableDeferred<Unit>()
+        // The kept original's answer waits after its log line, before the pipeline takes it (#1635).
+        val answered = CompletableDeferred<Unit>(); val recorded = CountDownLatch(1)
         var now = 0L
-        val pipeline = FrameTextPipeline(translator, scope, { synchronized(lines) { lines += it } }, { now }) { ready.complete(Unit) }
+        val pipeline = FrameTextPipeline(translator, scope, { line ->
+            synchronized(lines) { lines += line }
+            if (line.endsWith("result=ORIGINAL")) { answered.complete(Unit); recorded.await(5, TimeUnit.SECONDS) }
+        }, { now }) { ready.complete(Unit) }
         val sample = FakeSample(listOf(block(secret), block(other, top = 100)))
         now = 10
         assertTrue(pipeline.process(sample, captureMs = 3, intervalMs = 0).isEmpty())
@@ -230,10 +244,13 @@ class FrameTextTranslationTest {
         val chips = pipeline.chips()
         assertEquals(listOf(translation), chips.map { it.text })
         assertEquals(ViewerRect(100, 400, 200, 40), chips.single().box)
-        // A held block is translated once; text kept as original is not retried while held.
+        // A held block is translated once; text kept as original is not retried while held,
+        // neither while its answer is being taken nor after.
+        withTimeout(5_000) { answered.await() }
         sample.signature = byteArrayOf(99)
         pipeline.process(sample, captureMs = 3, intervalMs = 2_000)
-        withTimeout(5_000) { while (synchronized(lines) { lines.count { it.startsWith("TRANSLATE") } } < 2) kotlinx.coroutines.delay(5) }
+        recorded.countDown()
+        withTimeout(5_000) { scope.coroutineContext.job.children.toList().joinAll() }
         pipeline.process(sample, captureMs = 3, intervalMs = 2_000)
         assertEquals(listOf(other, secret), synchronized(translator.requests) { translator.requests.sorted() })
         // The changed frame was recognized; the unchanged one after it was not.
@@ -450,6 +467,80 @@ class FrameTextTranslationTest {
         assertTrue(pipeline.process(sample, 1, 2_000).isEmpty())
         assertEquals(2, sample.recognitions)
         assertEquals(listOf("Caption EN"), pipeline.process(sample, 1, 2_000).map { it.text })
+    }
+
+    @Test fun aCancelledTranslationIsAskedAgainWhileHeld() = runBlocking {
+        val translator = FakeTranslator(mapOf("横綱" to "Grand champion")).also { it.cancels = 1 }
+        val ready = CompletableDeferred<Unit>()
+        val pipeline = FrameTextPipeline(translator, scope, {}, { 0L }) { ready.complete(Unit) }
+        val sample = FakeSample(listOf(block("横綱")))
+        pipeline.process(sample, 1, 0)
+        pipeline.process(sample, 1, 2_000)
+        // The stopped translation is neither pending nor kept as the original.
+        withTimeout(5_000) {
+            while (synchronized(translator.requests) { translator.requests.size } < 2) {
+                pipeline.process(sample, 1, 2_000)
+                delay(5)
+            }
+            ready.await()
+        }
+        assertEquals(listOf("横綱", "横綱"), synchronized(translator.requests) { translator.requests.toList() })
+        assertEquals(listOf("Grand champion"), pipeline.chips().map { it.text })
+    }
+
+    @Test fun theGlossaryAppliesOnlyToSumoStreams() {
+        val sumo = frameTextGlossaryFor(listOf("大相撲LIVE 十一月場所"))
+        assertNotNull(sumo)
+        assertSame(sumo, frameTextGlossaryFor(listOf("大相撲LIVE 十一月場所")))
+        assertNotNull(frameTextGlossaryFor(listOf("Live", "midnightsumo")))
+        assertNull(frameTextGlossaryFor(listOf("ABEMA NEWSチャンネル", "被害者の居場所を特定")))
+        assertNull(frameTextGlossaryFor(emptyList()))
+    }
+
+    @Test fun shippedRikishiNamesShowTheirOfficialRomaji() {
+        val pipeline = FrameTextPipeline(FakeTranslator(emptyMap()), scope, {}, { 0L }, recognizedTextGlossary) {}
+        val sample = FakeSample(listOf(block("横綱 大の里"), block("前頭天", top = 100)))
+        pipeline.process(sample, 1, 0)
+        // The JSA's romaji from the shipped list, beside a sumo term; a one-kanji name after its rank.
+        assertEquals(listOf("Yokozuna Onosato", "Maegashira Amane"), pipeline.process(sample, 1, 2_000).map { it.text })
+    }
+
+    @Test fun glossaryFormsReplaceSourcesBeforeTranslation() = runBlocking {
+        val lines = mutableListOf<String>()
+        val glossed = "東 Maegashira 三枚目"; val translation = "East Maegashira No. 3"
+        val translator = FakeTranslator(mapOf(glossed to translation))
+        // Held until the sample's own chips are read, so the translation cannot land first.
+        val gate = CompletableDeferred<Unit>().also { translator.gate = it }
+        val ready = CompletableDeferred<Unit>()
+        val pipeline = FrameTextPipeline(translator, scope, { synchronized(lines) { lines += it } }, { 0L },
+            recognizedTextGlossary) { ready.complete(Unit) }
+        val sample = FakeSample(listOf(block("横綱"), block("東前頭三枚目", top = 100)))
+        pipeline.process(sample, 1, 0)
+        // Text left without Japanese shows its glossary forms at once; the rest is translated with them in place.
+        assertEquals(listOf("Yokozuna"), pipeline.process(sample, 1, 2_000).map { it.text })
+        gate.complete(Unit)
+        withTimeout(5_000) { ready.await() }
+        assertEquals(listOf("Yokozuna", translation), pipeline.chips().map { it.text })
+        assertEquals(listOf(glossed), synchronized(translator.requests) { translator.requests.toList() })
+        synchronized(lines) { lines.forEach { line -> listOf("横綱", "Yokozuna", "Maegashira").forEach { assertFalse(line.contains(it)) } } }
+    }
+
+    @Test fun aSwitchedGlossaryReevaluatesHeldTextAtTheNextSample() = runBlocking {
+        val translator = FakeTranslator(mapOf("横綱" to "Grand champion"))
+        val ready = CompletableDeferred<Unit>()
+        val pipeline = FrameTextPipeline(translator, scope, {}, { 0L }) { ready.complete(Unit) }
+        val sample = FakeSample(listOf(block("横綱")))
+        pipeline.process(sample, 1, 0)
+        pipeline.process(sample, 1, 2_000)
+        withTimeout(5_000) { ready.await() }
+        assertEquals(listOf("Grand champion"), pipeline.chips().map { it.text })
+        // A sumo programme begins: the held block shows its glossary form at the next sample.
+        pipeline.glossary = recognizedTextGlossary
+        assertEquals(listOf("Yokozuna"), pipeline.process(sample, 1, 4_000).map { it.text })
+        // It ends: the block is translated again and nothing of the glossary stays.
+        pipeline.glossary = null
+        assertEquals(listOf("Grand champion"), pipeline.process(sample, 1, 6_000).map { it.text })
+        assertEquals(listOf("横綱"), synchronized(translator.requests) { translator.requests.toList() })
     }
 
     /**

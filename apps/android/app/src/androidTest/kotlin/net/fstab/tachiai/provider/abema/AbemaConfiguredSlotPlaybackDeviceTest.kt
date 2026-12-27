@@ -50,7 +50,7 @@ class AbemaConfiguredSlotPlaybackDeviceTest {
             val after = """
                 window.__LOADABLE_LOADED_CHUNKS__.push([[1],{
                   74284(m){m.exports={kt:{api:'https://api.p-c3-e.abema-tv.com'}}},
-                  27594(m){m.exports={}},14405(m){m.exports=()=>()=>{window.fixtureHelpers++;return 0}},
+                  27594(m){m.exports={}},40557(m){m.exports=()=>()=>{window.fixtureHelpers++;return 0}},
                   2833(m){m.exports={B9:()=>1,b2:async()=> 'FIXTURE_APPLICATION'}},
                   5304(m){m.exports={rM:{toJSON:v=>v},V8:{fromJSON:v=>({userId:v.user_id,accessToken:v.access_token})}}},
                   50052(m){m.exports={bq:{DEVICE_TYPE_WEB:'WEB'}}},24968(m){m.exports={T:{LOGIN_GUEST:'/api/auth/login/guest'}}},

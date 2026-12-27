@@ -119,6 +119,47 @@ grants only the frame origin; it neither reads nor changes the license body.
 No other host, path or method is added, and the request stays cookie-free on
 ABEMA's route.
 
+### iPhone episode keys
+
+AVPlayer asks for the key that an ABEMA episode's HLS playlist names
+([#1646](https://github.com/altendky/tachiai/issues/1646)). On 2026-12-14 the
+iPhone app's Debug log named that key's server for a free on-demand clip, as a
+guest over a route in Japan: `license.p-c3-e.abema-tv.com`, the license server
+Android, web and desktop already use. Under the general integration approval and
+the decision on [#1641](https://github.com/altendky/tachiai/issues/1641), the
+iPhone's gateway may ask it for a key
+([#1729](https://github.com/altendky/tachiai/issues/1729)): a cookie-free
+HTTPS GET on ABEMA's route, only for an address that the playing episode's own
+playlist names as its AES-128 key, with no redirect and an answer of exactly 16
+bytes. The log does not name the address's path, so none is required. Playlists
+and segments stay on the chosen playlist's host, and no other host is admitted.
+
+### iPhone live channels
+
+The iPhone's live channels ([#1733](https://github.com/altendky/tachiai/issues/1733),
+user decision 2026-12-15) use only destinations already recorded above for
+Android and the desktop: the guest setup and media token on
+`api.p-c3-e.abema-tv.com`, the public channel list, the channel MPD that
+ABEMA's selector chose and the files it declares on that MPD's own host in the
+reviewed `*-abematv.akamaized.net` family, and the legacy ClearKey endpoint
+`https://license.p-c3-e.abema-tv.com/abematv-dash` with `ct=channel`, which
+ABEMA's own helper sends from the app's ABEMA page. The in-app gateway asks for
+the MPD only at the exact address the selector chose, and for its
+initializations and segments only without a query on that host
+(`abema_declared_media_verdict`). All requests are cookie-free HTTPS on ABEMA's
+route, with no redirect. No other host, path or method is admitted, and the
+gateway asks for no key: the key comes from the one licence the page received.
+
+Its broadcast slots ([#1747](https://github.com/altendky/tachiai/issues/1747))
+add no host: as the desktop's ([above](#desktop-guest-live-channels-and-broadcasts)),
+the page asks for the fixed public region page, the reviewed `/region` CDN
+check only when the region requires it, and the exact slot on
+`api.p-c3-e.abema-tv.com`, each admitted by the core
+(`abema_bootstrap_request_allowed`). A finished slot's catch-up MPD that ABEMA's
+selector chose, and the files it declares on its own host, are in the same
+`*-abematv.akamaized.net` family, and its licence goes to the same ClearKey
+endpoint with `ct=slot`. The gateway admits them as for a channel.
+
 ### Memory-only ABEMA device-authorization challenge
 
 The explicit guest diagnostic's device-authorization operation uses the existing
@@ -150,6 +191,44 @@ unexpected success body is never opened or adopted. See
 [the observation boundary](abema-metadata-runtime.md#optional-pre-approval-device-token-observation).
 Actual response acceptance is recorded separately and cannot qualify unobserved
 terminal states or establish a connected account.
+
+### Debug ABEMA device sign-in trial
+
+A debug-only trial ([#196](https://github.com/altendky/tachiai/issues/196),
+[#1989](https://github.com/altendky/tachiai/issues/1989)) adds one destination on
+the already admitted `abema.tv` host. Its runtime operation admits the guest,
+profile and one challenge request; the account transport, whose rules already
+list the URL, repeats `POST https://abema.tv/api/auth/oauth/device/token` at a
+bounded pace and makes one email-registration read. After an approval it makes
+one `POST https://abema.tv/api/auth/accessToken` with the cookies the approved
+answer set and no bearer, the only account request that sends cookies. The verification link opens only on a tap, in
+the device's own browser. See
+[the trial](abema-metadata-runtime.md#debug-trial-of-device-sign-in).
+
+### ABEMA TV sign-in by QR code
+
+The Android TV sign-in ([#1989](https://github.com/altendky/tachiai/issues/1989)) uses the trial's destinations in product
+use and adds no host, path or method. The isolated runtime's
+`PREPARE_ACCOUNT_LINK` operation, now allowed in every build for a captured
+owner, admits the guest, profile and one challenge request. The account
+transport repeats `POST https://abema.tv/api/auth/oauth/device/token` with the
+guest's bearer at the shared core's pace and makes the email sign-in's profile
+and email-registration reads. The approved answer's `Set-Cookie` headers stay in
+memory until its `user_session` cookie is saved with the account. Nothing opens
+the verification link on the TV. See
+[the TV sign-in](abema-metadata-runtime.md#tv-sign-in-by-qr-code).
+
+### ABEMA device session renewal
+
+A saved grant with a TV sign-in's device session
+([#1989](https://github.com/altendky/tachiai/issues/1989)) renews in product
+use with the trial's `POST https://abema.tv/api/auth/accessToken`, followed by
+the email sign-in's profile and email-registration reads. It adds no host,
+path or method: the account transport's rules already list the URL. The
+request sends the device ID as its body and the saved `user_session` cookie,
+and no bearer; its `Set-Cookie` headers stay in memory until the newest cookie
+is saved with the account. See
+[the renewal](abema-metadata-runtime.md#renewal-with-a-tvs-device-session).
 
 ### Routed ABEMA account approval — 2026-10-11
 
@@ -357,6 +436,21 @@ scrub preview fetches them, through the feed's own route:
 
 No redirects, cookies or disk caching; addresses are never logged.
 
+The desktop app's web viewer shows the same previews
+([#956](https://github.com/altendky/tachiai/issues/956)) under this
+approval, from the page through the provider's route. Neither host grants
+CORS, so desktop main relieves the GETs: ABEMA's with its
+`abema-timeline-sprite` rule, admitting only a sheet address the core
+admits for the slot or program it names (`abema_timeline_sprite_possible`),
+and Twitch's with the Twitch media rule that already admits replay
+storage's hosts. The page's `connect-src` adds
+`https://image.p-c2-x.abema-tv.com`; its existing `https://*.cloudfront.net`
+entry, approved on 2026-12-13 for Twitch replay video, also covers the
+storyboard JSON and sheets by the user's decision of 2026-12-20
+([#956](https://github.com/altendky/tachiai/issues/956#issuecomment-7894297233)). It is wider than the storyboard rule, which the viewer's own
+check (`twitch_storyboard_sprite_allowed`) keeps. The plain browser build
+fetches no previews.
+
 ### Twitch storyboard hosts on imported routes — 2026-11-24
 
 On 2026-11-24 the user asked for the missing route host to be fixed so Twitch
@@ -416,10 +510,11 @@ not recorded then.
 | Date | Origin or pattern | Decision | Evidence and scope |
 | --- | --- | --- | --- |
 | 2026-10-07 | `https://*-abematv.akamaized.net` | Approved by user | One DNS label ending in `-abematv`, including the observed `linear-abematv`, `ds-vod-abematv` and gateway-selected `vod-abematv` hosts. Cached native News/replay only. |
-| 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)). |
+| 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)); also in the web page's `connect-src` for the desktop app's previews ([#956](https://github.com/altendky/tachiai/issues/956)). |
 | 2026-11-24 | Twitch storyboard host from `seekPreviewsURL` (`https://d….cloudfront.net`) | Approved by user | That video's storyboard JSON and sheets only ([#673](https://github.com/altendky/tachiai/issues/673)); not a general CloudFront approval. Playback route admits `d*.cloudfront.net` (`d` + 8–32 lowercase alphanumerics, one label) at the user's request ([#683](https://github.com/altendky/tachiai/issues/683)). |
 | 2026-12-13 | Twitch replay storage (`https://d….cloudfront.net`, `d` + 8–32 lowercase alphanumerics, one label) | Approved by user | Replay video named by that replay's own playlists only, never a live feed's ([#1658](https://github.com/altendky/tachiai/issues/1658)); not a general CloudFront approval. |
 | 2026-12-13 | `https://*.cloudfront.net` in the web page's `connect-src` (web and desktop) | Approved by user | Twitch replay video only ([#1658](https://github.com/altendky/tachiai/issues/1658#issuecomment-7682514683)). Wider than the rule: the app's own check keeps the limit. |
+| 2026-12-16 | `https://www.sumo.or.jp` | Approved by user | Not media: the app's check for a new names-only JSA rikishi list (Android; the iPhone's, [#1796](https://github.com/altendky/tachiai/issues/1796), and the desktop app's, [#1906](https://github.com/altendky/tachiai/issues/1906), follow the same decision), directly over the device's normal network rather than a provider route, about once a day while the app runs: the English banzuke form POSTs and profile pages only for new or renamed rikishi, one request at a time ([#1752](https://github.com/altendky/tachiai/issues/1752#issuecomment-7776082932)). Only the URLs the core's `jsa_banzuke_requests` and `jsa_profile_url` give; no redirects or cookies. See [Text in the video](security-and-privacy.md#text-in-the-video--664). |
 
 The observed domain is **akamaized.net**, not **akamized.net**. The wildcard
 means a nonempty ASCII DNS prefix in that single label, not nested subdomains,

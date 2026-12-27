@@ -839,7 +839,7 @@ function fixture(options = {}) {
   vm.runInContext(source, context, { timeout: 1000 });
   vm.runInContext(`window.__LOADABLE_LOADED_CHUNKS__.push([[1], {
     27594(module, exports, require) { require.nmd(module); module.exports = {}; },
-    14405(module, exports, require) {
+    40557(module, exports, require) {
       require.r(exports);
       require.d(exports, { default: () => utilities => (...args) => {
         observed.operation.push({ length: args.length,
@@ -897,7 +897,7 @@ function fixture(options = {}) {
       stringVariation(name, fallback) { observed.flags.push({ name, fallback }); return fallback; }
     }) }); },
     91060(module) { module.exports = { OW: { fromJSON: value => fake.convertedProgram || value } }; },
-    18278(module) { module.exports = { WebStreamFilter: class {
+    55886(module) { module.exports = { WebStreamFilter: class {
       constructor(clientInfo, source, flags) {
         observed.clients.push(clientInfo);
         if (flags.getValue('SYNTHETIC_PROVIDER_FLAG', 'preserved-default') !== 'preserved-default') throw new Error();
@@ -909,43 +909,43 @@ function fixture(options = {}) {
         observed.manifests.push(args); return args[0].providerAccept !== false;
       }
     } }; },
-    29067(module) { module.exports = { WebManifestComparator: class {
+    88099(module) { module.exports = { WebManifestComparator: class {
       constructor() { observed.comparators.push(this); }
     } }; },
-    43306(module) { module.exports = {
+    85682(module) { module.exports = {
       STREAMING_TECHNOLOGY_MAPPING: { FIXTURE_DASH: 'dash', FIXTURE_HLS: 'hls' },
       DRM_SYSTEMID_MAPPING: { custom: 'FIXTURE_CUSTOM', widevine: 'FIXTURE_WIDEVINE' },
       isRawKeyStream: raw => raw.rawKey === true,
     }; },
-    75284(module) { module.exports = { CUSTOM_KEY_SYSTEM_ID: 'FIXTURE_CUSTOM_KEY_SYSTEM' }; },
-    87(module) { module.exports = { DOMAINS: { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' } }; },
-    45808(module, exports, require) { require.d(exports, {}, { PlaybackResourceAdInsertionMode: {
+    18876(module) { module.exports = { CUSTOM_KEY_SYSTEM_ID: 'FIXTURE_CUSTOM_KEY_SYSTEM' }; },
+    69823(module) { module.exports = { DOMAINS: { playbackResources: 'https://streaming-api-cf.p-c2-x.abema-tv.com' } }; },
+    31496(module, exports, require) { require.d(exports, {}, { PlaybackResourceAdInsertionMode: {
       AD_INSERTION_MODE_NONE: 0, AD_INSERTION_MODE_ABEMA_DEFAULT: 1,
       AD_INSERTION_MODE_CSAI: 2, AD_INSERTION_MODE_MEDIATAILOR: 3
     } }); },
-    32025(module) { module.exports = { getManifestQuery: config => {
+    16385(module) { module.exports = { getManifestQuery: config => {
       if (config.isAdEnabled !== true) throw new Error();
       return [['preserved', 'yes']];
     } }; },
-    65364(module) { module.exports = { createMediaURL: config => {
+    53580(module) { module.exports = { createMediaURL: config => {
       observed.media.push(config);
       if (fake.mediaURL !== undefined) return fake.mediaURL;
       const url = new URL(config.playbackURL);
       url.searchParams.append('t', config.query.t);
       return url.href;
     } }; },
-    73418(module) { module.exports = { createConfiguration: (...args) => {
+    96482(module) { module.exports = { createConfiguration: (...args) => {
       observed.configurations.push(args);
       return { keySystemId: Object.hasOwn(fake, 'keySystemId') ? fake.keySystemId : 'FIXTURE_CUSTOM_KEY_SYSTEM',
         licenseUrl: fake.licenseURL || 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=TEST_MEDIA&ct=program&cid=' + args[4].source.programId };
     } }; },
-    68863() { throw new Error('AD_ADAPTER_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
-    74766() { throw new Error('AD_DRIVER_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
-    90616() { throw new Error('AD_SDK_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
+    28583() { throw new Error('AD_ADAPTER_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
+    84118() { throw new Error('AD_DRIVER_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
+    46384() { throw new Error('AD_SDK_MUST_NOT_BE_A_PLAYBACK_PREREQUISITE'); },
     99999() { throw new Error('APP_ENTRY_MUST_NOT_RUN'); }
   }, () => { throw new Error('APP_RUNTIME_MUST_NOT_RUN'); }]);
   window.__LOADABLE_LOADED_CHUNKS__.push([[2], {
-    17046(module) { module.exports = { PlaybackResourceGateway: class {
+    55902(module) { module.exports = { PlaybackResourceGateway: class {
       constructor(content, filter, comparator, domains) {
         this.content = content; this.domains = domains; this.filter = filter;
         if (comparator !== observed.comparators.at(-1)) throw new Error();

@@ -1,0 +1,1561 @@
+{
+  "function": "translator_state_apply",
+  "description": "The translator's state (Android's ProviderTextTranslator, the iPhone's ProviderTextTranslator.swift): a text is asked of the engine once at a time, answers other than unavailable are kept in a cache of the last entries used, a literal is its own text, and each language pair's model is downloaded once and tried again five minutes after a failure. Model changes carry the availability to show.",
+  "cases": [
+    {
+      "name": "a text is translated once: asked again while in flight it waits, then its answer is kept and shown",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Day 14"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "wait"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        }
+      ]
+    },
+    {
+      "name": "an answer that keeps the original is kept, so the text is not asked again",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "十四日目"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": " \n"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "keepOriginal"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        }
+      ]
+    },
+    {
+      "name": "an unavailable answer is not kept, so the text is asked again",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "unavailable"
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Day 14"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        }
+      ]
+    },
+    {
+      "name": "a literal is its own text without the engine",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "cached",
+            "key": {
+              "text": "Ōhō",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": true,
+              "literal": true
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "Ōhō",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": true,
+              "literal": true
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "Ōhō",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": true,
+              "literal": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "shown",
+          "translation": "Ōhō"
+        },
+        {
+          "kind": "shown",
+          "translation": "Ōhō"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        }
+      ]
+    },
+    {
+      "name": "the glossary, the Source language and both targets are part of the key",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Day 14"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": true,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "auto",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "zh",
+              "engineTarget": "zh-Hans",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "zh",
+              "engineTarget": "zh-Hant",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "no",
+              "engineTarget": "nb",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "nb",
+              "engineTarget": "nb",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        }
+      ]
+    },
+    {
+      "name": "the least recently used answer leaves first; showing one uses it",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 2
+          }
+        },
+        "operations": [
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Day 14"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Jonokuchi championship"
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Final day"
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Jonokuchi championship"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Final day"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        },
+        {
+          "kind": "shown",
+          "translation": "Final day"
+        }
+      ]
+    },
+    {
+      "name": "a kept original counts as used like a translation",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 2
+          }
+        },
+        "operations": [
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "keepOriginal"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Jonokuchi championship"
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Final day"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Jonokuchi championship"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Final day"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        },
+        {
+          "kind": "translate"
+        }
+      ]
+    },
+    {
+      "name": "answering again replaces the kept answer and uses it",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 2
+          }
+        },
+        "operations": [
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Day 14"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Jonokuchi championship"
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Fourteenth day"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "千秋楽",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Final day"
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "cached",
+            "key": {
+              "text": "序ノ口優勝",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Jonokuchi championship"
+        },
+        {
+          "kind": "shown",
+          "translation": "Fourteenth day"
+        },
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Final day"
+        },
+        {
+          "kind": "shown",
+          "translation": "Fourteenth day"
+        },
+        {
+          "kind": "shown",
+          "translation": null
+        }
+      ]
+    },
+    {
+      "name": "a cache of no entries keeps nothing",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 0
+          }
+        },
+        "operations": [
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          },
+          {
+            "kind": "answer",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            },
+            "answer": {
+              "kind": "translation",
+              "text": "Day 14"
+            }
+          },
+          {
+            "kind": "ask",
+            "key": {
+              "text": "十四日目",
+              "source": "ja",
+              "target": "en",
+              "engineTarget": "en",
+              "glossary": false,
+              "literal": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "translate"
+        },
+        {
+          "kind": "shown",
+          "translation": "Day 14"
+        },
+        {
+          "kind": "translate"
+        }
+      ]
+    },
+    {
+      "name": "a model is downloaded once, waited for while it downloads, then ready",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 0
+          },
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 10
+          },
+          {
+            "kind": "model",
+            "source": "ko",
+            "target": "en",
+            "nowMs": 20
+          },
+          {
+            "kind": "modelDone",
+            "source": "ja",
+            "target": "en",
+            "ready": true,
+            "nowMs": 30
+          },
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 40
+          },
+          {
+            "kind": "modelDone",
+            "source": "ko",
+            "target": "en",
+            "ready": true,
+            "nowMs": 50
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "model",
+          "step": "download",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "model",
+          "step": "wait",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "model",
+          "step": "download",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja",
+              "ko"
+            ]
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko"
+            ]
+          }
+        },
+        {
+          "kind": "model",
+          "step": "ready",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko"
+            ]
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a failed download keeps originals for five minutes, then is tried again",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 1000
+          },
+          {
+            "kind": "modelDone",
+            "source": "ja",
+            "target": "en",
+            "ready": false,
+            "nowMs": 2000
+          },
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 301999
+          },
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 302000
+          },
+          {
+            "kind": "modelDone",
+            "source": "ja",
+            "target": "en",
+            "ready": true,
+            "nowMs": 303000
+          },
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 304000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "model",
+          "step": "download",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "model",
+          "step": "unavailable",
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "model",
+          "step": "download",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "ready"
+          }
+        },
+        {
+          "kind": "model",
+          "step": "ready",
+          "availability": {
+            "kind": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "name": "downloading shows before failed, and the same source for two targets is named once",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 0
+          },
+          {
+            "kind": "modelDone",
+            "source": "ja",
+            "target": "en",
+            "ready": false,
+            "nowMs": 0
+          },
+          {
+            "kind": "model",
+            "source": "ko",
+            "target": "en",
+            "nowMs": 0
+          },
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "fr",
+            "nowMs": 0
+          },
+          {
+            "kind": "modelDone",
+            "source": "ko",
+            "target": "en",
+            "ready": false,
+            "nowMs": 0
+          },
+          {
+            "kind": "modelDone",
+            "source": "ja",
+            "target": "fr",
+            "ready": false,
+            "nowMs": 0
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "model",
+          "step": "download",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "model",
+          "step": "download",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ko"
+            ]
+          }
+        },
+        {
+          "kind": "model",
+          "step": "download",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja",
+              "ko"
+            ]
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "downloadFailed",
+            "languages": [
+              "ja",
+              "ko"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "an unsupported device language shows first until that language is supported",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        },
+        "operations": [
+          {
+            "kind": "target",
+            "target": "en",
+            "supported": true
+          },
+          {
+            "kind": "target",
+            "target": "xx",
+            "supported": false
+          },
+          {
+            "kind": "model",
+            "source": "ja",
+            "target": "en",
+            "nowMs": 0
+          },
+          {
+            "kind": "target",
+            "target": "en",
+            "supported": true
+          },
+          {
+            "kind": "target",
+            "target": "yy",
+            "supported": false
+          },
+          {
+            "kind": "target",
+            "target": "yy",
+            "supported": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "idle"
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          }
+        },
+        {
+          "kind": "model",
+          "step": "download",
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "xx"
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "targetUnsupported",
+            "target": "yy"
+          }
+        },
+        {
+          "kind": "availability",
+          "availability": {
+            "kind": "downloading",
+            "languages": [
+              "ja"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

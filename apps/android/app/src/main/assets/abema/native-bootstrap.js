@@ -762,8 +762,8 @@
         return hold((async () => {
           const useCase = 'vod';
           phase = 'SOURCE';
-          const providerFilter = new (load(18278).WebStreamFilter)(clientInfo, content.source, flags);
-          const mapping = load(43306);
+          const providerFilter = new (load(55886).WebStreamFilter)(clientInfo, content.source, flags);
+          const mapping = load(85682);
           // This native host supports the provider's custom system in the deliveries
           // it plays, not Widevine/FairPlay. Filter only real playback capabilities
           // before unchanged provider ad ordering.
@@ -776,9 +776,9 @@
             },
             isAvailableManifest: (manifest, kind) => providerFilter.isAvailableManifest(manifest, kind),
           };
-          const gateway = new (load(17046).PlaybackResourceGateway)(content,
+          const gateway = new (load(55902).PlaybackResourceGateway)(content,
             nativeFilter,
-            new (load(29067).WebManifestComparator)(), load(87).DOMAINS);
+            new (load(88099).WebManifestComparator)(), load(69823).DOMAINS);
           const streams = await gateway.fetchAvailableStreams(useCase);
           alive();
           if (!Array.isArray(streams) || !streams.length) throw new Error();
@@ -790,7 +790,7 @@
           // client ad player; its presence is not evidence of a server access gate.
           // The user requested removing our adapter prerequisite for this experiment.
           // Keep the original selected content URL and query/configuration builders.
-          const modes = load(45808).PlaybackResourceAdInsertionMode;
+          const modes = load(31496).PlaybackResourceAdInsertionMode;
           const directModes = [modes.AD_INSERTION_MODE_NONE, modes.AD_INSERTION_MODE_CSAI,
             modes.AD_INSERTION_MODE_ABEMA_DEFAULT].filter(mode => mode !== undefined);
           if (!directModes.includes(manifest.adInsertion?.mode)) {
@@ -802,13 +802,13 @@
             throw new Error();
           }
           const url = new URL(manifest.url), manifestQuery = [];
-          for (const [name, value] of load(32025).getManifestQuery({ useCase, isAdEnabled: true,
+          for (const [name, value] of load(16385).getManifestQuery({ useCase, isAdEnabled: true,
             appType: clientInfo.app.type, stream, manifest, contentSourceType: content.source.type,
             safariMaxHeight: undefined })) if (value !== undefined) {
             url.searchParams.append(name, value);
             manifestQuery.push({ name: String(name), value: String(value) });
           }
-          selected = load(65364).createMediaURL({ playbackURL: url.href, content,
+          selected = load(53580).createMediaURL({ playbackURL: url.href, content,
             query: { t: user.mediaToken, enc: 'clear', dtid: content.source.deviceTypeId } });
           if (typeof selected !== 'string' || selected.length > 2048 || typeof manifest.url !== 'string' ||
             manifest.url.length > 2048 || manifestQuery.length > 64) throw new Error();
@@ -877,9 +877,9 @@
           if (linearSlot) { selectedSlot = slotRequest[1]; selectedLinear = true; }
         } else {
           if (url !== null) throw new Error();
-          const configuration = load(73418).createConfiguration(stream.drm, stream.licenseTemplateURL,
+          const configuration = load(96482).createConfiguration(stream.drm, stream.licenseTemplateURL,
             stream.certificateTemplateURL, clientInfo, content);
-          if (configuration?.keySystemId !== load(75284).CUSTOM_KEY_SYSTEM_ID ||
+          if (configuration?.keySystemId !== load(18876).CUSTOM_KEY_SYSTEM_ID ||
             typeof configuration.licenseUrl !== 'string') throw new Error();
           selectedEpisode = episodeId;
           license = requestURL(configuration.licenseUrl);
@@ -914,7 +914,7 @@
         load = loadModules();
         if ((configured || configuredChannel || configuredSlot) && load(74284).kt?.api !== 'https://api.p-c3-e.abema-tv.com') throw new Error();
         const utilities = load(27594);
-        const helper = load(14405);
+        const helper = load(40557);
         operation = (helper.__esModule ? helper.default : helper)(utilities.__esModule ? utilities.default : utilities);
         if (typeof operation !== 'function') throw new Error();
         if (deferred) {

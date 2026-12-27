@@ -27,6 +27,7 @@ public final class TwitchAccountModel {
 
     @ObservationIgnored private let instance: String
     @ObservationIgnored private let accounts: TwitchAccounts
+    @ObservationIgnored private let failures: Failures
     /// Cancel, Forget and closing the page end what began before them.
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var running: Task<Void, Never>?
@@ -34,7 +35,8 @@ public final class TwitchAccountModel {
     @ObservationIgnored private var foreground = false
     @ObservationIgnored private var routeUsable = true
 
-    public init(instance: String, accounts: TwitchAccounts) {
+    init(instance: String, accounts: TwitchAccounts, failures: Failures = .none) {
+        self.failures = failures
         self.instance = instance
         self.accounts = accounts
     }
@@ -124,12 +126,19 @@ public final class TwitchAccountModel {
             case .accepted: break
             case .failed(let failure):
                 model.log(TwitchAccountLog.signInFailed(failure))
+                if case .auth(let failure) = failure {
+                    await model.report(failure, account)
+                } else {
+                    model.failures.report(.catalogAuthRequest)
+                }
                 model.progress = .failed(failure: failure)
                 model.message = twitchSignInFailureText(failure: failure).render()
             case .cancelled:
                 model.progress = .cancelled
                 model.message = twitchAccountNoticeText(notice: .connectionCancelled).render()
-            case .notSaved: model.message = twitchAccountNoticeText(notice: .actionFailed).render()
+            case .notSaved:
+                model.failures.report(.catalogAuthStorage)
+                model.message = twitchAccountNoticeText(notice: .actionFailed).render()
             }
         }
     }
@@ -161,6 +170,7 @@ public final class TwitchAccountModel {
             ready = cleared && routeUsable && foreground
             saved = !cleared
             canForget = !cleared
+            if !cleared { failures.report(.catalogAuthStorage) }
             accountStatus = cleared ? twitchAccountStatus(routeUsable: routeUsable, state: .missing) : .notCleared
             message = twitchForgetNoticeText(notice: twitchForgetNotice(cleared: cleared, revocationConfirmed: confirmed)).render()
             finished?()
@@ -179,7 +189,24 @@ public final class TwitchAccountModel {
 
     private func check(again: Bool = true) {
         start(.validate) { model, account, token in
-            model.summary(again ? await account.validate() : await account.current(), token)
+            let outcome = again ? await account.validate() : await account.current()
+            model.summary(outcome, token)
+            guard model.revision == token else { return }
+            switch outcome.state {
+            case .connected, .missing, .paused, .superseded, .storageFailure: break
+            default:
+                guard let failure = outcome.failure else { return model.failures.report(.catalogAuthRequest) }
+                await model.report(failure, account)
+            }
+        }
+    }
+
+    /// A request for the account failed, or Twitch refused it.
+    private func report(_ failure: TwitchAuthFailure, _ account: TwitchAccount) async {
+        if failure == .network {
+            failures.report(.catalogAuthRequest, twitch: await account.transport)
+        } else {
+            failures.report(.catalogAuthRequest, failureJournalTwitchAuthCategory(failure: failure))
         }
     }
 
@@ -221,6 +248,7 @@ public final class TwitchAccountModel {
     private func summary(_ outcome: TwitchSessionOutcome, _ token: Int) {
         guard revision == token else { return }
         log(TwitchAccountLog.account(outcome))
+        if outcome.state == .storageFailure { failures.report(.catalogAuthStorage) }
         ready = routeUsable && foreground && outcome.state != .storageFailure
         saved = outcome.state != .missing
         canForget = saved

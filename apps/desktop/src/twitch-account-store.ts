@@ -6,8 +6,9 @@ import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForg
   validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from '#shared/twitch-app-grant';
 import type { RouteEncryption } from './route-store.js';
 
-// INVALID_RECORD: a saved or former record the model cannot read, kept until
-// Connect or Forget replaces it (#991 Q9).
+// INVALID_RECORD: a saved record the model cannot read, or a former file that
+// cannot be decrypted or parsed, kept until Connect or Forget replaces it
+// (#991 Q9). A former record the model refuses is deleted instead (#1858).
 export type TwitchAccountResult<T> = { ok: true; value: T } | { ok: false; category: 'STORAGE' | 'INVALID_RECORD' };
 export interface TwitchAccountCleared { previous: TwitchAppStoredDocument | null; unknown: boolean }
 
@@ -74,10 +75,12 @@ export class TwitchAccountStore {
   }
   // The instance's record. A former file is migrated first: the model's
   // document is written and read back before the former file is deleted. A
-  // former file the model refuses stays untouched and the read fails (#991
-  // Q9). A former file beside the document is left by an interrupted
-  // migration and deleted, or was written by an earlier version run since:
-  // its Forget (no grant) clears the grant.
+  // former file the model refuses is deleted and the instance reads as not
+  // connected (user decision, #1858; the browser app keeps such a record under
+  // #991 Q9); nothing is revoked for it. One that cannot be read or decrypted
+  // is a storage failure or unreadable, and stays. A former file beside the
+  // document is left by an interrupted migration and deleted, or was written
+  // by an earlier version run since: its Forget (no grant) clears the grant.
   private async readNow(instanceId: string): Promise<TwitchAppStoredDocument | null> {
     const former = this.formerFile(instanceId);
     const stored = await this.loadStored(instanceId);
@@ -95,7 +98,8 @@ export class TwitchAccountStore {
     const value = await this.load(former, FORMER_LIMIT);
     if (value === undefined) return null;
     let migrated: string;
-    try { migrated = migratedTwitchAppDocument(this.model(), value, instanceId); } catch { throw new Unreadable(); }
+    try { migrated = migratedTwitchAppDocument(this.model(), value, instanceId); }
+    catch { await rm(former, { force: true }); return null; }
     const written = await this.write(instanceId, migrated);
     await this.verify(instanceId, written);
     await rm(former, { force: true });
@@ -174,7 +178,8 @@ export class TwitchAccountStore {
   // model and saved only when this instance has no protected record yet.
   // 'kept' means a protected record already exists, which wins. A saved copy
   // is read back and compared before 'saved' is answered, so the caller may
-  // delete its copy. A record the model refuses fails, so it is kept (#991 Q9).
+  // delete its copy. A record the model refuses fails; the page checks each
+  // record with the model first and deletes a refused one itself (#1858).
   migrate(instanceId: string, record: unknown): Promise<TwitchAccountResult<'saved' | 'kept'>> {
     return this.run(async () => {
       const document = migratedTwitchAppDocument(this.model(), record, instanceId);

@@ -1,0 +1,11 @@
+{
+  "function": "jsa_names_error_line",
+  "description": "The Debug log's line when the stored lists could not be read or written (#1796, #1752).",
+  "cases": [
+    {
+      "name": "the line",
+      "input": {},
+      "expected": "TachiaiFrameText NAMES_UPDATE result=ERROR"
+    }
+  ]
+}

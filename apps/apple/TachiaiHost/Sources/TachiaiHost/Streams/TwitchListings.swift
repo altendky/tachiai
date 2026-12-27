@@ -82,7 +82,7 @@ actor TwitchListings: StreamCatalog {
         try await catalog.lookup(link, connected: connected)
     }
 
-    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> FindStreamsEntry { try await catalog.refresh(key) }
+    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> RefreshedEntry { try await catalog.refresh(key) }
 
     /// Only ABEMA's broadcasts have a replay length to read.
     func replayLengths(_ keys: [CatalogResourceKey]) async throws(CatalogRefusal) -> [ReplayLength] { [] }

@@ -1,0 +1,111 @@
+{
+  "function": "failure_journal_abema_metadata_category",
+  "description": "The journal category of a guest's read that ABEMA's page refused (#1699): how its last request ended.",
+  "cases": [
+    {
+      "name": "GUEST_HTTP",
+      "input": {
+        "result": "GUEST_HTTP"
+      },
+      "expected": "abemaCachedHttpRefused"
+    },
+    {
+      "name": "GUEST_RESPONSE",
+      "input": {
+        "result": "GUEST_RESPONSE"
+      },
+      "expected": "abemaCachedResponseValidationRefused"
+    },
+    {
+      "name": "GUEST_TIMEOUT",
+      "input": {
+        "result": "GUEST_TIMEOUT"
+      },
+      "expected": "abemaCachedTimerExpired"
+    },
+    {
+      "name": "GUEST_POLICY",
+      "input": {
+        "result": "GUEST_POLICY"
+      },
+      "expected": "abemaCachedUnknown"
+    },
+    {
+      "name": "GUEST_RUNTIME",
+      "input": {
+        "result": "GUEST_RUNTIME"
+      },
+      "expected": "abemaCachedUnknown"
+    },
+    {
+      "name": "GUEST_SEARCH_HTTP_403",
+      "input": {
+        "result": "GUEST_SEARCH_HTTP_403"
+      },
+      "expected": "abemaCachedHttpRefused"
+    },
+    {
+      "name": "GUEST_EPISODE_HTTP_5XX",
+      "input": {
+        "result": "GUEST_EPISODE_HTTP_5XX"
+      },
+      "expected": "abemaCachedHttpRefused"
+    },
+    {
+      "name": "GUEST_REPLAY_HTTP_OTHER",
+      "input": {
+        "result": "GUEST_REPLAY_HTTP_OTHER"
+      },
+      "expected": "abemaCachedHttpRefused"
+    },
+    {
+      "name": "GUEST_SERIES_REDIRECT",
+      "input": {
+        "result": "GUEST_SERIES_REDIRECT"
+      },
+      "expected": "abemaCachedHttpRefused"
+    },
+    {
+      "name": "GUEST_SCHEDULE_TIMEOUT",
+      "input": {
+        "result": "GUEST_SCHEDULE_TIMEOUT"
+      },
+      "expected": "abemaCachedTimerExpired"
+    },
+    {
+      "name": "GUEST_SLOT_TRANSPORT",
+      "input": {
+        "result": "GUEST_SLOT_TRANSPORT"
+      },
+      "expected": "abemaCachedFetchRejectedBeforeHttp"
+    },
+    {
+      "name": "GUEST_PROFILE_HTTP",
+      "input": {
+        "result": "GUEST_PROFILE_HTTP"
+      },
+      "expected": "abemaCachedHttpRefused"
+    },
+    {
+      "name": "GUEST_TOKEN_CHALLENGE_EXPIRED",
+      "input": {
+        "result": "GUEST_TOKEN_CHALLENGE_EXPIRED"
+      },
+      "expected": "abemaCachedUnknown"
+    },
+    {
+      "name": "CANCELLED",
+      "input": {
+        "result": "CANCELLED"
+      },
+      "expected": "abemaCachedUnknown"
+    },
+    {
+      "name": "",
+      "input": {
+        "result": ""
+      },
+      "expected": "abemaCachedUnknown"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "function": "frame_text_state_line",
+  "description": "The run state's line, with the sample size when known.",
+  "cases": [
+    {
+      "name": "running",
+      "input": {
+        "run": "running",
+        "sampleWidth": 960,
+        "sampleHeight": 540
+      },
+      "expected": "TachiaiFrameText state=RUNNING widthPx=960 heightPx=540"
+    },
+    {
+      "name": "off",
+      "input": {
+        "run": "off",
+        "sampleWidth": 0,
+        "sampleHeight": 0
+      },
+      "expected": "TachiaiFrameText state=OFF"
+    },
+    {
+      "name": "unavailable",
+      "input": {
+        "run": "unavailable",
+        "sampleWidth": 0,
+        "sampleHeight": 0
+      },
+      "expected": "TachiaiFrameText state=UNAVAILABLE"
+    }
+  ]
+}

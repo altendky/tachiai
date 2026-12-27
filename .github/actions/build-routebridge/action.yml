@@ -1,0 +1,113 @@
+name: Build the Android route library
+description: Build the Go route library and its native transports with their caches, and upload it for this run's Android jobs
+
+# Shared by CI's Android / Route library job and the on-demand Build workflow.
+# The calling job checks out the repository and sets up mise first.
+# Run steps use bash -e, the default shell of the jobs they came from.
+runs:
+  using: composite
+  steps:
+    - name: Install Android SDK
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      with:
+        packages: platform-tools platforms;android-37.2 build-tools;37.0.0 ndk;30.0.16248370
+
+    - name: Locate Go build cache
+      id: go-cache
+      shell: bash -e {0}
+      run: |
+        printf 'build=%s\n' "$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        printf 'version=%s\n' "$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+
+    # Only main writes these caches. The native build scripts fingerprint
+    # their inputs, NDK and outputs, and rebuild anything that does not match.
+    - name: Restore native transport builds
+      id: native-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          apps/android/routebridge/build/openvpn-native
+          !apps/android/routebridge/build/openvpn-native/sources
+          !apps/android/routebridge/build/openvpn-native/tmp
+          !apps/android/routebridge/build/openvpn-native/*/openssl
+          !apps/android/routebridge/build/openvpn-native/*/fmt
+          !apps/android/routebridge/build/openvpn-native/*/lz4
+          apps/android/routebridge/build/openconnect-native
+          !apps/android/routebridge/build/openconnect-native/downloads/android-*
+        key: routebridge-native-${{ runner.os }}-ndk30.0.16248370-${{ hashFiles('scripts/build-android-openvpn.sh', 'scripts/build-android-openconnect.sh', 'apps/android/openconnect-fixture/**', 'apps/android/routebridge/native/**') }}
+        restore-keys: routebridge-native-${{ runner.os }}-ndk30.0.16248370-
+
+    # Only the compiled build cache is kept. Modules download from the Go
+    # proxy in seconds; cached module trees collected every past gVisor
+    # version, and CI's minimum-Go test, run before this, has already filled
+    # the module cache, so restoring it over those read-only trees failed. Build cache
+    # entries are compiler-specific, so the key and fallback carry the Go
+    # version.
+    - name: Restore Go build cache
+      id: go-cache-restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ steps.go-cache.outputs.build }}
+        key: routebridge-go-${{ runner.os }}-${{ steps.go-cache.outputs.version }}-${{ hashFiles('apps/android/routebridge/go.sum', 'scripts/build-android-routebridge.sh') }}
+        restore-keys: routebridge-go-${{ runner.os }}-${{ steps.go-cache.outputs.version }}-
+
+    # Go refreshes an entry's mtime when it uses one whose mtime is over an
+    # hour old, and itself trims entries unused for five days. Ageing the
+    # restored entries by two hours lets the save below keep only the entries
+    # this build used or wrote, so a saved cache does not accumulate every
+    # earlier dependency version.
+    - name: Mark restored Go build cache entries
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache-restore.outputs.cache-hit != 'true'
+      shell: bash -e {0}
+      env:
+        GO_BUILD_CACHE: ${{ steps.go-cache.outputs.build }}
+      run: |
+        find "$GO_BUILD_CACHE" -mindepth 2 -maxdepth 2 -exec touch -m -d '-2 hours' {} +
+        touch "$RUNNER_TEMP/go-build-cache-marker"
+
+    - name: Build and test route transports
+      shell: bash -e {0}
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes cmake ninja-build perl autoconf automake gettext libtool pkg-config
+        bash scripts/build-android-routebridge.sh
+
+    - name: Upload route library for this run's Android jobs
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: routebridge-${{ github.sha }}
+        path: |
+          apps/android/routebridge/build/routebridge.aar
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 1
+
+    - name: Save native transport builds
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.native-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          apps/android/routebridge/build/openvpn-native
+          !apps/android/routebridge/build/openvpn-native/sources
+          !apps/android/routebridge/build/openvpn-native/tmp
+          !apps/android/routebridge/build/openvpn-native/*/openssl
+          !apps/android/routebridge/build/openvpn-native/*/fmt
+          !apps/android/routebridge/build/openvpn-native/*/lz4
+          apps/android/routebridge/build/openconnect-native
+          !apps/android/routebridge/build/openconnect-native/downloads/android-*
+        key: ${{ steps.native-cache.outputs.cache-primary-key }}
+
+    - name: Drop Go build cache entries this run did not use
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache-restore.outputs.cache-hit != 'true'
+      shell: bash -e {0}
+      env:
+        GO_BUILD_CACHE: ${{ steps.go-cache.outputs.build }}
+      run: |
+        find "$GO_BUILD_CACHE" -mindepth 2 -maxdepth 2 ! -newer "$RUNNER_TEMP/go-build-cache-marker" -exec rm -rf {} +
+
+    - name: Save Go build cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache-restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ steps.go-cache.outputs.build }}
+        key: ${{ steps.go-cache-restore.outputs.cache-primary-key }}

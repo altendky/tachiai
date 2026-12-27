@@ -1,0 +1,138 @@
+{
+  "function": "quality_fits_display",
+  "description": "Whether a video is no larger than the display, in pixels, also with the display turned where that is allowed. Only such qualities can be chosen (#1688, the display part of Android's qualityWithinLimits).",
+  "cases": [
+    {
+      "name": "Full HD on an upright phone that may be turned",
+      "input": {
+        "width": 1920,
+        "height": 1080,
+        "displayWidth": 1170,
+        "displayHeight": 2532,
+        "turns": true
+      },
+      "expected": true
+    },
+    {
+      "name": "Full HD on an upright phone that may not be turned",
+      "input": {
+        "width": 1920,
+        "height": 1080,
+        "displayWidth": 1170,
+        "displayHeight": 2532,
+        "turns": false
+      },
+      "expected": false
+    },
+    {
+      "name": "Full HD on a phone held sideways",
+      "input": {
+        "width": 1920,
+        "height": 1080,
+        "displayWidth": 2532,
+        "displayHeight": 1170,
+        "turns": false
+      },
+      "expected": true
+    },
+    {
+      "name": "an upright video on a phone held sideways that may be turned",
+      "input": {
+        "width": 1080,
+        "height": 1920,
+        "displayWidth": 2532,
+        "displayHeight": 1170,
+        "turns": true
+      },
+      "expected": true
+    },
+    {
+      "name": "as large as the display",
+      "input": {
+        "width": 1920,
+        "height": 1080,
+        "displayWidth": 1920,
+        "displayHeight": 1080,
+        "turns": false
+      },
+      "expected": true
+    },
+    {
+      "name": "one pixel too wide",
+      "input": {
+        "width": 1921,
+        "height": 1080,
+        "displayWidth": 1920,
+        "displayHeight": 1080,
+        "turns": true
+      },
+      "expected": false
+    },
+    {
+      "name": "one pixel too high",
+      "input": {
+        "width": 1920,
+        "height": 1081,
+        "displayWidth": 1920,
+        "displayHeight": 1080,
+        "turns": true
+      },
+      "expected": false
+    },
+    {
+      "name": "too high either way though short enough for the long side",
+      "input": {
+        "width": 1280,
+        "height": 1280,
+        "displayWidth": 1170,
+        "displayHeight": 2532,
+        "turns": true
+      },
+      "expected": false
+    },
+    {
+      "name": "4K on a phone",
+      "input": {
+        "width": 3840,
+        "height": 2160,
+        "displayWidth": 1170,
+        "displayHeight": 2532,
+        "turns": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a size that is not known",
+      "input": {
+        "width": -1,
+        "height": -1,
+        "displayWidth": 1170,
+        "displayHeight": 2532,
+        "turns": true
+      },
+      "expected": true
+    },
+    {
+      "name": "only the height is known and too large",
+      "input": {
+        "width": 0,
+        "height": 2160,
+        "displayWidth": 1920,
+        "displayHeight": 1080,
+        "turns": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a display whose size is not known",
+      "input": {
+        "width": 7680,
+        "height": 4320,
+        "displayWidth": 2147483647,
+        "displayHeight": 2147483647,
+        "turns": true
+      },
+      "expected": true
+    }
+  ]
+}

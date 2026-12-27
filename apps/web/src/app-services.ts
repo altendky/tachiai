@@ -1,8 +1,10 @@
 import type { AppProvider, AppResource, AppStream } from './app-config';
 // A parent's listing may name one of its provider groups (#622).
 export type AppCatalogQuery = { collection: string } | { search: string } | { parent: AppResource; group?: string };
+// A listed entry; a broadcast may carry its scheduled times for its row (#1754).
+export type AppCatalogEntry = Omit<AppStream, 'id'> & { broadcastTimes?: { startEpochMs: number; endEpochMs: number } };
 // A parent's page also carries its provider groups and the one listed.
-export interface AppCatalogPage { entries: Omit<AppStream, 'id'>[]; cursor?: string; groups?: { id: string; title: string }[]; group?: string }
+export interface AppCatalogPage { entries: AppCatalogEntry[]; cursor?: string; groups?: { id: string; title: string }[]; group?: string }
 // Android's CatalogAccess for a collection that needs separate access (ABEMA's
 // My List on desktop). CHECKING: still being checked, like Android's loading
 // capabilities; its tab waits. A collection without one is always browsable.

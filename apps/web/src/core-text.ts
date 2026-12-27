@@ -46,6 +46,8 @@ export interface TextFormats {
   timeWithSeconds(epochMs: number): string;
   // A short weekday, e.g. "Sat".
   weekday(epochMs: number): string;
+  // A short month and day without the year, in the locale's order, e.g. "Dec 5".
+  date(epochMs: number): string;
   // A local date and time with seconds in the medium style, e.g. "Dec 5, 2026, 9:30:15 PM".
   dateTime(epochMs: number): string;
   // Whether both fall on the same local day.
@@ -61,6 +63,7 @@ export function localTextFormats({ timeZone, locale }: TextFormatOptions = {}): 
   const short = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone });
   const medium = new Intl.DateTimeFormat(locale, { timeStyle: 'medium', timeZone });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone });
+  const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone });
   // As Android's DateFormat.getDateTimeInstance(): medium date and time.
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', timeZone });
   const day = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone });
@@ -70,6 +73,7 @@ export function localTextFormats({ timeZone, locale }: TextFormatOptions = {}): 
     time: epochMs => short.format(epochMs),
     timeWithSeconds: epochMs => medium.format(epochMs),
     weekday: epochMs => weekday.format(epochMs),
+    date: epochMs => date.format(epochMs),
     dateTime: epochMs => dateTime.format(epochMs),
     sameDay: (epochMs, nowEpochMs) => day.format(epochMs) === day.format(nowEpochMs),
     tenths: tenths => decimal.format(tenths / 10),
@@ -81,8 +85,14 @@ export function localTextFormats({ timeZone, locale }: TextFormatOptions = {}): 
 export function renderText(text: Text, formats?: TextFormats): string {
   let local = formats;
   const use = () => local ??= localTextFormats();
-  const day = (part: TextDayPart) => part.kind === 'literal' ? part.text :
-    part.kind === 'time' ? use().time(part.epochMs) : use().weekday(part.epochMs);
+  const day = (part: TextDayPart) => {
+    switch (part.kind) {
+      case 'literal': return part.text;
+      case 'time': return use().time(part.epochMs);
+      case 'weekday': return use().weekday(part.epochMs);
+      case 'date': return use().date(part.epochMs);
+    }
+  };
   return text.parts.map(part => {
     switch (part.kind) {
       case 'literal': return part.text;

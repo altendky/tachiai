@@ -1,0 +1,54 @@
+{
+  "function": "translation_model_fetch_allowed",
+  "description": "Whether a host may fetch a set's file (#1751; #950, #991): only from the attachments server the records name.",
+  "cases": [
+    {
+      "name": "a file the records name",
+      "input": {
+        "file": {
+          "fileType": "model",
+          "name": "model.jaen.intgemm.alphas.bin",
+          "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+          "size": 31973916,
+          "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+          "decompressedSize": 43977787,
+          "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+          "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "another server",
+      "input": {
+        "file": {
+          "fileType": "model",
+          "name": "model.jaen.intgemm.alphas.bin",
+          "url": "https://example.com/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+          "size": 31973916,
+          "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+          "decompressedSize": 43977787,
+          "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+          "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not https",
+      "input": {
+        "file": {
+          "fileType": "model",
+          "name": "model.jaen.intgemm.alphas.bin",
+          "url": "http://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/74c6f502-909a-4683-a5f3-e1283ad086a9.zst",
+          "size": 31973916,
+          "sha256": "dadb385632174c77ab57c130c9e3cab1cd1a6874fe85b799a8b0af439fe78c91",
+          "decompressedSize": 43977787,
+          "decompressedSha256": "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302",
+          "path": "translation-models/ja-en/3.1-base-memory/model.jaen.intgemm.alphas.bin"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

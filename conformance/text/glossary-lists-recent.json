@@ -1,0 +1,215 @@
+{
+  "function": "glossary_lists_recent",
+  "description": "The two most recent editions of a glossary list, newest first (#1752, user decision 2026-12-15: the two most recent basho are used together, so replays of the previous one still find names that changed or left). A larger edition is newer; where an edition is given more than once, the first given is kept. Lists are synthetic.",
+  "cases": [
+    {
+      "name": "no lists",
+      "input": {
+        "lists": []
+      },
+      "expected": []
+    },
+    {
+      "name": "one list",
+      "input": {
+        "lists": [
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲海",
+                "reading": "こううみ",
+                "english": "Kouumi"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "edition": 100000,
+          "entries": [
+            {
+              "id": 900001,
+              "source": "甲海",
+              "reading": "こううみ",
+              "english": "Kouumi"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "newest first, the oldest dropped",
+      "input": {
+        "lists": [
+          {
+            "edition": 99999,
+            "entries": [
+              {
+                "id": 900002,
+                "source": "乙山",
+                "reading": "おつやま",
+                "english": "Otsuyama"
+              }
+            ]
+          },
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲海",
+                "reading": "こううみ",
+                "english": "Kouumi"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "edition": 100001,
+          "entries": [
+            {
+              "id": 900001,
+              "source": "甲山",
+              "reading": "こうやま",
+              "english": "Koyama"
+            }
+          ]
+        },
+        {
+          "edition": 100000,
+          "entries": [
+            {
+              "id": 900001,
+              "source": "甲海",
+              "reading": "こううみ",
+              "english": "Kouumi"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the first copy of an edition is kept",
+      "input": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              }
+            ]
+          },
+          {
+            "edition": 100000,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲海",
+                "reading": "こううみ",
+                "english": "Kouumi"
+              }
+            ]
+          },
+          {
+            "edition": 100001,
+            "entries": []
+          }
+        ]
+      },
+      "expected": [
+        {
+          "edition": 100001,
+          "entries": [
+            {
+              "id": 900001,
+              "source": "甲山",
+              "reading": "こうやま",
+              "english": "Koyama"
+            }
+          ]
+        },
+        {
+          "edition": 100000,
+          "entries": [
+            {
+              "id": 900001,
+              "source": "甲海",
+              "reading": "こううみ",
+              "english": "Kouumi"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a repeated edition does not count twice",
+      "input": {
+        "lists": [
+          {
+            "edition": 100001,
+            "entries": []
+          },
+          {
+            "edition": 100001,
+            "entries": [
+              {
+                "id": 900001,
+                "source": "甲山",
+                "reading": "こうやま",
+                "english": "Koyama"
+              }
+            ]
+          },
+          {
+            "edition": 99999,
+            "entries": [
+              {
+                "id": 900002,
+                "source": "乙山",
+                "reading": "おつやま",
+                "english": "Otsuyama"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "edition": 100001,
+          "entries": []
+        },
+        {
+          "edition": 99999,
+          "entries": [
+            {
+              "id": 900002,
+              "source": "乙山",
+              "reading": "おつやま",
+              "english": "Otsuyama"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

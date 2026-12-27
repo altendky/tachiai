@@ -114,8 +114,9 @@ public final class ViewerRoutes {
             if case .snapshot = read { events.append(.settingsObserved(read: read)) }
             events.append(.scopeOpened(scope: scope, instanceId: instance.id, service: instance.service, deadlineMs: nil, skip: []))
             apply(events)
-            // ABEMA is not asked: its first route is held.
-            for mode in walk ?? [instance.service == .twitch ? .readOnly : .holdFirst] {
+            // Each provider's account is read on each route in turn; an ABEMA
+            // guest's first route is held without a read (#1777).
+            for mode in walk ?? [.readOnly] {
                 // What a kept route is asked replaces that it was kept.
                 if case .heldForMutation? = outcomes[scope] { outcomes[scope] = nil }
                 apply([.scopeWalk(scope: scope, mode: mode, read: read)])
@@ -136,6 +137,11 @@ public final class ViewerRoutes {
     /// The route a page's requests use, once `prepare` ended: the one that
     /// answered, else the last one tried.
     var route: RouteCandidate? { instances.first.flatMap { found($0.id) } }
+
+    /// The ABEMA instances whose startup kept a route, once `prepare` ended:
+    /// their saved accounts' readiness comes before the viewer opens
+    /// (Android's readiness targets).
+    public var abemaInstances: [String] { instances.filter { $0.service == .abema && found($0.id) != nil }.map(\.id) }
 
     /// The provider answered on it for the account.
     var admitted: Bool { if case .ready? = outcomes[1] { true } else { false } }
@@ -271,7 +277,7 @@ public final class ViewerRoutes {
 
     /// What an instance's requests use from now on: the route it is tried on,
     /// or plays on.
-    private func choose() {
+    func choose() {
         guard !stopped else { return }
         for instance in instances {
             let owner = running?.owners.first { $0.instanceId == instance.id }?.candidate
@@ -336,7 +342,10 @@ public final class ViewerRoutes {
                 do { try await Task.sleep(for: .milliseconds(ms)) } catch { return }
                 apply([.tick])
             }
-        case .retireScopes, .refuseBinding, .applySharedRoute: break
+        case .applySharedRoute(let run, let move, _, _):
+            // Nothing to install: each feed's own requests take its route.
+            apply([.sharedRouteApplied(run: run, switch: move, ok: true)])
+        case .retireScopes, .refuseBinding: break
         }
     }
 

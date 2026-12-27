@@ -128,7 +128,8 @@ private fun pageFailureExplanation(page: CatalogPageFailure, failure: CatalogRes
 private fun metadataRefreshExplanation(access: CatalogAccess?): String? = catalogMetadataRefreshText(access?.core())?.render()
 private fun entryDetails(entry: CatalogEntry, actionLabel: String? = null): String =
     catalogEntryDetailsText(CatalogEntryDetails(CatalogEntryIntent.valueOf(entry.resource.intent.name), actionLabel,
-        StreamAvailability.valueOf(entry.availability.name), entry.scheduledStartEpochMs, entry.durationSeconds)).render()
+        StreamAvailability.valueOf(entry.availability.name), entry.scheduledStartEpochMs, entry.durationSeconds,
+        entry.broadcastTimes, System.currentTimeMillis())).render()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -150,6 +151,8 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     val capabilities = state.capabilities
     val providerId = ProviderId(state.instance.service.name.lowercase(java.util.Locale.ROOT))
     val textSource = ProviderTextSource(state.instance.service, state.instance.id)
+    // A browsed parent's groups and children are its stream's text (#1771).
+    val browsedSource = textSource.forStream(state.childTitle, state.query.parent?.identity)
     // Keep only public control labels/support across access rechecks. Old access
     // states, entries and cursors must not become authorization evidence.
     var discoveryLabels by remember(state.instance.id) { mutableStateOf<CatalogCapabilities?>(null) }
@@ -294,7 +297,8 @@ internal fun StreamManagementScreen(state: StreamManagementState,
     val listingFailure = state.failure?.takeIf { state.shownPageFailure() == null }
     val feedback = state.message ?: if (state.storageFailed) catalogNoticeText(CatalogNotice.STREAMS_UNREADABLE_RETRY).render()
         else listingFailure?.let(::catalogFailureExplanation)
-    val retryLabel = catalogRetryLine(state.storageFailed, listingFailure?.reason?.page(), capabilities != null)?.render()
+    val retryLabel = catalogRetryLine(state.storageFailed, listingFailure?.reason?.page(), capabilities != null,
+        state.noRoute)?.render()
     var feedbackDismissed by remember(state.instance.id, state.privacyRevision, feedback) { mutableStateOf(false) }
     // The user is near the end once one of the last listed entries, or the
     // listing's end, is on screen: scrolling, or focus moving down on a
@@ -503,7 +507,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     state.childGroups.forEach { group ->
                         Tab(selected = group.id == state.childGroup, enabled = !state.saving && !state.storageFailed &&
                             state.configured != null && state.link == null,
-                            onClick = { selectChildGroup(group.id) }, text = { Text(providerText(group.title, textSource), maxLines = 1) })
+                            onClick = { selectChildGroup(group.id) }, text = { Text(providerText(group.title, browsedSource), maxLines = 1) })
                     }
                 }
             }
@@ -514,7 +518,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                 val added = state.configured.orEmpty().any { it.entry.resource == entry.resource }
                 val childCapability = capabilities?.childrenFor(entry.resource, providerId)
                     ?.takeIf { it.access == CatalogAccess.AVAILABLE }
-                val shownTitle = catalogTitle(entry.resource, entry.title, textSource)
+                val shownTitle = catalogTitle(entry.resource, entry.title, browsedSource)
                 Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val browse = if (childCapability != null) Modifier.tvFocusIndicator().clickable(enabled = mutable, role = Role.Button,

@@ -48,26 +48,40 @@ public final class StreamManagement {
     /// Retry, in place of the session's, while the account is unchecked.
     @ObservationIgnored var retries: (() -> Void)?
 
-    @ObservationIgnored let catalog: any StreamCatalog
+    /// Looks for a working route again and gives what is found on it.
+    @ObservationIgnored private var findRoute: () async -> (any StreamCatalog)? = { nil }
+
+    @ObservationIgnored private(set) var catalog: any StreamCatalog
     @ObservationIgnored private let lengths: ReplayLengths
     @ObservationIgnored private let store: ConfiguredStreamStore
+    /// Translates provider text for display (#643); nil shows it as supplied.
+    @ObservationIgnored private let translation: ProviderTextTranslation?
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
     /// The furthest entry of each listing that was on screen; -1 is the
     /// listing's beginning.
     @ObservationIgnored var reached: [Int64: Int] = [:]
+    @ObservationIgnored private let failures: Failures
     @ObservationIgnored private var calls: [Int64: Task<Void, Never>] = [:]
     @ObservationIgnored private var write: Task<Void, Never>?
     @ObservationIgnored private var lengthRead: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    /// An item shared from another app, shown in Find streams once the
+    /// streams and their lists are read (#1841), and what is told whether it
+    /// was.
+    @ObservationIgnored private var sharing: (entry: FindStreamsEntry, shown: (Bool) -> Void)?
+    /// How many events are being applied, one within another.
+    @ObservationIgnored private var applying = 0
 
     /// Nil for a service this version does not support.
     init?(
-        instance: ProviderInstance, catalog: any StreamCatalog, lengths: ReplayLengths, records: RecordStore,
-        wallMs: @escaping @Sendable () -> Int64
+        instance: ProviderInstance, catalog: any StreamCatalog, lengths: ReplayLengths, records: RecordStore, failures: Failures,
+        wallMs: @escaping @Sendable () -> Int64, translation: ProviderTextTranslation? = nil
     ) {
         guard let provider = serviceKey(instance.service) else { return nil }
+        self.translation = translation
         self.catalog = catalog
         self.lengths = lengths
+        self.failures = failures
         self.wallMs = wallMs
         store = ConfiguredStreamStore(instance, records: records)
         nowMs = wallMs()
@@ -83,11 +97,11 @@ public final class StreamManagement {
     public var rows: [Row]? {
         session.streams.map { streams in
             streams.map { stream in
-                let title = stream.displayTitle
+                let title = providerTitle(stream.displayTitle, of: stream.entry.key)
                 let action = childAction(stream.entry.key)
                 return Row(
                     id: stream.id, title: title,
-                    details: stream.entry.details(action: action, replayLength: stream.replayLengthSeconds),
+                    details: stream.entry.details(action: action, replayLength: stream.replayLengthSeconds, nowMs: wallMs()),
                     browse: action.map { settingsText(line: .actionFor(action: $0, title: title)).render() })
             }
         }
@@ -122,7 +136,8 @@ public final class StreamManagement {
     /// Retry's label, when the notice offers it.
     public var retryLabel: String? {
         catalogRetryLine(
-            streamsUnreadable: session.streamsUnreadable, failure: listingFailure?.failure, capabilitiesKnown: session.capabilities != nil)
+            streamsUnreadable: session.streamsUnreadable, failure: listingFailure?.failure, capabilitiesKnown: session.capabilities != nil,
+            noRoute: session.noRoute)
             .map { settingsText(line: $0).render() }
     }
 
@@ -145,14 +160,30 @@ public final class StreamManagement {
         let error = link.notice.map { catalogNoticeText(notice: $0).render() } ?? link.failure.map(Self.text)
             ?? catalogLinkNotice(alreadyConfigured: duplicate, atLimit: full).map { catalogNoticeText(notice: $0).render() }
         return Link(
-            title: link.entry.map { configuredStreamDisplayTitle(resource: $0.key, title: $0.title) },
-            details: link.entry.map { $0.details() }, loading: link.loading, saving: link.saving, error: error,
+            title: link.entry.map { providerTitle(configuredStreamDisplayTitle(resource: $0.key, title: $0.title), of: $0.key) },
+            details: link.entry.map { $0.details(nowMs: wallMs()) }, loading: link.loading, saving: link.saving, error: error,
             canSubmit: actions && !link.loading && !link.saving && due(link.failure) && (link.entry == nil || !duplicate && !full))
     }
 
     /// The shown listing's failure, unless it is its next page's, which shows
     /// at the listing's end.
     private var listingFailure: FindStreamsFailure? { pageFailure(shown) == nil ? session.shown.failure : nil }
+
+    // MARK: Provider text
+
+    /// The instance's provider text, without a stream's names.
+    var textSource: ProviderTextSource { ProviderTextSource(service: store.service, instance: store.instance) }
+
+    /// Provider text as shown: its translation once ready, while the
+    /// instance's Translate provider text is on.
+    func providerText(_ text: String, _ source: ProviderTextSource?) -> String {
+        translation?.display(text, source) ?? text
+    }
+
+    /// A catalog title as shown, unless Tachiai made it.
+    func providerTitle(_ title: String, of resource: CatalogResourceKey, in source: ProviderTextSource? = nil) -> String {
+        providerText(title, (source ?? textSource).catalogTitle(resource, title))
+    }
 
     func due(_ failure: FindStreamsFailure?) -> Bool { failure?.retryAtMs.map { nowMs >= $0 } ?? true }
 
@@ -163,6 +194,11 @@ public final class StreamManagement {
     // MARK: Actions
 
     public func load() { apply(.load) }
+    /// No route of the provider works, so Retry has `find` look for one.
+    func noRoute(_ find: @escaping () async -> (any StreamCatalog)?) {
+        findRoute = find
+        apply(.noRoute)
+    }
     public func openLink() { apply(.openLink) }
     public func dismissLink() { apply(.dismissLink) }
     public func editLink() { apply(.editLink) }
@@ -185,8 +221,26 @@ public final class StreamManagement {
         apply(link.title == nil ? .resolveLink(link: linkInput(input: input), nowMs: wallMs()) : .addLink)
     }
 
+    /// Shows an item shared from another app in Find streams, in place of
+    /// what is listed, once the streams and the first listing have been read
+    /// (Android's `SharedCatalogPreviewHandoff`). `shown` is told whether
+    /// it was: not when the streams cannot be read, or the session refuses
+    /// it, for example without a route.
+    func preview(_ entry: FindStreamsEntry, shown: @escaping (Bool) -> Void) {
+        sharing = (entry, shown)
+        previewWhenRead()
+    }
+
+    private func previewWhenRead() {
+        guard let sharing, !session.loading, !session.saving else { return }
+        self.sharing = nil
+        let readable = session.streams != nil && !session.streamsUnreadable
+        sharing.shown(readable && apply(.preview(entry: sharing.entry)))
+    }
+
     /// The page closed. An accepted write goes on.
     public func close() {
+        sharing = nil
         apply(.close)
         waiting?.cancel()
     }
@@ -198,7 +252,10 @@ public final class StreamManagement {
 
     func nowWallMs() -> Int64 { wallMs() }
 
-    func apply(_ event: FindStreamsEvent) {
+    /// Whether the session accepted the event.
+    @discardableResult
+    func apply(_ event: FindStreamsEvent) -> Bool {
+        applying += 1
         let update = findStreamsNext(state: session, event: event)
         if update.state.parents.count < session.parents.count { left = session.shown }
         if update.state.privacy != session.privacy { searched = "" }
@@ -209,12 +266,27 @@ public final class StreamManagement {
         for effect in update.effects { perform(effect) }
         awaitRetry()
         if event != .nearEnd { readOn() }
+        applying -= 1
+        // Once the effects of every event are under way.
+        if applying == 0 { previewWhenRead() }
+        return update.accepted
     }
 
     private func perform(_ effect: FindStreamsEffect) {
         switch effect {
+        case .findRoute(let call):
+            read(call) { model in
+                guard let found = await model.findRoute() else { return .route(found: false) }
+                model.catalog = found
+                return .route(found: true)
+            }
         case .readStreams(let call):
-            read(call, failed: .unreadable) { model in .streams(streams: try await model.store.read().shown) }
+            read(call, failed: .unreadable) { model in
+                do { return .streams(streams: try await model.store.read().shown) } catch {
+                    if !Task.isCancelled { model.failures.report(.configuredSourcesRead, settings: error) }
+                    throw error
+                }
+            }
         case .readCapabilities(let call):
             read(call) { model in .capabilities(capabilities: await model.catalog.capabilities()) }
         case .lookup(let call, let input):
@@ -223,7 +295,10 @@ public final class StreamManagement {
                 return .entry(entry: try await model.catalog.lookup(input, connected: connected))
             }
         case .refresh(let call, let key):
-            read(call) { model in .entry(entry: try await model.catalog.refresh(key)) }
+            read(call) { model in
+                let refreshed = try await model.catalog.refresh(key)
+                return .refreshed(entry: refreshed.entry, unread: refreshed.unread)
+            }
         case .browse(let call, let query, let cursor):
             read(call) { model in
                 let page = try await model.catalog.browse(query, cursor: cursor)
@@ -264,8 +339,16 @@ public final class StreamManagement {
     /// `length` is a broadcast's real replay length, saved with it.
     private func write(_ mutation: Int64, _ change: FindStreamsWrite, length: Int64?) {
         write = Task {
-            let saved = try? await store.write(change, replayLength: length)
+            let saved = await storing { try await store.write(change, replayLength: length) }
             apply(.written(mutation: mutation, streams: saved?.shown))
+        }
+    }
+
+    /// Nil when the streams could not be saved.
+    private func storing<Saved>(_ work: () async throws -> Saved) async -> Saved? {
+        do { return try await work() } catch {
+            failures.report(.configuredSourcesWrite, settings: error)
+            return nil
         }
     }
 
@@ -286,7 +369,7 @@ public final class StreamManagement {
     /// Saves them with the configured broadcasts that lack one.
     private func store(_ known: [ReplayLength]) {
         Task {
-            let saved = try? await store.record(known)
+            let saved = await storing { try await store.record(known) }
             apply(.lengthsStored(saved: saved?.shown))
         }
     }
@@ -309,8 +392,9 @@ public final class StreamManagement {
 
 extension FindStreamsEntry {
     /// The line below its title on the provider's page: what choosing it does
-    /// first. A broadcast shows its replay's real length when one is known.
-    func details(action: String? = nil, replayLength: Int64? = nil) -> String {
+    /// first. A broadcast shows its replay's real length when one is known,
+    /// and a listed broadcast its times against `nowMs`.
+    func details(action: String? = nil, replayLength: Int64? = nil, nowMs: Int64) -> String {
         let intent: CatalogEntryIntent = switch key.intent {
         case "CHANNEL": .channel
         case "BROADCAST": .broadcast
@@ -320,7 +404,7 @@ extension FindStreamsEntry {
         return catalogEntryDetailsText(
             details: CatalogEntryDetails(
                 intent: intent, action: action, availability: availability, scheduledStartEpochMs: scheduledStartMs,
-                durationSeconds: replayLength ?? durationSeconds)
+                durationSeconds: replayLength ?? durationSeconds, broadcastTimes: broadcastTimes, nowEpochMs: nowMs)
         ).render()
     }
 }

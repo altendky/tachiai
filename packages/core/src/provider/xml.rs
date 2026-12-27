@@ -4,9 +4,10 @@
 //! predefined and character references replaced and whitespace normalized.
 //! A document type, an entity other than the predefined ones, a name or
 //! character XML does not allow, unbalanced or repeated roots and anything
-//! else that is not well formed is refused. Text content is checked, never
-//! returned. The input is bounded by the caller's byte limit and the reader
-//! never recurses, so nesting costs one frame of the caller's own.
+//! else that is not well formed is refused. Text content is checked, and
+//! given to the visitor as written, its references replaced. The input is
+//! bounded by the caller's byte limit and the reader never recurses, so
+//! nesting costs one frame of the caller's own.
 
 use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, Event};
@@ -42,6 +43,9 @@ impl XmlStart {
 pub(crate) enum XmlEvent<'a> {
     Start(&'a XmlStart),
     End,
+    /// A piece of the open element's text: character data, a CDATA
+    /// section's content or a replaced reference, in order.
+    Text(&'a str),
 }
 
 /// Why reading stopped: the document is not well formed, or the visitor
@@ -220,23 +224,35 @@ pub(crate) fn read_xml<R>(
                 {
                     return Err(XmlStop::Malformed);
                 }
+                if depth > 0 {
+                    visit(XmlEvent::Text(content)).map_err(XmlStop::Refused)?;
+                }
             }
             Event::GeneralRef(reference) => {
                 let name = text(&reference).ok_or(XmlStop::Malformed)?;
-                let known = matches!(name, "lt" | "gt" | "amp" | "apos" | "quot")
-                    || reference
+                let replaced = match name {
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "amp" => Some('&'),
+                    "apos" => Some('\''),
+                    "quot" => Some('"'),
+                    _ => reference
                         .resolve_char_ref()
                         .ok()
                         .flatten()
-                        .is_some_and(xml_char);
-                if depth == 0 || !known {
+                        .filter(|character| xml_char(*character)),
+                };
+                let Some(replaced) = replaced.filter(|_| depth > 0) else {
                     return Err(XmlStop::Malformed);
-                }
+                };
+                let mut buffer = [0; 4];
+                visit(XmlEvent::Text(replaced.encode_utf8(&mut buffer)))
+                    .map_err(XmlStop::Refused)?;
             }
             Event::CData(content) => {
-                if depth == 0 || text(&content).is_none() {
-                    return Err(XmlStop::Malformed);
-                }
+                let content = text(&content).filter(|_| depth > 0);
+                let content = content.ok_or(XmlStop::Malformed)?;
+                visit(XmlEvent::Text(content)).map_err(XmlStop::Refused)?;
             }
             Event::Comment(content) => {
                 if text(&content).is_none() {

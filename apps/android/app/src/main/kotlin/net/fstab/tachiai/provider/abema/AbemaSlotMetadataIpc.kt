@@ -14,8 +14,9 @@ internal object AbemaSlotMetadataIpc {
         val ownerProof: String, val deadline: Long) {
         override fun toString() = "AbemaSlotStart(redacted)"
     }
+    // `duration`: the slot's span a refresh read, when it read one (#1990).
     class Result(val nonce: String, val outcome: String, val channelId: String? = null,
-        val slotId: String? = null, val title: String? = null) {
+        val slotId: String? = null, val title: String? = null, val durationSeconds: Long? = null) {
         override fun toString() = "AbemaSlotResult(redacted)"
     }
     fun decodeStart(fields: Map<String, Any?>, now: Long): Start? {
@@ -36,16 +37,18 @@ internal object AbemaSlotMetadataIpc {
         val outcome = fields["outcome"] as? String ?: return null
         if (!AbemaEpisodeMetadataIpc.validNonce(nonce) || outcome !in setOf("OK", "TEMPORARY", "NOT_FOUND", "RATE_LIMITED", "NOT_VERIFIED")) return null
         if (outcome != "OK") return if (fields.keys == setOf("nonce", "outcome")) Result(nonce, outcome) else null
-        if (fields.keys != setOf("nonce", "outcome", "channel", "slot", "title")) return null
+        if (fields.keys != setOf("nonce", "outcome", "channel", "slot", "title") &&
+            fields.keys != setOf("nonce", "outcome", "channel", "slot", "title", "duration")) return null
         val channel = fields["channel"] as? String ?: return null
         val slot = fields["slot"] as? String ?: return null
         val title = fields["title"] as? String ?: return null
+        val duration = AbemaEpisodeMetadataIpc.durationField(fields) ?: return null
         if (channel != expected.channelId || slot != expected.slotId || !safeAbemaSeriesText(title)) return null
-        return Result(nonce, outcome, channel, slot, title)
+        return Result(nonce, outcome, channel, slot, title, duration.value)
     }
     @Suppress("DEPRECATION")
     fun fields(bundle: Bundle): Map<String, Any?>? = runCatching {
-        if (bundle.size() > 6) return null
+        if (bundle.size() > 7) return null
         bundle.keySet().associateWith { bundle.get(it) }.takeIf { values ->
             values.values.all { it is String && it.length <= 256 || it is Long }
         }
@@ -59,5 +62,6 @@ internal object AbemaSlotMetadataIpc {
         putString("nonce", value.nonce); putString("outcome", value.outcome)
         value.channelId?.let { putString("channel", it) }; value.slotId?.let { putString("slot", it) }
         value.title?.let { putString("title", it) }
+        value.durationSeconds?.let { putLong("duration", it) }
     }
 }

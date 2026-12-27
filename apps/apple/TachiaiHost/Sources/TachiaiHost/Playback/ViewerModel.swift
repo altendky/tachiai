@@ -15,6 +15,10 @@ public final class ViewerModel {
         public let message: String?
         public let spokenMessage: String
         public let action: Action?
+        /// Over the video while the feed is held for a delay: how long it
+        /// still takes.
+        public let delay: String?
+        public let spokenDelay: String
         /// Which player draws it: another after a retry.
         let picture: ObjectIdentifier?
 
@@ -34,12 +38,16 @@ public final class ViewerModel {
         case swap
         case backToLive(FeedSide)
         case stop
+        /// Translate text in video, for the main pane's feed (#664).
+        case frameText
     }
 
     public struct MenuItem: Equatable, Sendable {
         public let action: MenuAction
         public let title: String
         public let enabled: Bool
+        /// A checkable item's state; nil for an action.
+        public var checked: Bool?
     }
 
     /// The position row, the skips and Live.
@@ -117,6 +125,8 @@ public final class ViewerModel {
     public internal(set) var timing: Timing?
     /// The Status panel's text while it is open.
     public private(set) var status: Status?
+    /// The Quality panel while it is open.
+    public private(set) var quality: Quality?
     /// The picture at the pending position, if the replay has one.
     public internal(set) var preview: ScrubPreview?
     /// The feed in front in landscape.
@@ -129,6 +139,8 @@ public final class ViewerModel {
     public var confirmsStop = false { didSet { if !confirmsStop { showControls() } } }
     /// ⋯ More is open.
     public var menuOpen = false { didSet { if !menuOpen { showControls() } } }
+    /// Translate text in video's chips over each pane (#664).
+    public internal(set) var frameText: [FeedSide: FrameTextShown] = [:]
 
     /// Called once playback ended, with the streams screen's line about it.
     @ObservationIgnored public var finished: ((String?) -> Void)?
@@ -164,6 +176,17 @@ public final class ViewerModel {
     @ObservationIgnored var taps = ViewerTapState(
         windowMs: viewerInteraction().doubleTapMs, pendingTapMs: nil, lastSkipMs: nil)
     @ObservationIgnored var togglesAtMs: Int64?
+    // ViewerFrameText.swift
+    @ObservationIgnored var frameTextOverrides: [FeedSide: Bool] = [:]
+    @ObservationIgnored var frameTextUnavailableShown: Set<FeedSide> = []
+    @ObservationIgnored var frameTextReader: FrameTextReader?
+    @ObservationIgnored var frameTextVideoSizes: [FeedSide: (width: Int32, height: Int32)] = [:]
+    /// Makes the text recognizer when text in the video is first read.
+    @ObservationIgnored var makeFrameTextRecognizer: () -> any FrameTextRecognizing = { FrameTextOcr() }
+    /// Reads a live channel's airing programmes, whose titles may choose the
+    /// glossary of text in its video (#1752); nil where none can be read.
+    @ObservationIgnored public var frameTextAiring: (@Sendable (ChosenStream, Int64) async -> [GlossaryProgram]?)?
+    @ObservationIgnored var frameTextAirings: [FeedSide: FrameTextAiringLookup] = [:]
     // ViewerTiming.swift
     @ObservationIgnored var marks: EventMarksState?
     /// The pair they were made in.
@@ -241,12 +264,14 @@ public final class ViewerModel {
         refreshTransport(navigation)
         followMarks()
         let decided = decidedControls(asked, holdingSkip: holdingSkip, startOver: navigation.startOver != nil)
-        let controls = Controls(decided)
+        let controls = Controls(decided, frameText: frameTextChoice)
         if controls != self.controls { self.controls = controls }
         let timing = shownTiming(decided)
         if timing != self.timing { self.timing = timing }
         let details = panel == .status ? shownStatus() : nil
         if details != status { status = details }
+        let quality = panel == .quality ? shownQuality() : nil
+        if quality != self.quality { self.quality = quality }
         if asked != playing {
             playing = asked
             showControls()
@@ -260,6 +285,7 @@ public final class ViewerModel {
                 nowMs: nowMs()))
         notices = update.state
         if let notice = update.notice { show(viewerNoticeText(notice: notice).render()) }
+        updateFrameText()
         if !sides.contains(where: watch.ready) { suspendControls() }
     }
 
@@ -267,6 +293,8 @@ public final class ViewerModel {
         let label = watch.label(side)
         let pane = watch.pane(side)
         let message = pane.message.map { feedPaneText(message: $0, title: "", account: "").render() }
+        let delay = message == nil && watch.buildingDelay?.side == side
+            ? watch.buildingDelay.map { delayBuildPaneText(remainingMs: $0.remainingMs).render() } : nil
         return Pane(
             description: viewerText(line: .feedDescription(label: label, paired: paired)).render(),
             message: message,
@@ -276,7 +304,8 @@ public final class ViewerModel {
                 return Pane.Action(
                     title: title, spoken: viewerText(line: .feedAction(label: label, action: title)).render(),
                     enabled: action.enabled)
-            }, picture: watch.player(side).map(ObjectIdentifier.init))
+            }, delay: delay, spokenDelay: viewerText(line: .feedLine(label: label, text: delay ?? "")).render(),
+            picture: watch.player(side).map(ObjectIdentifier.init))
     }
 
     private func decidedControls(_ asked: Bool, holdingSkip: Bool, startOver: Bool) -> ViewerControls {
@@ -288,8 +317,8 @@ public final class ViewerModel {
         return viewerControls(
             input: ViewerControlsInput(
                 paired: paired, a: feed(.a), b: feed(.b), requestedPlaying: asked, busy: watch.busy,
-                pairBusy: watch.pairBusy, skipHold: holdingSkip, delayBuilding: nil, canMark: canMark, landscape: landscape,
-                television: false, startOver: startOver, quality: false))
+                pairBusy: watch.pairBusy, skipHold: holdingSkip, delayBuilding: watch.buildingDelay?.side, canMark: canMark,
+                landscape: landscape, television: false, startOver: startOver, quality: true))
     }
 
     // MARK: Layout
@@ -434,8 +463,8 @@ public final class ViewerModel {
         case .backToLive(let side): returnToLive(side)
         case .stop: confirmsStop = true
         case .status: toggle(.status)
-        // A later slice's item, disabled until then (#1607).
-        case .quality: break
+        case .quality: toggle(.quality)
+        case .frameText: toggleFrameText()
         }
     }
 
@@ -464,13 +493,14 @@ public final class ViewerModel {
     private func end(_ notice: PlaybackNotice) {
         guard running else { return }
         running = false
+        closeFrameText()
         previews?.clear()
         clearNotice()
         finished?(watch.stop(notice)?.render())
     }
 
     /// Shows `message`, which what changes meanwhile follows.
-    private func announce(_ message: String) {
+    func announce(_ message: String) {
         let update = viewerNoticesNext(state: notices, event: .hold(message: message, nowMs: nowMs()))
         notices = update.state
         if let notice = update.notice { show(viewerNoticeText(notice: notice).render()) }
@@ -490,16 +520,22 @@ public final class ViewerModel {
 }
 
 extension ViewerModel.Controls {
-    init(_ decided: ViewerControls) {
-        let items: [(ViewerModel.MenuAction, ViewerControl)] = [
-            (.startOver, decided.startOver), (.status, decided.playbackStatus), (.quality, decided.quality), (.layout, decided.layout),
-            (.swap, decided.swap), (.backToLive(.a), decided.backToLiveA), (.backToLive(.b), decided.backToLiveB),
-            (.stop, decided.stop),
-        ]
+    /// `frameText` is Translate text in video's item, after Quality.
+    init(_ decided: ViewerControls, frameText: FrameTextChoice? = nil) {
+        func items(_ list: [(ViewerModel.MenuAction, ViewerControl)]) -> [ViewerModel.MenuItem] {
+            list.filter(\.1.visible).map { ViewerModel.MenuItem(action: $0, title: $1.label.render(), enabled: $1.enabled) }
+        }
+        var menu = items([(.startOver, decided.startOver), (.status, decided.playbackStatus), (.quality, decided.quality)])
+        if let frameText, frameText.visible {
+            menu.append(
+                ViewerModel.MenuItem(
+                    action: .frameText, title: frameText.label.render(), enabled: frameText.enabled, checked: frameText.checked))
+        }
+        menu += items([
+            (.layout, decided.layout), (.swap, decided.swap), (.backToLive(.a), decided.backToLiveA),
+            (.backToLive(.b), decided.backToLiveB), (.stop, decided.stop),
+        ])
         self.init(
-            play: decided.play.label.render(), playEnabled: decided.play.enabled, playPauses: decided.playPauses,
-            menu: items.filter(\.1.visible).map {
-                ViewerModel.MenuItem(action: $0, title: $1.label.render(), enabled: $1.enabled)
-            })
+            play: decided.play.label.render(), playEnabled: decided.play.enabled, playPauses: decided.playPauses, menu: menu)
     }
 }

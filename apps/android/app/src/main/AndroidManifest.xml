@@ -53,10 +53,10 @@
         <activity
             android:name=".feature.connections.AbemaShareActivity"
             android:theme="@style/Theme.Tachiai.Prototype"
-            android:label="Add public ABEMA item to Tachiai"
+            android:label="Add to Tachiai"
             android:excludeFromRecents="true"
             android:exported="true">
-            <intent-filter android:label="Add public ABEMA item to Tachiai">
+            <intent-filter android:label="Add to Tachiai">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />

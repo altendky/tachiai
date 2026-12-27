@@ -72,6 +72,14 @@ fn reason_text(reason: FeedFailureReason) -> &'static str {
         R::Stopped => "Playback stopped.",
         R::ProviderRemoved => "This provider was removed.",
         R::StreamRemoved => "This stream was removed.",
+        // ABEMA's own refusals of a broadcast or replay (#1753).
+        R::AbemaNotFree => "ABEMA doesn't offer this free to watch.",
+        R::AbemaWindowEnded => "ABEMA's free viewing period for this has ended.",
+        R::AbemaRegionRefused => {
+            "ABEMA's region check didn't confirm this connection is in Japan. \
+             Check ABEMA's route in Providers."
+        }
+        R::AbemaRestricted => "ABEMA restricts how this can be watched, and Tachiai can't play it.",
     }
 }
 

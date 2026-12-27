@@ -17,9 +17,10 @@ const sameAppOrigin = (url: URL) => schemeHost(url, 'app');
 // app's, so it cannot reach the app window or anything the app exposes. Each
 // provider host of the app scheme serves only its frame pages and the files
 // they load. The web app picks the same origins (provider-frame-channel.ts).
+// ABEMA's live player loads the shared core for its rewind buffer (#974).
 export interface ProviderFrameHost { pages: readonly string[]; directories: readonly string[] }
 export const PROVIDER_FRAME_HOSTS: Readonly<Record<string, ProviderFrameHost>> = {
-  abema: { pages: ['abema-app-worker-host.html', 'abema-app-player.html'], directories: ['assets', 'abema-app-runtime'] },
+  abema: { pages: ['abema-app-worker-host.html', 'abema-app-player.html'], directories: ['assets', 'abema-app-runtime', 'core'] },
 };
 export const providerFrameOrigin = (provider: string) => `${APP_SCHEME}://${provider}`;
 const providerFrameHost = (url: URL) => Object.keys(PROVIDER_FRAME_HOSTS).find(name => schemeHost(url, name));
@@ -143,7 +144,8 @@ const ABEMA_PLAYBACK_HOST = 'streaming-api-cf.p-c2-x.abema-tv.com';
 // The shared core's ABEMA request grammar (abema_request_operation, #1300):
 // a rule admits exactly the URLs the core builds for its endpoint, which the
 // web app's ABEMA adapter requests.
-export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifestAny' | 'abemaApprovalPolicy'>;
+export type AbemaRequestCore = Pick<TachiaiCore, 'abemaRequestOperation' | 'abemaReplayLengthManifestAny' | 'abemaApprovalPolicy' |
+  'abemaTimelineSpritePossible'>;
 type AbemaRequestOperation = NonNullable<ReturnType<TachiaiCore['abemaRequestOperation']>>;
 const abemaRequest = (core: AbemaRequestCore, operation: AbemaRequestOperation) => (url: URL) =>
   core.abemaRequestOperation(url.href) === operation;
@@ -194,6 +196,12 @@ export const abemaApiRules = (core: AbemaRequestCore): readonly CorsRule[] => [
   // that slot and its media token before the request.
   { name: 'abema-replay-length-manifest', patterns: ['https://*.akamaized.net/*'], methods: ['GET'], headers: [],
     matches: url => core.abemaReplayLengthManifestAny(url.href) },
+  // A replay's timeline sprites for the viewer's scrub preview (#673), which
+  // the image host answers without a CORS grant: a sheet the core admits for
+  // the slot or program its address names. The viewer reads only its own
+  // feed's (abema_timeline_sprite_allowed).
+  { name: 'abema-timeline-sprite', patterns: ['https://image.p-c2-x.abema-tv.com/media/*'], methods: ['GET'], headers: [],
+    matches: url => core.abemaTimelineSpritePossible(url.href) },
 ];
 
 // ABEMA's ClearKey license exchange (#1256): the one JSON POST the player

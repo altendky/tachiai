@@ -125,6 +125,18 @@ fn opaque_call(
         "live_cache_index_new" => {
             live_cache_index_new(call.arg("max_bytes")?, call.arg("record_margin_ms")?)
         }
+        "glossary_new" => glossary_new(call.arg("entries")?, call.arg("words")?),
+        "glossary_from_batches" => glossary_from_batches(call.arg("batches")?),
+        "glossary_select" => {
+            let glossary = call.opaque("glossary")?;
+            glossary_select(opaque_ref(&glossary)?, call.arg("names")?)
+        }
+        "sumo_glossary" => sumo_glossary(call.arg("lists")?),
+        "translation_model_download_new" => translation_model_download_new(call.arg("file")?),
+        "translator_state_new" => translator_state_new(call.arg("cache_entries")?),
+        "frame_text_model_download_new" => frame_text_model_download_new(call.arg("file")?),
+        "translation_model_lifecycle_new" => translation_model_lifecycle_new(),
+        "frame_text_model_lifecycle_new" => frame_text_model_lifecycle_new(),
         other => return Err(format!("`{other}` returns no handle")),
     };
     call.finish()?;
@@ -135,12 +147,39 @@ fn opaque_call(
 fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, String> {
     match view {
         "live_cache_index_summary" => output(live_cache_index_summary(opaque_ref(handle)?)),
+        "glossary_mismatches" => output(glossary_mismatches(opaque_ref(handle)?)),
+        "translation_model_download_progress" => {
+            output(translation_model_download_progress(opaque_ref(handle)?))
+        }
+        "translator_state_availability" => {
+            output(translator_state_availability(opaque_ref(handle)?))
+        }
+        "frame_text_model_download_progress" => {
+            output(frame_text_model_download_progress(opaque_ref(handle)?))
+        }
+        "translation_model_lifecycle_loaded" => {
+            output(translation_model_lifecycle_loaded(opaque_ref(handle)?))
+        }
+        "frame_text_model_lifecycle_failed_at" => {
+            output(frame_text_model_lifecycle_failed_at(opaque_ref(handle)?))
+        }
         other => Err(format!("`{other}` is not a view")),
     }
 }
 
 /// The functions returning a handle, which have vectors through a `view`.
-const OPAQUE_FUNCTIONS: &[&str] = &["live_cache_index_new"];
+const OPAQUE_FUNCTIONS: &[&str] = &[
+    "live_cache_index_new",
+    "glossary_new",
+    "glossary_from_batches",
+    "glossary_select",
+    "sumo_glossary",
+    "translation_model_download_new",
+    "translator_state_new",
+    "frame_text_model_download_new",
+    "translation_model_lifecycle_new",
+    "frame_text_model_lifecycle_new",
+];
 
 fn output<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
@@ -266,7 +305,7 @@ functions! {
     catalog_listing_kind(children, lookup, search);
     catalog_back_line(kind, place);
     catalog_child_heading_text(heading_prefix, title);
-    catalog_retry_line(streams_unreadable, failure, capabilities_known);
+    catalog_retry_line(streams_unreadable, failure, capabilities_known, no_route);
     catalog_link_notice(already_configured, at_limit);
     catalog_add_refusal(already_configured, at_limit, other_provider);
     catalog_access_failure(access);
@@ -285,6 +324,7 @@ functions! {
     diagnostic_limits();
     diagnostic_line(tag, fields);
     diagnostic_speed_ppm(rate);
+    abema_sign_in_ended_unsaved_fields();
     operation_stats_limits();
     operation_stats_name_valid(kind, name);
     operation_stats_drain(window, now_ms, force);
@@ -295,6 +335,7 @@ functions! {
     hls_recorder_references(text);
     hls_recorder_rewrite(input);
     hls_recorder_report_due(previous, refresh, now_ms, last_logged_ms);
+    hls_recorder_behind_live(previous, rendition, refresh);
     live_cache_limits();
     live_cache_available_bytes(available_bytes);
     dash_period_id(id);
@@ -318,8 +359,10 @@ functions! {
     native_player_tuning();
     player_buffer_policy();
     hls_playlist_admission(text);
+    hls_key_hosts(text, address);
     hls_playlist_references(text);
     hls_replace_references(text, addresses);
+    hls_unused_tags(text, keys);
     hls_key_bytes();
     live_gateway_playlist(text, keys);
     live_gateway_listing(input);
@@ -327,6 +370,18 @@ functions! {
     live_gateway_feed_failure(request, failure, live);
     live_gateway_speed_add(speed, bytes, elapsed_ms, now_ms);
     live_gateway_peak_bit_rate(input);
+    live_gateway_stalled(input);
+    live_gateway_stall_failure();
+    live_gateway_silent_failure(silent, live);
+    // A live DASH manifest served as HLS (#1733).
+    dash_hls_plan(input);
+    dash_hls_multivariant(plan, addresses);
+    dash_hls_variant_bandwidths(plan);
+    dash_hls_over_bandwidth(bytes, duration_us, declared);
+    dash_hls_media_playlist(representation, playlist, base);
+    dash_hls_refusal_failure(refusal);
+    dash_hls_cenc_failure(error);
+    dash_hls_init_key(tracks, licensed);
     quality_track_of_format(format);
     quality_codec_of_codecs(kind, codecs);
     quality_format_limits();
@@ -335,7 +390,14 @@ functions! {
     native_video_counters_observe(state, same_decoder, rendered, dropped, now);
     clear_key_limits();
     clear_key_request(body, expected_kids);
+    clear_key_challenge(kid_uuids);
     reveal_clear_key_license(answer, request);
+    clear_key_license_key(licence, kid_uuid) -> Result bytes;
+    // cenc segments decrypted in memory for a player without Clear Key (#1733).
+    cenc_limits();
+    cenc_init_segment_tracks(#[bytes] init) -> Result;
+    cenc_init_segment_clear(#[bytes] init) -> Result bytes;
+    cenc_media_segment_decrypt(#[bytes] segment, tracks, #[bytes] key) -> Result bytes;
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_playback_sample(sample, ended, failed, now_ms);
@@ -365,6 +427,7 @@ functions! {
     provider_media_failure_reason(event, http_status);
     av_player_failure(errors, reading);
     shaka_player_failure(sdk_category, sdk_code, behind_live_window);
+    shaka_player_failure_evidence(sdk_category, sdk_code);
     media_request_limits();
     dash_admission_limits();
     dash_manifest_limits();
@@ -373,6 +436,7 @@ functions! {
     // What a DASH manifest's model may hold (#1375).
     dash_timeline_element(prior, duration);
     dash_segment_timeline(input);
+    dash_duration_ms(text);
     dash_base_url_element(prior, inherited, resolved);
     dash_manifest_shape_allowed(periods, representations);
     dash_representation_base_urls_allowed(count);
@@ -413,6 +477,77 @@ functions! {
     frame_text_name_tuning();
     frame_text_names_start();
     frame_text_names_pair(state, blocks, romanize, frame_width, frame_height, detail_possible, detail_reads);
+    // One feed's sampling, shared by Android and the iPhone (#1607).
+    frame_text_signature(#[bytes] pixels, width, height, bytes_per_row, format);
+    frame_text_recognized_blocks(lines);
+    frame_text_recognized_lines(lines);
+    frame_text_sampler_start();
+    frame_text_sampler_clear(state);
+    frame_text_sample(state, input);
+    frame_text_requests_start();
+    frame_text_requests_hold(state, held, cached);
+    frame_text_requests_done(state, text, translated);
+    frame_text_requests_cancelled(state, text);
+    frame_text_chips(held, translations);
+    frame_text_choice(feed, override_on, surface_readable);
+    frame_text_toggle(feed, override_on);
+    frame_text_chip_style();
+    frame_text_sample_line(timing);
+    frame_text_sample_failed_line();
+    frame_text_translate_line(ms, translated);
+    frame_text_pairing_line(stats, filtered_small);
+    frame_text_state_line(run, sample_width, sample_height);
+    frame_text_reset_line(cause);
+    frame_text_position_jump_line(check, window_start_known);
+    // Sign-in page translation (#1936).
+    sign_in_translation_text(line);
+    sign_in_text_tuning();
+    sign_in_text_capture_size(width, height);
+    sign_in_text_schedule_start();
+    sign_in_text_schedule_event(schedule, event, now_ms);
+    sign_in_text_schedule_due(schedule, now_ms);
+    sign_in_text_schedule_captured(schedule, now_ms);
+    sign_in_text_start();
+    sign_in_text_read(state, input);
+    sign_in_text_state_line(running);
+    sign_in_text_read_line(unchanged, blocks, held, shown);
+    sign_in_text_failed_line(failure);
+    sign_in_text_translate_line(translated);
+    sign_in_text_reset_line(event_kind);
+    // The glossary of fixed English forms (#1752).
+    glossary_mismatches(#[opaque] glossary);
+    glossary_applies(#[opaque] glossary, names);
+    glossary_airing(#[opaque] glossary, names, schedule, now_epoch_ms);
+    glossary_merge(newer, older);
+    sumo_terms_glossary();
+    sumo_glossary_words();
+    frame_text_glossary(#[opaque] glossary, held, romanize);
+    provider_text_glossary(#[opaque] glossary, text, names, romanize);
+    glossary_lists_recent(lists);
+    glossary_lists_entries(lists);
+    // The JSA's rikishi names for the sumo glossary (#1752).
+    jsa_banzuke_requests();
+    jsa_profile_url(rikishi_id);
+    jsa_banzuke_parse(body);
+    jsa_profile_name_parse(body);
+    jsa_names_needed(lists, divisions);
+    jsa_names_list(divisions, lists, profiles);
+    sumo_names_recent(lists);
+    // Checking for a new JSA names list while the app runs (#1752).
+    jsa_names_update_limits();
+    jsa_names_check_delay_ms(check, now_epoch_ms);
+    jsa_names_check_record(check, now_epoch_ms, completed);
+    jsa_names_profiles_wanted(lists, divisions);
+    jsa_names_update(lists, divisions, profiles);
+    jsa_names_store_encode(store);
+    jsa_names_store_decode(text);
+    jsa_names_check_start(lists);
+    jsa_names_check_next(run);
+    jsa_names_check_answer(run, answer);
+    jsa_names_request_wait_ms(last_start_ms, now_ms);
+    jsa_names_checked(store, outcome, now_epoch_ms);
+    jsa_names_check_line(result, requests, elapsed_ms);
+    jsa_names_error_line();
     // Translating provider text (#1383).
     translation_source_languages();
     translation_source_language_valid(tag);
@@ -425,6 +560,46 @@ functions! {
     translation_model_retry_due(failed_at_ms, now_ms);
     translation_availability(unsupported_target, models);
     translation_settings_text(line);
+    // The translator's cache, texts in flight and models (#950, #991).
+    translator_state_apply(#[opaque] state, operations);
+    translator_state_availability(#[opaque] state);
+    translator_prepare_sources(sources, target);
+    provider_text_translation_key(#[opaque] glossary, text, source_language, locale_tag, names);
+    // The shared translator's models (#1751).
+    translation_identify(text);
+    translation_model_limits();
+    translation_model_language(language);
+    translation_model_target(locale_tag);
+    translation_model_target_supported(records, target, low_memory) -> Result;
+    translation_model_choice(records, source, target, low_memory) -> Result;
+    translation_model_download_due(enabled, failed_at_ms, now_ms);
+    translation_model_records_due(fetched_at_ms, now_ms);
+    translation_model_installed_text(set);
+    translation_model_installed(set, marker);
+    translation_model_stale(sets, directories);
+    translation_model_records_accepted(#[bytes] body);
+    translation_model_fetch_allowed(file);
+    translation_model_fetched_accepted(file, size);
+    translation_model_engine_files(set);
+    translation_model_download_push(#[opaque] download, #[bytes] bytes, last) -> Result bytes;
+    translation_model_download_progress(#[opaque] download);
+    // The shared text recognizer's models (#1751).
+    frame_text_model_limits();
+    frame_text_model_set();
+    frame_text_model_download_due(enabled, failed_at_ms, now_ms);
+    frame_text_model_installed_text(set);
+    frame_text_model_installed(set, marker);
+    frame_text_model_stale(set, entries);
+    frame_text_model_redirect_allowed(set, from, to);
+    frame_text_model_download_push(#[opaque] download, #[bytes] bytes, last) -> Result;
+    frame_text_model_download_progress(#[opaque] download);
+    frame_text_model_fetch_allowed(file);
+    frame_text_model_engine_files(set);
+    // The models' lifecycle on a device (#950, #991).
+    translation_model_lifecycle_apply(#[opaque] state, operations);
+    translation_model_lifecycle_loaded(#[opaque] state);
+    frame_text_model_lifecycle_apply(#[opaque] state, operations);
+    frame_text_model_lifecycle_failed_at(#[opaque] state);
     // Seek-preview tiles (#1383).
     scrub_sheet_geometry_valid(geometry);
     scrub_tile_at(geometry, position_ms, duration_ms);
@@ -489,6 +664,16 @@ functions! {
     failure_journal_transport_category(transport);
     failure_journal_media_category(failure);
     failure_journal_startup_category(startup);
+    failure_journal_abema_account_category(failure);
+    failure_journal_abema_bootstrap_category(refusal);
+    failure_journal_abema_channel_category(failure);
+    failure_journal_abema_helper_category(failure);
+    failure_journal_abema_metadata_category(result);
+    failure_journal_twitch_auth_category(failure);
+    failure_journal_twitch_helix_category(failure);
+    failure_journal_twitch_network_category(failure);
+    failure_journal_twitch_store_category(failure);
+    twitch_network_failure(transport);
     feed_waiting_jitter_scale();
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
@@ -576,6 +761,7 @@ functions! {
     picker_messages(setup, playback, choices);
     picker_playback_block(recovery_code, stopping, saving);
     picker_recovery_body(message, code, restart_failed);
+    picker_recovery_closing_body(message, code);
     picker_stream_row(resource, episodes_listed, chosen, live, availability);
     collection_episodes_lines(loading, loaded, empty, status, failure);
     picker_live_apply(state, events);
@@ -602,6 +788,7 @@ functions! {
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     av_player_sample(reading);
+    av_player_live_edge(reading);
     behind_live_point_ms(sample);
     behind_live_position(behind_ms);
     buffered_continuation_clock(original, held);
@@ -659,6 +846,7 @@ functions! {
     pair_offset_orient(preference, reversed);
     pair_offset_orient_offset(offset_ms, reversed);
     pair_offset_requested_delta_ms(origin, delta_ms);
+    timing_step_withdraws_play(origin);
     pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
     pair_offset_restores_after_resume(resumed, feeds);
     pair_offset_restore_step(input);
@@ -717,6 +905,7 @@ functions! {
     // Account schedules (#991 phase 3).
     abema_account_base_status(foreground, saved);
     abema_account_checking_text();
+    abema_sign_in_unavailable_text();
     account_actions_pending_text(checking);
     abema_account_compact(status, progress, busy, ready);
     abema_account_controls(status, progress, busy, ready, enabled, pending, pending_elapsed_ms);
@@ -777,6 +966,10 @@ functions! {
     abema_renewal_due_wall_ms(generation);
     abema_renewal_failure_result(failure);
     abema_renewal_candidate_verdict(step);
+    abema_renewal_method(device_session);
+    abema_device_renewal_retryable(renewal);
+    abema_device_renewal_session(renewal, session_kept);
+    abema_device_renewal_undone(step);
     abema_renewal_ledger_decode(#[bytes] document) -> Result;
     abema_renewal_ledger_encode(records) -> Result bytes;
     abema_renewal_ledger_limits();
@@ -785,6 +978,7 @@ functions! {
     abema_renewal_policy();
     abema_renewal_recovered(plan);
     abema_renewal_readiness_status(result);
+    abema_readiness_screen(status);
     abema_renewal_reconcile(plan, generation);
     abema_renewal_retry_apply(config, state, events);
     abema_renewal_retired(result, cleanup_confirmed, owner_cancelled);
@@ -828,6 +1022,8 @@ functions! {
     twitch_sign_in_revokes(token_issued, token_saved);
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);
+    abema_device_sign_in_progress_text(progress);
+    abema_account_device_help_text(status, progress, device);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_attempted(attempted, same_pair, previous_deadline_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
@@ -857,6 +1053,30 @@ functions! {
     abema_device_challenge_expires_in(body) -> Result;
     reveal_abema_device_challenge_value(body, field) -> Result;
     abema_device_token_refusal(body);
+    abema_device_link_next(requested_ms, expires_in, now_ms, unanswered);
+    abema_device_link_answer(status, body, guest_id, now_ms);
+    reveal_abema_device_link_value(body, guest_id, now_ms, field) -> Result;
+    abema_device_link_same_device(guest_bearer, guest_id, approved, now_ms);
+    abema_device_link_renewal_url();
+    abema_device_link_renewal_body(approved, guest_id, now_ms) -> Result;
+    abema_device_link_cookies(set_cookie);
+    reveal_abema_device_link_cookie_header(set_cookie);
+    abema_device_link_renewal(status, body, approved, guest_id, now_ms);
+    reveal_abema_device_token_value(body, field) -> Result;
+    abema_device_poll(status, refusal);
+    abema_device_sign_in_apply(state, events);
+    abema_sign_in_methods(television);
+    abema_sign_in_choices(main_line, television);
+    abema_device_sign_in_account_progress(progress);
+    abema_device_sign_in_shows_activation(progress);
+    abema_device_grant_check(body, guest_id, guest_bearer, now_ms);
+    abema_device_sign_in_grant_check(body, set_cookie, guest_id, guest_bearer, now_ms);
+    reveal_abema_device_grant_device_id(body, guest_id, now_ms) -> Result;
+    reveal_abema_device_session_cookie(answer, set_cookie, previous);
+    abema_device_renewal_url();
+    reveal_abema_device_renewal_body(device_id) -> Result;
+    abema_device_renewal_answer(status, body, user_id, device_id, now_ms);
+    reveal_abema_device_renewal_bearer(body, user_id, device_id, now_ms) -> Result;
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);
@@ -872,8 +1092,10 @@ functions! {
     abema_timeline_prefix(raw, kind, id);
     abema_timeline_sheet_url(prefix, index);
     abema_timeline_sprite_allowed(prefix, url);
+    abema_timeline_sprite_possible(url);
+    abema_timeline_answer_prefix(body_text, kind, id);
     abema_declared_media_verdict(url, manifest);
-    abema_hls_request_verdict(url, playlist);
+    abema_hls_request_verdict(url, playlist, key);
     abema_license_allowed(url, method, binding, media_token);
     abema_license_request_admissible(url, method);
     abema_media_source_verdict(url, source, media_token);
@@ -892,6 +1114,9 @@ functions! {
     abema_automatic_return_fatal_resource(main_frame, url, method, trusted, captured_user_id);
     abema_email_registration_id(url);
     abema_email_request_origins_allowed(origins);
+    abema_email_request_pattern();
+    abema_email_page_pattern();
+    abema_approval_resource_filters();
     reveal_abema_email_candidate_bearer(url, method, authorizations);
     abema_bearer_device_id(bearer, user_id, expires_at_ms, now_ms) -> Result;
     abema_bearer_expiry_ms(bearer, user_id, now_ms) -> Result;
@@ -919,10 +1144,15 @@ functions! {
     abema_collection_proof_access(response);
     abema_collection_first_page_access(status, page_valid);
     abema_catalog_access(checking, saved, expired, status, list);
+    abema_collection_of(collection_id);
+    abema_collection_browse_refusal(search, parent);
+    abema_collection_plan(status, retry_at_ms, now_wall_ms);
     // ABEMA account, admission, catalog and CDN rules (#1553).
     abema_viewer_checks();
     abema_viewer_check_rejection(failure);
     abema_viewer_startup_failure(failure, transport, route_revoked);
+    abema_viewer_startup_start(saved, now_wall_ms);
+    abema_playback_account_start(saved, now_wall_ms, last_wall_ms);
     abema_admission_checks(held_account);
     abema_admission_feed_failure(refusal, time_bounded, held_account);
     abema_account_feed_failure(failure);
@@ -976,6 +1206,7 @@ functions! {
     abema_bootstrap_region(page_text) -> Result;
     abema_bootstrap_channel(body_text, channel_id, configured, open) -> Result;
     abema_bootstrap_slot(body_text, channel_id, slot_id, continuous, account, now_ms) -> Result;
+    abema_account_slot_plan(body_text, channel_id, slot_id, continuous, account, now_ms) -> Result;
     abema_bootstrap_program(body_text, episode_id, configured, now_ms) -> Result;
     abema_bootstrap_episode_source(url, episode_id, media_token);
     abema_bootstrap_delivery_episode_source(delivery, url, episode_id, media_token);
@@ -985,9 +1216,13 @@ functions! {
     abema_app_version();
     abema_sample_ids();
     abema_preparation_limits();
+    abema_start_step_note(step, elapsed_ms);
+    abema_start_prepared_note(elapsed_ms);
+    abema_start_request_note(step, timing);
     abema_identity_valid(kind, id);
     abema_title_valid(text, kind);
     abema_bootstrap_csp(run);
+    abema_bootstrap_context_channels_url(answer_text);
     abema_bootstrap_page_url();
     abema_free_window_open(expires_at_ms, prepared_at_ms, now_ms);
     abema_device_type_id_valid(value);
@@ -1003,8 +1238,13 @@ functions! {
     abema_slot_chase_current(mode, candidate_current);
     abema_slot_needs_premium(mode, continuous);
     abema_slot_premium_current(mode, premium_current);
-    abema_program_title(body_text, episode_id) -> Result;
-    abema_slot_title(body_text, channel_id, slot_id) -> Result;
+    abema_slot_account_start(profile, chase_ids, run, continuous, wall, elapsed);
+    abema_slot_authority_check(authority, same_scope, wall, elapsed);
+    abema_slot_authority_select(authority, selected, same_scope, wall, elapsed);
+    abema_slot_available_until(authority, source_expires_at_ms);
+    abema_program_metadata(body_text, episode_id) -> Result;
+    abema_slot_metadata(body_text, channel_id, slot_id) -> Result;
+    abema_refreshed_unread(metadata);
     abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);
@@ -1136,6 +1376,7 @@ functions! {
     viewer_notices_next(state, event);
     quality_request_valid(kind, request);
     quality_resolve(input);
+    quality_fits_display(width, height, display_width, display_height, turns);
     quality_readback(kind, stream_default, feed_override);
     quality_choices(readback, control);
     quality_field(input);
@@ -1267,7 +1508,7 @@ texts! {
 const DAY_MS: i64 = 86_400_000;
 
 /// Renders a `Text` with the vectors' fixed formats: times as tokens
-/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`, `{dateTime:N}`), the local day in UTC and a
+/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`, `{date:N}`, `{dateTime:N}`), the local day in UTC and a
 /// full stop before tenths.
 fn render(text: &Text) -> String {
     let mut rendered = String::new();
@@ -1300,6 +1541,9 @@ fn render(text: &Text) -> String {
                         }
                         TextDayPart::Weekday { epoch_ms } => {
                             rendered.push_str(&format!("{{weekday:{epoch_ms}}}"))
+                        }
+                        TextDayPart::Date { epoch_ms } => {
+                            rendered.push_str(&format!("{{date:{epoch_ms}}}"))
                         }
                     }
                 }

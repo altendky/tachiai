@@ -1,0 +1,42 @@
+{
+  "function": "jsa_names_check_line",
+  "description": "The Debug log's line for a check (#1796, #1752): the result's name, the number of requests and the time taken; never a URL, a name or an answer.",
+  "cases": [
+    {
+      "name": "complete",
+      "input": {
+        "result": "complete",
+        "requests": 7,
+        "elapsedMs": 12034
+      },
+      "expected": "TachiaiFrameText NAMES_UPDATE result=COMPLETE count=7 elapsedMs=12034"
+    },
+    {
+      "name": "incomplete",
+      "input": {
+        "result": "incomplete",
+        "requests": 126,
+        "elapsedMs": 190500
+      },
+      "expected": "TachiaiFrameText NAMES_UPDATE result=INCOMPLETE count=126 elapsedMs=190500"
+    },
+    {
+      "name": "failed",
+      "input": {
+        "result": "failed",
+        "requests": 1,
+        "elapsedMs": 10012
+      },
+      "expected": "TachiaiFrameText NAMES_UPDATE result=FAILED count=1 elapsedMs=10012"
+    },
+    {
+      "name": "stopped before any request",
+      "input": {
+        "result": "stopped",
+        "requests": 0,
+        "elapsedMs": 0
+      },
+      "expected": "TachiaiFrameText NAMES_UPDATE result=STOPPED count=0 elapsedMs=0"
+    }
+  ]
+}

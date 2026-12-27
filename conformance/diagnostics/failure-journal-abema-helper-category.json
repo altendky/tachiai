@@ -1,0 +1,69 @@
+{
+  "function": "failure_journal_abema_helper_category",
+  "description": "The journal category of ABEMA's preparation page's failure word (#1699, Android's AbemaCachedHelperFailure.diagnosticCategory); any other word is unknown.",
+  "cases": [
+    {
+      "name": "none",
+      "input": {
+        "failure": "NONE"
+      },
+      "expected": "none"
+    },
+    {
+      "name": "timerExpired",
+      "input": {
+        "failure": "TIMER_EXPIRED"
+      },
+      "expected": "abemaCachedTimerExpired"
+    },
+    {
+      "name": "ownedCancelled",
+      "input": {
+        "failure": "OWNED_CANCELLED"
+      },
+      "expected": "abemaCachedOwnedCancelled"
+    },
+    {
+      "name": "fetchRejectedBeforeHttp",
+      "input": {
+        "failure": "FETCH_REJECTED_BEFORE_HTTP"
+      },
+      "expected": "abemaCachedFetchRejectedBeforeHttp"
+    },
+    {
+      "name": "httpRefused",
+      "input": {
+        "failure": "HTTP_REFUSED"
+      },
+      "expected": "abemaCachedHttpRefused"
+    },
+    {
+      "name": "responseValidationRefused",
+      "input": {
+        "failure": "RESPONSE_VALIDATION_REFUSED"
+      },
+      "expected": "abemaCachedResponseValidationRefused"
+    },
+    {
+      "name": "unknown",
+      "input": {
+        "failure": "UNKNOWN"
+      },
+      "expected": "abemaCachedUnknown"
+    },
+    {
+      "name": "another word",
+      "input": {
+        "failure": "CANARY_VALUE"
+      },
+      "expected": "abemaCachedUnknown"
+    },
+    {
+      "name": "empty",
+      "input": {
+        "failure": ""
+      },
+      "expected": "abemaCachedUnknown"
+    }
+  ]
+}

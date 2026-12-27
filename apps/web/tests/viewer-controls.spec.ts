@@ -173,6 +173,94 @@ test('status changes, timing results and refusals show as brief notices that fad
   await page.waitForTimeout(500); await expect(notice).toHaveText('');
 });
 
+// #618, #974: a Timing step that would hold a live feed more than 6:00
+// behind its live point is refused with the core's words, and no feed moves.
+test('a Timing step past the 6:00 live delay limit is refused and moves no feed', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  const notice = page.locator('#viewer-notice');
+  // A plays 5:59 behind its live point; B plays at its own, so only A could
+  // make room for B to advance, by moving back.
+  await page.evaluate(() => {
+    const pair = window.pair as any, sample = pair.sample.bind(pair), moves: string[] = (window as any).moves = [];
+    pair.sample = (side: 'A' | 'B') => {
+      const value = sample(side);
+      if (!value) return value;
+      const live = { ...value, live: true, dynamic: true, seekable: true, windowStartMs: 1_000_000, liveOffsetMs: null };
+      return side === 'A' ? { ...live, positionMs: 41_000, durationMs: 400_000, defaultPositionMs: 400_000 }
+        : { ...live, positionMs: 60_000, durationMs: 60_000, defaultPositionMs: 60_000 };
+    };
+    for (const side of ['A', 'B'] as const) {
+      const player = pair.slots[side].current;
+      player.seekRelative = async () => { moves.push(side); return 'completed'; };
+    }
+  });
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  await page.getByRole('button', { name: 'Advance B · Fixture B · HLS by 5 s relative to A · Fixture A · DASH', exact: true }).click();
+  await expect(notice).toHaveText('Delay is limited to 6:00');
+  expect(await page.evaluate(() => (window as any).moves)).toEqual([]);
+});
+
+// #618, #973: a Timing step that needs more history than a live feed has
+// recorded builds the rest, as Android's: that feed is held on its frame
+// while the other plays on, its pane counts down, a further step adds to the
+// build, and the feed resumes once it is built. Pause cancels a build.
+test('a Timing step builds the delay a live feed has not recorded, and Pause cancels a build (#618)', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  const status = () => page.evaluate(() => document.getElementById('observations')!.textContent!.split('\n')[0]);
+  // Both feeds report live windows whose clocks the test moves: A has
+  // recorded 0.3 s, so holding it 1 s further behind B is built.
+  await page.evaluate(() => {
+    const clock = (window as any).clock = { A: 300, B: 3_000 }, moves: string[] = (window as any).moves = [];
+    for (const side of ['A', 'B'] as const) {
+      const player = window.pair.slots[side].current!, observe = player.observe.bind(player);
+      player.observe = () => {
+        const value = observe(), position = clock[side];
+        return { ...value, live: true, seekable: true, windowStartMs: 1_000_000, positionMs: position, durationMs: position + 100,
+          defaultPositionMs: position + 100 };
+      };
+      player.relativePlan = delta => ({ outcome: 'requested', targetMs: BigInt(clock[side]) + delta });
+      player.seekRelative = async (delta, _full, dispatched) => {
+        moves.push(`${side}${delta}`); clock[side] += Number(delta); dispatched?.(); return 'completed';
+      };
+    }
+    window.pair.refresh();
+  });
+  const paused = () => page.evaluate(() => ({ A: window.pair.slots.A.current!.observe().paused, B: window.pair.slots.B.current!.observe().paused }));
+  const advanceB = page.getByRole('button', { name: 'Advance B · Fixture B · HLS by 1 s relative to A · Fixture A · DASH', exact: true });
+  const building = page.locator('#building-A');
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  await advanceB.click();
+  await expect.poll(status).toBe('Building delay for A; B keeps playing.');
+  expect(await paused()).toEqual({ A: true, B: false });
+  await expect(building).toHaveText('Building delay… 0:01');
+  await expect(building).toHaveAttribute('aria-label', /Fixture A · DASH/);
+  await expect(page.locator('#building-B')).toBeHidden();
+  // A further step adds to the build rather than waiting.
+  await shownControls(page);
+  await advanceB.click();
+  await expect.poll(status).toBe('Building delay for A: 0:02 to go.');
+  await expect(building).toHaveText('Building delay… 0:02');
+  // B plays on 2 s: the delay is built and A resumes where it was held.
+  await page.evaluate(() => { (window as any).clock.B += 2_000; });
+  await expect.poll(status).toBe('Delay built; A resumed.');
+  await expect(building).toBeHidden();
+  expect(await page.evaluate(() => (window as any).moves)).toEqual(['A1']);
+  await expect.poll(paused).toEqual({ A: false, B: false });
+  expect(await page.evaluate(() => window.pair.observe().requestedAdjustmentMs)).toBe(-2000);
+
+  // Pause cancels a build: A returns to where it was and both stay paused.
+  await shownControls(page);
+  await advanceB.click();
+  await expect.poll(status).toBe('Building delay for A; B keeps playing.');
+  await shownControls(page);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect.poll(status).toBe('Building delay canceled; paused.');
+  await expect(building).toBeHidden();
+  expect(await paused()).toEqual({ A: true, B: true });
+  expect(await page.evaluate(() => ({ busy: window.pair.observe().busy, adjustment: window.pair.observe().requestedAdjustmentMs })))
+    .toEqual({ busy: false, adjustment: -2000 });
+});
+
 // #1328: a Timing step that resumes the pair leaves the core's resume
 // status, as Android's; a refused resume names why; and Play on a live feed
 // that fell past its oldest recorded point resumes it there with Android's

@@ -1,0 +1,20 @@
+{
+  "function": "translator_state_availability",
+  "description": "A translator state's availability, as a provider's settings show it (translation_availability).",
+  "cases": [
+    {
+      "name": "nothing needed yet",
+      "input": {
+        "state": {
+          "$call": "translator_state_new",
+          "input": {
+            "cacheEntries": 1024
+          }
+        }
+      },
+      "expected": {
+        "kind": "idle"
+      }
+    }
+  ]
+}

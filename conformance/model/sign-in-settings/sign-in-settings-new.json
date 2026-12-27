@@ -1,0 +1,15 @@
+{
+  "function": "sign_in_settings_new",
+  "description": "Before any is stored, the sign-in header's Translate checkbox is off (#1936).",
+  "cases": [
+    {
+      "name": "off the first time",
+      "input": {},
+      "expected": {
+        "translate": false,
+        "schemaMinor": 0,
+        "extra": []
+      }
+    }
+  ]
+}

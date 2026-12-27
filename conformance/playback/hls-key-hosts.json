@@ -1,0 +1,186 @@
+{
+  "function": "hls_key_hosts",
+  "description": "The bare host names of the servers that an HLS playlist's keys come from (#1710). Never an address, path, query, port, user, IP address or token.",
+  "cases": [
+    {
+      "name": "without its path and query",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://license.abema.io/abematv-hls/key?t=TESTTOKEN&cid=1#f\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [
+          "license.abema.io"
+        ],
+        "unnamed": false
+      }
+    },
+    {
+      "name": "without its port",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://license.p-c3-e.abema-tv.com:8443/k\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [
+          "license.p-c3-e.abema-tv.com"
+        ],
+        "unnamed": false
+      }
+    },
+    {
+      "name": "each server once",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://a.example/1\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://b.example/2\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://a.example/3\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [
+          "a.example",
+          "b.example"
+        ],
+        "unnamed": false
+      }
+    },
+    {
+      "name": "a relative address leads to the playlist's server",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"keys/1?t=TESTTOKEN\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"/keys/2\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [
+          "vod-abematv.akamaized.net"
+        ],
+        "unnamed": false
+      }
+    },
+    {
+      "name": "without a scheme",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"//keys.example/1\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [
+          "keys.example"
+        ],
+        "unnamed": false
+      }
+    },
+    {
+      "name": "a key the app refuses",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"https://keys.example/TESTTOKEN\",KEYFORMAT=\"com.example\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [
+          "keys.example"
+        ],
+        "unnamed": false
+      }
+    },
+    {
+      "name": "a session key",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"https://keys.example/k\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [
+          "keys.example"
+        ],
+        "unnamed": false
+      }
+    },
+    {
+      "name": "no key",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4,\nhttps://cdn.example/seg-1.ts\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [],
+        "unnamed": false
+      }
+    },
+    {
+      "name": "user names and passwords",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://user:pass@keys.example/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://TESTTOKEN@keys.example/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://user:1@keys.example/k\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [],
+        "unnamed": true
+      }
+    },
+    {
+      "name": "IP addresses",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://203.0.113.7/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://203.0.113.7:8443/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://[2001:db8::1]/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://[2001:db8::1]:443/k\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [],
+        "unnamed": true
+      }
+    },
+    {
+      "name": "a token where a server's name would be",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://testtoken/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://eyJhbGciOi.eyJzdWIiOi.TESTTOKEN/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://0123456789abcdef0123456789abcdef.example.com/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://a1b2c3d4e5f6a7b8c9.example.com/k\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [],
+        "unnamed": true
+      }
+    },
+    {
+      "name": "another scheme's ticket, or the key itself",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"abematv-license://testtoken.example.com/k\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"skd://testtoken.example.com\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"data:text/plain;base64,AAAAAAAAAAAAAAAAAAAAAA==\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [],
+        "unnamed": true
+      }
+    },
+    {
+      "name": "what cannot be read",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128\n#EXT-X-KEY:METHOD=AES-128,URI=https://keys.example/k\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://keys.example\\@evil.example/k\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [],
+        "unnamed": true
+      }
+    },
+    {
+      "name": "a relative address with no playlist server to name",
+      "input": {
+        "text": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n",
+        "address": "https://203.0.113.7/playlist.m3u8"
+      },
+      "expected": {
+        "hosts": [],
+        "unnamed": true
+      }
+    },
+    {
+      "name": "not a playlist",
+      "input": {
+        "text": "<html>\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://keys.example/k\"\n",
+        "address": "https://vod-abematv.akamaized.net/program/a/playlist.m3u8?t=TESTTOKEN"
+      },
+      "expected": {
+        "hosts": [],
+        "unnamed": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "function": "picker_recovery_closing_body",
+  "description": "Playback recovery required's explanation on iPhone and iPad, where Restart closes the app and the user opens it again: what the incident left behind and its category's details.",
+  "cases": [
+    {
+      "name": "an incident's explanation",
+      "input": {
+        "message": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Route cleanup could not be confirmed. Restart Tachiai before opening the viewer again. Saved app data will be kept."
+            }
+          ]
+        },
+        "code": "ROUTE_CLEANUP_UNCONFIRMED"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Route cleanup could not be confirmed. Restart Tachiai before opening the viewer again. Saved app data will be kept.\n\nIgnore dismisses this dialog; playback stays blocked. Restart closes Tachiai; open it again to return to the main menu. Your saved setup and picker choices are kept.\n\nRecovery category: ROUTE_CLEANUP_UNCONFIRMED."
+          }
+        ]
+      }
+    }
+  ]
+}

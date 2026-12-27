@@ -1,0 +1,81 @@
+{
+  "function": "jsa_names_check_record",
+  "description": "The check after one finishes (#1752): its time, and the count of checks in a row that did not complete, reset by one that did.",
+  "cases": [
+    {
+      "name": "first check completed",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": null,
+          "failures": 0
+        },
+        "nowEpochMs": 1800000000000,
+        "completed": true
+      },
+      "expected": {
+        "checkedAtEpochMs": 1800000000000,
+        "failures": 0
+      }
+    },
+    {
+      "name": "first check not completed",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": null,
+          "failures": 0
+        },
+        "nowEpochMs": 1800000000000,
+        "completed": false
+      },
+      "expected": {
+        "checkedAtEpochMs": 1800000000000,
+        "failures": 1
+      }
+    },
+    {
+      "name": "another not completed",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1799996400000,
+          "failures": 2
+        },
+        "nowEpochMs": 1800000000000,
+        "completed": false
+      },
+      "expected": {
+        "checkedAtEpochMs": 1800000000000,
+        "failures": 3
+      }
+    },
+    {
+      "name": "completed after failures",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1799996400000,
+          "failures": 4
+        },
+        "nowEpochMs": 1800000000000,
+        "completed": true
+      },
+      "expected": {
+        "checkedAtEpochMs": 1800000000000,
+        "failures": 0
+      }
+    },
+    {
+      "name": "the count does not overflow",
+      "input": {
+        "check": {
+          "checkedAtEpochMs": 1799996400000,
+          "failures": 2147483647
+        },
+        "nowEpochMs": 1800000000000,
+        "completed": false
+      },
+      "expected": {
+        "checkedAtEpochMs": 1800000000000,
+        "failures": 2147483647
+      }
+    }
+  ]
+}

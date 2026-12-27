@@ -1,0 +1,209 @@
+{
+  "function": "av_player_live_edge",
+  "description": "What an AVPlayer reading carries to its item's next one: how far the live point runs ahead of the device's clock (#1731).",
+  "cases": [
+    {
+      "name": "a live item's first reading keeps its range's end ahead of the clock",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": null
+        }
+      },
+      "expected": {
+        "leadS": -1799999840.0
+      }
+    },
+    {
+      "name": "the lead stays at its least",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": {
+            "leadS": -1799999843.0
+          }
+        }
+      },
+      "expected": {
+        "leadS": -1799999843.0
+      }
+    },
+    {
+      "name": "a range's end less far ahead lowers the lead",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": {
+            "leadS": -1799999837.0
+          }
+        }
+      },
+      "expected": {
+        "leadS": -1799999840.0
+      }
+    },
+    {
+      "name": "a replay has none",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": 600.0,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an item not yet ready has none",
+      "input": {
+        "reading": {
+          "status": "unknown",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [
+            {
+              "startS": 100.0,
+              "endS": 160.0
+            }
+          ],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "an item that cannot be sought has none",
+      "input": {
+        "reading": {
+          "status": "readyToPlay",
+          "control": "playing",
+          "currentTimeS": 130.0,
+          "durationS": null,
+          "seekable": [],
+          "loaded": [
+            {
+              "startS": 120.0,
+              "endS": 145.5
+            }
+          ],
+          "currentDateMs": null,
+          "nowWallMs": 1800000000000,
+          "likelyToKeepUp": true,
+          "bufferFull": false,
+          "rate": 1.0,
+          "defaultRate": 1.0,
+          "seeking": false,
+          "ended": false,
+          "liveEdge": null
+        }
+      },
+      "expected": null
+    }
+  ]
+}

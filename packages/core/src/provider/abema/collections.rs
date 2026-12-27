@@ -1,15 +1,77 @@
 //! The rules around the account's My List and History (#1494): what a
 //! collection's HTTP answer means, its access as the catalog shows it, and
 //! which entries a page may hold. Android's `AbemaCollectionAccountBinding`
-//! and `AbemaAccountCollectionsCatalog`, and the desktop's account owner and
-//! page, apply them alike.
+//! and `AbemaAccountCollectionsCatalog`, the desktop's account owner and
+//! page, and the iPhone's `AbemaAccountLists` (#1838) apply them alike.
 
 use super::{
     AbemaCollection, AbemaCollectionEntry, HISTORY_TYPES, MAX_MY_LIST_PAGE, MY_LIST_TYPES,
     abema_collection_title_valid, valid_id,
 };
+use crate::catalog::CatalogPageFailure;
 use crate::export;
+use crate::provider::catalog_retry_at_ms;
 use crate::{AbemaAccountStatus, CatalogAccess};
+
+/// The account's list a catalog tab shows (#1838): `my_list` or `history`,
+/// as [`crate::abema_catalog_labels`] names them (Android's
+/// `AbemaCollectionKind`). `None` for any other collection.
+#[export]
+pub fn abema_collection_of(collection_id: String) -> Option<AbemaCollection> {
+    match collection_id.as_str() {
+        "my_list" => Some(AbemaCollection::MyList),
+        "history" => Some(AbemaCollection::History),
+        _ => None,
+    }
+}
+
+/// An account list's refusal of a browse (#1838), as Android's
+/// `AbemaAccountCollectionsCatalog` refuses it: a list has no search and no
+/// children. `None` for the list itself.
+#[export]
+pub fn abema_collection_browse_refusal(search: bool, parent: bool) -> Option<CatalogPageFailure> {
+    (search || parent).then_some(CatalogPageFailure::Unsupported)
+}
+
+/// What a list page's answer means to a browse of the list.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaCollectionPlan {
+    /// Read the page.
+    Read,
+    /// The browse fails; a rate limit says when to retry.
+    Failed {
+        failure: CatalogPageFailure,
+        retry_at_ms: Option<i64>,
+    },
+}
+
+/// What status `status` of a list page means to a browse of the list
+/// (#1838), as Android's `AbemaAccountCollectionsCatalog.browse` answers it
+/// ([`abema_collection_response`]): 200 is read; a refusal needs the
+/// account; 429 is rate limited until `retry_at_ms` (the answer's
+/// `Retry-After`, see [`crate::abema_retry_at_ms`]) or a minute from
+/// `now_wall_ms`, within the next day; anything else is temporary.
+#[export]
+pub fn abema_collection_plan(
+    status: i32,
+    retry_at_ms: Option<i64>,
+    now_wall_ms: i64,
+) -> AbemaCollectionPlan {
+    let failed = |failure, retry_at_ms| AbemaCollectionPlan::Failed {
+        failure,
+        retry_at_ms,
+    };
+    match abema_collection_response(status) {
+        AbemaCollectionResponse::Page => AbemaCollectionPlan::Read,
+        AbemaCollectionResponse::AccessRequired => failed(CatalogPageFailure::AccessRequired, None),
+        AbemaCollectionResponse::RateLimited => failed(
+            CatalogPageFailure::RateLimited,
+            Some(catalog_retry_at_ms(retry_at_ms, now_wall_ms)),
+        ),
+        AbemaCollectionResponse::Temporary => failed(CatalogPageFailure::Temporary, None),
+    }
+}
 
 /// What a collection page's HTTP status means.
 #[export]

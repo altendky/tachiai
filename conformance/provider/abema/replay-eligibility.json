@@ -57,7 +57,7 @@
       },
       "expected": {
         "error": {
-          "kind": "ineligible"
+          "kind": "notFree"
         }
       }
     },
@@ -71,7 +71,7 @@
       },
       "expected": {
         "error": {
-          "kind": "ineligible"
+          "kind": "notFree"
         }
       }
     },
@@ -85,7 +85,7 @@
       },
       "expected": {
         "error": {
-          "kind": "ineligible"
+          "kind": "notFree"
         }
       }
     },
@@ -99,7 +99,7 @@
       },
       "expected": {
         "error": {
-          "kind": "ineligible"
+          "kind": "windowClosed"
         }
       }
     },
@@ -113,7 +113,7 @@
       },
       "expected": {
         "error": {
-          "kind": "ineligible"
+          "kind": "windowClosed"
         }
       }
     },
@@ -127,7 +127,7 @@
       },
       "expected": {
         "error": {
-          "kind": "ineligible"
+          "kind": "notFree"
         }
       }
     },
@@ -141,7 +141,7 @@
       },
       "expected": {
         "error": {
-          "kind": "ineligible"
+          "kind": "notFree"
         }
       }
     },
@@ -494,7 +494,7 @@
       },
       "expected": {
         "error": {
-          "kind": "ineligible"
+          "kind": "windowClosed"
         }
       }
     },

@@ -1,0 +1,55 @@
+{
+  "function": "failure_journal_twitch_auth_category",
+  "description": "A Twitch authorization failure's journal category (#1699, Android's FailureJournal.providerCategory).",
+  "cases": [
+    {
+      "name": "invalidResponse",
+      "input": {
+        "failure": "invalidResponse"
+      },
+      "expected": "twitchCatalogAuthInvalidResponse"
+    },
+    {
+      "name": "rejected",
+      "input": {
+        "failure": "rejected"
+      },
+      "expected": "twitchCatalogAuthRejected"
+    },
+    {
+      "name": "clientMismatch",
+      "input": {
+        "failure": "clientMismatch"
+      },
+      "expected": "twitchCatalogAuthClientMismatch"
+    },
+    {
+      "name": "userMismatch",
+      "input": {
+        "failure": "userMismatch"
+      },
+      "expected": "twitchCatalogAuthUserMismatch"
+    },
+    {
+      "name": "scopeMismatch",
+      "input": {
+        "failure": "scopeMismatch"
+      },
+      "expected": "twitchCatalogAuthScopeMismatch"
+    },
+    {
+      "name": "expired",
+      "input": {
+        "failure": "expired"
+      },
+      "expected": "twitchCatalogAuthExpired"
+    },
+    {
+      "name": "network",
+      "input": {
+        "failure": "network"
+      },
+      "expected": "twitchCatalogAuthNetwork"
+    }
+  ]
+}

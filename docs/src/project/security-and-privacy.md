@@ -463,6 +463,37 @@ Automatic renewal ([#1777](https://github.com/altendky/tachiai/issues/1777))
 opens ABEMA's account page out of sight with the same extension, permissions
 and data store as sign-in, and no new page access.
 
+## ABEMA TV session cookie — 2026-12-26
+
+ABEMA's TV sign-in returns a bearer that lasts under a day, with no refresh
+token, and sets an `HttpOnly` `user_session` cookie that renews it
+([#1989](https://github.com/altendky/tachiai/issues/1989)). On 2026-12-26 the
+user decided that a TV may keep that cookie, within these limits:
+
+- **Kept with the account.** The cookie and the bearer's device ID are saved in
+  the shared model's grant record (its `deviceSession`, [data
+  model](core-data-model.md#abema-grant)), in the saved account's protected
+  storage on that TV, and are written in one replacement with the bearer they
+  renew. Forget and an email sign-in remove them with the account.
+- **Sent once per renewal.** They leave storage only for the renewal request,
+  `POST https://abema.tv/api/auth/accessToken` with the device ID as its body,
+  the cookie as its only `Cookie` header and no bearer, over the instance's
+  route. They are revealed from the record for that one request as local
+  strings and are not kept elsewhere. The answer's `Set-Cookie` headers stay in
+  memory until the shared core picks the newest `user_session` cookie
+  (`reveal_abema_device_session_cookie`), which is saved with the new bearer.
+- **Never shown or moved.** The cookie, device ID, answer cookies and bearer are
+  never logged, shown, put in diagnostics or a `toString`, exported, synced or
+  sent to another device. Renewal diagnostics name only fixed phases, reasons
+  and steps.
+- **Saved before the checks.** Since ABEMA may replace the cookie with each
+  renewal, the renewed bearer and newest cookie are saved as soon as ABEMA
+  answers, before the account's profile and email checks. Only a check that
+  ABEMA refused the renewed bearer for the account restores the previous
+  record (`abema_device_renewal_undone`); an inconclusive check keeps it.
+- **No browser.** A grant with a device session renews without the approval
+  browser or its process; a grant without one keeps the browser renewal.
+
 ## Sign-in page translation — 2026-12-21
 
 On 2026-12-21 the user approved translating a provider's sign-in page

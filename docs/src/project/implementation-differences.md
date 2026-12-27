@@ -465,10 +465,22 @@ native request (`POST https://abema.tv/api/auth/accessToken` with its saved
 `abema_renewal_method`. It runs in the ordinary process, without the browser
 process or the hold job, and keeps the browser renewal's triggers, schedule,
 gates and results; the renewed grant and newest cookie are saved before the
-account checks. Only a TV sign-in will save such a grant, which no build does
-yet, so no user sees a difference. Other implementations have no device
-session and keep their browser renewal
+account checks. Only the Android TV's QR sign-in saves such a grant. Other
+implementations have no device session and keep their browser renewal
 ([details](abema-metadata-runtime.md#renewal-with-a-tvs-device-session)).
+
+Android TV's ABEMA sign-in by QR code
+([#1989](https://github.com/altendky/tachiai/issues/1989), UX-052 in the
+[UX variation register](ux-variations.md)) prepares a fresh guest and ABEMA's
+device challenge in the isolated metadata runtime, which hands them to the
+ordinary process over the same-UID bootstrap service that validation already
+uses. The ordinary process then polls ABEMA's device token through the saved
+route on its own thread, runs the email sign-in's account checks and saves the
+account with its `user_session` cookie as a device session. The shared core
+decides each step (`abema_device_sign_in_apply`) and what an approved answer
+must hold (`abema_device_sign_in_grant_check`). No other implementation has a
+TV sign-in yet
+([details](abema-metadata-runtime.md#tv-sign-in-by-qr-code)).
 
 Android playback and the ABEMA guest and approval WebViews run in separate
 processes. Their WireGuard routes lease

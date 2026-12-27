@@ -679,9 +679,9 @@ are recorded in [#1989](https://github.com/altendky/tachiai/issues/1989):
   set `user_session` again.
 
 The isolated runtime's `PREPARE_ACCOUNT_LINK` operation prepares a fresh guest,
-verifies its profile and requests one challenge, without a token request. A
-build that is not debuggable refuses the operation, and the screen exists only
-in the debug source set. After the runtime's confirmed teardown the screen shows
+verifies its profile and requests one challenge, without a token request. Since
+the TV sign-in every build allows the operation for a captured owner; the trial
+screen still exists only in the debug source set. After the runtime's confirmed teardown the screen shows
 the user code, a QR code of the complete verification link and a button that
 opens the link in the device's browser. Nothing opens by itself, and the link is
 limited to `https://abema.tv`. The browser does not use the provider's saved
@@ -714,12 +714,51 @@ account storage and saves nothing. The code, link, grant and cookies are dropped
 and never logged; complete heap wiping is not claimed. It sends no
 logout, so whether ABEMA keeps a device or session entry is unknown.
 
+## TV sign-in by QR code
+
+On Android TV the ABEMA account section signs in by ABEMA's QR code first and
+ABEMA's email page second ([#1989](https://github.com/altendky/tachiai/issues/1989); UX-052 in the
+[UX variation register](ux-variations.md)). Phones and tablets keep the email
+page only. The shared core's `abema_sign_in_methods` and
+`abema_sign_in_choices` pick the buttons and menu items.
+
+**Sign in with QR code** asks the isolated runtime, over the same-UID bootstrap
+service (`AbemaAccountBootstrapIpc`'s `DEVICE_LINK` operation), for a fresh
+guest's challenge: the same `PREPARE_ACCOUNT_LINK` operation as the trial, now
+allowed in every build for a captured owner. The runtime answers with the guest
+ID and bearer, the token request body, the user code, the complete verification
+link and its lifetime, kept in memory only. The screen shows a QR code of the
+link, only when the shared core's `abema_verification_uri_valid` accepts it,
+the user code, a short instruction, progress and Cancel. Nothing opens the link
+on the TV; the user approves the sign-in in ABEMA's phone app.
+
+`requestAbemaDeviceSignIn` (`AbemaDeviceSignIn.kt`) then runs on its own thread,
+off the account worker, with the shared core's `abema_device_sign_in_apply`
+deciding each step: `POST https://abema.tv/api/auth/oauth/device/token` through
+the saved route every 5 seconds within the challenge's lifetime, a 429 or 5xx
+answer or an unreached request repeated for up to 30 seconds, a pause while
+Tachiai is in the background, and an end on expiry, refusal or Cancel. An
+approved answer must pass `abema_device_sign_in_grant_check`: not the guest's
+account, an expiry ahead, the guest bearer's device, and a `user_session`
+cookie that reaches the renewal. Without that cookie nothing is saved. The
+account then passes the email sign-in's checks (the profile names the account
+and not the guest, and an email is registered); an inconclusive answer does not
+verify it. The grant is saved through the ordinary replacement path with the
+bearer's device ID and the cookie
+(`AbemaAccountGrantStore.replaceDeviceSnapshot`), and later
+[renews with that device session](#renewal-with-a-tvs-device-session).
+
+Leaving the foreground pauses the sign-in; Cancel, Forget, another sign-in or
+closing the section ends it. The challenge, code, link, grant, device ID and
+cookie are never logged; only the saved account keeps the grant, device ID and
+cookie, in protected storage.
+
 ## Renewal with a TV's device session
 
 A saved grant with a device session (a TV's QR sign-in,
 [#1989](https://github.com/altendky/tachiai/issues/1989)) renews without a
-browser. Nothing saves such a grant until the Android TV sign-in screen lands,
-so the path is not reached yet. Android's readiness picks the operation by the
+browser. Only the [TV sign-in by QR code](#tv-sign-in-by-qr-code) saves such
+a grant. Android's readiness picks the operation by the
 shared core's `abema_renewal_method`: `AbemaDeviceRenewalOperation` for a
 device session, the approval-browser `AbemaAccountRenewalOperation` otherwise.
 The device path starts neither the browser process nor the renewal hold job;

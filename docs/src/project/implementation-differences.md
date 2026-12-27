@@ -458,6 +458,18 @@ also holds one unpersisted
 [JobScheduler hold job](source-network-routing.md#renewal-stalls-in-frozen-processes--2026-11-24),
 so Android's cached-app freezer doesn't stop it. This is internal as well.
 
+A saved ABEMA grant with a TV sign-in's device session
+([#1989](https://github.com/altendky/tachiai/issues/1989)) renews with one
+native request (`POST https://abema.tv/api/auth/accessToken` with its saved
+`user_session` cookie) instead of the approval browser, by the shared core's
+`abema_renewal_method`. It runs in the ordinary process, without the browser
+process or the hold job, and keeps the browser renewal's triggers, schedule,
+gates and results; the renewed grant and newest cookie are saved before the
+account checks. Only a TV sign-in will save such a grant, which no build does
+yet, so no user sees a difference. Other implementations have no device
+session and keep their browser renewal
+([details](abema-metadata-runtime.md#renewal-with-a-tvs-device-session)).
+
 Android playback and the ABEMA guest and approval WebViews run in separate
 processes. Their WireGuard routes lease
 loopback listeners from the ordinary process's single device per key pair over

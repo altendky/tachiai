@@ -6,9 +6,12 @@ import net.fstab.tachiai.model.abemaGrantEmpty
 import net.fstab.tachiai.model.abemaGrantFromStorageBytes
 import net.fstab.tachiai.model.abemaGrantInfo
 import net.fstab.tachiai.model.abemaGrantReplace
+import net.fstab.tachiai.model.abemaGrantReplaceDevice
 import net.fstab.tachiai.model.abemaGrantToStorageBytes
 import net.fstab.tachiai.model.migrateFromAndroidAbemaGrant
 import net.fstab.tachiai.model.revealAbemaBearer
+import net.fstab.tachiai.model.revealAbemaDeviceCookie
+import net.fstab.tachiai.model.revealAbemaDeviceId
 import net.fstab.tachiai.model.revealAbemaUserId
 import net.fstab.tachiai.platform.storage.ModelDocumentSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
@@ -22,8 +25,14 @@ internal interface AbemaAccountStorage : PrivateSecretStore {
 
 // [model] is the shared-model record this account was read from or written
 // as (#991); a record built elsewhere has none and is never written.
+// [deviceSession]: the record keeps a TV sign-in's device session (#1989),
+// which renews it without a browser.
 internal class AbemaStoredAccount(val grant: AbemaAccountGrant, val acceptedWallMs: Long, val generation: Long,
-    internal val model: AbemaGrantRecord? = null) {
+    internal val model: AbemaGrantRecord? = null, val deviceSession: Boolean = false) {
+    // The device session's ID and cookie (secret), revealed only for the one
+    // renewal request that sends them; nothing keeps them (#1989).
+    internal fun revealDeviceId(): String? = model?.let(::revealAbemaDeviceId)
+    internal fun revealDeviceCookie(): String? = model?.let(::revealAbemaDeviceCookie)
     override fun toString() = "AbemaStoredAccount(redacted)"
 }
 internal class AbemaAccountSnapshot(val record: AbemaStoredAccount?, val revision: Long,
@@ -102,22 +111,38 @@ internal class AbemaAccountGrantStore(private val instanceId: String, private va
             if (!info.connected) return null
             return AbemaStoredAccount(AbemaAccountGrant(checkNotNull(revealAbemaUserId(record)),
                 checkNotNull(revealAbemaBearer(record)), checkNotNull(info.expiresAtMs)),
-                checkNotNull(info.acceptedAtMs), checkNotNull(info.generation), record)
+                checkNotNull(info.acceptedAtMs), checkNotNull(info.generation), record, info.deviceSession)
         } catch (error: Throwable) { storageFailed(error) }
     }
+    // An email sign-in or a browser renewal: the record keeps no device session.
     fun replaceSnapshot(grant: AbemaAccountGrant, wallMs: Long, expectedRevision: Long,
-        onRestored: (AbemaAccountSnapshot) -> Unit = {}, canCommit: () -> Boolean): AbemaAccountSnapshot = synchronized(shared.disk) {
+        onRestored: (AbemaAccountSnapshot) -> Unit = {}, canCommit: () -> Boolean): AbemaAccountSnapshot =
+        replaceRecord(grant, wallMs, expectedRevision, onRestored, canCommit, deviceSession = false) { base ->
+            abemaGrantReplace(base, grant.userId, grant.bearer, wallMs)
+        }
+    // A TV sign-in or a device session's renewal (#1989): the bearer with its
+    // device ID and newest session cookie, in one write.
+    fun replaceDeviceSnapshot(grant: AbemaAccountGrant, deviceId: String, cookie: String, wallMs: Long,
+        expectedRevision: Long, onRestored: (AbemaAccountSnapshot) -> Unit = {},
+        canCommit: () -> Boolean): AbemaAccountSnapshot =
+        replaceRecord(grant, wallMs, expectedRevision, onRestored, canCommit, deviceSession = true) { base ->
+            abemaGrantReplaceDevice(base, grant.userId, grant.bearer, deviceId, cookie, wallMs)
+        }
+    private fun replaceRecord(grant: AbemaAccountGrant, wallMs: Long, expectedRevision: Long,
+        onRestored: (AbemaAccountSnapshot) -> Unit, canCommit: () -> Boolean, deviceSession: Boolean,
+        replace: (AbemaGrantRecord) -> AbemaGrantRecord): AbemaAccountSnapshot = synchronized(shared.disk) {
         if (!usable(expectedRevision) || !canCommit() || wallMs < 0 || grant.expiresAtMs <= wallMs) accountRefused()
         val old = readDisk()
         if (!usable(expectedRevision) || (old != null && (wallMs < old.acceptedWallMs || old.generation == Long.MAX_VALUE))) accountRefused()
         // The core accepts the bearer again (its exp claim and subject) and
         // numbers the generation; it must agree with the grant as decoded.
         val generation = (old?.generation ?: 0) + 1
-        val model = try { abemaGrantReplace(old?.let { checkNotNull(it.model) } ?: abemaGrantEmpty(instanceId),
-            grant.userId, grant.bearer, wallMs) } catch (_: Exception) { accountRefused() }
+        val model = try { replace(old?.let { checkNotNull(it.model) } ?: abemaGrantEmpty(instanceId)) }
+            catch (_: Exception) { accountRefused() }
         val info = abemaGrantInfo(model)
-        if (info.expiresAtMs != grant.expiresAtMs || info.acceptedAtMs != wallMs || info.generation != generation) accountRefused()
-        val record = AbemaStoredAccount(grant, wallMs, generation, model)
+        if (info.expiresAtMs != grant.expiresAtMs || info.acceptedAtMs != wallMs || info.generation != generation ||
+            info.deviceSession != deviceSession) accountRefused()
+        val record = AbemaStoredAccount(grant, wallMs, generation, model, deviceSession)
         val bytes = encode(record)
         try {
             if (!canCommit() || !usable(expectedRevision)) accountRefused()

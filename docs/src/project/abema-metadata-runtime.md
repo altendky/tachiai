@@ -714,6 +714,47 @@ account storage and saves nothing. The code, link, grant and cookies are dropped
 and never logged; complete heap wiping is not claimed. It sends no
 logout, so whether ABEMA keeps a device or session entry is unknown.
 
+## Renewal with a TV's device session
+
+A saved grant with a device session (a TV's QR sign-in,
+[#1989](https://github.com/altendky/tachiai/issues/1989)) renews without a
+browser. Nothing saves such a grant until the Android TV sign-in screen lands,
+so the path is not reached yet. Android's readiness picks the operation by the
+shared core's `abema_renewal_method`: `AbemaDeviceRenewalOperation` for a
+device session, the approval-browser `AbemaAccountRenewalOperation` otherwise.
+The device path starts neither the browser process nor the renewal hold job;
+`AbemaAccountConnectionController.renewEmail` refuses such a grant.
+
+`AbemaDeviceRenewalOperation` keeps the browser renewal's owner, scope, clock,
+deadline, cancellation and cleanup gates, and its triggers (readiness, the
+timer, the job) and schedule (`abema_renewal_policy`). It makes one request on
+the instance's route with the account transport: `POST
+https://abema.tv/api/auth/accessToken` with `reveal_abema_device_renewal_body`,
+the saved `user_session` cookie and no bearer. The shared core reads the answer
+(`abema_device_renewal_answer`) and the newest cookie
+(`reveal_abema_device_session_cookie`):
+
+- **Renewed:** the new bearer and newest cookie are saved at once
+  (`abema_grant_replace_device`), as long as the bearer extends the saved one.
+  The profile and email checks then run on the saved record. A check that ABEMA
+  refused the bearer for the account restores the previous record
+  (`abema_device_renewal_undone`); an inconclusive check, a failed request or a
+  cancellation keeps it and ends as a temporary failure or a cancellation.
+- **Renewed, but the answer deleted the cookie:** signed out
+  (`abema_device_renewal_session`). Nothing is saved, and the user signs in
+  again.
+- **Signed out (any 401):** the user signs in again
+  (`abema_renewal_candidate_verdict`'s `DeviceAnswer`).
+- **Temporary (429, 5xx or an unread body):** a temporary failure. The
+  foreground loop retries it, and the job's ledger retries it as it does a
+  route failure (`abema_device_renewal_retryable`).
+- **Refused:** a temporary failure. The foreground loop retries it like any
+  temporary failure; the job's ledger does not.
+
+Whether a renewal invalidates the previous cookie and how long a cookie lasts
+are not yet measured. The boundary is in
+[security and privacy](security-and-privacy.md#abema-tv-session-cookie--2026-12-26).
+
 ## Optional exact episode verification
 
 Module 74284 of the same pinned first-party asset supplies the coherent current

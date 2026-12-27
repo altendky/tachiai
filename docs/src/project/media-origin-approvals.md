@@ -205,6 +205,18 @@ answer set and no bearer, the only account request that sends cookies. The verif
 the device's own browser. See
 [the trial](abema-metadata-runtime.md#debug-trial-of-device-sign-in).
 
+### ABEMA device session renewal
+
+A saved grant with a TV sign-in's device session
+([#1989](https://github.com/altendky/tachiai/issues/1989)) renews in product
+use with the trial's `POST https://abema.tv/api/auth/accessToken`, followed by
+the email sign-in's profile and email-registration reads. It adds no host,
+path or method: the account transport's rules already list the URL. The
+request sends the device ID as its body and the saved `user_session` cookie,
+and no bearer; its `Set-Cookie` headers stay in memory until the newest cookie
+is saved with the account. See
+[the renewal](abema-metadata-runtime.md#renewal-with-a-tvs-device-session).
+
 ### Routed ABEMA account approval — 2026-10-11
 
 The owner requested an in-app browser using the configured provider route after

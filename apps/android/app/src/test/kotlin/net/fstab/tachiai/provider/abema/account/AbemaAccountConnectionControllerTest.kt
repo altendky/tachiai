@@ -241,6 +241,29 @@ class AbemaAccountConnectionControllerTest {
         assertEquals(1, f.profileIds.size); assertEquals(1, f.emailChecks)
     }
 
+    // A grant with a TV sign-in's device session never renews in the browser (#1989).
+    @Test fun aDeviceSessionGrantIsNeverRenewedInTheBrowser() {
+        val f = Fixture()
+        f.store.replaceDeviceSnapshot(decodedAbemaGrant(fixtureDeviceToken(), "intended-account", 1_000_000),
+            FIXTURE_DEVICE, FIXTURE_COOKIE, 1_000_000, f.store.revision()) { true }
+        f.wall = 2_000_001
+        val before = f.storage.bytes!!.copyOf(); val completed = mutableListOf<AbemaAutomaticRenewalResult>()
+        assertNull(f.renewalOpened(f.store.readSnapshot(), completed))
+        assertEquals(listOf(AbemaAutomaticRenewalResult.CANCELLED), completed)
+        assertTrue(f.profileIds.isEmpty()); assertArrayEquals(before, f.storage.bytes)
+    }
+
+    // Readiness picks the renewal by the shared core's method (#1989).
+    @Test fun readinessRenewsADeviceSessionGrantWithItsSessionAndAnyOtherInTheBrowser() {
+        val f = Fixture()
+        f.store.replace(decodedAbemaGrant(fixtureAccountToken(), "intended-account", 1_000_000), 1_000_000,
+            f.store.revision()) { true }
+        assertEquals("browser", abemaRenewalOperationFor(f.store.read()!!, { "device" }, { "browser" }))
+        f.store.replaceDeviceSnapshot(decodedAbemaGrant(fixtureDeviceToken(expiry = "3000"), "intended-account", 1_100_000),
+            FIXTURE_DEVICE, FIXTURE_COOKIE, 1_100_000, f.store.revision()) { true }
+        assertEquals("device", abemaRenewalOperationFor(f.store.read()!!, { "device" }, { "browser" }))
+    }
+
     @Test fun expiredQueuedOrMainDelayedRenewalNeverLaunchesOrExtendsItsOriginalBudget() {
         for (phase in 0..2) {
             val f = Fixture(); val original = f.expiredSnapshot(); val before = f.storage.bytes!!.copyOf()

@@ -1,0 +1,402 @@
+{
+  "function": "abema_device_renewal_undone",
+  "description": "Whether a device session's renewal, saved as soon as ABEMA answered, is undone when a later step of verifying it ends the renewal (#1989): only when ABEMA refused the renewed bearer for the account (its profile rejected or naming another account, its email unregistered or rejected); an inconclusive check, a failed request and a step that goes on keep it (Android's AbemaDeviceRenewalOperation).",
+  "cases": [
+    {
+      "name": "no candidate",
+      "input": {
+        "step": {
+          "kind": "delivered",
+          "present": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a candidate",
+      "input": {
+        "step": {
+          "kind": "delivered",
+          "present": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "decodes as stated",
+      "input": {
+        "step": {
+          "kind": "decoded",
+          "consistent": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "does not decode as stated",
+      "input": {
+        "step": {
+          "kind": "decoded",
+          "consistent": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "profile verified",
+      "input": {
+        "step": {
+          "kind": "profile",
+          "check": "verified"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "profile profileRejected",
+      "input": {
+        "step": {
+          "kind": "profile",
+          "check": "profileRejected"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "profile profileInconclusive",
+      "input": {
+        "step": {
+          "kind": "profile",
+          "check": "profileInconclusive"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "profile identityMismatch",
+      "input": {
+        "step": {
+          "kind": "profile",
+          "check": "identityMismatch"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "profile emailUnregistered",
+      "input": {
+        "step": {
+          "kind": "profile",
+          "check": "emailUnregistered"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "profile emailRejected",
+      "input": {
+        "step": {
+          "kind": "profile",
+          "check": "emailRejected"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "profile emailInconclusive",
+      "input": {
+        "step": {
+          "kind": "profile",
+          "check": "emailInconclusive"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "email verified",
+      "input": {
+        "step": {
+          "kind": "email",
+          "check": "verified"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "email profileRejected",
+      "input": {
+        "step": {
+          "kind": "email",
+          "check": "profileRejected"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "email profileInconclusive",
+      "input": {
+        "step": {
+          "kind": "email",
+          "check": "profileInconclusive"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "email identityMismatch",
+      "input": {
+        "step": {
+          "kind": "email",
+          "check": "identityMismatch"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "email emailUnregistered",
+      "input": {
+        "step": {
+          "kind": "email",
+          "check": "emailUnregistered"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "email emailRejected",
+      "input": {
+        "step": {
+          "kind": "email",
+          "check": "emailRejected"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "email emailInconclusive",
+      "input": {
+        "step": {
+          "kind": "email",
+          "check": "emailInconclusive"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the same user, eligible, extends",
+      "input": {
+        "step": {
+          "kind": "adoption",
+          "sameUser": true,
+          "eligible": true,
+          "extends": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the same user, eligible, does not extend",
+      "input": {
+        "step": {
+          "kind": "adoption",
+          "sameUser": true,
+          "eligible": true,
+          "extends": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the same user, not eligible, extends",
+      "input": {
+        "step": {
+          "kind": "adoption",
+          "sameUser": true,
+          "eligible": false,
+          "extends": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the same user, not eligible, does not extend",
+      "input": {
+        "step": {
+          "kind": "adoption",
+          "sameUser": true,
+          "eligible": false,
+          "extends": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "another user, eligible, extends",
+      "input": {
+        "step": {
+          "kind": "adoption",
+          "sameUser": false,
+          "eligible": true,
+          "extends": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "another user, eligible, does not extend",
+      "input": {
+        "step": {
+          "kind": "adoption",
+          "sameUser": false,
+          "eligible": true,
+          "extends": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "another user, not eligible, extends",
+      "input": {
+        "step": {
+          "kind": "adoption",
+          "sameUser": false,
+          "eligible": false,
+          "extends": true
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "another user, not eligible, does not extend",
+      "input": {
+        "step": {
+          "kind": "adoption",
+          "sameUser": false,
+          "eligible": false,
+          "extends": false
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed: refused",
+      "input": {
+        "step": {
+          "kind": "failed",
+          "failure": "refused"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed: notVerified",
+      "input": {
+        "step": {
+          "kind": "failed",
+          "failure": "notVerified"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed: temporary",
+      "input": {
+        "step": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed: timeLimitReached",
+      "input": {
+        "step": {
+          "kind": "failed",
+          "failure": "timeLimitReached"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed: expired",
+      "input": {
+        "step": {
+          "kind": "failed",
+          "failure": "expired"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed: cancelled",
+      "input": {
+        "step": {
+          "kind": "failed",
+          "failure": "cancelled"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed: cleanupFailed",
+      "input": {
+        "step": {
+          "kind": "failed",
+          "failure": "cleanupFailed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed: storageFailed",
+      "input": {
+        "step": {
+          "kind": "failed",
+          "failure": "storageFailed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a device session's new bearer",
+      "input": {
+        "step": {
+          "kind": "deviceAnswer",
+          "renewal": "renewed"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a device session signed out needs the user",
+      "input": {
+        "step": {
+          "kind": "deviceAnswer",
+          "renewal": "signedOut"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a device session's temporary answer",
+      "input": {
+        "step": {
+          "kind": "deviceAnswer",
+          "renewal": "temporary"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a device session's refused answer",
+      "input": {
+        "step": {
+          "kind": "deviceAnswer",
+          "renewal": "refused"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

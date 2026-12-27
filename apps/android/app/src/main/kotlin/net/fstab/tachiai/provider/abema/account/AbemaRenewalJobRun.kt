@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.core.abemaJoinedRenewalOutcome as coreJoinedOutcome
 import net.fstab.tachiai.core.abemaRenewalVerdict
+import net.fstab.tachiai.core.abemaDeviceRenewalRetryable
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 
 internal class AbemaRenewalJobPreflight(val target: AbemaReadinessTarget, val generation: AbemaRenewalGeneration) {
@@ -167,10 +168,13 @@ internal class AbemaRenewalJobRun<N : Any>(
             try {
                 if (token != null) {
                     val evidence = outcome.diagnostic
+                    // A device session's temporary answer (#1989) is the
+                    // core's other retryable evidence beside transport failures.
                     val verdict = abemaRenewalVerdict(outcome.core(),
                         !stopRequested.get() && runCatching(current).getOrDefault(false),
                         evidence.transport?.let { failure -> ProviderTransportEvidence(failure,
-                            checkNotNull(evidence.transportPhase), evidence.transportCancelled).retryableAvailability } == true)
+                            checkNotNull(evidence.transportPhase), evidence.transportCancelled).retryableAvailability } == true ||
+                            evidence.deviceRenewal?.let(::abemaDeviceRenewalRetryable) == true)
                     val settled = ledger.settle(token, verdict.disposition.android(), wall(), verdict.retrySafe)
                     followup = settled?.takeIf { it.pending }?.key
                     log(abemaRenewalLine("JOB_SETTLED", DiagnosticKey.OUTCOME to outcome.result, DiagnosticKey.EARLY to token.early,

@@ -87,7 +87,7 @@ used instead when present and verified. A browser-hosted build without them
 offers no ABEMA playback.
 
 Vite resolves release Shaka imports to a generated logger-only derivative of
-the pinned 5.3.6 distribution. The dependency hash and exact logging binding are
+the pinned 5.4.0 distribution. The dependency hash and exact logging binding are
 checked; SDK warnings cannot print signed playlist URLs. Parser, transport, DRM,
 license notices and the isolated protected player's debug variant are retained.
 

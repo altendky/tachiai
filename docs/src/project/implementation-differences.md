@@ -1913,7 +1913,7 @@ bounded setup lifetime with a viewing lifetime. Diagnostic contracts retain
 their fixed cases and budgets. This mechanism does not establish actual provider
 CORS, account authorization, renewal or route transport support.
 
-The web build verifies the exact installed Shaka 5.3.6 release bytes before
+The web build verifies the exact installed Shaka 5.4.0 release bytes before
 generating a logger-only derivative under the dependency cache. It removes the
 SDK's unconditional console binding, retaining its original empty logger
 functions, media/parser/DRM behavior and upstream notices. All release imports

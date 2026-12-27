@@ -11,12 +11,14 @@
 
 mod abema;
 mod abema_admission;
+mod abema_device_sign_in;
 mod abema_ledger;
 mod abema_playback;
 mod abema_profiles;
 mod abema_readiness;
 mod abema_session;
 mod abema_viewer_startup;
+mod device_sign_in;
 mod twitch;
 mod twitch_device;
 mod twitch_requests;
@@ -27,6 +29,7 @@ mod twitch_upkeep;
 
 pub use abema::*;
 pub use abema_admission::*;
+pub use abema_device_sign_in::*;
 pub use abema_ledger::*;
 pub use abema_playback::*;
 pub use abema_profiles::*;

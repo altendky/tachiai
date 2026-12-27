@@ -1,0 +1,56 @@
+{
+  "function": "abema_device_link_renewal_body",
+  "description": "The renewal request's body for an approved ABEMA device-token answer (#1989).",
+  "cases": [
+    {
+      "name": "the bearer's device",
+      "input": {
+        "approved": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "ok": "{\"device_id\":\"device-1\"}"
+      }
+    },
+    {
+      "name": "no device claim",
+      "input": {
+        "approved": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMH0.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a guest's answer",
+      "input": {
+        "approved": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "user_1-A",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an expired bearer is refused",
+      "input": {
+        "approved": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700050000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

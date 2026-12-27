@@ -31,13 +31,22 @@ internal fun abemaGuestProfileRead(text: String): String? = runCatching { abemaG
 internal fun abemaChallengeBodyRead(body: String, clientId: String): Boolean =
     runCatching { abemaChallengeBodyValid(body, clientId) }.getOrDefault(false)
 
-internal class AbemaDeviceChallenge(val deviceCode: String, val verificationUri: String, val expiresIn: Long) {
+internal class AbemaDeviceChallenge(val deviceCode: String, val verificationUri: String, val userCode: String, val expiresIn: Long) {
     override fun toString() = "AbemaDeviceChallenge(redacted)"
+}
+
+// The debug device sign-in trial's challenge (#196), with the token request
+// body the page built for it. requestedElapsedMs is the operation's start,
+// before the challenge was requested, so it never outlasts the provider's.
+internal class AbemaDeviceLink(val guest: AbemaGuestIdentity, val challenge: AbemaDeviceChallenge, val tokenBody: String,
+    val requestedElapsedMs: Long) {
+    override fun toString() = "AbemaDeviceLink(redacted)"
 }
 
 internal fun abemaDeviceChallengeRead(text: String): AbemaDeviceChallenge? = runCatching {
     AbemaDeviceChallenge(revealAbemaDeviceChallengeValue(text, AbemaDeviceChallengeField.DEVICE_CODE),
-        revealAbemaDeviceChallengeValue(text, AbemaDeviceChallengeField.VERIFICATION_URI), abemaDeviceChallengeExpiresIn(text))
+        revealAbemaDeviceChallengeValue(text, AbemaDeviceChallengeField.VERIFICATION_URI),
+        revealAbemaDeviceChallengeValue(text, AbemaDeviceChallengeField.USER_CODE), abemaDeviceChallengeExpiresIn(text))
 }.getOrNull()
 
 // The device-token observation's closed category from the page's HTTP

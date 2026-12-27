@@ -1015,6 +1015,18 @@
       "expected": {
         "ok": "https://abema.tv/"
       }
+    },
+    {
+      "name": "expires_in -0: userCode",
+      "input": {
+        "body": "{\"device_code\":\"PRIVATE_DEVICE_CODE\",\"user_code\":\"PRIVATE_USER_CODE\",\"verification_uri\":\"https://abema.tv/account/transfer\",\"verification_uri_complete\":\"https://abema.tv/account/transfer?code=PRIVATE_USER_CODE\",\"expires_in\":-0}",
+        "field": "userCode"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
     }
   ]
 }

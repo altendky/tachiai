@@ -18,7 +18,7 @@ class AbemaGuestDeviceAuthorizationPolicyTest {
             assertFalse(AbemaMetadataRuntimePolicy.allows(challenge, false, method, operation))
         assertFalse(AbemaMetadataRuntimePolicy.allows(challenge, true, "POST", operation))
         for (other in AbemaMetadataRuntimeOperation.entries.filter { it !in setOf(operation,
-            AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) }) {
+            AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK) }) {
             val id = if (other == AbemaMetadataRuntimeOperation.FETCH_EPISODE) "fixture-episode" else null
             val series = if (other == AbemaMetadataRuntimeOperation.FETCH_SERIES) AbemaSeriesPageRequest("fixture-series") else null
             val slot = if (other == AbemaMetadataRuntimeOperation.FETCH_SLOT) AbemaSlotRequest("fixture-channel", "fixture-slot") else null
@@ -43,6 +43,39 @@ class AbemaGuestDeviceAuthorizationPolicyTest {
         assertTrue(csp.contains("connect-src ${AbemaMetadataRuntimePolicy.GUEST} ${AbemaMetadataRuntimePolicy.PROFILE_ORIGIN}/v1/users/ ${AbemaMetadataRuntimePolicy.CHALLENGE};"))
         assertTrue(csp.contains("media-src 'none'")); assertTrue(csp.contains("form-action 'none'"))
         assertFalse(csp.contains("/device/token")); assertFalse(csp.contains("/accessToken")); assertFalse(csp.contains("/video/"))
+    }
+
+    @Test fun accountLinkAdmitsOneMatchedChallengeWithoutTokenPolling() {
+        val linking = AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK
+        val admission = AbemaMetadataRequestAdmission(linking)
+        val token = URI(AbemaMetadataRuntimePolicy.DEVICE_TOKEN)
+        assertFalse(admission.admit(challenge, false, "POST"))
+        assertTrue(admission.admit(guest, false, "POST"))
+        assertFalse(admission.admit(challenge, false, "POST"))
+        assertTrue(admission.admit(profile, false, "OPTIONS", preflight))
+        assertFalse(admission.admit(URI("${AbemaMetadataRuntimePolicy.PROFILE_ORIGIN}/v1/users/OTHER"), false, "GET"))
+        assertTrue(admission.admit(profile, false, "GET"))
+        assertTrue(admission.admit(challenge, false, "POST"))
+        assertFalse(admission.admit(challenge, false, "POST"))
+        assertFalse(admission.admit(token, false, "POST"))
+        assertFalse(AbemaMetadataRuntimePolicy.allows(token, false, "POST", linking))
+        assertTrue(AbemaMetadataRuntimePolicy.contentSecurityPolicy(linking).contains(AbemaMetadataRuntimePolicy.CHALLENGE))
+        assertFalse(AbemaMetadataRuntimePolicy.contentSecurityPolicy(linking).contains(AbemaMetadataRuntimePolicy.DEVICE_TOKEN))
+    }
+
+    // The device sign-in trial (#196) is refused by any build that is not
+    // debuggable, at the request every caller must build. Under release unit
+    // tests the same assertions hold with BuildConfig.DEBUG false.
+    @Test fun onlyADebuggableBuildCanAskForTheDeviceSignInTrial() {
+        for (operation in AbemaMetadataRuntimeOperation.entries) {
+            assertTrue(abemaOperationInBuild(operation, debug = true))
+            assertEquals(operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK, abemaOperationInBuild(operation, debug = false))
+        }
+        fun request(proof: String?) = runCatching { AbemaMetadataRuntimeRequest("12345678-1234-1234-1234-123456789abc",
+            AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK, nonce = "a".repeat(32), expectedOwnerProof = proof,
+            deadlineElapsedMs = 1) { true } }
+        assertEquals(net.fstab.tachiai.BuildConfig.DEBUG, request("b".repeat(64)).isSuccess)
+        assertTrue(request(null).exceptionOrNull() is IllegalArgumentException)
     }
 
     @Test fun guestAndEpisodeOperationsAdmitNoChallengeOrToken() {

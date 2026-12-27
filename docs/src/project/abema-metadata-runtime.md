@@ -658,6 +658,62 @@ not a claimed provider failure. The bounded successful observation does not
 qualify denied/expired/revoked responses, account approval or durable session
 lifetime. Those remain [#103](https://github.com/altendky/tachiai/issues/103).
 
+## Debug trial of device sign-in
+
+**Try ABEMA device sign-in** on the same debug screen is a trial for
+[#196](https://github.com/altendky/tachiai/issues/196) and
+[#1989](https://github.com/altendky/tachiai/issues/1989): the user approves one
+temporary guest with their own ABEMA account, and the screen shows what came
+back in closed words. The product's email sign-in is unchanged.
+
+Three runs on 2026-12-26, approved in ABEMA's phone app (its "account sharing"),
+are recorded in [#1989](https://github.com/altendky/tachiai/issues/1989):
+
+- **The grant:** `access_token`, `token_type` and `user_id`, with no refresh token
+  and no `expires_in`. The bearer names the guest's device and lasts under a day.
+- **The account check:** an account with a registered email passes it, the same
+  kind of account as the email sign-in's.
+- **Renewal:** the approved answer sets one `user_session` cookie (`HttpOnly`,
+  `Secure`, `SameSite=Strict`, `Path=/`, with an expiry). One renewal as ABEMA's
+  web client sends it returned a new bearer for the same account and device, and
+  set `user_session` again.
+
+The isolated runtime's `PREPARE_ACCOUNT_LINK` operation prepares a fresh guest,
+verifies its profile and requests one challenge, without a token request. A
+build that is not debuggable refuses the operation, and the screen exists only
+in the debug source set. After the runtime's confirmed teardown the screen shows
+the user code, a QR code of the complete verification link and a button that
+opens the link in the device's browser. Nothing opens by itself, and the link is
+limited to `https://abema.tv`. The browser does not use the provider's saved
+route, so the screen first says that it probably needs its own Japan connection.
+
+`AbemaDeviceLinkTrial` then sends the token request through the instance's saved
+route with the account transport. The shared core sets the pace and reads the
+answers (`abema_device_link_next`, `abema_device_link_answer`): every 5 seconds,
+because ABEMA's challenge states no interval, until ABEMA approves or refuses,
+the challenge expires, three requests in a row get no usable answer or the user
+stops. No request starts while the screen is in the background or after the
+saved route changed. If the email sign-in would accept the returned bearer, the
+trial makes one read, the account's email registration that the account check
+uses.
+
+After that read the trial tries one renewal as ABEMA's web client does it:
+`POST https://abema.tv/api/auth/accessToken` with the bearer's device ID
+(`abema_device_link_renewal_body`), the cookies the approved answer set that
+apply to that path (`reveal_abema_device_link_cookie_header`) and no bearer. The
+account transport returns `Set-Cookie` headers only for the device-token and
+renewal requests and keeps them in memory; the user agreed to this for the trial
+on 2026-12-26.
+
+The screen then shows the outcome, which known fields were present, a coarse
+lifetime, whether a refresh credential came back and the account check's result.
+It also shows the names and attributes of the cookies set, never their values
+(`abema_device_link_cookies`), whether the bearer names the guest's device, and
+what the renewal returned (`abema_device_link_renewal`). The trial opens no
+account storage and saves nothing. The code, link, grant and cookies are dropped
+and never logged; complete heap wiping is not claimed. It sends no
+logout, so whether ABEMA keeps a device or session entry is unknown.
+
 ## Optional exact episode verification
 
 Module 74284 of the same pinned first-party asset supplies the coherent current

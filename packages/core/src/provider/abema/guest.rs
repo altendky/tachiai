@@ -259,7 +259,7 @@ pub fn abema_device_challenge_expires_in(body: String) -> Result<i64, AbemaAccou
 }
 
 /// One field of a challenge [`abema_device_challenge_expires_in`] accepts:
-/// the device code or the complete verification URI.
+/// the device code, the complete verification URI or the user code.
 #[export]
 pub fn reveal_abema_device_challenge_value(
     body: String,

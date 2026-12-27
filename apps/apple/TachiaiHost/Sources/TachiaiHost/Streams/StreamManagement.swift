@@ -295,7 +295,10 @@ public final class StreamManagement {
                 return .entry(entry: try await model.catalog.lookup(input, connected: connected))
             }
         case .refresh(let call, let key):
-            read(call) { model in .entry(entry: try await model.catalog.refresh(key)) }
+            read(call) { model in
+                let refreshed = try await model.catalog.refresh(key)
+                return .refreshed(entry: refreshed.entry, unread: refreshed.unread)
+            }
         case .browse(let call, let query, let cursor):
             read(call) { model in
                 let page = try await model.catalog.browse(query, cursor: cursor)

@@ -250,33 +250,38 @@ actor AbemaListings: StreamCatalog {
         throw CatalogRefusal(failure: .invalidInput)
     }
 
-    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> FindStreamsEntry {
+    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> RefreshedEntry {
         _ = await channels.take()
         switch pickerPlayback(resource: key) {
         case .abemaEpisode:
             let id = key.identity
-            return try await titled(key, AbemaMetadataScope(.fetchEpisode, episode: id), .program(episodeId: id)) {
-                try abemaProgramTitle(bodyText: $0, episodeId: id)
+            return try await refreshed(key, AbemaMetadataScope(.fetchEpisode, episode: id), .program(episodeId: id)) {
+                try abemaProgramMetadata(bodyText: $0, episodeId: id)
             }
         case .abemaSlot:
             guard let slot = AbemaMetadataSlot(key) else { throw CatalogRefusal(failure: .invalidInput) }
-            return try await titled(key, AbemaMetadataScope(.fetchSlot, slot: slot), .slot(slotId: slot.slotId)) {
-                try abemaSlotTitle(bodyText: $0, channelId: slot.channelId, slotId: slot.slotId)
+            return try await refreshed(key, AbemaMetadataScope(.fetchSlot, slot: slot), .slot(slotId: slot.slotId)) {
+                try abemaSlotMetadata(bodyText: $0, channelId: slot.channelId, slotId: slot.slotId)
             }
         case .abemaChannel:
             guard let found = try await channelList().first(where: { $0.key == key }) else { throw CatalogRefusal(failure: .notFound) }
-            return found
+            return RefreshedEntry(entry: found, unread: [])
         default: throw CatalogRefusal(failure: .notVerified)
         }
     }
 
-    private func titled(
+    /// An episode's or slot's title and length; the core names what it did
+    /// not read (#1990).
+    private func refreshed(
         _ key: CatalogResourceKey, _ scope: AbemaMetadataScope, _ request: AbemaRequest,
-        _ title: @escaping @Sendable (String) throws -> String
-    ) async throws(CatalogRefusal) -> FindStreamsEntry {
+        _ read: @escaping @Sendable (String) throws -> AbemaRefreshedMetadata
+    ) async throws(CatalogRefusal) -> RefreshedEntry {
         try allowed(.temporary)
         do {
-            return Self.entry(key, title: try await guests.read(scope) { try await $0.get(request, title) })
+            let metadata = try await guests.read(scope) { try await $0.get(request, read) }
+            return RefreshedEntry(
+                entry: Self.entry(key, title: metadata.title, seconds: metadata.durationSeconds),
+                unread: abemaRefreshedUnread(metadata: metadata))
         } catch {
             throw CatalogRefusal(failure: abemaMetadataCatalogFailure(failure: error.failure), retryAtMs: error.retryAtMs)
         }

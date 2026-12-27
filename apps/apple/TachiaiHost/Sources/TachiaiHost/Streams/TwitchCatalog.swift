@@ -65,7 +65,7 @@ struct TwitchCatalog: Sendable {
 
     /// A configured stream's metadata again; one Twitch no longer returns is
     /// unavailable, under Tachiai's own title.
-    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> FindStreamsEntry {
+    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> RefreshedEntry {
         let found: FindStreamsEntry?
         let isVideo: Bool
         switch pickerPlayback(resource: key) {
@@ -77,10 +77,13 @@ struct TwitchCatalog: Sendable {
             found = try await broadcaster(.usersById(ids: [key.identity]), .id(id: key.identity))
         default: throw CatalogRefusal(failure: .unsupported)
         }
-        return found
+        // Twitch's answer states every field.
+        let entry =
+            found
             ?? FindStreamsEntry(
                 key: key, title: twitchUnavailableTitle(video: isVideo, identity: key.identity), availability: .unavailable,
                 scheduledStartMs: nil, durationSeconds: nil, broadcastTimes: nil)
+        return RefreshedEntry(entry: entry, unread: [])
     }
 
     /// Which of at most 100 broadcasters are live.

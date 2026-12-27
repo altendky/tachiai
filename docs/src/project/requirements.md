@@ -62,16 +62,25 @@
 ## Sessions and login
 
 - Anonymous playback is used when the provider permits it.
-- A user signs in only on a provider-controlled page rendered by the platform
-  browser component.
+- A user signs in on a provider-controlled page rendered by the platform
+  browser component, or with a code the provider issues for this device: a
+  device-authorization code approved elsewhere (a QR code on TVs), or a
+  one-time code the user types into Tachiai's own field
+  ([#1989](https://github.com/altendky/tachiai/issues/1989)).
+- Tachiai never asks for, accepts or holds an account password. A code field
+  is labelled as a code, accepts only that code's format, and its code is never
+  logged or kept.
 - Browser cookies and site data persist between launches unless the viewer
   chooses to clear them.
 - The project does not collect, copy, synchronize, or log provider passwords,
   session cookies, media-license messages, or access tokens.
 - Each installation authenticates independently. Session cookies are not moved
   between a phone, television, or desktop.
-- Android TV should prefer ABEMA's supported ID and one-time-password account
-  sharing flow when account state is needed.
+- TVs (Android TV and Apple TV) sign in to ABEMA the way ABEMA's own TV apps
+  do: a QR code first, with ABEMA ID plus a one-time code and an emailed code
+  beside it ([#1989](https://github.com/altendky/tachiai/issues/1989)). ABEMA
+  calls its one-time code a "one-time password"; it is a short-lived code set
+  on a signed-in device, not the account password.
 - Twitch viewing should not require OAuth merely to play a public stream.
   Twitch OAuth is added only for a feature that requires Twitch API access.
 - A user-authorized debug device-flow experiment is the narrow exception to

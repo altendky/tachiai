@@ -1,6 +1,6 @@
 {
   "function": "abema_device_poll",
-  "description": "What an ABEMA device poll answer means (#1989): granted on 200; pending only on 400 AUTHORIZATION_PENDING, as seen; the other codes as ABEMA's code list names them, unverified.",
+  "description": "What an ABEMA device poll answer means (#1989): granted on 200; pending only on 400 AUTHORIZATION_PENDING, as seen; the other codes as ABEMA's code list names them, not yet seen; otherwise 429 and 5xx unanswered.",
   "cases": [
     {
       "name": "200 is granted",
@@ -35,7 +35,7 @@
       "expected": "rejected"
     },
     {
-      "name": "500 AUTHORIZATION_PENDING is rejected",
+      "name": "500 AUTHORIZATION_PENDING is unanswered",
       "input": {
         "status": 500,
         "refusal": {
@@ -44,7 +44,7 @@
           "reason": "ABSENT"
         }
       },
-      "expected": "rejected"
+      "expected": "unanswered"
     },
     {
       "name": "an unverified body is rejected",
@@ -123,6 +123,78 @@
           "code": "FORBIDDEN",
           "reason": "ABSENT"
         }
+      },
+      "expected": "rejected"
+    },
+    {
+      "name": "429 without a body is unanswered",
+      "input": {
+        "status": 429,
+        "refusal": null
+      },
+      "expected": "unanswered"
+    },
+    {
+      "name": "503 without a body is unanswered",
+      "input": {
+        "status": 503,
+        "refusal": null
+      },
+      "expected": "unanswered"
+    },
+    {
+      "name": "429 FORBIDDEN is unanswered",
+      "input": {
+        "status": 429,
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "FORBIDDEN",
+          "reason": "ABSENT"
+        }
+      },
+      "expected": "unanswered"
+    },
+    {
+      "name": "429 DEVICE_AUTHORIZATION_EXPIRED is expired",
+      "input": {
+        "status": 429,
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "DEVICE_AUTHORIZATION_EXPIRED",
+          "reason": "ABSENT"
+        }
+      },
+      "expected": "expired"
+    },
+    {
+      "name": "400 SYNC_CODE_FLOW_EXPIRED is expired",
+      "input": {
+        "status": 400,
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "SYNC_CODE_FLOW_EXPIRED",
+          "reason": "ABSENT"
+        }
+      },
+      "expected": "expired"
+    },
+    {
+      "name": "500 SYNC_CODE_FLOW_EXPIRED is unanswered",
+      "input": {
+        "status": 500,
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "SYNC_CODE_FLOW_EXPIRED",
+          "reason": "ABSENT"
+        }
+      },
+      "expected": "unanswered"
+    },
+    {
+      "name": "302 is rejected",
+      "input": {
+        "status": 302,
+        "refusal": null
       },
       "expected": "rejected"
     }

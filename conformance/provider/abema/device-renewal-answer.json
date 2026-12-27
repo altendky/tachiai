@@ -1,0 +1,248 @@
+{
+  "function": "abema_device_renewal_answer",
+  "description": "What ABEMA's bearer renewal answered for a device session (#1989): a new bearer for the account and device, signed out, temporary or refused.",
+  "cases": [
+    {
+      "name": "a new bearer",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "renewed"
+    },
+    {
+      "name": "other fields are ignored",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "renewed"
+    },
+    {
+      "name": "the same bearer again",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "renewed"
+    },
+    {
+      "name": "another device",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTIfQ.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "a bearer naming no device",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMH0.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "another account",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzItQiIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "an expired bearer",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "no bearer",
+      "input": {
+        "status": 200,
+        "body": "{\"token_type\":\"Bearer\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "a bearer that is not a string",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":5}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "status": 200,
+        "body": "CANARY-not-json",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "200 unread",
+      "input": {
+        "status": 200,
+        "body": null,
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "401 TOKEN_REVOKED is signed out",
+      "input": {
+        "status": 401,
+        "body": "{\"code\":\"TOKEN_REVOKED\",\"message\":\"CANARY-message\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "signedOut"
+    },
+    {
+      "name": "401 TOKEN_REVOKED by number is signed out",
+      "input": {
+        "status": 401,
+        "body": "{\"code\":15,\"reason\":2}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "signedOut"
+    },
+    {
+      "name": "401 another code",
+      "input": {
+        "status": 401,
+        "body": "{\"code\":\"UNAUTHORIZED\",\"message\":\"CANARY-message\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "401 not ABEMA's refusal",
+      "input": {
+        "status": 401,
+        "body": "{\"error\":\"CANARY-error\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "403 TOKEN_REVOKED",
+      "input": {
+        "status": 403,
+        "body": "{\"code\":\"TOKEN_REVOKED\",\"message\":\"CANARY-message\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "401 unread",
+      "input": {
+        "status": 401,
+        "body": null,
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "429",
+      "input": {
+        "status": 429,
+        "body": "{\"code\":\"RESOURCE_EXHAUSTED\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "503 unread",
+      "input": {
+        "status": 503,
+        "body": null,
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "500 TOKEN_REVOKED",
+      "input": {
+        "status": 500,
+        "body": "{\"code\":\"TOKEN_REVOKED\",\"message\":\"CANARY-message\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "400",
+      "input": {
+        "status": 400,
+        "body": "{}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "404 unread",
+      "input": {
+        "status": 404,
+        "body": null,
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": "temporary"
+    }
+  ]
+}

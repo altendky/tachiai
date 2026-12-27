@@ -1,0 +1,74 @@
+{
+  "function": "reveal_abema_device_renewal_bearer",
+  "description": "The new bearer of a renewed ABEMA device session (#1989).",
+  "cases": [
+    {
+      "name": "a new bearer",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "ok": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature"
+      }
+    },
+    {
+      "name": "an expired bearer",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "expired"
+        }
+      }
+    },
+    {
+      "name": "another device",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTIfQ.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "another account",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzItQiIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\"}",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "not an object",
+      "input": {
+        "body": "[\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\"]",
+        "userId": "user_1-A",
+        "deviceId": "device-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

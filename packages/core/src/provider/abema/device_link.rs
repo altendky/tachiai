@@ -16,6 +16,9 @@ use super::AbemaAccountError::{self, Expired, Refused};
 use super::account::{
     abema_bearer_device_id, abema_bearer_expiry_ms, account_id, object, printable,
 };
+use super::device_session::{
+    COOKIE_BYTES, MAX_COOKIES, RENEWAL_URL, TOKEN_DEFAULT_PATH, path_matches,
+};
 use super::guest::{AbemaDeviceTokenRefusal, AbemaGuestField, abema_device_token_refusal};
 use crate::export;
 use crate::provider::strict::Strict;
@@ -28,15 +31,6 @@ const MAX_UNANSWERED: i32 = 3;
 /// The longest token answer read.
 const ANSWER_BYTES: usize = 65536;
 const HOUR_MS: i64 = 3_600_000;
-/// ABEMA's web client's bearer renewal.
-const RENEWAL_URL: &str = "https://abema.tv/api/auth/accessToken";
-const RENEWAL_PATH: &str = "/api/auth/accessToken";
-/// The default cookie path of the device-token answer
-/// (`/api/auth/oauth/device/token`), RFC 6265 section 5.1.4.
-const TOKEN_DEFAULT_PATH: &str = "/api/auth/oauth/device";
-/// The most `Set-Cookie` headers and bytes of each that are read.
-const MAX_COOKIES: usize = 32;
-const COOKIE_BYTES: usize = 8192;
 /// The longest attribute value reported.
 const ATTRIBUTE_CHARS: usize = 64;
 
@@ -422,13 +416,6 @@ fn cookie(header: &str) -> Cookie<'_> {
         pair: summary.renewal.then_some(pair),
         summary,
     }
-}
-
-/// RFC 6265 section 5.1.4's path-match of the renewal path.
-fn path_matches(path: &str) -> bool {
-    RENEWAL_PATH == path
-        || RENEWAL_PATH.starts_with(path)
-            && (path.ends_with('/') || RENEWAL_PATH[path.len()..].starts_with('/'))
 }
 
 fn cookies(set_cookie: &[String]) -> impl Iterator<Item = Cookie<'_>> {

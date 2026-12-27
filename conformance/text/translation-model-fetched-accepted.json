@@ -1,0 +1,125 @@
+{
+  "function": "translation_model_fetched_accepted",
+  "description": "Whether a fetched file (an answer of 200) goes on to be decompressed and checked (#1751; #950, #991): its stored size is known and at most the record's, and the record's is within file_max_bytes.",
+  "cases": [
+    {
+      "name": "the record's size",
+      "input": {
+        "file": {
+          "fileType": "vocabulary",
+          "name": "vocab.jaen.spm",
+          "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+          "size": 617539,
+          "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+          "decompressedSize": 1443222,
+          "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+          "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+        },
+        "size": 617539
+      },
+      "expected": true
+    },
+    {
+      "name": "smaller: the checker then finds the difference",
+      "input": {
+        "file": {
+          "fileType": "vocabulary",
+          "name": "vocab.jaen.spm",
+          "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+          "size": 617539,
+          "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+          "decompressedSize": 1443222,
+          "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+          "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+        },
+        "size": 1
+      },
+      "expected": true
+    },
+    {
+      "name": "nothing",
+      "input": {
+        "file": {
+          "fileType": "vocabulary",
+          "name": "vocab.jaen.spm",
+          "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+          "size": 617539,
+          "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+          "decompressedSize": 1443222,
+          "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+          "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+        },
+        "size": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "one byte more than the record",
+      "input": {
+        "file": {
+          "fileType": "vocabulary",
+          "name": "vocab.jaen.spm",
+          "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+          "size": 617539,
+          "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+          "decompressedSize": 1443222,
+          "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+          "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+        },
+        "size": 617540
+      },
+      "expected": false
+    },
+    {
+      "name": "an unknown size",
+      "input": {
+        "file": {
+          "fileType": "vocabulary",
+          "name": "vocab.jaen.spm",
+          "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+          "size": 617539,
+          "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+          "decompressedSize": 1443222,
+          "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+          "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+        },
+        "size": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a negative size",
+      "input": {
+        "file": {
+          "fileType": "vocabulary",
+          "name": "vocab.jaen.spm",
+          "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+          "size": 617539,
+          "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+          "decompressedSize": 1443222,
+          "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+          "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+        },
+        "size": -1
+      },
+      "expected": false
+    },
+    {
+      "name": "a record larger than file_max_bytes",
+      "input": {
+        "file": {
+          "fileType": "vocabulary",
+          "name": "vocab.jaen.spm",
+          "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models-v2/9c331ae2-c079-425a-908b-c1a3192dcfaa.zst",
+          "size": 100663297,
+          "sha256": "f41f32e36f879643a47fedbd0616fa12f416da62e23af8620ee4fc7705217acc",
+          "decompressedSize": 1443222,
+          "decompressedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+          "path": "translation-models/ja-en/3.1-base-memory/vocab.jaen.spm"
+        },
+        "size": 1
+      },
+      "expected": false
+    }
+  ]
+}

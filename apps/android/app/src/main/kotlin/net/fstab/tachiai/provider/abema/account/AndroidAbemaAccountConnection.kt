@@ -109,6 +109,11 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
         override fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean): AbemaAccountTransport =
             OwnedAbemaAccountTransport(owner.profile, { gate() && sameOwner(owner) }, { poisoned.set(true) },
                 networkEgressFactory = renewalEgressFactory)
+        // The isolated runtime prepares a TV sign-in's challenge over the
+        // same-UID bootstrap service, for this owner's proof (#1989).
+        override fun deviceLinkBootstrap(owner: AbemaCatalogRouteOwner, canRequest: () -> Boolean,
+            canRemainActive: () -> Boolean): AbemaAccountBootstrap =
+            AndroidAbemaAccountBootstrapClient(application, instanceId, owner.proof(), canRequest, canRemainActive)
         override fun toString() = "AndroidAbemaAccountConnectionBinding(redacted)"
     }
 }
@@ -299,6 +304,8 @@ internal class OwnedAbemaAccountTransport(private val profile: ConnectionProfile
     override fun profile(id: String, bearer: String) = request { it.profile(id, bearer) }
     override fun subscriptionProfile(id: String, bearer: String) = request { it.subscriptionProfile(id, bearer) }
     override fun emailRegistration(id: String, bearer: String) = request { it.emailRegistration(id, bearer) }
+    override fun deviceToken(body: String, bearer: String) = request { it.deviceToken(body, bearer) }
+    override fun accessToken(body: String, cookie: String?) = request { it.accessToken(body, cookie) }
     override fun cancelActiveRequest() {
         // During a request the session's preparation is cancellable too, as before reuse.
         val owned = synchronized(lock) { revision++; Triple(preparing ?: session?.preparation?.takeIf { busy }, active, activeEgress) }
@@ -343,5 +350,6 @@ internal fun closeAbemaAccountOwnedResources(preparation: RoutePreparation,
     return preparation.cleanupConfirmed
 }
 internal fun allowedAccountUrl(url: URL) = url.toExternalForm() == "https://abema.tv/api/auth/oauth/device/token" ||
+    url.toExternalForm() == net.fstab.tachiai.core.abemaDeviceLinkRenewalUrl() ||
     abemaEmailRegistrationId(url.toExternalForm()) != null ||
     runCatching { AbemaMetadataRuntimePolicy.isProfile(url.toURI()) }.getOrDefault(false)

@@ -69,14 +69,15 @@ final class GatewayUpstreamTests: XCTestCase {
 
     private let queue = DispatchQueue(label: "upstream")
 
-    /// With limits a test reaches, and waiting no longer than `waitMs`.
-    private func upstream(waitMs: Int32? = nil) -> GatewayUpstream {
+    /// With limits a test reaches, and waiting no longer than `waitMs`; on
+    /// `connections` when given, as a feed whose start shared its own (#1749).
+    private func upstream(waitMs: Int32? = nil, connections: SharedConnections? = nil) -> GatewayUpstream {
         var limits = mediaRequestLimits()
         limits.headersMs = waitMs ?? limits.headersMs
         limits.stallMs = waitMs ?? limits.stallMs
         limits.manifestBytes = 100
         limits.responseBytes = 200
-        return GatewayUpstream(queue: queue, limits: limits) { address, _ in address.host == "127.0.0.1" }
+        return GatewayUpstream(queue: queue, limits: limits, connections: connections) { address, _ in address.host == "127.0.0.1" }
     }
 
     private func get(_ upstream: GatewayUpstream, _ address: URL, as request: GatewayRequest = .segment) async -> Outcome {
@@ -92,7 +93,13 @@ final class GatewayUpstreamTests: XCTestCase {
         }
     }
 
-    func testABadAnswerIsNamed() async throws {
+    func testABadAnswerIsNamed() async throws { try await badAnswersAreNamed(sharing: false) }
+
+    /// The same on the connections a feed's start shared (#1749), whose
+    /// callbacks come through each request's own delegate.
+    func testABadAnswerIsNamedOnSharedConnections() async throws { try await badAnswersAreNamed(sharing: true) }
+
+    private func badAnswersAreNamed(sharing: Bool) async throws {
         let ok = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n"
         let many = String(repeating: "x", count: 150)
         let provider = try Provider([
@@ -109,8 +116,10 @@ final class GatewayUpstreamTests: XCTestCase {
         ])
         let base = await provider.start()
         defer { provider.stop() }
-        let patient = upstream()
-        let impatient = upstream(waitMs: 1_000)
+        let shared = sharing ? [RoutePath.system.sharingConnections(), RoutePath.system.sharingConnections()] : []
+        defer { shared.forEach { $0.connections?.end() } }
+        let patient = upstream(connections: shared.first?.connections)
+        let impatient = upstream(waitMs: 1_000, connections: shared.last?.connections)
         for (path, manifest, body, failure) in [
             ("whole", true, "whole", nil), ("empty", false, "", nil),
             // A redirect is never followed.

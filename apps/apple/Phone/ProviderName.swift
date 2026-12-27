@@ -19,7 +19,8 @@ struct ProviderNameEditing: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                if page.names != nil {
+                // Manage streams, opened for a shared item, has no name to edit.
+                if page.names != nil, !page.shared {
                     ToolbarItem(placement: .topBarTrailing) {
                         IconButton(icon: "pencil", label: .editProviderName) {
                             closed = false

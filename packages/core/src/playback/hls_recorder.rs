@@ -887,6 +887,34 @@ pub fn hls_recorder_report_due(
         && quiet)
 }
 
+/// #1874: whether a refresh left the player of a live feed behind its window,
+/// as Media3's player finds it on Android (`BehindLiveWindowException`, error
+/// 1002). A player goes on with the segment after the newest one its
+/// rendition declared. After a stall, the provider's playlist can jump ahead
+/// with no overlap (a [`HlsRecorderReset::NoOverlap`] refresh); when the first
+/// segment now listed comes after that one, the segments between were never
+/// listed and none is kept, so the player has nothing to go on with.
+/// `previous` is the state passed into the refresh of `rendition`, which must
+/// be the rendition refreshed last: a player switching back to another
+/// rendition finds its place by time, not by sequence number.
+#[export]
+pub fn hls_recorder_behind_live(
+    previous: HlsRecorderState,
+    rendition: String,
+    refresh: HlsRecorderRefresh,
+) -> bool {
+    if refresh.reset != HlsRecorderReset::NoOverlap {
+        return false;
+    }
+    previous
+        .renditions
+        .iter()
+        .find(|known| known.key == rendition && known.used == previous.uses)
+        .and_then(|known| known.entries.iter().map(|entry| entry.sequence).max())
+        .and_then(|newest| newest.checked_add(1))
+        .is_some_and(|next| next < refresh.first_sequence)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -904,5 +932,59 @@ mod tests {
     #[test]
     fn lines_split_as_kotlin() {
         assert_eq!(lines("a\r\nb\rc\n"), vec!["a", "b", "c", ""]);
+    }
+
+    // One refresh of `key` listing `first..=last`, nothing cached.
+    fn refresh(
+        state: HlsRecorderState,
+        key: &str,
+        first: i64,
+        last: i64,
+    ) -> (HlsRecorderState, HlsRecorderRefresh) {
+        let uris: Vec<String> = (first..=last)
+            .map(|sequence| format!("https://edge.example/{key}/seg-{sequence}.ts"))
+            .collect();
+        let mut text = format!("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:{first}\n");
+        for uri in &uris {
+            text.push_str(&format!("#EXTINF:2.000,\n{uri}\n"));
+        }
+        let result = hls_recorder_rewrite(HlsRecorderInput {
+            state,
+            rendition: key.to_owned(),
+            text,
+            uris,
+            cached: Vec::new(),
+            retention_span_ms: 120_000,
+        });
+        (
+            result.state,
+            result.refresh.expect("a live playlist's refresh"),
+        )
+    }
+
+    #[test]
+    fn a_playlist_that_jumps_past_the_next_segment_leaves_its_player_behind_live() {
+        let (state, _) = refresh(HlsRecorderState::default(), "a", 100, 103);
+        let (state, _) = refresh(state, "a", 101, 104);
+        // A stall, then the provider's window lists 108 onwards: 105 to 107 are gone.
+        let (_, jumped) = refresh(state.clone(), "a", 108, 111);
+        assert_eq!(jumped.reset, HlsRecorderReset::NoOverlap);
+        assert!(hls_recorder_behind_live(state.clone(), "a".into(), jumped));
+        // Listing 105 first, the player goes on.
+        let (_, next) = refresh(state.clone(), "a", 105, 108);
+        assert_eq!(next.reset, HlsRecorderReset::NoOverlap);
+        assert!(!hls_recorder_behind_live(state.clone(), "a".into(), next));
+        // An overlapping refresh is not a jump.
+        let (_, overlapping) = refresh(state.clone(), "a", 103, 106);
+        assert!(!hls_recorder_behind_live(
+            state.clone(),
+            "a".into(),
+            overlapping
+        ));
+        // A rendition switched back to finds its place by time.
+        let (switched, _) = refresh(state, "b", 105, 108);
+        let (_, back) = refresh(switched.clone(), "a", 108, 111);
+        assert_eq!(back.reset, HlsRecorderReset::NoOverlap);
+        assert!(!hls_recorder_behind_live(switched, "a".into(), back));
     }
 }

@@ -1,0 +1,175 @@
+{
+  "function": "abema_device_grant_check",
+  "description": "Whether an approved ABEMA device-token answer is a grant the TV keeps (#1989): read as the 2026-12-26 runs showed it, not the guest's account, an expiry ahead and the guest bearer's device.",
+  "cases": [
+    {
+      "name": "a grant for the guest's device",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "name": "the guest bearer's expiry is not read",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNjAwMDAwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "name": "a refresh token and lifetime are still read",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\",\"refresh_token\":\"CANARY-refresh\",\"expires_in\":86400}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "name": "another device",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMiJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "a guest bearer for another guest",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0yIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "a guest bearer that is not a token",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-guest",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "the guest's own account",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"guest-1\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "an expired bearer",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "expired"
+      }
+    },
+    {
+      "name": "a bearer naming no device",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMH0.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "a device ID the renewal body cannot carry",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlXCIxIn0.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "a bearer for another account",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzItQiIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "an unknown field",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\",\"scope\":\"CANARY-scope\"}",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "body": "CANARY-not-json",
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": "refused"
+      }
+    }
+  ]
+}

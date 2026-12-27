@@ -17,6 +17,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import net.fstab.tachiai.core.AbemaAccountFailure as CoreFailure
+import net.fstab.tachiai.core.AbemaDeviceSignInProgress
+import net.fstab.tachiai.feature.presentation.LocalTelevision
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
 import net.fstab.tachiai.provider.abema.account.*
 import org.junit.Assert.*
@@ -53,6 +56,61 @@ class AbemaAccountConnectionScreenTest {
         compose.onNodeWithContentDescription("Info about ABEMA account").performClick()
         compose.onNodeWithText("Enter your email address and emailed code", substring = true).assertExists()
         compose.onNodeWithText("Close").performClick()
+    }
+
+    // TVs sign in by ABEMA's QR code first and its email page second (#1989);
+    // nothing offers to open the link on the TV.
+    @Test fun televisionOffersQrFirstThenEmailAndShowsTheCodeWithoutAnOpenButton() {
+        var devices = 0; var emails = 0; var cancels = 0
+        val state = mutableStateOf(AbemaAccountConnectionState(progress = AbemaAccountProgress.IDLE))
+        val pending = mutableStateOf(false)
+        compose.setContent { TachiaiPrototypeTheme { CompositionLocalProvider(LocalTelevision provides true) {
+            AbemaAccountConnectionScreen(state.value, { emails++ }, {}, {}, onSignInAgain = {},
+                onCancelConnection = if (pending.value) { { cancels++ } } else null, onConnectDevice = { devices++ })
+        } } }
+        compose.onNodeWithText("Sign in with QR code").performClick()
+        compose.onNodeWithText("Connect by email").performClick()
+        compose.runOnIdle { assertEquals(1, devices); assertEquals(1, emails) }
+        val uri = "https://abema.tv/device?user_code=ABCD1234"
+        compose.runOnIdle {
+            pending.value = true
+            state.value = AbemaAccountConnectionState(progress = AbemaAccountProgress.WAITING_APPROVAL,
+                device = AbemaDeviceSignInView(AbemaDeviceSignInProgress.Waiting, AbemaDeviceActivation(uri, "ABCD1234")))
+        }
+        compose.onNodeWithContentDescription("ABEMA sign-in QR code").assertExists()
+        compose.onNodeWithText("Your activation code: ABCD1234").assertExists()
+        compose.onNodeWithText("Waiting for approval in the ABEMA app.").assertExists()
+        compose.onNodeWithText("Scan with your phone", substring = true).assertExists()
+        compose.onNodeWithText("Open", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(1, cancels) }
+        // An unaccepted link shows no QR code, only the code.
+        compose.runOnIdle { state.value = state.value.copy(device = AbemaDeviceSignInView(AbemaDeviceSignInProgress.Waiting,
+            AbemaDeviceActivation("https://example.com/device", "ABCD1234"))) }
+        compose.onNodeWithContentDescription("ABEMA sign-in QR code").assertDoesNotExist()
+        compose.onNodeWithText("QR code unavailable", substring = true).assertExists()
+        compose.onNodeWithText("Your activation code: ABCD1234").assertExists()
+        compose.runOnIdle {
+            pending.value = false
+            state.value = AbemaAccountConnectionState(progress = AbemaAccountProgress.IDLE,
+                device = AbemaDeviceSignInView(AbemaDeviceSignInProgress.Failed(CoreFailure.REFUSED), null))
+        }
+        compose.onNodeWithContentDescription("ABEMA sign-in QR code").assertDoesNotExist()
+        compose.onNodeWithText("Your activation code", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("ABEMA did not approve a usable sign-in. No account was saved.").assertExists()
+        menu()
+        compose.onNodeWithText("Sign in again with QR code").assertExists()
+        compose.onNodeWithText("Sign in again by email").assertExists()
+    }
+
+    // Phones and tablets keep ABEMA's email page only.
+    @Test fun phoneOffersOnlyTheEmailPageEvenWithADeviceCallback() {
+        compose.setContent { TachiaiPrototypeTheme { CompositionLocalProvider(LocalTelevision provides false) {
+            AbemaAccountConnectionScreen(AbemaAccountConnectionState(progress = AbemaAccountProgress.IDLE), {}, {}, {},
+                onSignInAgain = {}, onConnectDevice = { fail("No QR sign-in on a phone") })
+        } } }
+        compose.onNodeWithText("Connect by email").assertExists()
+        compose.onNodeWithText("Sign in with QR code").assertDoesNotExist()
     }
 
     @Test fun connectedOpenAccountUsesSameCallbackAndEmbeddedSectionHasNoBackRow() {

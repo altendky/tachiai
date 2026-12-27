@@ -20,6 +20,8 @@ private final class AbemaPendingSignIn {
     /// The page returned with a grant, which is verified in the foreground.
     var returned = false
     var ended = false
+    /// Its grant was saved: it does not end unsaved.
+    var stored = false
     /// What a verification may still save.
     var gate: AbemaCommitGate?
     var timer: Task<Void, Never>?
@@ -34,8 +36,9 @@ private final class AbemaPendingSignIn {
 /// `AbemaAccountConnectionController`, as desktop ports it in
 /// `abema-account.ts`): the saved account's status, Connect by email or Open
 /// account, Sign in again, Check connection, Forget account and a sign-in's
-/// Cancel and Finish connection. The rules are the shared core's. Automatic
-/// renewal and the account's playback are not here yet (#1777).
+/// Cancel and Finish connection. The rules are the shared core's. An expired
+/// account is renewed (`AbemaRenewals`) before the section's first check, and
+/// a renewed account replaces the one shown (#1777).
 @MainActor
 @Observable
 public final class AbemaAccountModel {
@@ -75,6 +78,8 @@ public final class AbemaAccountModel {
     @ObservationIgnored private let clock: AccountClock
     /// The sign-in page's first page, in place of ABEMA's (UI tests).
     @ObservationIgnored private let signInStart: URL?
+    @ObservationIgnored private let renewals: AbemaRenewals?
+    @ObservationIgnored private var watching: UUID?
     @ObservationIgnored private let limits = abemaAccountLimits()
     /// Every action and Cancel takes a new run; work of an older one is
     /// dropped.
@@ -93,7 +98,7 @@ public final class AbemaAccountModel {
     init(
         instance: String, store: AbemaGrantStore, exchange: any AbemaAccountExchange,
         route: @escaping @Sendable (String) async -> AbemaSignInRoute?, clock: AccountClock, available: Bool,
-        signInStart: URL? = nil
+        signInStart: URL? = nil, renewals: AbemaRenewals? = nil
     ) {
         self.signInStart = signInStart
         self.instance = instance
@@ -102,6 +107,8 @@ public final class AbemaAccountModel {
         self.route = route
         self.clock = clock
         self.available = available
+        self.renewals = renewals
+        watching = renewals?.watch(instance) { [weak self] previous, saved in self?.renewed(previous, saved) }
     }
 
     // MARK: What the section shows
@@ -209,6 +216,8 @@ public final class AbemaAccountModel {
         flow = false
         closed = true
         expiry?.cancel()
+        if let watching { renewals?.unwatch(watching) }
+        watching = nil
         updateReveal()
     }
 
@@ -258,6 +267,7 @@ public final class AbemaAccountModel {
         work?.cancel()
         if let pending { end(pending) }
         setFlow(false)
+        renewals?.forgetting(instance)
         forgetting = true
         busy = false
         adopt(nil)
@@ -267,6 +277,7 @@ public final class AbemaAccountModel {
         applyForeground()
         clearing = Task {
             do { try await store.forget() } catch { if self.run == run { step(.storageFailed) } }
+            await renewals?.changed(instance)
             forgetting = false
             if self.run == run { progress = .idle }
             settleAction()
@@ -304,6 +315,18 @@ public final class AbemaAccountModel {
         await loading?.value
         guard let run = begin(initial ? .reading : .checking, initial ? .load : .check) else { return settleAction() }
         let epoch = epoch
+        // Android's readiness before the section opens: an expired saved
+        // grant is renewed first, joining any renewal in flight; whatever its
+        // result, the check then runs. Check connection does not renew: an
+        // expired grant needs reconnection.
+        if initial, let renewals, let record, clock.wallMs() >= record.expiresAtMs {
+            _ = await renewals.ready(
+                instance, deadline: clock.monotonicMs() + limits.renewalMs,
+                current: { [weak self] in self?.run == run && self?.epoch == epoch },
+                renewing: { if self.run == run, progress != .renewing { progress = .renewing } })
+            guard self.run == run, self.epoch == epoch else { return finishRun(run) }
+            if progress == .renewing { progress = .reading }
+        }
         let deadline = clock.monotonicMs() + limits.checkMs
         step(.unvalidated(saved: record != nil, foreground: foreground))
         do {
@@ -426,6 +449,8 @@ public final class AbemaAccountModel {
             step: { [weak self] step in self?.log(AbemaAccountLog.signIn(step.rawValue)) })
         pending.page = page
         self.pending = pending
+        // The page holds the instance's website data: no renewal runs.
+        renewals?.signInOpened(instance)
         pending.timer = Task { [weak self, weak pending] in
             try? await Task.sleep(for: .milliseconds(max(0, deadline - (self?.clock.monotonicMs() ?? deadline))))
             guard !Task.isCancelled, let self, let pending else { return }
@@ -537,10 +562,12 @@ public final class AbemaAccountModel {
             // Saved: Forget since then keeps nothing.
             guard self.epoch == epoch else { return }
             let admitted = self.run == run && foreground && self.pending === pending && !pending.ended
+            Task { [renewals, instance] in await renewals?.changed(instance) }
             if step(.replaced(grant: saved.saved.times, nowWallMs: clock.wallMs(), admitted: admitted)) {
                 adopt(saved.saved)
                 watchExpiry()
                 log(AbemaAccountLog.signIn(AbemaSignInStep.grantStored.rawValue))
+                pending.stored = true
                 if self.run == run {
                     end(pending)
                     finishRun(run)
@@ -550,6 +577,7 @@ public final class AbemaAccountModel {
             // Refused (Cancel or the background interrupted it, or the clock
             // was set back): the earlier account is put back.
             let restored = try? await store.restore(saved.replaced, over: saved.saved)
+            Task { [renewals, instance] in await renewals?.changed(instance) }
             if let prior, restored == prior, self.run == run, foreground, self.epoch == epoch, record == prior {
                 let at = clock.wallMs()
                 let consistent = (try? abemaBearerExpiryMs(bearer: prior.bearer, userId: prior.userId, nowMs: at)) == prior.expiresAtMs
@@ -566,14 +594,19 @@ public final class AbemaAccountModel {
     }
 
     /// Ends a sign-in: its page closes and any captured grant is dropped.
+    /// One that saved nothing is noted in a Debug build (#1937).
     private func end(_ pending: AbemaPendingSignIn) {
         guard !pending.ended else { return }
         pending.ended = true
+        #if DEBUG
+        if !pending.stored { log(AbemaAccountLog.endedUnsaved()) }
+        #endif
         pending.candidate = nil
         pending.verifying = nil
         pending.gate?.close()
         pending.timer?.cancel()
         let path = pending.page?.path
+        if pending.page != nil { renewals?.signInClosed(instance) }
         if self.pending === pending {
             self.pending = nil
             captured = false
@@ -699,6 +732,15 @@ public final class AbemaAccountModel {
         abemaAccountWallUsable(
             acceptedWallMs: record.acceptedAtMs, expiresWallMs: record.expiresAtMs, lastWallMs: session.lastWallMs,
             nowWallMs: clock.wallMs())
+    }
+
+    /// A renewal replaced `previous`, which the section shows, with `saved`,
+    /// whose profile and email it verified: the account stays connected.
+    private func renewed(_ previous: AbemaSavedAccount, _ saved: AbemaSavedAccount) {
+        guard !closed, !forgetting, record == previous else { return }
+        adopt(saved)
+        if step(.used(grant: saved.times, nowWallMs: clock.wallMs(), admitted: true)) { step(.validated) }
+        watchExpiry()
     }
 
     private func adopt(_ saved: AbemaSavedAccount?) {

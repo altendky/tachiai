@@ -107,8 +107,10 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
             else { apply(AbemaAccountSessionEvent.Validated); true }
         }
     }
+    // [device]: a TV sign-in's device session, saved with the grant (#1989).
     fun acceptReplacement(grant: AbemaAccountGrant, profileId: String,
-        expectedRevision: Long, canCommitLocally: (() -> Boolean)? = null, canCommit: () -> Boolean): Boolean {
+        expectedRevision: Long, canCommitLocally: (() -> Boolean)? = null, device: AbemaDeviceSessionValues? = null,
+        canCommit: () -> Boolean): Boolean {
         if (profileId != grant.userId) return false
         val prior = capture()
         val (run, minimumWall) = synchronized(lock) { if (!foreground) return false; generation to state.lastWallMs }
@@ -118,7 +120,7 @@ internal class AbemaAccountSession(private val store: AbemaAccountGrantStore,
         return try {
             if (!canCommit()) return false
             accepted = withAbemaAccountReplacement(store, grant, profileId, expectedRevision, minimumWall, wallMs,
-                onRestored = { restored = it },
+                onRestored = { restored = it }, device = device,
                 // Android callers supply a memory-only admission here. Full
                 // protected owner checks bracket publication outside disk I/O.
                 canCommit = { currentGeneration(run) &&

@@ -211,12 +211,24 @@ final class AVFeedTransportTests: XCTestCase {
         log("building")
         XCTAssertEqual(Double(clock(.b) ?? 0), Double(held), accuracy: 50)
         XCTAssertEqual(sample(.a)?.playing, true)
-        try await wait("the delay") { !transport.busy }
+        // The held feed is sought to where it belongs against A's clock of that
+        // poll, read here right after it. A then plays on while B's player
+        // seeks and starts again, which a busy runner stretches past half a
+        // second, so the offset reached is larger by that wait (#1928).
+        var resumed: (a: Int64, at: Int64)?
+        try await wait("the delay") {
+            if resumed == nil, let build = transport.delayBuild, build.resuming != nil, let a = clock(.a) {
+                resumed = (a, build.resumeClockMs)
+            }
+            return !transport.busy
+        }
         log("built")
         XCTAssertEqual(transport.takeDelayEnd()?.completed, true)
         XCTAssertEqual(transport.pair?.settlement?.deltaMs, 5_000)
         XCTAssertEqual(transport.pair?.requestedMs, 5_000)
-        XCTAssertEqual(Double(offset), Double(before) + 5_000, accuracy: 600)
+        let resume = try XCTUnwrap(resumed)
+        XCTAssertEqual(Double(resume.a - resume.at), Double(before) + 5_000, accuracy: 600)
+        XCTAssertGreaterThan(Double(offset), Double(before) + 5_000 - 600)
         try await wait("playing on") { both(\.playing) }
     }
 

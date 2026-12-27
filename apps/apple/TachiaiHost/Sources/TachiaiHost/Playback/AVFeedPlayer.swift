@@ -49,6 +49,8 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     /// When it last started together with others, on the host's clock; none
     /// when it started by itself.
     private(set) var sharedStartS: Double?
+    /// Its pictures, read only while Translate text in video runs (#664).
+    private var pictures: AVFrameTextVideo?
 
     /// `joint` starts it at one moment with the other feeds that have it. No
     /// quality larger than `display`, in pixels, is offered.
@@ -151,7 +153,7 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     /// got none.
     private func fail(_ errors: [AvPlayerError]) {
         guard !closed, stopped == nil else { return }
-        if let refused = gateway?.failure {
+        if let refused = gateway?.failure ?? gateway?.silentFailure {
             stopped = refused
             return
         }
@@ -528,9 +530,19 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
         }
     }
 
+    public var frameTextVideo: (any FrameTextVideo)? {
+        if closed { return nil }
+        if let pictures { return pictures }
+        let made = AVFrameTextVideo(player)
+        pictures = made
+        return made
+    }
+
     public func close() -> Bool {
         guard !closed else { return true }
         closed = true
+        pictures?.stop()
+        pictures = nil
         following?.cancel()
         reopening?.cancel()
         changed = nil

@@ -12,6 +12,10 @@ import { loadAbemaProviderCore, type AbemaProviderCore } from './abema-media-cor
 // decides where a search continues. Only public identities, titles and
 // lengths leave.
 type Entry = Omit<AppStream, 'id'>;
+// A channel's scheduled program: its public title and times.
+export interface AppScheduledProgram { title: string; startEpochMs: number; endEpochMs: number }
+// A channel's scheduled program now and next (#560), as Android's CatalogAiring.
+export interface AppChannelAiring { current: AppScheduledProgram | null; next: AppScheduledProgram | null }
 type Request = Parameters<AbemaProviderCore['abemaRequestUrl']>[0];
 type Position = NonNullable<Parameters<AbemaProviderCore['abemaSearchRequest']>[0]>;
 
@@ -88,6 +92,25 @@ export class AbemaAppScheduleCatalog {
     const entries = structuredClone(snapshot.entries.slice(snapshot.offset, page.end)), next = page.more ? crypto.randomUUID() : undefined;
     this.snapshot = next ? { channel, entries: snapshot.entries, offset: page.end, cursor: next } : undefined;
     return { entries, ...(next ? { cursor: next } : {}) };
+  }
+  // A channel's scheduled program now and next (#560), from one fresh
+  // channel-filtered timetable, as Android's AbemaScheduleCatalog.airing: the
+  // shared core picks them. A Schedule listing being paged is left alone.
+  async airing(channel: string, signal: AbortSignal): Promise<AppChannelAiring> {
+    const core = await loadAbemaProviderCore();
+    if (!core.abemaIdentityValid('channel', channel)) throw new AppCatalogError('INVALID_INPUT');
+    if (this.closed || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
+    const projection = await this.reads(AbortSignal.any([signal, this.life.signal]), read =>
+      document(read, 'schedule', { kind: 'timetable' }, body => core.abemaTimetable(body, channel)));
+    if (this.closed || signal.aborted) throw new AppCatalogError('ACCESS_REQUIRED');
+    const slots = projection.slots, nowEpochMs = Date.now();
+    const airing = core.abemaChannelAiring(slots.map(slot => slot.startAt !== null && slot.endAt !== null ?
+      { startEpochSeconds: slot.startAt, endEpochSeconds: slot.endAt } : null), nowEpochMs);
+    const program = (at: number | null): AppScheduledProgram | null => {
+      const slot = at === null ? undefined : slots[at];
+      return slot && slot.startAt !== null && slot.endAt !== null ? { title: slot.title, startEpochMs: slot.startAt * 1000, endEpochMs: slot.endAt * 1000 } : null;
+    };
+    return { current: program(airing.current), next: program(airing.next) };
   }
   private clear() { this.revision++; this.snapshot = undefined; }
   close(): void { this.closed = true; this.clear(); this.life.abort(); }

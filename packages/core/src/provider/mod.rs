@@ -23,7 +23,7 @@ mod strict;
 mod text;
 pub(crate) mod time;
 mod twitch;
-mod url;
+pub(crate) mod url;
 pub(crate) mod xml;
 
 pub use abema::*;

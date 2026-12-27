@@ -1,0 +1,84 @@
+{
+  "function": "sign_in_text_schedule_due",
+  "description": "How long until the page is captured: once it settles after a change and the throttle allows, else every interval (#1936).",
+  "cases": [
+    {
+      "name": "first capture now",
+      "input": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": null,
+          "capturedAtMs": null,
+          "changed": true
+        },
+        "nowMs": 1000
+      },
+      "expected": 0
+    },
+    {
+      "name": "settling after a move",
+      "input": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": 1300,
+          "capturedAtMs": null,
+          "changed": true
+        },
+        "nowMs": 1400
+      },
+      "expected": 400
+    },
+    {
+      "name": "settled but throttled",
+      "input": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": 1900,
+          "capturedAtMs": 1800,
+          "changed": true
+        },
+        "nowMs": 2400
+      },
+      "expected": 400
+    },
+    {
+      "name": "settled and spaced",
+      "input": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": 1900,
+          "capturedAtMs": 1800,
+          "changed": true
+        },
+        "nowMs": 3000
+      },
+      "expected": 0
+    },
+    {
+      "name": "nothing changed",
+      "input": {
+        "schedule": {
+          "loading": false,
+          "changedAtMs": 1000,
+          "capturedAtMs": 1600,
+          "changed": false
+        },
+        "nowMs": 1600
+      },
+      "expected": 2000
+    },
+    {
+      "name": "still loading",
+      "input": {
+        "schedule": {
+          "loading": true,
+          "changedAtMs": 2000,
+          "capturedAtMs": 1600,
+          "changed": true
+        },
+        "nowMs": 2000
+      },
+      "expected": 4000
+    }
+  ]
+}

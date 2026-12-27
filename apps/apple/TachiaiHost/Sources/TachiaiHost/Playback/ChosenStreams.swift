@@ -14,13 +14,18 @@ public struct ChosenStream: Equatable, Sendable {
     let id: String?
     /// The title's provider text, or nil when Tachiai made it.
     let titleSource: ProviderTextSource?
+    /// The provider of text in its video, with all the stream's names (its
+    /// configured title, episode title, resource and collection), which
+    /// choose the glossary (#664, #1752); nil where none is known.
+    let textSource: ProviderTextSource?
 
     public init(
         instance: String, provider: ProviderDisplayNames, title: String, feed: PickerFeed, id: String? = nil,
-        titleSource: ProviderTextSource? = nil
+        titleSource: ProviderTextSource? = nil, textSource: ProviderTextSource? = nil
     ) {
         self.id = id
         self.titleSource = titleSource
+        self.textSource = textSource
         self.instance = instance
         self.provider = provider
         self.title = title

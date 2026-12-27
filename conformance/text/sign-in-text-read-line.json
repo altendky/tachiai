@@ -1,0 +1,26 @@
+{
+  "function": "sign_in_text_read_line",
+  "description": "One sign-in page capture's counts, never its text, sizes or places (#1936).",
+  "cases": [
+    {
+      "name": "recognized",
+      "input": {
+        "unchanged": false,
+        "blocks": 5,
+        "held": 3,
+        "shown": 2
+      },
+      "expected": "TachiaiSignInText READ ocr=RECOGNIZED blocks=5 stable=3 shown=2"
+    },
+    {
+      "name": "unchanged",
+      "input": {
+        "unchanged": true,
+        "blocks": 3,
+        "held": 3,
+        "shown": 3
+      },
+      "expected": "TachiaiSignInText READ ocr=SKIPPED_UNCHANGED blocks=3 stable=3 shown=3"
+    }
+  ]
+}

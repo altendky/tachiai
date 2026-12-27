@@ -273,6 +273,131 @@ final class AbemaLiveChannelsTests: XCTestCase {
         XCTAssertEqual(license, abemaLicenseUrl(content: .channel(channelId: Self.channel), mediaToken: canaryToken))
     }
 
+    // MARK: Broadcast slots with the account (#1813)
+
+    /// The feed's account, with the slot authority its subscription gave:
+    /// a free plan's without `premium`.
+    private static func slotGrant(premium: Int64? = nil) -> AbemaFeedGrant {
+        let receipt = premium.map {
+            AbemaSlotReceipt(
+                expiresAtMs: $0, playbackDeadline: .max, minimumWall: nowS * 1000, minimumElapsed: 1_000_000, refused: false)
+        }
+        return AbemaFeedGrant(
+            account: AbemaSavedAccount(
+                userId: "user_1-A", bearer: AbemaAccountAccessTests.bearer, expiresAtMs: 2_000_000_000_000,
+                acceptedAtMs: nowS * 1000, generation: 1),
+            deviceId: "device-1",
+            slot: AbemaSlotGrant(
+                channelId: "abema-news", slotId: "SLOT_1",
+                authority: AbemaSlotAuthority(premium: receipt, chase: nil, mode: .unselected, continuous: true),
+                account: AbemaBootstrapSlotAccount(premiumExpiresAtMs: premium, chaseExpiresAtMs: nil, chaseAuthorityIds: [])))
+    }
+
+    /// The account as the page was given it.
+    private static func given(_ page: FakeChannelPage) async throws -> [String: Any] {
+        let accounts = await page.accounts
+        XCTAssertEqual(accounts.count, 1)
+        let data = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(accounts.first)))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    /// An account's broadcast on air plays its channel as read in ABEMA's
+    /// modern channel context, as on Android: the page has no guest, and
+    /// asks for the device type and the modern list the core names.
+    func testAnAccountsAiringSlotReadsItsChannelInTheModernContext() async throws {
+        let page = slotPage(Self.slotBody(start: -60, end: 3600))
+        let grant = Self.slotGrant()
+        let source = try await channels(page, Self.manifest()).source(slot: Self.slot, account: { _ in grant }, through: .system)
+        XCTAssertEqual(source.account, grant)
+        XCTAssertEqual(source.slot?.mode, .linear)
+        XCTAssertEqual(source.manifest, Self.selected + "&dtid=dt-1")
+        XCTAssertNil(source.catchUp)
+        let asked = await page.asked
+        XCTAssertEqual(
+            asked.filter { ["account", "linear", "context", "modernChannels", "channels", "slotSource"].contains($0) },
+            ["account", "linear", "context", "modernChannels"])
+        let list = await page.modernList
+        XCTAssertEqual(list, "https://api.p-c3-e.abema-tv.com/v1/channels?dtid=dt-1")
+        let license = await page.license
+        XCTAssertEqual(license, abemaLicenseUrl(content: .channel(channelId: Self.channel), mediaToken: canaryToken))
+        let first = await page.opened.first
+        let opened = try XCTUnwrap(first)
+        let guest = try XCTUnwrap(abemaRequestUrl(request: .guest))
+        XCTAssertTrue(opened.policy.contains("https://api.p-c3-e.abema-tv.com/v1/media/deviceTypeId"), opened.policy)
+        XCTAssertFalse(opened.policy.contains(guest), opened.policy)
+        XCTAssertTrue(opened.start.hasSuffix("true, false, true);"), opened.start)
+        // A free plan's account has neither window.
+        let given = try await Self.given(page)
+        XCTAssertEqual(given.keys.sorted(), ["bearer", "deviceId", "expiresAtMs", "userId"])
+        XCTAssertFalse(notes.all.contains { $0.contains("CANARY") || $0.contains("user_") })
+    }
+
+    /// A Premium account's finished broadcast is its whole catch-up, with
+    /// its Premium window on the page.
+    func testAPremiumAccountsSlotPlaysItsCatchUp() async throws {
+        let page = slotPage(Self.slotBody(start: -7200, end: -3600, free: false))
+        let grant = Self.slotGrant(premium: 1_900_000_000_000)
+        let source = try await channels(page, FakeManifest(Self.whole)).source(
+            slot: Self.slot, account: { _ in grant }, through: .system)
+        XCTAssertEqual(source.slot?.mode, .ordinary)
+        XCTAssertEqual(source.catchUp?.expiresAtMs, (Self.nowS + 86400) * 1000)
+        let given = try await Self.given(page)
+        XCTAssertEqual(given.keys.sorted(), ["bearer", "deviceId", "expiresAtMs", "slotPremium", "userId"])
+        let premium = try XCTUnwrap(given["slotPremium"] as? [String: Any])
+        XCTAssertEqual(premium["channelId"] as? String, "abema-news")
+        XCTAssertEqual(premium["slotId"] as? String, "SLOT_1")
+        XCTAssertEqual((premium["expiresAtMs"] as? NSNumber)?.int64Value, 1_900_000_000_000)
+        let license = await page.license
+        XCTAssertEqual(license, abemaLicenseUrl(content: .slot(slotId: "SLOT_1"), mediaToken: canaryToken))
+    }
+
+    /// A free plan's account has no Premium: a Premium-only broadcast is
+    /// refused as for a guest.
+    func testAFreePlansAccountIsRefusedAPremiumSlot() async throws {
+        let page = slotPage(Self.slotBody(start: -7200, end: -3600, free: false))
+        let grant = Self.slotGrant()
+        var failure: FeedFailure?
+        do {
+            _ = try await channels(page, FakeManifest(Self.whole)).source(slot: Self.slot, account: { _ in grant }, through: .system)
+        } catch { failure = error.failure }
+        XCTAssertEqual(failure?.reason, .abemaNotFree)
+        let asked = await page.asked
+        XCTAssertFalse(asked.contains("slotSource"))
+    }
+
+    /// A failed account fails the broadcast: it is not played as a guest.
+    func testAFailedAccountEndsASlotsPreparation() async throws {
+        let page = slotPage(Self.slotBody(start: -60, end: 3600))
+        let failed = abemaAccountFeedFailure(failure: .notVerified)
+        var failure: FeedFailure?
+        do {
+            _ = try await channels(page, Self.manifest()).source(
+                slot: Self.slot, account: { _ in throw FeedRefusal(failed) }, through: .system)
+        } catch { failure = error.failure }
+        XCTAssertEqual(failure, failed)
+        let accounts = await page.accounts
+        XCTAssertEqual(accounts, [])
+        let asked = await page.asked
+        XCTAssertFalse(asked.contains("slot"))
+    }
+
+    /// An account that is gone by its validation plays the slot as a guest,
+    /// in a guest's page, as Android does.
+    func testASlotWhoseAccountIsGonePlaysAsAGuest() async throws {
+        let page = slotPage(Self.slotBody(start: -7200, end: -3600))
+        let source = try await channels(page, FakeManifest(Self.whole)).source(
+            slot: Self.slot, account: { _ in nil }, through: .system)
+        XCTAssertNil(source.account)
+        XCTAssertNil(source.slot)
+        let opened = await page.opened
+        let guest = try XCTUnwrap(abemaRequestUrl(request: .guest))
+        XCTAssertEqual(opened.count, 2)
+        XCTAssertFalse(opened.first?.policy.contains(guest) == true)
+        XCTAssertTrue(opened.last?.policy.contains(guest) == true)
+        XCTAssertTrue(opened.last?.start.hasSuffix("true, false, false);") == true)
+        XCTAssertEqual(notes.all, ["SLOT_GUEST"])
+    }
+
     /// The page is told the start, which it words as Android's does.
     func testASlotThatHasNotBegunSaysWhen() async throws {
         let page = slotPage(Self.slotBody(start: 60, end: 3600))
@@ -463,6 +588,12 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
     private(set) var license: String?
     private(set) var refused: (phase: String?, startAt: Int64?)?
     private var refusedFailure = "NONE"
+    /// Each account the page was given (#1813), and whether one was not a
+    /// guest's: its airing slot's channel is then read in the modern
+    /// context, whose list it was asked for.
+    private(set) var accounts: [String] = []
+    private var modern = false
+    private(set) var modernList: String?
 
     init(list: String, selected: String, licence: Licence = .key, slot: (String, String, String)? = nil) {
         self.list = list
@@ -479,7 +610,8 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
     func close() async { ended += 1 }
 
     func call(_ step: AbemaPageStep) async throws(AbemaPageEnded) -> String? {
-        if ended > 0 { throw AbemaPageEnded() }
+        // Each page opened ends once.
+        if ended >= opened.count { throw AbemaPageEnded() }
         asked.append(step.function)
         switch step {
         case .next: return next
@@ -493,12 +625,20 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
         case .region: return take("region", slot?.region, then: "regionCheck")
         case .regionCheck: return take("regionCheck", "", then: "slot")
         case .slot: return take("slot", slot?.body, then: "slotChoice")
+        case .account(let given):
+            accounts.append(given)
+            modern = given != "GUEST"
+            return "ACCEPTED"
         case .linear:
             guard next == "slotChoice" else { return nil }
-            next = "channels"
-            return "LEGACY"
+            next = modern ? "context" : "channels"
+            return modern ? "MODERN" : "LEGACY"
+        case .context: return take("context", #"{"division":null,"dtid":"dt-1"}"#, then: "modernChannels")
+        case .modernChannels(let url, _):
+            modernList = url
+            return take("modernChannels", list, then: "channelSource")
         case .slotSource(_, let chase, _, _):
-            guard next == "slotChoice", !chase, let slot else { return nil }
+            guard next == "slotChoice", !chase || modern, let slot else { return nil }
             next = "license"
             return #"{"uri":"\#(slot.selected)"}"#
         case .refuse(let phase, let failure, let startAt):
@@ -509,7 +649,7 @@ private actor FakeChannelPage: AbemaPages, AbemaPage {
         case .channelSource:
             guard next == "channelSource" else { return nil }
             next = "license"
-            return #"{"uri":"\#(selected)"}"#
+            return modern ? #"{"uri":"\#(selected)&dtid=dt-1","dtid":"dt-1"}"# : #"{"uri":"\#(selected)","dtid":null}"#
         case .license(let url):
             guard next == "license" else { return nil }
             next = "ready"

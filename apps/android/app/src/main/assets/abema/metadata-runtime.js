@@ -255,7 +255,7 @@
     VERIFY_DEVICE_AUTHORIZATION: 'CHALLENGE', PREPARE_ACCOUNT_LINK: 'TOKEN_BODY', OBSERVE_DEVICE_TOKEN: 'TOKEN' });
   // The longest body (a timetable, or a manifest at the core's manifest byte
   // limit, #1276) and one chunk of it read back, in UTF-16 units.
-  const fetchMaximum = Math.max(8 * 1024 * 1024, __DASH_MANIFEST_BYTES__);
+  const fetchMaximum = Math.max(16 * 1024 * 1024, __DASH_MANIFEST_BYTES__);
   const fetchChunk = 262144;
   let nextReply = 0;
   let fetchOperation;

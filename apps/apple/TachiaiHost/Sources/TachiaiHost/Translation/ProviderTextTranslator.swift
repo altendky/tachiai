@@ -22,21 +22,11 @@ public protocol TextTranslationEngine: Sendable {
 /// original is always available first; a translation replaces it only when
 /// ready. Detection that is unsure, text already in the target language and
 /// unsupported languages keep the original. Model or engine failures also keep
-/// the original, without caching that result.
+/// the original, without caching that result. The core's translator state
+/// decides what is cached, asked and downloaded; this class runs the engine
+/// and keeps the work it started.
 @MainActor
 final class ProviderTextTranslator {
-    private enum Outcome: Equatable {
-        case translated(String)
-        case keepOriginal
-        case unavailable
-    }
-
-    private enum ModelState {
-        case downloading(Task<Bool, Never>)
-        case ready
-        case failed(atMs: Int64)
-    }
-
     private struct Pair: Hashable {
         let source: String
         let target: String
@@ -46,15 +36,11 @@ final class ProviderTextTranslator {
     /// A translation switch is on, which allows downloads.
     private let enabled: @MainActor () -> Bool
     private let publish: @MainActor (TranslationAvailability) -> Void
-    private let cacheEntries: Int
     private let clock: () -> Int64
-    /// Keys are the text sent, its language pair and whether the glossary
-    /// applied; no provider identity is kept. Least recently used first.
-    private var cache: [TranslationRequest: Outcome] = [:]
-    private var order: [TranslationRequest] = []
-    private var pending: [TranslationRequest: Task<Outcome, Never>] = [:]
-    private var models: [Pair: ModelState] = [:]
-    private var unsupportedTarget: String?
+    /// The cache, texts in flight and models; keys hold no provider identity.
+    private let state: TranslatorState
+    private var pending: [TranslationRequest: Task<String?, Never>] = [:]
+    private var downloads: [Pair: Task<Bool, Never>] = [:]
 
     init(
         engine: any TextTranslationEngine, enabled: @escaping @MainActor () -> Bool,
@@ -64,7 +50,7 @@ final class ProviderTextTranslator {
     ) {
         self.engine = engine
         self.enabled = enabled
-        self.cacheEntries = cacheEntries
+        self.state = translatorStateNew(cacheEntries: Int32(clamping: cacheEntries))
         self.clock = clock
         self.publish = publish
     }
@@ -72,39 +58,33 @@ final class ProviderTextTranslator {
     /// The cached display text, or nil while the original shows. A literal is
     /// its own text.
     func cached(_ request: TranslationRequest) -> String? {
-        if request.literal { return request.text }
-        guard case .translated(let text) = cache[request] else { return nil }
-        touch(request)
-        return text
+        guard case .shown(let translation) = step(.cached(key: request.key)) else { return nil }
+        return translation
     }
 
     /// The translation, or nil to keep showing the original. Engine failures
     /// never throw.
     func translate(_ request: TranslationRequest) async -> String? {
-        if request.literal { return request.text }
-        if let outcome = cache[request] {
-            touch(request)
-            if case .translated(let text) = outcome { return text }
-            return nil
-        }
-        let work: Task<Outcome, Never>
-        if let running = pending[request] {
+        let work: Task<String?, Never>
+        switch step(.ask(key: request.key)) {
+        case .shown(let translation): return translation
+        case .wait:
+            guard let running = pending[request] else { return nil }
             work = running
-        } else {
+        default:
             work = Task { await resolve(request) }
             pending[request] = work
         }
-        let outcome = await work.value
+        let translation = await work.value
         if pending[request] == work { pending[request] = nil }
-        if case .translated(let text) = outcome { return text }
-        return nil
+        return translation
     }
 
     /// Starts model downloads for fixed Source languages once translation is on.
     func prepare(_ sources: [String], target: String, modelTarget: String) {
         Task {
             guard await checkTarget(modelTarget) else { return }
-            for source in Set(sources) where source != target {
+            for source in translatorPrepareSources(sources: sources, target: target) {
                 if await engine.supports(source: source, target: modelTarget, enabled: enabled()) != false {
                     _ = model(Pair(source: source, target: modelTarget))
                 }
@@ -112,10 +92,10 @@ final class ProviderTextTranslator {
         }
     }
 
-    private func resolve(_ request: TranslationRequest) async -> Outcome {
-        let outcome: Outcome
+    private func resolve(_ request: TranslationRequest) async -> String? {
+        let answer: TranslatorAnswer
         if !(await checkTarget(request.modelTarget)) {
-            outcome = .unavailable
+            answer = .unavailable
         } else {
             var detected: String?
             if request.auto { detected = await engine.identify(request.text) }
@@ -123,75 +103,64 @@ final class ProviderTextTranslator {
                await engine.supports(source: source, target: request.modelTarget, enabled: enabled()) != false
             {
                 if !(await model(Pair(source: source, target: request.modelTarget)).value) {
-                    outcome = .unavailable
+                    answer = .unavailable
                 } else if let text = try? await engine.translate(request.text, source: source, target: request.modelTarget) {
-                    outcome = translationKeepsOriginal(text: request.text, translated: text) ? .keepOriginal : .translated(text)
+                    answer = .translation(text: text)
                 } else {
-                    outcome = .unavailable
+                    answer = .unavailable
                 }
             } else {
-                outcome = .keepOriginal
+                answer = .keepOriginal
             }
         }
-        if outcome != .unavailable { store(request, outcome) }
-        return outcome
+        guard case .shown(let translation) = step(.answer(key: request.key, answer: answer)) else { return nil }
+        return translation
     }
 
     /// False once the models list says nothing translates into the device
     /// language; unknown counts as supported until a download says otherwise.
     private func checkTarget(_ target: String) async -> Bool {
         let supported = await engine.supports(target: target, enabled: enabled()) != false
-        if supported {
-            if unsupportedTarget == target { unsupportedTarget = nil }
-        } else {
-            unsupportedTarget = target
-        }
-        show()
+        step(.target(target: target, supported: supported))
         return supported
     }
 
     private func model(_ pair: Pair) -> Task<Bool, Never> {
-        switch models[pair] {
+        guard case .model(let next, _) = step(.model(source: pair.source, target: pair.target, nowMs: clock())) else {
+            return Task { false }
+        }
+        switch next {
         case .ready: return Task { true }
-        case .downloading(let work): return work
-        case .failed(let atMs):
-            if !translationModelRetryDue(failedAtMs: atMs, nowMs: clock()) { return Task { false } }
-        case nil: break
+        case .wait: if let work = downloads[pair] { return work }
+        case .unavailable: return Task { false }
+        case .download: break
         }
         let work = Task {
             let ready = (try? await engine.prepare(source: pair.source, target: pair.target, enabled: enabled())) != nil
-            models[pair] = ready ? .ready : .failed(atMs: clock())
-            show()
+            downloads[pair] = nil
+            step(.modelDone(source: pair.source, target: pair.target, ready: ready, nowMs: clock()))
             return ready
         }
-        models[pair] = .downloading(work)
-        show()
+        downloads[pair] = work
         return work
     }
 
-    private func store(_ request: TranslationRequest, _ outcome: Outcome) {
-        cache[request] = outcome
-        touch(request)
-        while order.count > cacheEntries { cache[order.removeFirst()] = nil }
+    /// Applies one operation and shows the availability it reports.
+    @discardableResult
+    private func step(_ operation: TranslatorOperation) -> TranslatorOutcome {
+        let outcome = translatorStateApply(state: state, operations: [operation])[0]
+        switch outcome {
+        case .model(_, let availability), .availability(let availability): publish(availability)
+        default: break
+        }
+        return outcome
     }
+}
 
-    private func touch(_ request: TranslationRequest) {
-        order.removeAll { $0 == request }
-        order.append(request)
-    }
-
-    private func show() {
-        publish(
-            translationAvailability(
-                unsupportedTarget: unsupportedTarget,
-                models: models.map { pair, state in
-                    let shown: TranslationModelState =
-                        switch state {
-                        case .downloading: .downloading
-                        case .ready: .ready
-                        case .failed: .failed
-                        }
-                    return TranslationModel(source: pair.source, state: shown)
-                }))
+extension TranslationRequest {
+    /// The core's cache key, with the models' name for the target.
+    fileprivate var key: TranslationKey {
+        TranslationKey(
+            text: text, source: source, target: target, engineTarget: modelTarget, glossary: glossary, literal: literal)
     }
 }

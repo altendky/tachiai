@@ -15,11 +15,16 @@ let package = Package(
     ],
     targets: [
         // The library's shared translator is C++ and its path library
-        // converts encodings with iconv (#1751).
+        // converts encodings with iconv (#1751). The iPhone's text
+        // recognizer links ONNX Runtime, whose unused Core ML provider
+        // refers to Core ML.
         .target(
             name: "TachiaiCore",
             dependencies: ["TachiaiCoreFFI"],
-            linkerSettings: [.linkedLibrary("c++"), .linkedLibrary("iconv")]
+            linkerSettings: [
+                .linkedLibrary("c++"), .linkedLibrary("iconv"),
+                .linkedFramework("CoreML", .when(platforms: [.iOS])),
+            ]
         ),
         // For tests: the conformance vectors' texts (tools/core-exports).
         .target(name: "TachiaiTextVectors", dependencies: ["TachiaiCore"]),

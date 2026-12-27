@@ -3,7 +3,8 @@ import TachiaiCore
 import TachiaiHost
 
 /// A provider instance's page (Android's `StreamManagementScreen` with its
-/// provider header).
+/// provider header). Opened for an item shared from another app (#1841), it
+/// is Android's Manage streams without that header, and its Back is Done.
 /// A listing opened from another shows the page once more, as its next step,
 /// so that Back and the edge swipe return from it.
 struct ProviderInstancePage: View {
@@ -54,11 +55,11 @@ struct ProviderInstancePage: View {
                 NoticeBar(streams: streams, text: notice)
             }
         }
-        .page(page.names?.primary ?? settingsText(line: .providerDetails).render())
+        .page(title)
         // An accepted change holds the page until it is saved.
         .navigationBarBackButtonHidden(page.holds)
         .toolbar {
-            if page.holds {
+            if page.holds || page.shared && step == 0 {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         back()
@@ -66,7 +67,8 @@ struct ProviderInstancePage: View {
                         Image(systemName: "chevron.backward")
                     }
                     .accessibilityLabel(
-                        settingsText(line: page.streams?.listing(at: step).backLabel ?? .backToProviders).render())
+                        settingsText(line: page.streams?.listing(at: step).backLabel ?? (page.shared ? SettingsLine.done : .backToProviders))
+                            .render())
                     .disabled(page.leaving)
                 }
             }
@@ -74,7 +76,12 @@ struct ProviderInstancePage: View {
         .modifier(ProviderNameEditing(page: page, front: step == page.streams?.steps ?? 0, leave: leave))
     }
 
-    /// Back, while an accepted change is being saved.
+    private var title: String {
+        guard page.shared else { return page.names?.primary ?? settingsText(line: .providerDetails).render() }
+        return settingsText(line: page.names.map { SettingsLine.manageStreamsTitle(provider: $0.primary) } ?? .manageStreams).render()
+    }
+
+    /// Back, while an accepted change is being saved, or Done.
     private func back() {
         if step > 0 { page.streams?.back() } else { leave() }
     }
@@ -91,25 +98,7 @@ struct ProviderInstancePage: View {
 
     private var sections: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let service = page.names?.service {
-                Text(service)
-                    .font(.caption)
-                    .foregroundStyle(Palette.muted)
-            }
-            if !page.naming.valid {
-                Text(settingsText(line: .fixInvalidName).render())
-                    .foregroundStyle(Palette.error)
-            }
-            if page.names != nil { ConnectionSection(page: page, importing: importing) }
-            if page.names != nil, let text = page.text { ProviderTextSection(text: text, enabled: !page.leaving) }
-            if page.accountRead {
-                if let account = page.account { TwitchAccountSection(page: page, account: account) }
-                if let account = page.abemaAccount {
-                    AbemaAccountSection(page: page, account: account, front: step == page.streams?.steps ?? 0)
-                }
-            } else if page.names != nil {
-                Text(page.accountPending)
-            }
+            if !page.shared { details }
             if let message = page.message {
                 Text(message)
                 if page.offersRetry {
@@ -125,6 +114,30 @@ struct ProviderInstancePage: View {
                     .id(ObjectIdentifier(streams))
                     .disabled(page.saving)
             }
+        }
+    }
+
+    /// The provider's own details, which Manage streams leaves out.
+    @ViewBuilder
+    private var details: some View {
+        if let service = page.names?.service {
+            Text(service)
+                .font(.caption)
+                .foregroundStyle(Palette.muted)
+        }
+        if !page.naming.valid {
+            Text(settingsText(line: .fixInvalidName).render())
+                .foregroundStyle(Palette.error)
+        }
+        if page.names != nil { ConnectionSection(page: page, importing: importing) }
+        if page.names != nil, let text = page.text { ProviderTextSection(text: text, enabled: !page.leaving) }
+        if page.accountRead {
+            if let account = page.account { TwitchAccountSection(page: page, account: account) }
+            if let account = page.abemaAccount {
+                AbemaAccountSection(page: page, account: account, front: step == page.streams?.steps ?? 0)
+            }
+        } else if page.names != nil {
+            Text(page.accountPending)
         }
     }
 }

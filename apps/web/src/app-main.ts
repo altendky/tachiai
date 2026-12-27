@@ -12,17 +12,19 @@ import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery, CLOSE, entryDetails, icon, REFRESH } from './app-discovery';
 import { catalogFailureExplanation, metadataRefreshExplanation } from './app-catalog-paging';
 import { AppRouteSettings } from './app-route-settings';
+import { desktopTextTranslation, forStream, ProviderTextTranslation, type ProviderTextSource } from './app-provider-text';
 import { appForeground, onAppForeground } from './app-lifecycle';
 import type { AppRoutes } from './app-route-run';
 import { BEFORE_CORE, renderText, type Text as CoreText } from './core-text';
 import { canonicalUuid } from './app-model';
 import { loadedAppModel } from './app-model-loader';
-import type { AppShellLine, DesktopUpdateLine, LicensesLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, StreamAvailability, WatchBackground, WatchLine,
+import type { AppShellLine, DesktopUpdateLine, LicensesLine, TranslationSettingsLine, PickerDestination, PickerLine, PickerLiveLookup, RouteStartupStatus, SettingsLine, StreamAvailability, WatchBackground, WatchLine,
   WatchPhase } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
 import { abemaAccountControls, abemaAccountHelp, abemaAccountOpening, abemaChecksOnForeground, abemaCompactStatus, abemaFinishDialog, abemaOpeningLines, abemaUnopenedStatus,
   desktopAbemaAccounts, type AbemaAccountView, type DesktopAbemaAccounts } from './app-abema-account-desktop';
+import { desktopAbemaPlayback } from './app-abema-playback-desktop';
 
 // One status line of Watch's startup walk (the route engine's
 // route_startup_status, Android's providerStartupStatus); final once that
@@ -34,11 +36,20 @@ export interface AppWatchProgress { status: RouteStartupStatus; final: boolean }
 export interface AppWatchStartup {
   readonly signal: AbortSignal;
   progress(step: AppWatchProgress): void;
+  // A line the picker shows while Watch starts: the saved ABEMA account's
+  // renewal (#969, Android's showPicker(ABEMA_ACCOUNT_RENEWING_MESSAGE)).
+  notice?(line: string): void;
   entered(): void;
   exited(): void;
   // How the viewer's lookup of a configured Twitch broadcaster ended: the
   // picker shows it live or not live (#1223).
   liveChecked?(instanceId: string, resource: AppResource, lookup: PickerLiveLookup): void;
+  // A feed's title as its viewer label shows it, display only (#643): the
+  // configured stream `base`, or a chosen episode of it, `shown`.
+  title?(base: AppConfiguredSource, shown: AppConfiguredSource): string;
+  // A provider text of that feed as the viewer shows it, display only
+  // (#1906): its waiting channel's airing title.
+  providerText?(base: AppConfiguredSource, shown: AppConfiguredSource, text: string): string;
 }
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.
@@ -153,9 +164,22 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   let licenses: Promise<{ groups: LicenseGroup[]; source?: string }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
   const routes = new AppRouteSettings(() => render(), (title, text) => info(title, text), () => picker);
+  // Display-only translation of provider text (#643, #950): the desktop app's
+  // shared translator; a browser has none and shows originals (UX-044).
+  const providerTexts = new ProviderTextTranslation(store, desktopTextTranslation(), () => render());
+  // The Source language whose model was last asked for, per instance, as
+  // Android's settings ask once the switch, target or language changes.
+  const preparedText = new Map<string, string>();
+  const textSource = (provider: AppProvider): ProviderTextSource => ({ service: provider.service, instance: provider.id, streamNames: [] });
+  // A configured stream's title as the picker shows it (Android's shownTitle
+  // with configuredSourceTextSource): provider text unless Tachiai made it.
+  const pickerStreamTitle = (provider: AppProvider, stream: AppStream) =>
+    providerTexts.displayTitle(forStream(textSource(provider), stream.title), stream.resource, streamTitle(picker!, stream, provider.service));
+  // Text within a configured stream, such as its episodes and tabs (Android's forConfigured).
+  const configuredText = (provider: AppProvider, stream: AppStream) => forStream(textSource(provider), stream.title, stream.resource.identity);
   // Desktop only: ABEMA account connection by email sign-in (#882), with
   // Android's labels, states and help. A browser keeps the placeholder.
-  const abemaAccounts = desktopAbemaAccounts();
+  const abemaAccounts = desktopAbemaAccounts(), abemaPlayback = desktopAbemaPlayback();
   let abemaVisit: string | undefined;
   // The provider whose Finish connection dialog is open (#1249).
   let abemaFinishFor: string | undefined;
@@ -174,6 +198,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const provider = config?.providers.find(item => item.id === source.instanceId);
     if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
     return accounts.replayLengths!(provider, resources, signal);
+  } : undefined, undefined, abemaPlayback ? async (source, signal, status) => {
+    // Android's episodeAccountReady (#966): a first page or Retry of an ABEMA
+    // collection waits for the saved account's readiness, renewing it first.
+    if (source.service !== 'abema' || !picker) return undefined;
+    const text = picker;
+    const readiness = await abemaPlayback.readiness(source.instanceId, signal, () => status(renderText(text.abemaAccountReadinessText('handoff')!)));
+    return readiness === 'ready' || signal.aborted ? undefined : renderText(text.abemaAccountReadinessText(readiness)!);
   } : undefined) : undefined;
   // The collection whose Episodes page shows, as Android's page reports it shown.
   let episodesShown: AppConfiguredSource | undefined, episodesRendered: AppConfiguredSource | undefined;
@@ -289,12 +320,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // configured streams, failures showing in its notice as on Android;
   // without them only Add link. The model's add (a stream already
   // configured is not added twice; the 33rd is refused); refresh keeps the
-  // item's identity, order, quality and choices, and replaces its title,
-  // availability, scheduled start and length.
+  // item's identity, order, quality and choices, and merges the read by the
+  // model's rule (#1990).
   const discovery = new AppStreamDiscovery(accounts,
     (provider, change) => perform(edit => {
       if (change.kind === 'add') edit.addStream(provider.id, change.entry, change.replayLengthSeconds);
-      else if (change.kind === 'refresh') edit.refreshStream(provider.id, { ...change.entry, id: change.id }, change.replayLengthSeconds);
+      else if (change.kind === 'refresh') edit.refreshStream(provider.id, { ...change.entry, id: change.id }, change.unread, change.replayLengthSeconds);
       else if (change.kind === 'reorder') edit.reorderStreams(provider.id, change.ids);
       else {
         const ids = providerStreams(edit.current, provider.id)?.map(item => item.id) ?? [];
@@ -314,13 +345,14 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       }
       return structuredClone(providerStreams(next, provider.id));
     });
+  if (providerTexts.offered) discovery.providerText = providerTexts;
   const read = async () => {
     const version = ++readVersion;
     try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
       const core = picker = await pickerLoad;
       if (version === readVersion) { config = lastConfig = value; setupFailed = false; accounts?.sync(value.providers);
         playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id));
-        syncLive(); live.setup(core, value); render();
+        syncLive(); live.setup(core, value); render(); void providerTexts.refresh();
         // A removed choice leaves its slot empty, saved, so Watch never stays blocked (the core's SetupRead).
         if (!draft && pickerApply(core, value, pickerSetupRead(value)).changed) chooseAssignments(); } }
     catch {
@@ -522,7 +554,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (key !== previewed) {
         previewed = key; preview.replaceChildren();
         if (resolved) {
-          preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
+          preview.append(node('strong', providerTexts.displayTitle(textSource(provider), resolved.resource, resolved.title)), node('p', entryDetails(picker!, resolved)));
           preview.append(button(say({ kind: 'editLink' }), () => { discovery.editLink(); if (discovery.link && !discovery.linkEntry()) input.focus(); }));
         }
       }
@@ -575,13 +607,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       if (screen === `episodes/${provider.id}/${stream.id}` && !current.loaded && !current.loading) episodes!.load(source, false);
     });
     const heading = node('div', undefined, 'episodes-heading'), copy = node('div', undefined, 'source-copy');
-    const title = node('h2', streamTitle(picker!, stream, provider.service));
+    const title = node('h2', pickerStreamTitle(provider, stream)), within = configuredText(provider, stream);
     copy.append(title, node('small', sayPicker({ kind: 'episodeSubtitle', provider: inlineName(provider) })));
     heading.append(focusKey(button(sayPicker({ kind: 'back' }), back), 'episodes-back'), copy); page.append(heading);
     if (state.groups.length) {
       const tabs = node('div', undefined, 'episode-groups'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', sayPicker({ kind: 'episodeGroups' }));
       for (const group of state.groups) {
-        const tab = focusKey(button(group.title, () => episodes!.selectGroup(source, group.id)), 'episodes-group:' + group.id);
+        const tab = focusKey(button(providerTexts.display(group.title, within), () => episodes!.selectGroup(source, group.id)), 'episodes-group:' + group.id);
         tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(group.id === state.group)); tabs.append(tab);
       }
       page.append(tabs);
@@ -589,7 +621,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const choice = { itemId: stream.id, instanceId: provider.id };
     state.entries.forEach((entry, index) => {
       const row = node('div', undefined, 'source-row'), text = node('div', undefined, 'source-copy');
-      text.append(node('span', entry.title));
+      const shownTitle = providerTexts.displayTitle(within, entry.resource, entry.title);
+      text.append(node('span', shownTitle));
       const length = entry.durationSeconds !== undefined ? formatCatalogDuration(picker!, entry.durationSeconds) : undefined;
       if (length !== undefined) text.append(node('small', length));
       row.append(text);
@@ -597,7 +630,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       // A child Tachiai cannot play is listed without A/B controls.
       if (validEpisodeChoice(episode, provider.service)) for (const side of ['A', 'B'] as const) {
         const label = node('label'), checkbox = node('input'); checkbox.type = 'checkbox';
-        checkbox.setAttribute('aria-label', sayPicker({ kind: 'assign', title: entry.title, feed: side }));
+        checkbox.setAttribute('aria-label', sayPicker({ kind: 'assign', title: shownTitle, feed: side }));
         const assigned = setup.assignments[side];
         // Identity only: a provider retitle keeps the row checked.
         checkbox.checked = assigned?.itemId === stream.id && assigned.instanceId === provider.id && sameEpisode(assigned.episode, episode);
@@ -607,9 +640,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       }
       page.append(row);
     });
-    // The status while loading (the web lists as a guest, without Android's
-    // account check), the failure and the empty notice are the shared core's (#991).
-    for (const line of picker!.collectionEpisodesLines(state.loading, state.loaded, !state.entries.length, null, state.failure ?? null))
+    // The status while loading (the desktop app's ABEMA account check, #966),
+    // the failure and the empty notice are the shared core's (#991).
+    for (const line of picker!.collectionEpisodesLines(state.loading, state.loaded, !state.entries.length, state.status ?? null, state.failure ?? null))
       page.append(node('p', renderText(line)));
     // The footer button, by the shared core's rule (#991), as on Android.
     const footer = picker!.collectionEpisodesFooter(state.loading, !!state.failure, state.more, state.entries.length > 0);
@@ -657,7 +690,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       group.append(header);
       if (!provider.streams.length) group.append(node('p', sayPicker({ kind: 'noConfiguredStreams' }), 'muted'));
       for (const stream of provider.streams) {
-        const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', streamTitle(picker!, stream, provider.service)));
+        const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', pickerStreamTitle(provider, stream)));
         // The row's lines are the shared core's (#991), as Android's: a
         // listed collection's chosen episodes or the request to choose one,
         // another collection's request to choose a stream in Providers, a
@@ -665,7 +698,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         // availability.
         const chosen = (['A', 'B'] as const).flatMap(side => {
           const assigned = setup.assignments[side], episode = assigned?.itemId === stream.id && assigned.instanceId === provider.id ? assigned.episode : undefined;
-          return episode ? [{ feed: side, title: episode.title }] : [];
+          return episode ? [{ feed: side, title: providerTexts.displayTitle(configuredText(provider, stream), episode.episode, episode.title) }] : [];
         });
         const shown = picker!.pickerStreamRow(pickerKey(provider.service, stream.resource), !!episodes, chosen,
           live.status(provider.id, stream.id) ?? null, stream.availability.toLowerCase() as StreamAvailability);
@@ -680,7 +713,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         for (const side of ['A', 'B'] as const) {
           const label = node('label'), checkbox = node('input'); checkbox.type = 'checkbox';
           // Named by the title as shown (Android's shownTitle).
-          const shown = streamTitle(picker!, stream, provider.service);
+          const shown = pickerStreamTitle(provider, stream);
           checkbox.setAttribute('aria-label', sayPicker(isDefaultProvider(provider) ? { kind: 'assign', title: shown, feed: side } :
             { kind: 'assignUsing', title: shown, provider: inlineName(provider), feed: side }));
           checkbox.checked = setup.assignments[side]?.itemId === stream.id && setup.assignments[side]?.instanceId === provider.id;
@@ -794,6 +827,49 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     row.append(main); container.replaceChildren(heading, row);
     return false;
   };
+  // A provider's Provider text and Source language sections (Android's
+  // ProviderTextSettings and ProviderSourceLanguageSettings), after its
+  // routes. Desktop only: the web app in a browser has no translator (UX-044).
+  // Text in video comes with its own slice (#950).
+  const renderProviderText = (container: HTMLElement, provider: AppProvider) => {
+    if (!providerTexts.offered || !picker) return;
+    const t = (line: TranslationSettingsLine) => providerTexts.text(line), enabled = !busy();
+    const on = providerTexts.providerText(provider.id), language = providerTexts.sourceLanguage(provider.service, provider.id);
+    const fallback = providerTexts.defaultSourceLanguage(provider.service), label = (tag: string) => t({ kind: 'sourceLanguageChoice', tag, default: tag === fallback });
+    const text = section(t({ kind: 'providerText' }), t({ kind: 'providerTextHelp' }));
+    const row = node('label', undefined, 'settings-row'), toggle = node('input'); focusKey(toggle, 'provider-text:' + provider.id);
+    toggle.type = 'checkbox'; toggle.checked = on; toggle.disabled = !enabled;
+    toggle.onchange = () => providerTexts.setProviderText(provider.id, toggle.checked);
+    row.append(toggle, node('span', t({ kind: 'translateProviderText' }), 'row-copy'));
+    const status = node('p', t({ kind: 'providerTextStatus', on, targetKnown: providerTexts.target !== null,
+      availability: on ? providerTexts.availability : { kind: 'idle' } }), 'muted');
+    status.setAttribute('role', 'status'); text.value.append(row, status);
+    if (providerTexts.saveFailed) text.value.append(node('p', t({ kind: 'saveFailed' }), 'name-invalid'));
+    const source = section(t({ kind: 'sourceLanguage' }), t({ kind: 'sourceLanguageHelp' }));
+    if (!on && !providerTexts.frameText(provider.id)) {
+      const off = node('span', t({ kind: 'translationOff' }), 'section-status'); off.setAttribute('role', 'status');
+      source.heading.insertBefore(off, source.heading.lastElementChild);
+    }
+    // Android's outlined button with the current choice, opening the choices
+    // with a radio mark on the chosen one.
+    const anchor = node('div', undefined, 'menu-anchor source-language'), menu = node('div', undefined, 'app-menu'); menu.hidden = true; menu.setAttribute('role', 'menu');
+    const trigger = button('', () => {
+      const show = menu.hidden; closeMenus(); menu.hidden = !show; trigger.setAttribute('aria-expanded', String(show));
+    }, t({ kind: 'sourceLanguageButton', tag: language, default: language === fallback }), 'source-language-button');
+    focusKey(trigger, 'source-language:' + provider.id);
+    trigger.append(node('span', label(language)), node('span', '▾')); trigger.setAttribute('aria-expanded', 'false'); trigger.disabled = !enabled;
+    for (const tag of providerTexts.choices()) {
+      const item = button('', () => { closeMenus(); providerTexts.setSourceLanguage(provider.id, tag); }, label(tag));
+      const mark = node('input'); mark.type = 'radio'; mark.checked = tag === language; mark.tabIndex = -1; mark.setAttribute('aria-hidden', 'true');
+      item.setAttribute('role', 'menuitemradio'); item.setAttribute('aria-checked', String(tag === language)); item.append(mark, node('span', label(tag)));
+      menu.append(item);
+    }
+    anchor.append(trigger, menu); source.value.append(anchor);
+    container.append(text.value, source.value);
+    // While the switch is on with a fixed language, its model is fetched.
+    const prepared = `${on}|${language}|${providerTexts.target}`;
+    if (preparedText.get(provider.id) !== prepared) { preparedText.set(provider.id, prepared); if (on) providerTexts.prepare(language); }
+  };
   // Android's provider details (ManageStreamsActivity with its header):
   // Connection, the account, then Configured streams and Find streams.
   const renderProvider = (container: HTMLElement, provider: AppProvider) => {
@@ -834,6 +910,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const addTrigger = addRoute.querySelector('button')!; addTrigger.textContent = say({ kind: 'addRoute' }); addTrigger.classList.remove('icon-button'); addTrigger.classList.add('add-route');
     addRoute.querySelector('.app-menu')!.lastElementChild!.classList.add('menu-divided'); connection.value.append(addRoute);
     container.append(connection.value);
+    renderProviderText(container, provider);
     // Without a route there is no account owner, stream list or discovery
     // (Android's "Choose a route to use this provider.").
     if (!provider.routes.length) {
@@ -916,7 +993,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (!provider.streams.length) streamList.append(node('p', say({ kind: 'noConfiguredStreams' })));
     for (const stream of provider.streams) {
       const row = node('div', undefined, 'settings-row configured-row'); row.dataset.id = stream.id;
-      const shown = streamTitle(picker!, stream, provider.service), children = discovery.childrenOf(provider, stream.resource);
+      const shown = providerTexts.displayTitle(textSource(provider), stream.resource, streamTitle(picker!, stream, provider.service)),
+        children = discovery.childrenOf(provider, stream.resource);
       // A browsable item's title and details are one target, its subtitle naming the action.
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
       // A saved real replay length shows in place of the listed one (#713).
@@ -1073,6 +1151,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Find streams keeps keyboard focus on the same control as its rows change (#1179).
     const discoveryFocus = active instanceof HTMLElement && active.closest('#app-settings') && active.dataset.focus?.startsWith('discovery-') ?
       active.dataset.focus : undefined;
+    // The translation settings keep focus on the same control as their status changes.
+    const textFocus = active instanceof HTMLElement && active.closest('#app-settings') &&
+      (active.dataset.focus?.startsWith('provider-text:') || active.dataset.focus?.startsWith('source-language:')) ? active.dataset.focus : undefined;
     const settings = element('app-settings'); settings.replaceChildren();
     if (screen === 'providers') renderProviders(settings);
     if (screen === 'routes') {
@@ -1090,6 +1171,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (accountFocus) [...settings.querySelectorAll<HTMLButtonElement>('.account-actions button')]
       .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
     if (discoveryFocus) discovery.restoreFocus(settings, discoveryFocus);
+    if (textFocus) settings.querySelector<HTMLElement>(`[data-focus="${CSS.escape(textFocus)}"]`)?.focus({ preventScroll: true });
     // As Android's picker: the message below the actions, the recovery line,
     // then the selection's failure below the list. The messages, the
     // recovery line, Watch and the status lines are the shared core's
@@ -1206,6 +1288,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         if (starting !== controller) return;
         playMessage = renderText(picker!.routeStartupStatusText(step.status)); if (step.final && step.status.kind !== 'using' && step.status.kind !== 'usingSignIn') final = playMessage; render();
       },
+      notice: line => { if (starting === controller) { playMessage = line; render(); } },
       entered: () => {
         if (starting === controller) starting = undefined;
         if (stopDialog && dialog.open) dialog.close();
@@ -1215,6 +1298,18 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       },
       exited: () => { if (viewing) { viewing = false; stopping = true; render(); } },
       liveChecked: (instanceId, resource, value) => { if (picker) live.viewer(picker, instanceId, resource, value); },
+      // As Android's viewer labels: provider text unless Tachiai made the
+      // title, with the stream's names choosing the glossary (#1771).
+      title: (base, shown) => {
+        const provider = config?.providers.find(item => item.id === base.instanceId), title = streamTitle(picker!, shown, shown.service);
+        return provider ? providerTexts.displayTitle(forStream(textSource(provider), base.title, base.resource.identity), shown.resource, title) : title;
+      },
+      // As Android's waiting pane (#1906): the airing title with the same
+      // stream names as the label.
+      providerText: (base, shown, text) => {
+        const provider = config?.providers.find(item => item.id === base.instanceId);
+        return provider ? providerTexts.display(text, forStream(textSource(provider), base.title, base.resource.identity, shown.resource.identity)) : text;
+      },
     };
     // A start that was stopped or abandoned keeps the line its stop set.
     const ended = (message?: string) => {

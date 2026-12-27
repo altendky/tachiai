@@ -7,6 +7,7 @@ use tachiai_model::provider::*;
 use tachiai_model::quality::*;
 use tachiai_model::selection::*;
 use tachiai_model::setup::*;
+use tachiai_model::sign_in_settings::*;
 use tachiai_model::stream::*;
 use tachiai_model::text_settings::*;
 
@@ -41,7 +42,8 @@ crate::functions! {
     stream_list_reorder(plain list, plain order) -> plain or error;
     stream_list_reorder_shown(plain list, plain order) -> plain or error;
     stream_list_move(plain list, plain id, plain delta) -> plain or error;
-    stream_list_refresh(plain list, plain entry) -> plain or error;
+    stream_list_refresh(plain list, plain entry, plain unread) -> plain or error;
+    stream_merge_read(plain stored, plain read, plain unread) -> plain;
     stream_list_set_quality(plain list, plain id, plain quality) -> plain or error;
     stream_list_record_replay_lengths(plain list, plain lengths) -> plain;
     stream_lists_id_problem(plain lists) -> plain;
@@ -63,6 +65,10 @@ crate::functions! {
     text_settings_set_frame_text(plain settings, plain instance, plain on, plain existing) -> plain or error;
     text_settings_set_provider_text(plain settings, plain instance, plain on, plain existing) -> plain or error;
     text_settings_without_instance(plain settings, plain instance) -> plain;
+    sign_in_settings_new() -> plain;
+    sign_in_settings_from_json(bytes json) -> plain or error;
+    sign_in_settings_to_json(plain settings) -> bytes or error;
+    sign_in_settings_set_translate(plain settings, plain on) -> plain;
     source_language_from_tag(plain tag) -> plain;
     source_language_tag(plain language) -> plain;
     source_language_default(plain service) -> plain;

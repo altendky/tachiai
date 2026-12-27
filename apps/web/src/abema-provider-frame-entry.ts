@@ -1,9 +1,9 @@
-import { AbemaProtectedPlayback } from './abema-protected-playback';
+import { AbemaProtectedPlayback, type AbemaLiveCore, type ProviderViewer } from './abema-protected-playback';
 import { abemaCdnHost, protectedAppBinding } from './abema-protected-binding';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { ProviderDefaultQuality } from './provider-quality';
 import type { AbemaProviderFrameBridge } from './abema-provider-frame';
-import type { Observation, PlayerSession } from './player';
+import type { CommandResult, Observation } from './player';
 import { abemaAppScope, abemaAppTimer } from './abema-app-scope';
 import { loadAbemaAppOpaqueRuntime } from './abema-app-opaque';
 import { ABEMA_APP_STATIC_PINS as pins } from './abema-bundles';
@@ -12,6 +12,7 @@ import { mediaRequestTiming } from './media-request-timer';
 import { DASH_ADMISSION_NAMES, dashAdmission } from './abema-dash-policy';
 import { mediaRetry } from './media-retry';
 import { playerBufferPolicy } from './player-buffer';
+import { commandSeekCore, type SeekCore } from './player-commands';
 
 for (const name of ['log', 'debug', 'info', 'warn', 'error', 'assert'] as const) console[name] = () => {};
 const nativeFetch = fetch.bind(window), base = import.meta.env.BASE_URL;
@@ -35,7 +36,9 @@ if (app && validLocation) {
   policy.content = "connect-src 'self' " + mediaOrigin + ' https://license.p-c3-e.abema-tv.com'; document.head.append(policy);
 }
 type Runtime = Window & { __episodeTakeFetch?: () => typeof fetch; __episodeOpaqueTransform?: (value: unknown, user: string) => ArrayBuffer };
-let used = false, retired = false, failed = false, session: PlayerSession | undefined, owner: AbemaProtectedPlayback | undefined;
+let used = false, retired = false, failed = false, session: ProviderViewer | undefined, owner: AbemaProtectedPlayback | undefined;
+// The shared core's command seek rule, as the app wrote it out (#1855).
+let seekRule: SeekCore | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined, closure: Promise<'confirmed' | 'unconfirmed'> | undefined;
 let changed = () => {};
 // The source is the app's, known only once initialize names it. Before then
@@ -98,8 +101,8 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     used = true;
     try {
       const input: unknown = parse(wire);
-      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'buffer', 'scope'] :
-          ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'buffer']) ||
+      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'buffer', 'seek', 'scope'] :
+          ['source', 'packet', 'remainingMs', 'requestMs', 'media', 'admission', 'retry', 'buffer', 'seek']) ||
         !exact(input.media, ['headersMs', 'stallMs', 'responseBytes', 'manifestBytes']) &&
         !exact(input.media, ['headersMs', 'stallMs', 'responseBytes', 'manifestBytes', 'callMs', 'setupMs']) ||
         !exact(input.admission, [...DASH_ADMISSION_NAMES]) ||
@@ -117,6 +120,8 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       const retry = mediaRetry(input.retry);
       // The shared core's buffer policy, as the app read it (#1497).
       const buffer = playerBufferPolicy(input.buffer);
+      // The shared core's command seek rule, as the app wrote it out (#1855).
+      const rule = commandSeekCore(input.seek);
       // The app sends the time left; this document's own clock sets the deadline.
       input.packet.deadlineMs = performance.now() + (input.remainingMs as number);
       const scope = app ? abemaAppScope(input.scope) : undefined;
@@ -136,6 +141,16 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       const arm = () => { timer = abemaAppTimer(Math.min(binding.deadlineMs - performance.now(), binding.expiresAtMs - Date.now()), () => {
         if (current()) arm();
       }); }; arm();
+      // A live channel's or slot's rewind buffer runs on the shared core
+      // (#974), loaded from this document's own origin before any provider
+      // code runs.
+      let live: AbemaLiveCore | undefined;
+      if (scope?.mode === 'live') {
+        const core = await import(/* @vite-ignore */ `${base}core/tachiai_core_web.js`) as AbemaLiveCore & { default(): Promise<unknown> };
+        await core.default();
+        if (!current()) return 'cancelled';
+        live = core;
+      }
       let options: { fetch: typeof fetch; transform: (value: unknown, user: string) => ArrayBuffer };
       if (owned) {
         const directory = new URL(binding.uri); directory.search = ''; directory.pathname = directory.pathname.slice(0, directory.pathname.lastIndexOf('/') + 1);
@@ -154,7 +169,18 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
           } };
       } else options = app ? await loadAbemaAppOpaqueRuntime(current, lifetime.signal) : await runtime(current);
       if (!current()) return 'cancelled';
-      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, admission, retry, buffer, ...(scope ? { scope } : {}) });
+      // A live source's refused first manifest: whether it shows the channel
+      // not airing is the shared core's rule (#1553), run here on the core this
+      // frame loads for its live scope. Only the answer goes to the app; the
+      // manifest stays in this frame and is never kept.
+      const notAiring = live && ((text: string) => {
+        let answer = false;
+        try { answer = live.abemaChannelNotAiring(text) === true; } catch {}
+        if (!retired) service?.emit('notAiring', answer);
+      });
+      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, requestMs, media, admission, retry, buffer,
+        ...(scope ? { scope } : {}), ...(live ? { live } : {}), ...(notAiring ? { refusedLiveStart: notAiring } : {}) });
+      seekRule = rule;
       session = owner.providerViewer(scope ? { id: scope.sourceId, kind: 'provider' } : { id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
       const result = await session.load();
       if (!current()) return 'cancelled'; notify(); return result;
@@ -170,11 +196,26 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
       sessionClosed: value?.cdm.sessionClosed ?? false, mediaKeysDetached: owner?.providerMediaKeysDetached() ?? false,
       violation: value?.cdm.violation ?? false, license: owner?.licenseOutcome() ?? { failure: 'NONE', http: 0 },
       media: owner?.mediaOutcome() ?? { failure: 'NONE', http: 0 }, mediaApproval: owner?.mediaApprovalNeeded() ?? false,
-      decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0 });
+      decodedFrames: Math.min(1000000, value?.frames ?? 0), mediaAdvanceMs: value?.advancedMs ?? 0,
+      // #722: the player's error as plain numbers, never its message or data.
+      playerError: owner?.playerFailure() ?? null });
   },
   play: () => !retired && session ? session.play() : Promise.resolve('unavailable'),
   pause: () => { if (!retired) session?.pause(); },
   seekLiveDefault: () => !retired && session ? session.seekLiveDefault() : Promise.resolve('unavailable'),
+  // The app's planned seek (#1855): its result, and whether the element was
+  // asked to seek, which the app counts before the result.
+  seekTo: async wire => {
+    let dispatched = false;
+    if (retired || !session || !seekRule) return { result: 'unavailable', dispatched };
+    let result: CommandResult;
+    try {
+      const input: unknown = parse(wire);
+      if (!exact(input, ['seconds', 'toleranceMs']) || typeof input.seconds !== 'number' || !Number.isSafeInteger(input.toleranceMs)) return { result: 'invalid', dispatched };
+      result = await session.seekTo(input.seconds, input.toleranceMs as number, seekRule, () => { dispatched = true; });
+    } catch { result = 'invalid'; }
+    return { result, dispatched };
+  },
   setGain: (volume, muted) => { if (!retired) session?.setGain(volume, muted); },
   setQualityPreferences: wire => {
     if (retired || !session) return 'unavailable';
@@ -189,6 +230,9 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
   })(),
 });
 Object.defineProperty(window, 'abemaProviderFrame', { value: api });
+// Counts and sizes of a live feed's rewind buffer (#974), for tests in this
+// document only; never sent to the app.
+Object.defineProperty(window, 'abemaLiveRewind', { value: () => owner?.liveRewind() });
 let service: ProviderFrameService | undefined, snapshots: ReturnType<typeof setInterval> | undefined, acknowledged = 0;
 // Snapshots begin once initialize has named the source; every one is the app's.
 const publish = (changed: boolean) => {
@@ -204,6 +248,9 @@ serveProviderFrame('abema', {
   play: () => api.play(),
   pause: command(() => api.pause()),
   seekLiveDefault: () => api.seekLiveDefault(),
+  // The frame's observation now, for the app's seek plan (#1855).
+  observe: () => api.observe(),
+  seekTo: wire => typeof wire === 'string' ? api.seekTo(wire) : { result: 'invalid', dispatched: false },
   setGain: command(value => {
     if (exact(value, ['volume', 'muted']) && typeof value.volume === 'number' && typeof value.muted === 'boolean') api.setGain(value.volume, value.muted);
   }),

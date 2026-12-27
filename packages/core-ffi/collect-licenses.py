@@ -98,6 +98,18 @@ def main() -> None:
         "--translator", action="store_true",
         help="The library links the shared translator: also retain its C++ components' texts",
     )
+    parser.add_argument(
+        "--script-page", action="store_true",
+        help="The library links the page without a browser (#1980): also retain QuickJS-ng's text",
+    )
+    parser.add_argument(
+        "--ocr", action="store_true",
+        help="The library links the shared text recognizer: also retain ONNX Runtime's and the models' texts",
+    )
+    parser.add_argument(
+        "--ocr-shared", metavar="TARGET",
+        help="The desktop text engine for TARGET ships ONNX Runtime's pinned shared library: retain the same texts",
+    )
     arguments = parser.parse_args()
     policy = json.loads((root / "scripts/license-policy.json").read_text())
     allowed = set(policy["anywhere"])
@@ -108,6 +120,9 @@ def main() -> None:
             [
                 "cargo", "metadata", "--locked", "--format-version", "1",
                 *(argument for platform in platforms for argument in ("--filter-platform", platform)),
+                # The text recognizer's Rust dependencies (ort) are optional.
+                *(["--features", "tachiai-core-ffi/ocr"] if arguments.ocr else []),
+                *(["--features", "tachiai-core-ffi/script-page"] if arguments.script_page else []),
             ],
             cwd=root,
             text=True,
@@ -173,6 +188,13 @@ def main() -> None:
         # the release's tag (github.com/greyblake/whatlang-rs, v0.18.0).
         if not texts and (package["name"], package["version"]) == ("whatlang", "0.18.0"):
             texts.add(root / "packages/core-ffi/licenses/WHATLANG-0.18.0-MIT.txt")
+        # rquickjs's crates other than rquickjs itself leave out the LICENSE
+        # their repository has (github.com/DelSkayn/rquickjs, v0.15.0); the
+        # QuickJS-ng sources rquickjs-sys compiles in carry their own.
+        if (package["name"], package["version"]) in {("rquickjs-core", "0.15.0"), ("rquickjs-sys", "0.15.0")}:
+            texts.add(root / "packages/core-ffi/licenses/RQUICKJS-0.15.0-MIT.txt")
+            if package["name"] == "rquickjs-sys":
+                texts.add(source / "quickjs/LICENSE")
         if not texts:
             raise RuntimeError(f"No retained license text for {package['name']} {package['version']}")
         target = output / f"{package['name']}-{package['version']}"
@@ -214,6 +236,11 @@ def main() -> None:
         shutil.rmtree(translator_output)
     if arguments.translator:
         collect_translator(root, translator_output, allowed | set(policy["pending-review"]), policy["pending-review"])
+    ocr_output = output.parent / "onnxruntime"
+    if ocr_output.exists():
+        shutil.rmtree(ocr_output)
+    if arguments.ocr or arguments.ocr_shared:
+        collect_ocr(root, ocr_output, allowed | set(policy["pending-review"]), policy["pending-review"], arguments.ocr_shared)
 
 
 def collect_translator(root: Path, output: Path, allowed: set[str], pending: dict[str, str]) -> None:
@@ -252,6 +279,52 @@ def collect_translator(root: Path, output: Path, allowed: set[str], pending: dic
         ])
     (output / "THIRD-PARTY-NOTICES.txt").write_text("\n".join(notices))
     print(f"Retained license/notice texts for {len(listing['notices'])} translator components")
+
+
+def collect_ocr(root: Path, output: Path, allowed: set[str], pending: dict[str, str], shared: str | None = None) -> None:
+    """The prebuilt ONNX Runtime packages/ocr links and the models it reads (#1751),
+    as packages/ocr/onnxruntime-notices.json lists them, with the texts
+    scripts/fetch-onnxruntime.py fetched. With `shared`, a desktop target whose
+    text engine ships Microsoft's shared library instead (#950)."""
+    listing = json.loads((root / "packages/ocr/onnxruntime-notices.json").read_text())
+    pins = json.loads((root / "packages/ocr/onnxruntime-binaries.json").read_text())
+    source = root / "build/onnxruntime/texts"
+    output.mkdir(parents=True)
+    notices = [
+        "Tachiai shared text recognizer (ONNX Runtime and PaddleOCR models) notices", "",
+        *([
+            f"ONNX Runtime {pins['version']}, linked statically from these prebuilt archives, each checked by its SHA-256:",
+            *(f"  {library['url']} ({library['target']})" for library in pins["libraries"]),
+        ] if shared is None else [
+            f"ONNX Runtime {pins['version']}, Microsoft's unmodified shared library, shipped beside the text engine",
+            "and loaded at run time, from this release archive, checked by its SHA-256:",
+            *(f"  {library['url']} ({library['member']})" for library in pins["shared"] if library["target"] == shared),
+        ]), "",
+        "The PaddleOCR models are downloaded at run time and are not part of the application.",
+        "The license texts below apply to those components, not to Tachiai's own code.", "",
+    ]
+    copied: set[str] = set()
+    for notice in listing["notices"]:
+        if not license_allowed(notice["license"], allowed):
+            raise RuntimeError(f"{notice['name']} is licensed {notice['license']!r}, which scripts/license-policy.json does not allow")
+        if notice["license"] in pending:
+            print(f"Pending license review: {notice['license']}: {pending[notice['license']]}")
+        for text in notice["texts"]:
+            path = (source / text).resolve()
+            if not path.is_relative_to(source.resolve()) or not path.is_file():
+                raise RuntimeError(f"Missing license text {text}; run scripts/fetch-onnxruntime.py")
+            if text not in copied:
+                (output / text).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, output / text)
+                copied.add(text)
+        notices.extend([
+            notice["name"],
+            f"Declared license: {notice['license']}",
+            *([f"Source: {notice['source']}"] if "source" in notice else []),
+            "License and notice texts: " + ", ".join(notice["texts"]), "",
+        ])
+    (output / "THIRD-PARTY-NOTICES.txt").write_text("\n".join(notices))
+    print(f"Retained license/notice texts for {len(listing['notices'])} text recognizer components")
 
 
 if __name__ == "__main__":

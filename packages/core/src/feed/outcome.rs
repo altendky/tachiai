@@ -9,7 +9,10 @@
 
 use crate::export;
 
-use super::{FeedFailure, FeedFailureReason, PlayerFailureCategory, feed_failure_http_status};
+use super::{
+    FeedFailure, FeedFailureReason, PlayerFailureCategory, PlayerFailureEvidence,
+    feed_failure_http_status,
+};
 
 /// A media event a host observed while a provider's media prepared or
 /// played.
@@ -442,6 +445,32 @@ pub fn shaka_player_failure(
         event: ProviderMediaEvent::PlayerFailed,
         category,
     }
+}
+
+/// Shaka's category for its network errors: loading the media failed.
+const SHAKA_NETWORK: i32 = 1;
+
+/// A Shaka player failure as the player's own failure record for automatic
+/// recovery (#722), as Android reads Media3's: the category the failure's
+/// error names (as [`shaka_player_failure`] gives it, never behind the live
+/// window, which is the playhead's and not the error's), and whether loading
+/// the media failed (Shaka's network category), as Media3's source errors.
+/// Shaka has no stale-manifest failure of Media3's kind, so `manifest_stale`
+/// is never set. `None` for a license failure or a failure with no category.
+#[export]
+pub fn shaka_player_failure_evidence(
+    sdk_category: Option<i32>,
+    sdk_code: Option<i32>,
+) -> Option<PlayerFailureEvidence> {
+    let failure = shaka_player_failure(sdk_category, sdk_code, false);
+    if failure.event != ProviderMediaEvent::PlayerFailed {
+        return None;
+    }
+    Some(PlayerFailureEvidence {
+        category: failure.category?,
+        source_error: sdk_category == Some(SHAKA_NETWORK),
+        manifest_stale: false,
+    })
 }
 
 #[cfg(test)]

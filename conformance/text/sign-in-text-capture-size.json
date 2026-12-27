@@ -1,0 +1,36 @@
+{
+  "function": "sign_in_text_capture_size",
+  "description": "A sign-in page capture's size in pixels for the page's size in points: two pixels a point, with a long edge of at most 1920 (#1936).",
+  "cases": [
+    {
+      "name": "a phone's page",
+      "input": {
+        "width": 390,
+        "height": 700
+      },
+      "expected": {
+        "width": 780,
+        "height": 1400
+      }
+    },
+    {
+      "name": "a tablet's page in landscape",
+      "input": {
+        "width": 1366,
+        "height": 1024
+      },
+      "expected": {
+        "width": 1920,
+        "height": 1439
+      }
+    },
+    {
+      "name": "an empty page",
+      "input": {
+        "width": 0,
+        "height": 700
+      },
+      "expected": null
+    }
+  ]
+}

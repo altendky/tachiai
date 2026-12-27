@@ -26,6 +26,8 @@ final class FakePlayer: FeedPlayer {
     var acceptsQuality = true
     var closesCleanly = true
     private(set) var closed = false
+    /// Its pictures for Translate text in video; none by default.
+    var frameTextVideo: (any FrameTextVideo)?
 
     init(_ sample: TimingSample? = .replay(), aspect: Double? = nil) {
         reading = FeedReading(sample: sample, aspect: aspect)

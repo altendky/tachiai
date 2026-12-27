@@ -74,7 +74,7 @@ import net.fstab.tachiai.presentation.FloatingFeedSize
 import net.fstab.tachiai.presentation.FrameTextFeed
 import net.fstab.tachiai.presentation.FrameTextOverrides
 import net.fstab.tachiai.presentation.FrameTextRun
-import net.fstab.tachiai.presentation.frameTextEnabled
+import net.fstab.tachiai.presentation.frameTextChoice
 import net.fstab.tachiai.presentation.frameTextMainFeed
 import net.fstab.tachiai.presentation.frameTextRun
 import net.fstab.tachiai.presentation.TwoFeedMix
@@ -1399,22 +1399,22 @@ internal class NativePairViewer(
     // overridden for this stream only. Unreadable frames are reported, not worked around.
     private fun frameTextMain(): NativeMixedSide? = frameTextMainFeed(selectedSides, stage.primarySide)
     private fun frameTextPlayer(side: NativeMixedSide) = if (side == NativeMixedSide.A) a else b
-    private fun frameTextReadable(side: NativeMixedSide, feed: FrameTextFeed) =
-        feed.framesReadable && frameTextPlayer(side).videoSurfaceView is android.view.TextureView
-
     private fun addFrameTextChoice(menu: android.view.Menu) {
         val feeds = frameText ?: return
         val side = frameTextMain() ?: return
         val feed = feeds(side) ?: return
-        val readable = frameTextReadable(side, feed)
-        menu.add(frameTextNoticeText(if (readable) FrameTextNotice.CHOICE else FrameTextNotice.CHOICE_UNAVAILABLE).render()).apply {
+        // The core decides the item's label and state (#1607).
+        val choice = frameTextChoice(feed, frameTextOverrides[side],
+            frameTextPlayer(side).videoSurfaceView is android.view.TextureView)
+        if (!choice.visible) return
+        menu.add(choice.label.render()).apply {
             isCheckable = true
-            isChecked = readable && frameTextEnabled(feed, frameTextOverrides[side])
-            isEnabled = readable
+            isChecked = choice.checked
+            isEnabled = choice.enabled
             setOnMenuItemClickListener {
-                val on = frameTextOverrides.toggle(side, feed)
+                val turned = frameTextOverrides.turn(side, feed)
                 refresh()
-                showNotice(frameTextNoticeText(if (on) FrameTextNotice.TURNED_ON else FrameTextNotice.TURNED_OFF).render())
+                showNotice(frameTextNoticeText(turned.notice).render())
                 true
             }
         }
@@ -1432,8 +1432,9 @@ internal class NativePairViewer(
                 .attach(side, frameTextPlayer(side), stage.textLayer(side), feed.source, feed.streamNames)
         } else frameTextRunner?.detach()
         frameTextRunning(side.takeIf { run == FrameTextRun.RUNNING })
+        // Held, so a feed's own notice that follows doesn't cover it.
         if (run == FrameTextRun.UNAVAILABLE && side != null && frameTextUnavailableShown.add(side))
-            showNotice(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())
+            announce(frameTextNoticeText(FrameTextNotice.UNAVAILABLE).render())
     }
 
     private fun closeFrameText() {

@@ -1,0 +1,238 @@
+{
+  "function": "abema_device_sign_in_progress_text",
+  "description": "A TV sign-in's progress line below its QR code (#1989; Android's ABEMA account screen on a TV). A failure says how it ended; nothing was saved.",
+  "cases": [
+    {
+      "name": "requesting",
+      "input": {
+        "progress": {
+          "kind": "requesting"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Requesting an ABEMA sign-in code…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "waiting",
+      "input": {
+        "progress": {
+          "kind": "waiting"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Waiting for approval in the ABEMA app."
+          }
+        ]
+      }
+    },
+    {
+      "name": "paused",
+      "input": {
+        "progress": {
+          "kind": "paused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in paused."
+          }
+        ]
+      }
+    },
+    {
+      "name": "validating",
+      "input": {
+        "progress": {
+          "kind": "validating"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Checking the ABEMA account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "succeeded",
+      "input": {
+        "progress": {
+          "kind": "succeeded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account connected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "progress": {
+          "kind": "cancelled"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in cancelled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the code expired",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "timeLimitReached"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The code expired before approval. Sign in again for a new code."
+          }
+        ]
+      }
+    },
+    {
+      "name": "expired",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "expired"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The code expired before approval. Sign in again for a new code."
+          }
+        ]
+      }
+    },
+    {
+      "name": "refused",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "refused"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA did not approve a usable sign-in. No account was saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "not verified",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "notVerified"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The ABEMA account could not be verified. No account was saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "temporary"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA could not be reached. No account was saved; try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed as cancelled",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "cancelled"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in cancelled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "cleanup failed",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "cleanupFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connection cleanup could not be confirmed. Restart Tachiai before signing in again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "storage failed",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "storageFailed"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The ABEMA account could not be saved."
+          }
+        ]
+      }
+    }
+  ]
+}

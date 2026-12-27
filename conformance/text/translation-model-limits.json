@@ -14,7 +14,8 @@
         "recordsCheckIntervalMs": 604800000,
         "retryAfterMs": 300000,
         "directory": "translation-models",
-        "recordsPath": "translation-models/records.json"
+        "recordsPath": "translation-models/records.json",
+        "userAgent": "translation-models/1 (on-device translation models)"
       }
     }
   ]

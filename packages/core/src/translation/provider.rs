@@ -449,12 +449,12 @@ pub fn translation_settings_text(line: TranslationSettingsLine) -> Text {
             moving text such as tickers is skipped, and each translation stays until its text changes or \
             disappears.\n\nThis is the default for this provider. While watching, More → Translate text in \
             video turns it on or off for that stream only; the next stream starts from this default.\n\n\
-            Recognition and translation run on this device with Google ML Kit. Video frames and recognized text \
-            are kept in memory only: they are not saved or sent off this device, but the translator may write \
-            recognized text and its translation to this device's system log. It uses the Source language above \
-            and the same translation models as Translate provider text, downloaded from Google once for each \
-            source language, about 30 MB each. ML Kit also reports diagnostics, such as timing, image size and \
-            the language pair, but not the images or text."
+            Recognition and translation run on this device. Video frames and recognized text are kept in memory \
+            only: they are not saved or sent off this device, but the translator may write recognized text and \
+            its translation to this device's system log. It uses the Source language above and the same \
+            translation models as Translate provider text, downloaded once for each source language, tens of MB \
+            each; the text recognizer may download its own models once too. The recognizer and translator may \
+            report diagnostics, such as timing, image size and the language pair, but never the images or text."
             .to_owned(),
         L::TranslateTextInVideo => "Translate text in video".to_owned(),
         L::TextInVideoStatus { on, target_known, availability } => {

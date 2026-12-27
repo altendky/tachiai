@@ -239,14 +239,18 @@ final class AVFeedPlayerTests: XCTestCase {
         log("live ready")
 
         // Its duration is indefinite. Its window starts at the playlist's
-        // oldest segment and ends at the live point, where it starts.
+        // oldest segment and ends at the live point. It starts at the live
+        // point of the playlist it read first, and stays there, paused, while
+        // the window moves on until it is ready (#1962).
         var now = try XCTUnwrap(sample)
+        let (oldest, listed) = (server.oldest, try XCTUnwrap(server.firstListed))
         XCTAssertTrue(now.live && now.dynamic && now.canSeekDefault)
         XCTAssertEqual(
             Double(now.durationMs ?? 0), Double(LiveServer.window * 1_000) - Double(twitchLiveTargetOffsetMs()), accuracy: 100)
         XCTAssertEqual(now.defaultPositionMs, now.durationMs)
-        XCTAssertEqual(Double(now.positionMs ?? 0), Double(now.durationMs ?? 0), accuracy: 100)
-        XCTAssertEqual(Double(now.windowStartMs ?? 0) / 1_000, server.oldest.timeIntervalSince1970, accuracy: 2.5)
+        let movedMs = Double(now.windowStartMs ?? 0) - listed.timeIntervalSince1970 * 1_000
+        XCTAssertEqual(Double(now.positionMs ?? 0), Double(now.durationMs ?? 0) - movedMs, accuracy: 100)
+        XCTAssertEqual(Double(now.windowStartMs ?? 0) / 1_000, oldest.timeIntervalSince1970, accuracy: 2.5)
 
         XCTAssertNotNil(player.seek(toMs: 4_000).movesToMs)
         try await wait("a seek back") { sample?.ready == true }

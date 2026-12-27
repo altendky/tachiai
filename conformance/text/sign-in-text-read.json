@@ -1,0 +1,470 @@
+{
+  "function": "sign_in_text_read",
+  "description": "Reading a sign-in page capture: a changed page is recognized, text with letters of a readable size is held at once with ids that follow their text, and a page that neither moved nor changed is not read again (#1936).",
+  "cases": [
+    {
+      "name": "a changed page asks to be recognized",
+      "input": {
+        "state": {
+          "signature": null,
+          "held": [],
+          "nextId": 1
+        },
+        "input": {
+          "signature": [
+            1,
+            2
+          ],
+          "recognized": null,
+          "moved": false
+        }
+      },
+      "expected": {
+        "kind": "recognize"
+      }
+    },
+    {
+      "name": "text with letters of a readable size",
+      "input": {
+        "state": {
+          "signature": null,
+          "held": [],
+          "nextId": 1
+        },
+        "input": {
+          "signature": [
+            1,
+            2
+          ],
+          "recognized": [
+            {
+              "text": "メールアドレス",
+              "bounds": {
+                "left": 10,
+                "top": 10,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "lines": [],
+              "reading": null
+            },
+            {
+              "text": "●●●●●●",
+              "bounds": {
+                "left": 10,
+                "top": 60,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "lines": [],
+              "reading": null
+            },
+            {
+              "text": "小さい",
+              "bounds": {
+                "left": 10,
+                "top": 100,
+                "width": 60,
+                "height": 8
+              },
+              "lineHeight": 8,
+              "lines": [],
+              "reading": null
+            },
+            {
+              "text": "  ログイン  ",
+              "bounds": {
+                "left": 10,
+                "top": 140,
+                "width": 100,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "lines": [],
+              "reading": null
+            }
+          ],
+          "moved": false
+        }
+      },
+      "expected": {
+        "kind": "read",
+        "state": {
+          "signature": [
+            1,
+            2
+          ],
+          "held": [
+            {
+              "id": 1,
+              "text": "メールアドレス",
+              "bounds": {
+                "left": 10,
+                "top": 10,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            },
+            {
+              "id": 2,
+              "text": "ログイン",
+              "bounds": {
+                "left": 10,
+                "top": 140,
+                "width": 100,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "nextId": 3
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "メールアドレス",
+            "bounds": {
+              "left": 10,
+              "top": 10,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 2,
+            "text": "ログイン",
+            "bounds": {
+              "left": 10,
+              "top": 140,
+              "width": 100,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "unchanged": false,
+        "blocks": 4
+      }
+    },
+    {
+      "name": "an unchanged page",
+      "input": {
+        "state": {
+          "signature": [
+            1,
+            2
+          ],
+          "held": [
+            {
+              "id": 1,
+              "text": "メールアドレス",
+              "bounds": {
+                "left": 10,
+                "top": 10,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            },
+            {
+              "id": 2,
+              "text": "ログイン",
+              "bounds": {
+                "left": 10,
+                "top": 140,
+                "width": 100,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "nextId": 3
+        },
+        "input": {
+          "signature": [
+            2,
+            3
+          ],
+          "recognized": null,
+          "moved": false
+        }
+      },
+      "expected": {
+        "kind": "read",
+        "state": {
+          "signature": [
+            2,
+            3
+          ],
+          "held": [
+            {
+              "id": 1,
+              "text": "メールアドレス",
+              "bounds": {
+                "left": 10,
+                "top": 10,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            },
+            {
+              "id": 2,
+              "text": "ログイン",
+              "bounds": {
+                "left": 10,
+                "top": 140,
+                "width": 100,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "nextId": 3
+        },
+        "held": [
+          {
+            "id": 1,
+            "text": "メールアドレス",
+            "bounds": {
+              "left": 10,
+              "top": 10,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 2,
+            "text": "ログイン",
+            "bounds": {
+              "left": 10,
+              "top": 140,
+              "width": 100,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "unchanged": true,
+        "blocks": 2
+      }
+    },
+    {
+      "name": "a moved page is read again though it looks the same",
+      "input": {
+        "state": {
+          "signature": [
+            1,
+            2
+          ],
+          "held": [
+            {
+              "id": 1,
+              "text": "メールアドレス",
+              "bounds": {
+                "left": 10,
+                "top": 10,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            },
+            {
+              "id": 2,
+              "text": "ログイン",
+              "bounds": {
+                "left": 10,
+                "top": 140,
+                "width": 100,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "nextId": 3
+        },
+        "input": {
+          "signature": [
+            2,
+            3
+          ],
+          "recognized": null,
+          "moved": true
+        }
+      },
+      "expected": {
+        "kind": "recognize"
+      }
+    },
+    {
+      "name": "ids follow their text",
+      "input": {
+        "state": {
+          "signature": [
+            1,
+            2
+          ],
+          "held": [
+            {
+              "id": 1,
+              "text": "メールアドレス",
+              "bounds": {
+                "left": 10,
+                "top": 10,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            },
+            {
+              "id": 2,
+              "text": "ログイン",
+              "bounds": {
+                "left": 10,
+                "top": 140,
+                "width": 100,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "nextId": 3
+        },
+        "input": {
+          "signature": [
+            100,
+            2
+          ],
+          "recognized": [
+            {
+              "text": "パスワード",
+              "bounds": {
+                "left": 10,
+                "top": 60,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "lines": [],
+              "reading": null
+            },
+            {
+              "text": "ログイン",
+              "bounds": {
+                "left": 12,
+                "top": 141,
+                "width": 100,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "lines": [],
+              "reading": null
+            }
+          ],
+          "moved": false
+        }
+      },
+      "expected": {
+        "kind": "read",
+        "state": {
+          "signature": [
+            100,
+            2
+          ],
+          "held": [
+            {
+              "id": 3,
+              "text": "パスワード",
+              "bounds": {
+                "left": 10,
+                "top": 60,
+                "width": 200,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            },
+            {
+              "id": 2,
+              "text": "ログイン",
+              "bounds": {
+                "left": 12,
+                "top": 141,
+                "width": 100,
+                "height": 30
+              },
+              "lineHeight": 30,
+              "literal": null,
+              "misses": 0
+            }
+          ],
+          "nextId": 4
+        },
+        "held": [
+          {
+            "id": 3,
+            "text": "パスワード",
+            "bounds": {
+              "left": 10,
+              "top": 60,
+              "width": 200,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          },
+          {
+            "id": 2,
+            "text": "ログイン",
+            "bounds": {
+              "left": 12,
+              "top": 141,
+              "width": 100,
+              "height": 30
+            },
+            "lineHeight": 30,
+            "literal": null,
+            "misses": 0
+          }
+        ],
+        "unchanged": false,
+        "blocks": 2
+      }
+    }
+  ]
+}

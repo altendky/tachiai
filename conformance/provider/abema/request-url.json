@@ -671,7 +671,7 @@
           "timeZone": "Asia/Tokyo"
         }
       },
-      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1210.0"
     },
     {
       "name": "the media token with a zone of letters, digits, _ and -",
@@ -682,7 +682,7 @@
           "timeZone": "America/Port-au-Prince_9"
         }
       },
-      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=America%2FPort-au-Prince_9&appVersion=v26.1126.0"
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=America%2FPort-au-Prince_9&appVersion=v26.1210.0"
     },
     {
       "name": "a language of 35 characters",
@@ -693,7 +693,7 @@
           "timeZone": "UTC"
         }
       },
-      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&osTimezone=UTC&appVersion=v26.1126.0"
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&osTimezone=UTC&appVersion=v26.1210.0"
     },
     {
       "name": "a language of 36 characters",
@@ -737,7 +737,7 @@
           "timeZone": "Etc/GMT+9"
         }
       },
-      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=Etc%2FGMT%2B9&appVersion=v26.1126.0"
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=Etc%2FGMT%2B9&appVersion=v26.1210.0"
     },
     {
       "name": "a zone with a space, which encodes as +",
@@ -781,7 +781,7 @@
           "timeZone": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
         }
       },
-      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2F&appVersion=v26.1126.0"
+      "expected": "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=en&osTimezone=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%2F&appVersion=v26.1210.0"
     },
     {
       "name": "a zone of 129 encoded characters",

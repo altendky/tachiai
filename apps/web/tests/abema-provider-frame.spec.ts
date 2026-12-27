@@ -7,7 +7,7 @@ import type { TimingCore } from '../src/player';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number; readinessMs?: number;
-  app?: { episodeId: string; sourceId: string }; live?: { channelId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number;
+  app?: { episodeId: string; sourceId: string }; live?: { channelId: string; sourceId: string; slotId?: string }; packetEpisode?: string; expiryMs?: number;
   ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean; watch?: boolean; routed?: boolean } = {}) {
   if (options.navigate !== false) await page.goto('./');
   await page.evaluate(async options => {
@@ -20,7 +20,19 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
       (window as any).freshCalls++; signal?.addEventListener('abort', () => { (window as any).freshAborted = true; });
       const started = performance.now(), start = BigInt(Math.floor(started * 1000000)), wall = Date.now(), budget = options.hostBudgetMs ?? 120000;
       if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
-      // A live channel's selected clear MPD and its ct=channel license (#885).
+      // A live channel's selected clear MPD and its ct=channel license (#885),
+      // or an ended broadcast slot's catch-up MPD and its ct=slot license.
+      if (options.live?.slotId) {
+        const slot = options.live.slotId, token = 'PUBLIC_SYNTHETIC_TOKEN';
+        const live = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
+          licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + token + '&cid=' + slot + '&ct=slot',
+          request: { contentType: 'slot', contentId: slot, nonce: crypto.randomUUID().replaceAll('-', ''),
+            uri: 'https://vod-abematv.akamaized.net/slot/' + slot + '/playlist.mpd?t=' + token + '&enc=clear&dt=pc_chrome&ut=1&ccf=0',
+            mediaToken: token, clockSampleNs: (start + BigInt(Math.floor((performance.now() - started) * 1000000))).toString(),
+            deadlineNs: (start + BigInt(budget) * 1000000n).toString(), expiresAtMs: wall + (options.expiryMs ?? budget) } };
+        (window as any).lastSyntheticFresh = live;
+        return live;
+      }
       if (options.live) {
         const channel = options.live.channelId, token = 'PUBLIC_SYNTHETIC_TOKEN';
         const live = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
@@ -248,6 +260,358 @@ for (const mode of ['live', 'replay'] as const) test(`a ${mode} frame observed t
   expect(watched).toEqual({ ids: [app.sourceId], reports: true, polled: true, failed: false });
   await page.evaluate(() => (window as any).providerFrame.dispose());
   expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
+});
+
+// #1855: a configured replay seeks its whole presentation with the shared
+// core's plans, as Android's replays do. The app plans on a fresh observation
+// and the frame performs the seek; its single license exchange is unchanged.
+test('a configured replay seeks with the core\'s plans and keeps its one license exchange', async ({ page }) => {
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  await page.evaluate(() => (window as any).providerFrame.pause());
+  await expect.poll(async () => { const value = await observation(page); return value.paused && !value.seeking; }).toBe(true);
+  const before = await observation(page);
+  expect(before).toMatchObject({ seekable: true, live: false, windowStartMs: 0 });
+  expect(before.durationMs).toBeGreaterThan(before.positionMs + 2000);
+  const forward = await page.evaluate(async () => {
+    const own = (window as any).providerFrame; let accepted = 0;
+    const plan = own.relativePlan(2000n), result = await own.seekRelative(2000n, true, () => { accepted++; });
+    return { plan: plan.outcome, result, accepted };
+  });
+  expect(forward).toEqual({ plan: 'requested', result: 'completed', accepted: 1 });
+  await expect.poll(async () => (await observation(page)).positionMs).toBeGreaterThan(before.positionMs + 1500);
+  expect((await observation(page)).positionMs).toBeLessThan(before.positionMs + 2500);
+  // A step past the start is clamped there, unless the whole step is required.
+  const back = await page.evaluate(async () => {
+    const own = (window as any).providerFrame;
+    return { whole: await own.seekRelative(-3600000n, true), clamped: own.relativePlan(-3600000n).outcome, result: await own.seekRelative(-3600000n) };
+  });
+  expect(back).toEqual({ whole: 'outside-window', clamped: 'clamped', result: 'completed' });
+  await expect.poll(async () => (await observation(page)).positionMs).toBeLessThan(500);
+  // The frame refuses a target outside its presentation, whatever the app asks.
+  const frame = await child(page);
+  expect(await frame.evaluate(async () => (window as any).abemaProviderFrame.seekTo(JSON.stringify({ seconds: 1e9, toleranceMs: 100 }))))
+    .toEqual({ result: 'invalid', dispatched: false });
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// The frame's copy of the core's command seek rule answers as the core does.
+test('the written-out command seek rule matches the core and refuses a malformed table', async ({ page }) => {
+  await page.goto('./');
+  const result = await page.evaluate(async () => {
+    const { commandSeekCore, commandSeekTable } = await import('/harness/src/player-commands.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const table = commandSeekTable(core), copy = commandSeekCore(JSON.parse(JSON.stringify(table)));
+    const reports = [false, true].flatMap(first => [false, true].flatMap(second => [{ kind: 'seeked', settled: first, landed: second },
+      { kind: 'gapJumped', landed: first, seekingSeen: second }]));
+    let mismatches = 0;
+    for (let reissues = 0; reissues <= 100; reissues++) for (const report of reports)
+      if (copy.commandSeekStep(reissues, report as never) !== core.commandSeekStep(reissues, report as never)) mismatches++;
+    const refusals = [{ ...table, steps: table.steps + '/cfrwcfrw' }, { ...table, steps: 'cfwwcfwx' }, { ...table, settleMs: 0 },
+      { ...table, extra: 1 }, { settleMs: table.settleMs, steps: [table.steps] }].map(value => {
+      try { commandSeekCore(value); return false; } catch { return true; } });
+    return { mismatches, settle: copy.playbackLimits().seekSettleMs === core.playbackLimits().seekSettleMs, refusals };
+  });
+  expect(result).toEqual({ mismatches: 0, settle: true, refusals: [true, true, true, true, true] });
+});
+
+test('a live channel frame stays unseekable until it has a window (#974)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530');
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId } }); expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  const result = await page.evaluate(async () => {
+    const own = (window as any).providerFrame;
+    return { seekable: own.observe().seekable, plan: own.relativePlan(1000n).outcome, seek: await own.seekRelative(1000n) };
+  });
+  expect(result).toEqual({ seekable: false, plan: 'unsupported', seek: 'unsupported' });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
+});
+
+// #1855: an ended broadcast slot plays its static catch-up, which seeks like
+// a replay, as on Android.
+test('an ended slot\'s static catch-up seeks like a replay (#1855)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530');
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId, slotId: 'PUBLIC_SYNTHETIC_SLOT' }, expiryMs: 600000 });
+  expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  expect(await observation(page)).toMatchObject({ state: 'ready', live: false, seekable: true, windowStartMs: 0 });
+  const result = await page.evaluate(async () => {
+    const own = (window as any).providerFrame;
+    let accepted = 0;
+    const plan = own.relativePlan(2000n).outcome, seek = await own.seekRelative(2000n, false, () => { accepted++; });
+    return { plan, seek, accepted };
+  });
+  expect(result).toEqual({ plan: 'requested', seek: 'completed', accepted: 1 });
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// #974: an owned ClearKey live window for a live channel's rewind buffer: the
+// encrypted fixture's six 2 s segments served as a dynamic manifest that
+// lists only the newest four available, from its first request on. A
+// segment the manifest no longer lists is refused, as a provider's CDN may.
+// With `split`, the segments from that one on are a second period (#1885), as
+// a provider's next programme or advertisement break, each period in its own
+// time from its first segment's start; a period none of whose segments are
+// listed is left out, as the provider drops it.
+const LIVE_KID = '00112233-4455-6677-8899-aabbccddeeff';
+const audioStart = (segment: number) => segment === 1 ? 0 : 95232 + (segment - 2) * 96256;
+const audioEnd = (segment: number) => (95232 + (segment - 1) * 96256) / 48000;
+async function liveWindow(page: Page, listed = 4, aheadMs = 8100, split?: number) {
+  const network = { requests: new Map<string, number>(), refused: [] as string[], manifests: 0, periods: [] as string[] };
+  let astMs: number | undefined;
+  const available = () => {
+    const elapsed = (Date.now() - astMs!) / 1000;
+    const segments = [1, 2, 3, 4, 5, 6].filter(segment => segment * 2 <= elapsed && audioEnd(segment) <= elapsed);
+    return segments.slice(-listed);
+  };
+  await page.route('**/harness/media/encrypted/manifest.mpd', route => {
+    astMs ??= Date.now() - aheadMs; network.manifests++;
+    const segments = available();
+    const groups = split === undefined ? [{ id: 'p0', from: 1, segments }] : [{ id: 'p0', from: 1, segments: segments.filter(segment => segment < split) },
+      { id: 'p1', from: split, segments: segments.filter(segment => segment >= split) }].filter(group => group.segments.length);
+    if (!groups.length) groups.push({ id: 'p0', from: 1, segments: [] });
+    network.periods = groups.map(group => group.id);
+    const protection = `<ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc" cenc:default_KID="${LIVE_KID}"/>`;
+    const periods = groups.map(({ id, from, segments }) => {
+      const first = segments[0] ?? from;
+      const video = segments.length ? `<S t="${(first - 1) * 24576}" d="24576" r="${segments.length - 1}"/>` : '';
+      const audio = segments.map(segment => `<S t="${audioStart(segment)}" d="${segment === 1 ? 95232 : 96256}"/>`).join('');
+      const template = (timescale: number, timeline: string, offset: number) => `<SegmentTemplate timescale="${timescale}" initialization="init-stream$RepresentationID$.m4s" ` +
+        `media="chunk-stream$RepresentationID$-$Number%05d$.m4s" startNumber="${first}"${offset ? ` presentationTimeOffset="${offset}"` : ''}>` +
+        `<SegmentTimeline>${timeline}</SegmentTimeline></SegmentTemplate>`;
+      return `<Period id="${id}" start="PT${(from - 1) * 2}S">` +
+        `<AdaptationSet id="0" contentType="video" segmentAlignment="true" maxWidth="640" maxHeight="360">${protection}` +
+        `<Representation id="0" mimeType="video/mp4" codecs="avc1.42c01e" bandwidth="358514" width="640" height="360">${template(12288, video, (from - 1) * 24576)}</Representation></AdaptationSet>` +
+        `<AdaptationSet id="1" contentType="audio" segmentAlignment="true">${protection}` +
+        `<Representation id="1" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="20196" audioSamplingRate="48000">${template(48000, audio, audioStart(from))}</Representation></AdaptationSet>` +
+        '</Period>';
+    });
+    const body = '<?xml version="1.0" encoding="utf-8"?>' +
+      '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:cenc="urn:mpeg:cenc:2013" profiles="urn:mpeg:dash:profile:isoff-live:2011" type="dynamic" ' +
+      `availabilityStartTime="${new Date(astMs).toISOString()}" publishTime="${new Date().toISOString()}" minimumUpdatePeriod="PT1S" ` +
+      `timeShiftBufferDepth="PT${listed * 2}S" maxSegmentDuration="PT2.1S" minBufferTime="PT2S" suggestedPresentationDelay="PT3S">` +
+      periods.join('') + '</MPD>';
+    return route.fulfill({ status: 200, contentType: 'application/dash+xml', headers: { 'Cache-Control': 'no-store' }, body });
+  });
+  await page.route('**/harness/media/encrypted/chunk-stream*', route => {
+    const name = new URL(route.request().url()).pathname.split('/').pop()!, segment = Number(name.slice(-9, -4));
+    network.requests.set(name, (network.requests.get(name) ?? 0) + 1);
+    if (astMs === undefined || !available().includes(segment)) { network.refused.push(name); return route.fulfill({ status: 404 }); }
+    return route.continue();
+  });
+  return { network, elapsedMs: () => astMs === undefined ? 0 : Date.now() - astMs };
+}
+
+test('a live channel keeps its rewind buffer and seeks into media its window dropped (#974)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page);
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  const start = await observation(page);
+  expect(start).toMatchObject({ live: true, seekable: true });
+  // The player started near live, after the first two segments; the buffer
+  // recorded the first while the manifest listed it.
+  expect(start.windowStartMs).toBeLessThan(100);
+  expect(start.positionMs).toBeGreaterThan(4000);
+  // Once the provider's window has passed it, the window still starts there.
+  // The first segment leaves the manifest at 10 s; a refresh follows.
+  await expect.poll(() => live.elapsedMs(), { timeout: 15000 }).toBeGreaterThan(11200);
+  const passed = await observation(page);
+  expect(passed).toMatchObject({ live: true, seekable: true, state: 'ready' });
+  expect(passed.windowStartMs).toBeLessThan(100);
+  expect(passed.durationMs).toBeGreaterThan(6000);
+  const frame = await child(page);
+  const held = await frame.evaluate(() => (window as any).abemaLiveRewind());
+  expect(held.bodies).toBeGreaterThanOrEqual(8);
+  expect(held.recorded).toBeGreaterThanOrEqual(1);
+  // A step back past the window is clamped to its start, and plays from the
+  // held media alone.
+  const back = await page.evaluate(async () => {
+    const own = (window as any).providerFrame; let accepted = 0;
+    return { plan: own.relativePlan(-60000n).outcome, result: await own.seekRelative(-60000n, false, () => { accepted++; }), accepted };
+  });
+  expect(back).toEqual({ plan: 'clamped', result: 'completed', accepted: 1 });
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 10000 }).toBeGreaterThan(1000);
+  const after = await observation(page);
+  expect(after.state).toBe('ready');
+  expect(after.positionMs).toBeLessThan(5000);
+  // Segments crossed the network only while the manifest listed them; the
+  // first, which the player only asked for once it had left the manifest,
+  // only once, to be recorded.
+  expect(live.network.refused).toEqual([]);
+  expect(live.network.requests.get('chunk-stream0-00001.m4s')).toBe(1);
+  // Back to live returns to the window's end.
+  expect(await page.evaluate(() => (window as any).providerFrame.seekLiveDefault())).toBe('completed');
+  await expect.poll(async () => { const value = await observation(page); return value.defaultPositionMs! - value.positionMs!; }).toBeLessThan(1500);
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// #1891: a refresh first lists a new encrypted period, as a provider's next
+// programme after the one playing. It joins the playing one with the same
+// ClearKey entry and plays on with the one licence exchange.
+test('a live channel plays into an encrypted period a refresh first lists (#1891)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page, 4, 8100, 5);
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  // The first manifest lists only the first period; the fifth segment, the
+  // second's first, is listed from 10 s on.
+  expect(live.network.periods).toEqual(['p0']);
+  await expect.poll(() => live.network.periods, { timeout: 15000 }).toEqual(['p0', 'p1']);
+  const listed = live.network.manifests;
+  await expect.poll(() => live.network.manifests, { timeout: 10000 }).toBeGreaterThan(listed);
+  // The player crosses into the new period and plays on in it.
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 15000 }).toBeGreaterThan(10500);
+  expect((await observation(page)).state).toBe('ready');
+  expect(live.network.refused).toEqual([]);
+  for (const track of [0, 1]) expect(live.network.requests.get(`chunk-stream${track}-00005.m4s`)).toBe(1);
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// #1891: a replay's encrypted periods, all listed by its one manifest, as a
+// programme with an advertisement break: the encrypted fixture's segments
+// from `split` on are a second period, each in its own time.
+test('a replay plays across its encrypted periods with its one license exchange (#1891)', async ({ page }) => {
+  const split = 4;
+  await page.route('**/harness/media/encrypted/manifest.mpd', route => {
+    const protection = `<ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc" cenc:default_KID="${LIVE_KID}"/>`;
+    const periods = [[1, split - 1], [split, 6]].map(([from, to], index) => {
+      const video = `<S t="${(from - 1) * 24576}" d="24576" r="${to - from}"/>`;
+      const audio = Array.from({ length: to - from + 1 }, (_, offset) => from + offset)
+        .map(segment => `<S t="${audioStart(segment)}" d="${segment === 1 ? 95232 : 96256}"/>`).join('');
+      const template = (timescale: number, timeline: string, offset: number) => `<SegmentTemplate timescale="${timescale}" initialization="init-stream$RepresentationID$.m4s" ` +
+        `media="chunk-stream$RepresentationID$-$Number%05d$.m4s" startNumber="${from}"${offset ? ` presentationTimeOffset="${offset}"` : ''}>` +
+        `<SegmentTimeline>${timeline}</SegmentTimeline></SegmentTemplate>`;
+      return `<Period id="p${index}" start="PT${(from - 1) * 2}S">` +
+        `<AdaptationSet id="0" contentType="video" segmentAlignment="true" maxWidth="640" maxHeight="360">${protection}` +
+        `<Representation id="0" mimeType="video/mp4" codecs="avc1.42c01e" bandwidth="358514" width="640" height="360">${template(12288, video, (from - 1) * 24576)}</Representation></AdaptationSet>` +
+        `<AdaptationSet id="1" contentType="audio" segmentAlignment="true">${protection}` +
+        `<Representation id="1" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="20196" audioSamplingRate="48000">${template(48000, audio, audioStart(from))}</Representation></AdaptationSet>` +
+        '</Period>';
+    });
+    const body = '<?xml version="1.0" encoding="utf-8"?>' +
+      '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:cenc="urn:mpeg:cenc:2013" profiles="urn:mpeg:dash:profile:isoff-live:2011" type="static" ' +
+      'mediaPresentationDuration="PT12S" maxSegmentDuration="PT2.1S" minBufferTime="PT2S">' + periods.join('') + '</MPD>';
+    return route.fulfill({ status: 200, contentType: 'application/dash+xml', headers: { 'Cache-Control': 'no-store' }, body });
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 15000 }).toBeGreaterThan((split - 1) * 2000 + 1000);
+  expect(await observation(page)).toMatchObject({ state: 'ready', live: false, seekable: true });
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// #1885: the provider drops a period once the window has passed it, as ABEMA
+// drops a passed advertisement break; the buffer keeps it while it holds all
+// of its media, as Android does (#722), and the feed rewinds across it. Both
+// periods are listed from the first manifest on.
+test('a live channel keeps a period its manifest dropped and rewinds across it (#1885)', async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page, 3, 8100, 4);
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  await retain(page);
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  // The first manifest lists the second and third segments in the first
+  // period and the fourth in the second; the player started in the third.
+  expect(live.network.periods).toEqual(['p0', 'p1']);
+  const start = await observation(page);
+  expect(start).toMatchObject({ live: true, seekable: true });
+  expect(start.windowStartMs).toBeGreaterThan(1900);
+  expect(start.windowStartMs).toBeLessThan(2100);
+  // The first period leaves the manifest at 12 s, when the sixth segment is
+  // listed; a refresh follows. The window still starts with it.
+  await expect.poll(() => live.network.periods, { timeout: 15000 }).toEqual(['p1']);
+  const dropped = live.network.manifests;
+  await expect.poll(() => live.network.manifests, { timeout: 10000 }).toBeGreaterThan(dropped);
+  const passed = await observation(page);
+  expect(passed).toMatchObject({ live: true, seekable: true, state: 'ready' });
+  expect(passed.windowStartMs).toBeGreaterThan(1900);
+  expect(passed.windowStartMs).toBeLessThan(2100);
+  // A step back past the window is clamped to its start in the dropped
+  // period, and plays from the held media into the next.
+  const back = await page.evaluate(async () => {
+    const own = (window as any).providerFrame; let accepted = 0;
+    return { plan: own.relativePlan(-60000n).outcome, result: await own.seekRelative(-60000n, false, () => { accepted++; }), accepted };
+  });
+  expect(back).toEqual({ plan: 'clamped', result: 'completed', accepted: 1 });
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 10000 }).toBeGreaterThan(3000);
+  expect((await observation(page)).positionMs).toBeLessThan(6000);
+  await expect.poll(async () => (await observation(page)).positionMs, { timeout: 10000 }).toBeGreaterThan(7000);
+  expect((await observation(page)).state).toBe('ready');
+  // The dropped period's segments crossed the network only while the
+  // manifest listed them, once each.
+  expect(live.network.refused).toEqual([]);
+  for (const track of [0, 1]) for (const segment of [2, 3]) expect(live.network.requests.get(`chunk-stream${track}-0000${segment}.m4s`)).toBe(1);
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+// #722: Android retries a live feed's I/O failure soon after a DASH period
+// boundary, from its player's evidence. The frame records when its live
+// stream crossed one (here its playhead, from the first period into the
+// second, before any refresh changes the periods) and reports its player's
+// error as plain numbers; the app reads them with the core into the
+// failure's category and the retry burst's evidence. A stream of one period
+// never crosses one. A segment the player cannot use (the audio track's in
+// place of the video's) is a media error: the player's, not the media
+// source's.
+for (const split of [4, undefined]) test(`a live channel's player failure reports ${split ? 'its period boundary' : 'no period boundary in one period'} and the core's reading of its error (#722)`, async ({ page }) => {
+  const app = configured('394-72_s10_p8530'), live = await liveWindow(page, 6, 8100, split);
+  await page.route('**/harness/media/encrypted/chunk-stream0-00006.m4s', async route => {
+    live.network.requests.set('chunk-stream0-00006.m4s', (live.network.requests.get('chunk-stream0-00006.m4s') ?? 0) + 1);
+    const audio = await route.fetch({ url: route.request().url().replace('chunk-stream0-', 'chunk-stream1-') });
+    return route.fulfill({ status: 200, contentType: 'video/mp4', body: await audio.body() });
+  });
+  await create(page, { live: { channelId: 'abema-news', sourceId: app.sourceId }, lifetimeMs: 60000 });
+  expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.failureEvidence())).toBeUndefined();
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).state, { timeout: 20000 }).toBe('failed');
+  expect(live.network.requests.get('chunk-stream0-00006.m4s')).toBeGreaterThanOrEqual(1);
+  // The periods listed never changed: a boundary is the playhead's.
+  expect(live.network.periods).toEqual(split ? ['p0', 'p1'] : ['p0']);
+  const failed = await page.evaluate(() => { const own = (window as any).providerFrame; return { failure: own.failure(), evidence: own.failureEvidence() }; });
+  expect(failed.failure).toEqual({ stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'unspecified' });
+  expect(failed.evidence.playerFailure).toEqual({ category: 'unspecified', sourceError: false, manifestStale: false });
+  if (!split) expect(failed.evidence.periodBoundaryAgeMs).toBeNull();
+  else {
+    expect(failed.evidence.periodBoundaryAgeMs).toBeGreaterThanOrEqual(0);
+    expect(failed.evidence.periodBoundaryAgeMs).toBeLessThan(10000);
+  }
 });
 
 test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {
@@ -490,6 +854,40 @@ for (const [name, answer, failure, text] of [
   expect(result.diagnostic).toEqual(['cleanup', 'decodedFrames', 'mediaAdvanceMs', 'mediaKeysDetached', 'sessionClosed', 'sessionCreated', 'updateAccepted', 'violation']);
   expect(requests).toBe(1); expect(viewerText(result.failure)).toBe(text);
   expect(JSON.stringify(result)).not.toContain('PUBLIC_SYNTHETIC');
+});
+
+// #1553: a live channel or slot whose first manifest declares no protection at
+// all, as between broadcasts, is refused as before. The frame has no core, so
+// it hands the refused manifest to the app, which asks the shared core's
+// abema_channel_not_airing, as Android does, and the feed fails as not airing.
+// A replay's refused manifest is not a channel's, and is not asked about.
+for (const mode of ['live', 'replay'] as const) test(`a ${mode} source whose first manifest declares no protection ${mode === 'live' ?
+  'is a channel not airing' : 'is refused as before'}`, async ({ page }) => {
+  const clear = readFileSync(new URL('../build/public/media/a/manifest.mpd', import.meta.url), 'utf8');
+  await page.route(`${frameOrigin}/harness/media/encrypted/manifest.mpd`, route => route.fulfill({ status: 200, contentType: 'application/dash+xml', body: clear }));
+  const app = configured('394-72_s10_p8530');
+  await create(page, mode === 'live' ? { live: { channelId: 'abema-news', sourceId: app.sourceId } } : { app, expiryMs: 600000 });
+  expect(await ready(page)).toBe('failed');
+  const failure: PlaybackFailure = await page.evaluate(() => (window as any).providerFrame.failure());
+  if (mode === 'live') {
+    expect(failure).toEqual({ stage: 'stream', phase: 'media', reason: 'channel-not-airing' });
+    expect(viewerText(failure)).toBe('This channel isn\'t showing a program Tachiai can play right now.\nIt may be between broadcasts. Try again when the program starts.');
+  } else expect(feedFailureOf(nodeCore, failure).reason).not.toBe('channelNotAiring');
+});
+
+// #553: the frame reports its player's end, which the app's viewer turns into
+// the core's ended reason for the feed's kind.
+test('a configured replay played to its end reports its end', async ({ page }) => {
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000 }); expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('completed');
+  await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
+  expect((await observation(page)).ended).toBe(false);
+  // A forward step stops a second before its end; it then plays to its end.
+  expect(await page.evaluate(() => (window as any).providerFrame.seekRelative(3600000n))).toBe('completed');
+  await expect.poll(async () => (await observation(page)).ended, { timeout: 10000 }).toBe(true);
+  expect(await observation(page)).toMatchObject({ state: 'ready', paused: true });
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
 });
 
 // The frame's license request has the shared core's limit for one request,

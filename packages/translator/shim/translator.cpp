@@ -1,11 +1,13 @@
 // A small C interface over Bergamot's BlockingService for the Rust engine
 // (#1751). Translation runs on the calling thread; the Rust side serializes
-// calls. Nothing here logs, keeps or writes the text it translates: the
+// each model's calls, and every model shares one service, whose
+// translations take turns. Nothing here logs, keeps or writes the text it translates: the
 // service's own cache is off (cacheSize 0) and its logger is off.
 
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,7 +32,6 @@ util::Status SentencePieceTrainer::Train(absl::string_view, SentenceIterator *, 
 }  // namespace sentencepiece
 
 struct tachiai_translator {
-  std::unique_ptr<BlockingService> service;
   std::shared_ptr<TranslationModel> model;
 };
 
@@ -41,6 +42,27 @@ enum Status : int {
   kModelLoad = 1,
   kTranslate = 2,
 };
+
+// The process's one service. Bergamot's service registers Marian's named
+// loggers, so a second one cannot start while another exists; models
+// loaded together (two, when translating through English, #950) share
+// this one. It is made on first use and never destroyed, so no model
+// outlives it.
+BlockingService &shared_service() {
+  static BlockingService *const service = [] {
+    BlockingService::Config config;
+    config.cacheSize = 0;
+    config.logger.level = "off";
+    return new BlockingService(config);
+  }();
+  return *service;
+}
+
+// The shared service translates one batch at a time.
+std::mutex &service_turn() {
+  static std::mutex turn;
+  return turn;
+}
 
 char *copy_bytes(const std::string &text) {
   char *out = static_cast<char *>(std::malloc(text.size() == 0 ? 1 : text.size()));
@@ -60,11 +82,8 @@ tachiai_translator *tachiai_translator_new(const char *config, const char *model
   try {
     // A failed check throws instead of aborting the process.
     marian::setThrowExceptionOnAbort(true);
+    shared_service();
     auto translator = std::make_unique<tachiai_translator>();
-    BlockingService::Config service;
-    service.cacheSize = 0;
-    service.logger.level = "off";
-    translator->service = std::make_unique<BlockingService>(service);
     MemoryBundle memory;
     memory.models.emplace_back(loadFileToMemory(model, 256));
     memory.shortlist = loadFileToMemory(shortlist, 64);
@@ -98,7 +117,11 @@ int tachiai_translator_translate(tachiai_translator *translator, const char *con
     options.qualityScores = false;
     options.alignment = false;
     std::vector<ResponseOptions> responseOptions(count, options);
-    auto responses = translator->service->translateMultiple(translator->model, std::move(sources), responseOptions);
+    std::vector<Response> responses;
+    {
+      std::lock_guard<std::mutex> turn(service_turn());
+      responses = shared_service().translateMultiple(translator->model, std::move(sources), responseOptions);
+    }
     if (responses.size() != count) return kTranslate;
     for (size_t i = 0; i < count; ++i) {
       outputs[i] = copy_bytes(responses[i].target.text);

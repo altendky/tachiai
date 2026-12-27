@@ -4,6 +4,7 @@ import type { PairLifecycle, PairObservation, ReplayPositions, Side } from './pa
 import type { PlayerFactory, PlayerSession, Source } from './player';
 import type { QualityStore } from './quality-store';
 import type { PairOffsets } from './pair-offset';
+import type { ViewerScrubPreviews } from './scrub-previews';
 
 export interface AppViewerExit { cleanupConfirmed: boolean; failed: boolean }
 export interface AppViewerOptions {
@@ -18,6 +19,8 @@ export interface AppViewerOptions {
   routeName?(sourceId: string): string | undefined;
   // The route engine's pane text for each feed during a route switch.
   routes?: SharedViewerRoutes;
+  // The feeds' scrub previews (#673).
+  scrubPreviews?: ViewerScrubPreviews;
   onEnter?(): void;
   onExit?(result: AppViewerExit): void;
 }

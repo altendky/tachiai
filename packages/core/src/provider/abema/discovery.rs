@@ -19,13 +19,14 @@ use crate::provider::strict::Strict;
 
 const INVALID: AbemaResponseError = AbemaResponseError::InvalidResponse;
 
-/// The runtime's reach for the timetable: 8 MiB, 300,000 values and 20,000
-/// elements in one array (local bounds, not the provider's).
+/// The runtime's reach for the timetable: 16 MiB, 600,000 values and 40,000
+/// elements in one array (local bounds, not the provider's). About twice
+/// the 8.6 MB answer of 2026-12-26, which outgrew 8 MiB (#1981).
 const TIMETABLE: Reach = Reach {
-    bytes: 8 * 1024 * 1024,
+    bytes: 16 * 1024 * 1024,
     depth: 24,
-    values: 300_000,
-    items: 20_000,
+    values: 600_000,
+    items: 40_000,
 };
 /// The runtime's reach for a search answer.
 const SEARCH: Reach = Reach {
@@ -95,9 +96,11 @@ fn fits(value: &serde_json::Value, limit: usize) -> Result<(), AbemaResponseErro
 /// channel. The answer holds `slots`, `channels` and `availableDates` arrays:
 /// channels with unique IDs and a string `name` when one is given, dates
 /// unique real `YYYYMMDD` days, slots with unique IDs, a channel ID and a
-/// title (1 to 160 UTF-16 units once trimmed, without a control or format
-/// character). The first 501 listed slots are kept, `truncated` telling
-/// whether more were listed. A slot's length is its span, when its start and
+/// string title. A slot is listed only when its title can be shown (1 to 160
+/// UTF-16 units once trimmed, without a control or format character); any
+/// other slot is left out rather than refusing every channel's schedule
+/// (#1822). The first 501 listed slots are kept, `truncated` telling whether
+/// more could be listed. A slot's length is its span, when its start and
 /// end are safe integers 1 second to a week apart; the slot then also keeps
 /// the start and end (epoch seconds from 1 to 99,999,999,999), both or
 /// neither (#1754). The projection is at most 256 KiB as JSON.
@@ -138,10 +141,13 @@ pub fn abema_timetable(
         let (Some(id), Some(channel)) = (id, channel) else {
             return Err(INVALID);
         };
-        let title = reply::safe_text(item.get("title"), 160).ok_or(INVALID)?;
-        if !seen.insert(id) {
+        if reply::string(item.get("title")).is_none() || !seen.insert(id) {
             return Err(INVALID);
         }
+        // One title that cannot be shown leaves out only its slot (#1822).
+        let Some(title) = reply::safe_text(item.get("title"), 160) else {
+            continue;
+        };
         if channel_id
             .as_deref()
             .is_some_and(|wanted| wanted != channel)
@@ -169,11 +175,7 @@ pub fn abema_timetable(
             });
         }
     }
-    let truncated = if channel_id.is_some() {
-        matching > listed.len()
-    } else {
-        slots.len() > listed.len()
-    };
+    let truncated = matching > listed.len();
     let projection = AbemaScheduleProjection {
         slots: listed,
         truncated,

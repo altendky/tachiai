@@ -111,15 +111,10 @@ public actor TwitchAccount {
     private var checking: Asker?
     /// That check has begun a refresh, which nothing but a Forget stops, and
     /// what gives back the background time it was begun with.
-    private var finishing = false {
-        didSet {
-            guard !finishing else { return }
-            afterRefresh.forEach { $0.resume() }
-            afterRefresh = []
-        }
-    }
-    private var afterRefresh: [CheckedContinuation<Void, Never>] = []
+    private var finishing = false
     private var giveBack: (@Sendable () async -> Void)?
+    /// Those waiting for both to end.
+    private var afterRefresh: [CheckedContinuation<Void, Never>] = []
     /// The request of the check under way.
     private var request: Task<TwitchAnswer, any Error>?
     /// When a check a playing feed asked for may run again.
@@ -200,9 +195,10 @@ public actor TwitchAccount {
         while forgets > 0 { await withCheckedContinuation { afterForgets.append($0) } }
     }
 
-    /// Waits for a refresh that has begun, and for nothing else.
+    /// Waits for a refresh that has begun, and for nothing else. Its
+    /// background time has been given back by then.
     func refreshed() async {
-        while finishing { await withCheckedContinuation { afterRefresh.append($0) } }
+        while finishing || giveBack != nil { await withCheckedContinuation { afterRefresh.append($0) } }
     }
 
     // MARK: The app's foreground
@@ -350,8 +346,12 @@ public actor TwitchAccount {
         let outcome = await checked(unauthorized: unauthorized, refreshes: refreshes, asker)
         checking = nil
         finishing = false
+        // Giving it back leaves the actor, where a waiter woken before would
+        // already go on (#1832).
         await giveBack?()
         giveBack = nil
+        afterRefresh.forEach { $0.resume() }
+        afterRefresh = []
         self.outcome = outcome
         return outcome
     }

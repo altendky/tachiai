@@ -138,6 +138,11 @@ public final class ViewerRoutes {
     /// answered, else the last one tried.
     var route: RouteCandidate? { instances.first.flatMap { found($0.id) } }
 
+    /// The ABEMA instances whose startup kept a route, once `prepare` ended:
+    /// their saved accounts' readiness comes before the viewer opens
+    /// (Android's readiness targets).
+    public var abemaInstances: [String] { instances.filter { $0.service == .abema && found($0.id) != nil }.map(\.id) }
+
     /// The provider answered on it for the account.
     var admitted: Bool { if case .ready? = outcomes[1] { true } else { false } }
 

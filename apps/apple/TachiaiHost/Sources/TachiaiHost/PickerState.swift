@@ -111,7 +111,7 @@ public struct PickerState: Equatable, Sendable {
                 let shown = title ?? stream.displayTitle
                 return ChosenStream(
                     instance: instance.id, provider: instance.names, title: shown, feed: feed, id: stream.id,
-                    titleSource: names.catalogTitle(title != nil ? feed.resource : stream.entry.key, shown))
+                    titleSource: names.catalogTitle(title != nil ? feed.resource : stream.entry.key, shown), textSource: names)
             }
             (failure, chosen) = (nil, ChosenStreams(a: stream(a), b: stream(b)))
         }

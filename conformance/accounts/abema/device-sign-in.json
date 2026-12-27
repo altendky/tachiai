@@ -1,0 +1,1882 @@
+{
+  "function": "abema_device_sign_in_apply",
+  "description": "An ABEMA device sign-in on a TV (#1989): the QR code's device code, polls, the new account's check and outcomes, on the device sign-in Twitch's also runs on.",
+  "cases": [
+    {
+      "name": "a sign-in polls while pending, then checks the account and is approved",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 400,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "AUTHORIZATION_PENDING",
+              "reason": "ABSENT"
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 12000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 13000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "refusal": null
+          },
+          {
+            "kind": "token",
+            "at": {
+              "nowMs": 13000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "lifetimeMs": 86400000
+          },
+          {
+            "kind": "validation",
+            "at": {
+              "nowMs": 15000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "failure": null
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 12000
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "readToken"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "validate"
+            },
+            "progress": [
+              {
+                "kind": "validating"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "approved",
+              "providerDeadlineMs": 86412000,
+              "validatedAtMs": 13000
+            },
+            "progress": [
+              {
+                "kind": "succeeded"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 42000,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 12000,
+          "progress": {
+            "kind": "succeeded"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 13000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": 86412000,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "a refused device code request ends refused",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1200,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 500,
+            "expiresIn": null
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "failure": "refused",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "refused",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 0,
+          "expiresMs": 0,
+          "intervalMs": 0,
+          "nextPollMs": null,
+          "progress": {
+            "failure": "refused",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 0,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "a device code answer that did not parse ends refused",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1200,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": null
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "failure": "refused",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "refused",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 0,
+          "expiresMs": 0,
+          "intervalMs": 0,
+          "nextPollMs": null,
+          "progress": {
+            "failure": "refused",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 0,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "a code lifetime past an hour ends refused",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1200,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 3601
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "failure": "refused",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "refused",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 0,
+          "expiresMs": 0,
+          "intervalMs": 0,
+          "nextPollMs": null,
+          "progress": {
+            "failure": "refused",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 0,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "RESOURCE_EXHAUSTED polls 5 seconds later",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 429,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "RESOURCE_EXHAUSTED",
+              "reason": "ABSENT"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 17000
+            },
+            "progress": []
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 10000,
+          "nextPollMs": 17000,
+          "progress": {
+            "kind": "waiting"
+          },
+          "requestedAtMs": 1000,
+          "stage": "waiting",
+          "startedMs": 6000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "DEVICE_AUTHORIZATION_EXPIRED ends at the time limit",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 400,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "DEVICE_AUTHORIZATION_EXPIRED",
+              "reason": "ABSENT"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "failure": "timeLimitReached",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "timeLimitReached",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 6000,
+          "progress": {
+            "failure": "timeLimitReached",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 6000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "another code ends refused",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 403,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "FORBIDDEN",
+              "reason": "ABSENT"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "failure": "refused",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "refused",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 6000,
+          "progress": {
+            "failure": "refused",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 6000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "the code runs out while waiting",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 400,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "AUTHORIZATION_PENDING",
+              "reason": "ABSENT"
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 301000,
+              "foreground": true,
+              "pauses": 0
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 12000
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "failure": "timeLimitReached",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "timeLimitReached",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 12000,
+          "progress": {
+            "failure": "timeLimitReached",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 6000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "a failed account check ends with its failure",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "refusal": null
+          },
+          {
+            "kind": "token",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "lifetimeMs": 86400000
+          },
+          {
+            "kind": "validation",
+            "at": {
+              "nowMs": 8000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "failure": "refused"
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "readToken"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "validate"
+            },
+            "progress": [
+              {
+                "kind": "validating"
+              }
+            ]
+          },
+          {
+            "action": {
+              "failure": "refused",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "refused",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 36000,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 6000,
+          "progress": {
+            "failure": "refused",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 7000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": 86406000,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "a bearer without remaining lifetime ends refused",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "refusal": null
+          },
+          {
+            "kind": "token",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "lifetimeMs": 0
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "readToken"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "failure": "refused",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "refused",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 6000,
+          "progress": {
+            "failure": "refused",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 6000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "cancelling while the code is shown ends without a failure",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 400,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "AUTHORIZATION_PENDING",
+              "reason": "ABSENT"
+            }
+          },
+          {
+            "kind": "cancel"
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 12000
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "failure": null,
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "kind": "cancelled"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 12000,
+          "progress": {
+            "kind": "cancelled"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 6000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "away, polling pauses until the app returns",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 400,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "AUTHORIZATION_PENDING",
+              "reason": "ABSENT"
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 12000,
+              "foreground": false,
+              "pauses": 1
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 20000,
+              "foreground": true,
+              "pauses": 1
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 12000
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "awaitForeground",
+              "untilMs": 301000
+            },
+            "progress": [
+              {
+                "kind": "paused"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 12000,
+          "progress": {
+            "kind": "waiting"
+          },
+          "requestedAtMs": 1000,
+          "stage": "polling",
+          "startedMs": 20000,
+          "startedPauses": 1,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "a 503 answer polls again at the interval",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 503,
+            "refusal": null
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 12000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 13000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 400,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "AUTHORIZATION_PENDING",
+              "reason": "ABSENT"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 12000
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 18000
+            },
+            "progress": []
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 18000,
+          "progress": {
+            "kind": "waiting"
+          },
+          "requestedAtMs": 1000,
+          "stage": "waiting",
+          "startedMs": 12000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    },
+    {
+      "name": "429 and 5xx answers for 30 seconds end temporarily",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 429,
+            "refusal": null
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 36000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 36100,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 502,
+            "refusal": null
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 12000
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "failure": "temporary",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "temporary",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 12000,
+          "progress": {
+            "failure": "temporary",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 36000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": 6000
+        }
+      }
+    },
+    {
+      "name": "SYNC_CODE_FLOW_EXPIRED ends at the time limit",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "start",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "deviceCode",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 200,
+            "expiresIn": 300
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 1000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "tick",
+            "at": {
+              "nowMs": 6000,
+              "foreground": true,
+              "pauses": 0
+            }
+          },
+          {
+            "kind": "pollAnswer",
+            "at": {
+              "nowMs": 7000,
+              "foreground": true,
+              "pauses": 0
+            },
+            "status": 400,
+            "refusal": {
+              "schema": "FLAT_CODE_MESSAGE",
+              "code": "SYNC_CODE_FLOW_EXPIRED",
+              "reason": "ABSENT"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "action": {
+              "kind": "requestDeviceCode"
+            },
+            "progress": [
+              {
+                "kind": "requesting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "showActivation"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "kind": "wait",
+              "untilMs": 6000
+            },
+            "progress": [
+              {
+                "kind": "waiting"
+              }
+            ]
+          },
+          {
+            "action": {
+              "kind": "poll"
+            },
+            "progress": []
+          },
+          {
+            "action": {
+              "failure": "timeLimitReached",
+              "kind": "ended"
+            },
+            "progress": [
+              {
+                "failure": "timeLimitReached",
+                "kind": "failed"
+              }
+            ]
+          }
+        ],
+        "state": {
+          "acceptanceDeadlineMs": 0,
+          "deadlineMs": 301000,
+          "expiresMs": 300000,
+          "intervalMs": 5000,
+          "nextPollMs": 6000,
+          "progress": {
+            "failure": "timeLimitReached",
+            "kind": "failed"
+          },
+          "requestedAtMs": 1000,
+          "stage": "ended",
+          "startedMs": 6000,
+          "startedPauses": 0,
+          "tokenDeadlineMs": null,
+          "unreachedSinceMs": null
+        }
+      }
+    }
+  ]
+}

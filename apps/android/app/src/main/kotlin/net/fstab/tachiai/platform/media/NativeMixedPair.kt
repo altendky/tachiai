@@ -140,8 +140,11 @@ internal class NativeMixedPair(
         generation++
         val began = generation
         val ended = build?.let { endDelayBuild(it, DelayBuildEnding.PAUSE, checkNotNull(feeds)) }
-        // A marked alignment's dispatched seeks may have moved either feed.
-        if (timingPending?.state?.kind is TimingStepKind.Align) requestedAdjustmentValid = false
+        // A canceled step: whether the requested total still stands is the
+        // shared core's (a marked alignment's seeks may have moved either feed).
+        timingPending?.let { pending ->
+            timingStepNext(pending.state, TimingStepEvent.Canceled).adjustmentValid?.let { requestedAdjustmentValid = it }
+        }
         timingPending = null
         recoveryPending = null
         // Both skip seeks were dispatched together; cancelling only their resume

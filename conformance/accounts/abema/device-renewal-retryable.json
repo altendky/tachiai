@@ -1,0 +1,34 @@
+{
+  "function": "abema_device_renewal_retryable",
+  "description": "Whether a device renewal's temporary failure is safe to retry (#1989): only for 429, 5xx or an unread body.",
+  "cases": [
+    {
+      "name": "temporary",
+      "input": {
+        "renewal": "temporary"
+      },
+      "expected": true
+    },
+    {
+      "name": "renewed",
+      "input": {
+        "renewal": "renewed"
+      },
+      "expected": false
+    },
+    {
+      "name": "signed out",
+      "input": {
+        "renewal": "signedOut"
+      },
+      "expected": false
+    },
+    {
+      "name": "refused",
+      "input": {
+        "renewal": "refused"
+      },
+      "expected": false
+    }
+  ]
+}

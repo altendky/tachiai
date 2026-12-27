@@ -76,6 +76,11 @@ final class PhoneProviderTextUITests: XCTestCase {
             link.tap()
         }
         link.typeText("https://abema.tv/channels/test-sumo")
+        // Typed keys reach the app apart from taps, and on a busy simulator Add
+        // can overtake the last of them (#1928).
+        let typed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "https://abema.tv/channels/test-sumo"), object: link)
+        XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 10), .completed)
         let add = app.navigationBars.buttons["Add"]
         add.tap()
         XCTAssertTrue(app.buttons["Edit link"].waitForExistence(timeout: 30))

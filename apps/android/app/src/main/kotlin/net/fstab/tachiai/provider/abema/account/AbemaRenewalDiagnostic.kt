@@ -2,6 +2,7 @@ package net.fstab.tachiai.provider.abema.account
 
 import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
+import net.fstab.tachiai.core.AbemaDeviceRenewal
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.DiagnosticField
 import net.fstab.tachiai.core.DiagnosticKey
@@ -26,7 +27,9 @@ internal data class AbemaRenewalDiagnostic(
     val cleanup: Cleanup = Cleanup.UNOBSERVED,
 ) {
     enum class Phase { NONE, ADMISSION, STARTUP_CLEANUP, BROWSER_BIND, BROWSER_START, ROUTE, PROXY, PAGE,
-        REGION, CANDIDATE, PROFILE, EMAIL, ADOPTION, LIFETIME, OPERATION, CLEANUP }
+        REGION, CANDIDATE, PROFILE, EMAIL, ADOPTION, LIFETIME, OPERATION, CLEANUP,
+        // A device session's renewal request and its answer (#1989).
+        DEVICE_RENEWAL }
     // OWNER_CHECK_FAILED: the owner could not be re-read (#635 step 3), as
     // distinct from OWNER_CHANGED, a re-read owner that no longer matches.
     enum class Reason { NONE, REFUSED, OWNER_CHANGED, OWNER_CHECK_FAILED, CLOCK_REFUSED, DEADLINE, EXCEPTION, CANCELLED,
@@ -34,16 +37,30 @@ internal data class AbemaRenewalDiagnostic(
         NETWORK_ERROR, HTTP_ERROR, TLS_REFUSED, REGION_REJECTED, REGION_FAILURE, RENDERER_GONE,
         CANDIDATE_MISSING, CANDIDATE_INVALID, PROFILE_REJECTED, PROFILE_INCONCLUSIVE, IDENTITY_MISMATCH,
         EMAIL_UNREGISTERED, EMAIL_REJECTED, EMAIL_INCONCLUSIVE, ACCOUNT_DIFFERENT,
-        CANDIDATE_NOT_EXTENDING, ADOPTION_REFUSED, ACCOUNT_FAILURE, CLEANUP_REFUSED }
+        CANDIDATE_NOT_EXTENDING, ADOPTION_REFUSED, ACCOUNT_FAILURE, CLEANUP_REFUSED,
+        // A device session's renewal answer (#1989, the core's AbemaDeviceRenewal);
+        // DEVICE_SESSION_DELETED: renewed, but the answer deleted the session cookie.
+        DEVICE_SIGNED_OUT, DEVICE_SESSION_DELETED, DEVICE_TEMPORARY, DEVICE_REFUSED }
     enum class Progress { NONE, STARTED, STARTUP_READY, BROWSER_BOUND, ROUTE_APPLIED, PAGE_STARTED,
         PAGE_COMMITTED, REGION_ALLOWED, CANDIDATE_CAPTURED, CANDIDATE_DELIVERED,
-        PROFILE_VERIFIED, EMAIL_VERIFIED, ADOPTED }
+        PROFILE_VERIFIED, EMAIL_VERIFIED, ADOPTED,
+        // A device session's renewal answered with a new bearer, then saved (#1989).
+        DEVICE_RENEWED, DEVICE_SAVED }
     enum class Cleanup { UNOBSERVED, CONFIRMED, UNCONFIRMED }
     init {
         require((phase == Phase.NONE) == (reason == Reason.NONE))
         require((transport == null) == (transportPhase == null))
         require(transport != null || !transportCancelled)
         require(reason != Reason.NONE || region == null && account == null && transport == null && startup == null)
+    }
+
+    // The device session's renewal answer this renewal ended on (#1989), for
+    // the shared core's retry rule (abema_device_renewal_retryable).
+    val deviceRenewal: AbemaDeviceRenewal? get() = if (phase != Phase.DEVICE_RENEWAL) null else when (reason) {
+        Reason.DEVICE_SIGNED_OUT, Reason.DEVICE_SESSION_DELETED -> AbemaDeviceRenewal.SIGNED_OUT
+        Reason.DEVICE_TEMPORARY -> AbemaDeviceRenewal.TEMPORARY
+        Reason.DEVICE_REFUSED -> AbemaDeviceRenewal.REFUSED
+        else -> null
     }
 
     fun fields(): Map<String, Any> = mapOf(

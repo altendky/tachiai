@@ -1,0 +1,33 @@
+{
+  "function": "abema_refreshed_unread",
+  "description": "The fields an ABEMA episode or slot refresh leaves unread (#1990): availability and the scheduled start always, and the length when the answer stated none.",
+  "cases": [
+    {
+      "name": "a read length",
+      "input": {
+        "metadata": {
+          "title": "Fixture",
+          "durationSeconds": 1440
+        }
+      },
+      "expected": [
+        "availability",
+        "scheduledStart"
+      ]
+    },
+    {
+      "name": "no length",
+      "input": {
+        "metadata": {
+          "title": "Fixture",
+          "durationSeconds": null
+        }
+      },
+      "expected": [
+        "availability",
+        "scheduledStart",
+        "duration"
+      ]
+    }
+  ]
+}

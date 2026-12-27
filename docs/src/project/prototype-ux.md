@@ -847,8 +847,9 @@ the same replay and live transport, with the mechanisms the
 [ledger](implementation-differences.md) records (#956). There it covers owned
 media and Twitch videos (VODs), including Start over and resume (user
 decisions, 2026-12-03,
-[Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
-Twitch channels and ABEMA feeds don't seek there yet and show no transport. As
+[Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)), and
+ABEMA episode replays (#1855). Live Twitch channels and ABEMA's live channels
+and broadcast slots don't seek there yet and show no transport. As
 on Android, seeking past where an ad would play is ordinary seeking, and
 nothing is held for Twitch's stitched ads, which neither platform detects.
 
@@ -999,6 +1000,11 @@ tiles to within one tile. The Twitch path was verified against real responses
 from a JVM check; its on-device check is still pending because the emulator's
 Twitch connection needs reconnecting. The tile mapping and the provider parsing
 have JVM tests; the viewer placement has no instrumentation test.
+
+The desktop app's viewer shows the same previews
+([#956](https://github.com/altendky/tachiai/issues/956)); the plain browser
+build cannot read the image hosts and shows none (see
+[implementation differences](implementation-differences.md)).
 
 ### Replay navigation — #655 part 2
 
@@ -1649,7 +1655,12 @@ setting:
 No setting rebuffered after startup. Since
 [#618](https://github.com/altendky/tachiai/issues/618), live Twitch feeds keep
 the same rewind buffer as ABEMA, beyond Twitch's window of about 30 s, with the
-same floor, growth and 6:00 cap; the low-latency live edge is unchanged.
+same floor, growth and 6:00 cap; the low-latency live edge is unchanged. The
+web and desktop viewer keeps the same buffer for live Twitch channels, with the
+same limits, refusal, oldest-point resume and notice
+([#974](https://github.com/altendky/tachiai/issues/974)), and so do its live
+ABEMA channels and broadcast slots, except that ad periods the provider has
+dropped are not kept yet.
 
 Each device stores its own encrypted, bounded pair preferences. Identity uses
 the exact public source and provider-instance identities, excluding titles,

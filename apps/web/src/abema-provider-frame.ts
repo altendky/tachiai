@@ -1,4 +1,5 @@
-import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, RelativePlan, TimingCore } from './player';
+import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerFailureRecord, PlayerSession, RelativePlan,
+  TimingCore } from './player';
 import type { QualityPreferences } from './quality';
 import { ProviderDefaultQuality } from './provider-quality';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
@@ -11,7 +12,17 @@ import { coreMediaTiming } from './media-request-timer';
 import { mediaRetryTable } from './media-retry';
 import type { AbemaLicenseFailure, AbemaLicenseOutcome } from './abema-protected-dash-policy';
 import type { AbemaMediaFailure, AbemaMediaOutcome } from './abema-dash-policy';
+import type { AbemaPlayerError } from './abema-protected-playback';
 import { diagnostic, playbackFailureDiagnostic } from './diagnostics';
+import { commandSeekTable, dispatchRelativeSeek, relativePlan } from './player-commands';
+
+// #722: the frame's player error: Shaka's category and code, and the
+// milliseconds since a period boundary, as bounded integers in this order.
+const playerErrorValid = (value: unknown): value is AbemaPlayerError | null => value === null ||
+  exact(value, ['category', 'code', 'periodBoundaryAgeMs']) && Number.isSafeInteger(value.category) &&
+  (value.category as number) >= 1 && (value.category as number) <= 10 &&
+  (value.code === null || Number.isSafeInteger(value.code) && (value.code as number) > 0 && (value.code as number) < 100000) &&
+  (value.periodBoundaryAgeMs === null || Number.isSafeInteger(value.periodBoundaryAgeMs) && (value.periodBoundaryAgeMs as number) >= 0);
 
 export interface AbemaProviderDiagnostic {
   cleanup: 'pending' | 'confirmed' | 'unconfirmed';
@@ -25,6 +36,9 @@ export interface AbemaProviderFrameBridge {
   observe(): string; diagnostic(): string;
   play(): Promise<CommandResult>; pause(): void;
   seekLiveDefault(): Promise<CommandResult>;
+  // A seek the app planned with the shared core (#1855): the target in the
+  // presentation's seconds and the core's tolerance.
+  seekTo(wire: string): Promise<{ result: CommandResult; dispatched: boolean }>;
   setGain(volume: number, muted: boolean): void;
   setQualityPreferences(wire: string): CommandResult;
   close(): Promise<'confirmed' | 'unconfirmed'>;
@@ -95,6 +109,11 @@ export class AbemaProviderFrame implements PlayerSession {
   // Whether the frame refused a declared file whose origin is pending
   // approval, from its diagnostic (#1553); once set it stays.
   private mediaApproval = false;
+  // Whether a live source's refused first manifest shows the channel not
+  // airing, by the shared core's rule (#1553), as Android's.
+  private notAiring?: boolean;
+  // #722: the frame's player error, from its diagnostic; once set it stays.
+  private playerError?: AbemaPlayerError;
 
   constructor(source: DiagnosticProviderSource | ConfiguredProviderSource, private readonly core: TimingCore, private readonly changed: () => void,
     private readonly fresh: (signal?: AbortSignal) => Promise<unknown>, options: { lifetimeMs?: number; ownedFixture?: true; scope?: AbemaAppScope;
@@ -133,6 +152,7 @@ export class AbemaProviderFrame implements PlayerSession {
   private snapshot = (name: string, value: unknown) => {
     if (this.state === 'disposed' || this.lost) return;
     if (name === 'gone') { this.lost = true; this.fail(this.mediaFailure()); return; }
+    if (name === 'notAiring') { this.liveStart(value); return; }
     if (name !== 'snapshot' || !exact(value, ['observation', 'diagnostic', 'changed', 'acknowledged']) || typeof value.observation !== 'string' ||
       value.observation.length > 16384 || typeof value.diagnostic !== 'string' || typeof value.changed !== 'boolean' ||
       !Number.isSafeInteger(value.acknowledged) || (value.acknowledged as number) < 0 || (value.acknowledged as number) > this.sent) { this.fail(this.mediaFailure()); return; }
@@ -161,7 +181,23 @@ export class AbemaProviderFrame implements PlayerSession {
     if (this.port && !this.connected()) { this.lost = true; this.fail(this.mediaFailure()); return false; }
     return true;
   }
+  // The frame refused its live source's first manifest (#1553) and asked
+  // its shared core whether that shows the channel not airing. Only the
+  // answer crosses the port, once, before the failure it explains.
+  private liveStart(value: unknown) {
+    if (this.scope?.mode !== 'live' || this.state !== 'loading' || this.phase !== 'media' || this.notAiring !== undefined ||
+      typeof value !== 'boolean') { this.fail(this.mediaFailure()); return; }
+    this.notAiring = value;
+  }
   failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
+  // #722: a failed feed's player evidence for its retry burst: the player's
+  // own failure record for its error (the core's reading of Shaka's) and how
+  // long before it the live stream crossed a period boundary.
+  failureEvidence(): PlayerFailureRecord | undefined {
+    const error = this.state === 'failed' ? this.playerError : undefined;
+    if (!error) return undefined;
+    return { playerFailure: this.core.shakaPlayerFailureEvidence(error.category, error.code) ?? null, periodBoundaryAgeMs: error.periodBoundaryAgeMs };
+  }
   // Android's reasons for its helper's license step (CachedPrototypeAbemaSession):
   // its timer, then the core's rule for how the request ended (no HTTP
   // answer, or an answer other than 200), else a license failure. Anything
@@ -172,11 +208,18 @@ export class AbemaProviderFrame implements PlayerSession {
     // Android's CDN review (#1553): an origin pending approval decides the
     // feed's failure before anything else, as its fail() does.
     if (this.mediaApproval) return { stage: 'media', phase: 'media', reason: 'media-approval-required' };
+    // An unprotected channel start: the same refusal, worded as not airing.
+    if (this.notAiring) return { stage: 'stream', phase: 'media', reason: 'channel-not-airing' };
     const license = this.licenseOutcome;
     if (license.failure === 'NONE') {
       const media = this.mediaOutcome, status = media.failure === 'REFUSED' ? media.http : undefined;
       const reason = abemaMediaRequestReason(this.core, media);
-      return { stage: 'media', phase: 'media', ...(reason ? { reason } : {}), ...(status === undefined ? {} : { httpStatus: status }) };
+      // Otherwise its player's own failure, with the core's category for
+      // Shaka's error, as Android's player failure carries Media3's (#722).
+      const player = !reason && this.playerError ? this.core.shakaPlayerFailure(this.playerError.category, this.playerError.code, false) : undefined;
+      const category = player?.event === 'playerFailed' ? player.category ?? undefined : undefined;
+      return { stage: 'media', phase: 'media', ...(reason ? { reason } : category ? { reason: 'player-failed', playerCategory: category } : {}),
+        ...(status === undefined ? {} : { httpStatus: status }) };
     }
     if (license.failure === 'TIMEOUT') return { stage: 'timeout', phase: 'license', reason: 'preparation-timeout' };
     const status = license.http === 0 ? undefined : license.http;
@@ -276,11 +319,11 @@ export class AbemaProviderFrame implements PlayerSession {
         // its media request limits, as Android's player (#1263), and its
         // limits on what one manifest may declare, as Android's (#1276), its
         // retry rule for a failed media request (#1279) and its buffer
-        // policy (#1497).
+        // policy (#1497), and its command seek rule (#1855).
         const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining,
           requestMs: this.core.abemaRequestLimits().requestMs, media: coreMediaTiming(this.core, this.routed() === true),
           admission: { ...this.core.dashAdmissionLimits(), ...this.core.dashManifestLimits() }, retry: mediaRetryTable(this.core),
-          buffer: this.core.playerBufferPolicy(), ...(this.scope ? { scope: this.scope } : {}) });
+          buffer: this.core.playerBufferPolicy(), seek: commandSeekTable(this.core), ...(this.scope ? { scope: this.scope } : {}) });
         if (wire.length > 32768) throw refused();
         this.initialized = true;
         const result = await this.wait(port.call('initialize', wire));
@@ -302,8 +345,12 @@ export class AbemaProviderFrame implements PlayerSession {
     if (this.active() && this.initialized && this.observation !== undefined) {
       try {
         const value = JSON.parse(this.observation) as Observation;
+        // Only a configured replay or an ended slot's catch-up (#1855), or a
+        // live channel or slot (#974) seeks, with its position in its window.
         if (value.id !== this.source.id || !['ready', 'loading', 'failed', 'disposed'].includes(value.state) || !value.quality ||
-          value.seekable !== false || !Array.isArray(value.qualities) || value.qualities.length) throw refused();
+          typeof value.seekable !== 'boolean' || value.seekable && !this.windowSeekable(value) ||
+          value.ended !== undefined && typeof value.ended !== 'boolean' ||
+          !Array.isArray(value.qualities) || value.qualities.length) throw refused();
         this.last = { ...value, ...structuredClone(this.pending) };
         if (value.state === 'failed' || value.state === 'disposed') this.fail(this.mediaFailure());
       } catch { this.fail(this.mediaFailure()); }
@@ -314,7 +361,9 @@ export class AbemaProviderFrame implements PlayerSession {
     if (typeof wire !== 'string' || wire.length > 1024) throw refused();
     const value = JSON.parse(wire);
     if (!exact(value, ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation', 'license', 'media', 'mediaApproval',
-      'decodedFrames', 'mediaAdvanceMs']) || typeof value.mediaApproval !== 'boolean' || this.mediaApproval && !value.mediaApproval ||
+      'decodedFrames', 'mediaAdvanceMs', 'playerError']) || typeof value.mediaApproval !== 'boolean' || this.mediaApproval && !value.mediaApproval ||
+      !playerErrorValid(value.playerError) || this.playerError !== undefined && (value.playerError === null ||
+        JSON.stringify(value.playerError) !== JSON.stringify(this.playerError)) ||
       !exact(value.media, ['failure', 'http']) || !MEDIA_FAILURES.includes(value.media.failure as AbemaMediaFailure) ||
       !Number.isSafeInteger(value.media.http) || (value.media.failure === 'REFUSED' ?
         (value.media.http as number) < 100 || (value.media.http as number) > 599 || [200, 206].includes(value.media.http as number) : value.media.http !== 0) ||
@@ -327,8 +376,9 @@ export class AbemaProviderFrame implements PlayerSession {
       this.licenseOutcome.failure !== 'NONE' && (value.license.failure !== this.licenseOutcome.failure || value.license.http !== this.licenseOutcome.http) ||
       !Number.isSafeInteger(value.decodedFrames) || (value.decodedFrames as number) < 0 || (value.decodedFrames as number) > 1000000 ||
       !Number.isSafeInteger(value.mediaAdvanceMs) || (value.mediaAdvanceMs as number) < 0 || !this.scope && (value.mediaAdvanceMs as number) > 120000) throw refused();
-    const { license: outcome, media, mediaApproval, ...receipt } = value;
+    const { license: outcome, media, mediaApproval, playerError, ...receipt } = value;
     this.mediaApproval = mediaApproval as boolean;
+    if (playerError) this.playerError = { ...playerError as AbemaPlayerError };
     this.licenseOutcome = { failure: (outcome as AbemaLicenseOutcome).failure, http: (outcome as AbemaLicenseOutcome).http };
     this.mediaOutcome = { failure: (media as AbemaMediaOutcome).failure, http: (media as AbemaMediaOutcome).http };
     this.receipt = { cleanup: this.receipt.cleanup, ...receipt } as AbemaProviderDiagnostic;
@@ -350,7 +400,7 @@ export class AbemaProviderFrame implements PlayerSession {
     }).catch(() => { this.fail(this.mediaFailure()); return 'failed'; });
   }
   // The frame's player returns to its own live default position, as
-  // Android's ABEMA player does; it has no other seeking.
+  // Android's ABEMA player does.
   seekLiveDefault(): Promise<CommandResult> {
     if (!this.active() || this.state !== 'ready' || !this.port) return Promise.resolve('unavailable');
     return this.port.call('seekLiveDefault').then(value => {
@@ -364,8 +414,47 @@ export class AbemaProviderFrame implements PlayerSession {
     this.port.send(method, { sequence: ++this.sent, value });
   }
   pause() { if (this.active() && this.state === 'ready') this.command('pause', null, { paused: true }); }
-  relativePlan(_delta: bigint): RelativePlan { return { outcome: this.active() && this.state === 'ready' ? 'unsupported' : 'unavailable' }; }
-  seekRelative(): Promise<CommandResult> { return Promise.resolve(this.relativePlan(0n).outcome as CommandResult); }
+  // A configured replay's frame reports its whole presentation as seekable,
+  // as does an ended broadcast slot's static catch-up (#1855), and a
+  // configured live channel's or slot's its window, which its rewind buffer
+  // widens (#974). A live position can lie before its window.
+  private windowSeekable(value: Observation): boolean {
+    const ms = (item: unknown) => Number.isSafeInteger(item) && (item as number) >= 0;
+    if (this.scope?.mode === 'app' || this.scope?.mode === 'live' && this.scope.slotId !== undefined && value.live === false)
+      return value.live === false && ms(value.positionMs) && ms(value.durationMs) &&
+        (value.durationMs as number) > 0 && value.windowStartMs === 0;
+    return this.scope?.mode === 'live' && value.live === true && Number.isSafeInteger(value.positionMs) && ms(value.durationMs) &&
+      (value.durationMs as number) > 0 && ms(value.windowStartMs) && ms(value.defaultPositionMs);
+  }
+  // A configured replay or an ended slot's catch-up (#1855), or a live
+  // channel or slot (#974), seeks with the shared core's plans, as Android's
+  // do; the frame performs the planned seek.
+  relativePlan(delta: bigint): RelativePlan {
+    if (!this.active() || this.state !== 'ready') return { outcome: 'unavailable' };
+    const value = this.observe();
+    if (value.state !== 'ready' || !value.seekable) return { outcome: value.state === 'ready' ? 'unsupported' : 'unavailable' };
+    return relativePlan(this.core, value, delta, this.lifetime.signal);
+  }
+  // The frame's snapshots trail its playhead by up to a few hundred
+  // milliseconds, more than a Timing step, so the seek is planned on a
+  // fresh observation of the frame.
+  async seekRelative(delta: bigint, fullStep = false, dispatched?: () => void): Promise<CommandResult> {
+    const port = this.port;
+    if (!port || !this.active() || this.state !== 'ready' || !this.observe().seekable) return this.relativePlan(delta).outcome as CommandResult;
+    let fresh: unknown;
+    try { fresh = await port.call('observe'); } catch { this.fail(this.mediaFailure()); return 'failed'; }
+    if (!this.active() || !this.connected() || this.port !== port) return 'cancelled';
+    if (typeof fresh !== 'string' || fresh.length > 16384) { this.fail(this.mediaFailure()); return 'failed'; }
+    this.observation = fresh;
+    return dispatchRelativeSeek(this.relativePlan(delta), delta, fullStep, (seconds, toleranceMs, accepted) => {
+      if (!this.active() || this.state !== 'ready') return Promise.resolve('unavailable');
+      return port.call('seekTo', JSON.stringify({ seconds, toleranceMs })).then(value => {
+        if (!exact(value, ['result', 'dispatched']) || !RESULTS.includes(value.result as CommandResult) || typeof value.dispatched !== 'boolean') throw refused();
+        if (value.dispatched) accepted?.();
+        return this.active() && this.connected() ? value.result as CommandResult : 'cancelled';
+      }).catch((): CommandResult => { this.fail(this.mediaFailure()); return 'failed'; });
+    }, dispatched);
+  }
   setGain(volume: number, muted: boolean) {
     if (this.active() && this.state === 'ready' && Number.isFinite(volume) && volume >= 0 && volume <= 1 && typeof muted === 'boolean')
       this.command('setGain', { volume, muted }, { volume, muted });

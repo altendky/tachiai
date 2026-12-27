@@ -1,0 +1,14 @@
+{
+  "function": "abema_readiness_screen",
+  "description": "What a screen shows for a saved account's readiness status (Android's AbemaAccountReadiness answer to Watch, Episodes and a feed's retry): each final status as itself, and a renewal to launch or wait for as the handoff.",
+  "cases": [
+    { "name": "ready", "input": { "status": "ready" }, "expected": "ready" },
+    { "name": "a renewal to launch is the handoff", "input": { "status": "launch" }, "expected": "handoff" },
+    { "name": "a renewal to wait for is the handoff", "input": { "status": "wait" }, "expected": "handoff" },
+    { "name": "failure", "input": { "status": "failure" }, "expected": "failure" },
+    { "name": "temporary failure", "input": { "status": "temporaryFailure" }, "expected": "temporaryFailure" },
+    { "name": "interaction required", "input": { "status": "interactionRequired" }, "expected": "interactionRequired" },
+    { "name": "storage failure", "input": { "status": "storageFailure" }, "expected": "storageFailure" },
+    { "name": "cleanup unconfirmed", "input": { "status": "cleanupUnconfirmed" }, "expected": "cleanupUnconfirmed" }
+  ]
+}

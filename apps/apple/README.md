@@ -15,11 +15,13 @@ the common Tachiai UX.
 | Part | Contents |
 | --- | --- |
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
-| `Phone/` | The iPhone and iPad app's screens, used the same way |
+| `Phone/` | The iPhone and iPad app's screens, used the same way. The Share extension compiles them too, except those its target lists as exceptions; a new screen that uses `UIApplication` needs to be added there |
+| `Share/`, `Share-Info.plist` | The iPhone and iPad app's [Share extension](#share-extension) |
 | `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in the iPhone and iPad app and the host's tests |
 | `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens |
+| `Phone.entitlements` | The App Group of the iPhone and iPad app and its Share extension, which CI's device build signs ad hoc |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, routes, what the screens show, and playback, with their unit tests |
-| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`; no other app contains any |
+| `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`, with the synthetic captions `frame-text-*.jpg` for the [text recognizer speed check](#text-recognizer-speed-check); no other app contains any |
 | `build/routebridge/apple` (generated) | `Routebridge.xcframework`, the Go route bridge for iPhone and iPad, and the notices of what it links |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
@@ -56,17 +58,83 @@ build dependency.
 
 `RecordStore` keeps each record as Android does: one AES-256-GCM file per
 record, under its own key and bound to its name, replaced atomically. The
-files are in the app's Application Support directory, which is excluded from
-backups. The keys are Keychain items for this device only, usable from the
-first unlock after a restart. A missing key, a key that cannot be used now and
-an unreadable file are three different errors; none of them resets or replaces
-the record. Only an absent file means that nothing is stored.
+files are in a directory excluded from backups. The keys are Keychain items for
+this device only, usable from the first unlock after a restart. A missing key,
+a key that cannot be used now and an unreadable file are three different
+errors; none of them resets or replaces the record. Only an absent file means
+that nothing is stored.
+
+The iPhone app keeps them in its App Group, so that a Share extension can read
+them too ([#1841](https://github.com/altendky/tachiai/issues/1841)): the files in the
+group's container (`Library/Application Support/records`) and the keys in the
+group's Keychain access group. `AppGroup` finds the group's name from the
+app's bundle identifier, since the tool that re-signs the app renames both
+(xtool's `XTL-<id>.` prefix). `RecordLocation` moves the records there once
+from the app's own Application Support and default Keychain group: it copies
+the keys and then the files and reads each copy back, a rename commits the
+move, and only then are the old ones removed: the directory renamed aside
+first, and each key only once its copy holds the same key. An interrupted move
+is made again at the next launch. Without the group, or when the move fails,
+the records stay where they were. Records that a build without the group
+writes after the move are kept where it wrote them and reported, never
+removed. Each launch writes where they are to the
+device's log (`TachiaiRecordStorage`, statuses and counts only).
+
+The app and its Share extension change the same records, each in its own
+process. Every change (a write, an update, a deletion or a clearing mark)
+holds a lock on the file beside the directory (`records.lock`, which the move
+also holds) from its read to its write, so neither loses the other's change
+and a record's first key is made once. It is held only while one change is
+made, never across a suspension: iOS ends an app that is suspended while it
+holds a lock on a file in a shared container. Reads take no lock, since each
+file is replaced whole. The extension uses the records only once the app has
+moved them, and never moves or creates them itself.
 
 The iPhone Simulator's Keychain refuses the unsigned apps CI builds, so the
 unit tests use a stand-in for it. The app stores its routes, its Twitch and
 ABEMA accounts, each provider's streams and the feeds' choices. A write never replaces a record
 whose key is gone; only the user's Connect or Forget replaces an account that
 cannot be read.
+
+## Share extension
+
+`Tachiai-iOS-Share` is Android's share entry, **Add to Tachiai**
+([#1841](https://github.com/altendky/tachiai/issues/1841)). iOS offers it for shared text and web addresses; it takes one attachment, a web
+address or plain text, and refuses files and rich text. The shared model's
+link rules (`SharedItem`) read it as one bare public ABEMA link, and only its
+identifiers and Tachiai's own title are kept. The sheet is Android's
+`AbemaShareActivity`: the item, its availability line and the ABEMA
+providers to choose, then that provider's Manage streams (`SharePages`, the
+app's `ProviderInstancePage` without the provider's details) with the item
+previewed in Find streams once the streams are read. Add saves it; Done, once
+it is saved, and the share screen's Cancel close the sheet and return to the
+app that shared. iOS shows it as a sheet over that app (UX-046). As on
+Android, when the app that shared leaves the screen, a shared item not yet
+handed to a provider is discarded, and Manage streams closes its streams and
+routes and drops an item not yet previewed; it reads them again on return.
+
+The extension is its own process, with the app's records in the App Group
+(see [Stored records](#stored-records)), its own routes (the same Go bridge)
+and ABEMA's pages in its sheet's window. It reads the saved ABEMA account for
+My List and History but never renews or changes it, and it has no sign-in,
+Twitch or playback. Until the app has moved its records into the group, the
+providers cannot be read: the sheet says so, and Retry looks again. The app
+reads the streams again when it next comes to the front.
+
+A Debug build writes the extension's steps to the device's log, category
+`share`, never the shared text, a link or an account:
+
+```text
+TachiaiRecordStorage PLACE outcome=APP_GROUP
+TachiaiShare INPUT outcome=ITEM
+TachiaiShare CHOICES count=1
+TachiaiShare PAGE outcome=OPENED
+TachiaiShare END action=DONE peak=74
+```
+
+The first line is `outcome=NONE reason=NOT_MOVED` (or `NO_APP_GROUP`) while
+the records are not in the group. `peak` is the process's peak resident memory
+in MB: iOS ends a Share extension at about 120 MB.
 
 ## Twitch accounts
 
@@ -132,14 +200,15 @@ Android app's assets.
 | `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
 | `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |
 | `AbemaLiveChannels` | Prepares a live channel the same way: its DASH manifest and, from ABEMA's own licence helper, its key, kept in memory |
-| `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing, loads no script and starts its own once its policy applies |
+| `AbemaScriptPages` | The page: the core's page without a browser (`ScriptPage`, [#1980](https://github.com/altendky/tachiai/issues/1980)), which runs the scripts in QuickJS-ng; its requests are made here, on the route, where its policy allows them |
+| `AbemaWebPage` (`Phone/`) | The page in a `WKWebView`, which shows and keeps nothing, loads no script and starts its own once its policy applies; a Debug build launched with `TACHIAI_ABEMA_PAGES=web` uses it, to compare the two |
 
 A finished broadcast's length is read once and saved with its stream, as on
 Android. Nothing of a guest is logged or stored.
 
 In Debug builds, `TestPages.swift` also stands in for ABEMA under
 `-test-accounts`: a UI test opens a series' episodes and prepares one through
-the real web view and page scripts, with made-up code and answers inside the
+the real page and page scripts, with made-up code and answers inside the
 page.
 
 ## ABEMA accounts
@@ -148,8 +217,10 @@ An ABEMA instance's page has Android's account section: its status, Connect by
 email (Open account once connected), and Sign in again, Check connection and
 Forget account… in its menu. The rules and texts are the shared core's; the
 flow is desktop's port of Android's (`apps/desktop/src/abema-account.ts`),
-without automatic renewal yet (#1777). Episodes and live channels play with
-the saved account; broadcast slots still play as a guest.
+including automatic renewal while the app is open (#1777). Episodes, live
+channels and broadcast slots play with the saved account; a slot with its
+Premium and Chase and, on air, its channel in ABEMA's modern context (#1813).
+The provider page's My List and History are the account's own (#1838).
 
 | Type | What it does |
 | --- | --- |
@@ -157,9 +228,15 @@ the saved account; broadcast slots still play as a guest.
 | `AbemaSignIn` | One sign-in page: its route, status line and what its extension observed |
 | `AbemaGrantStore` | The shared model's grant record (`model-abema-grant-<instance>`, as on Android) |
 | `RoutedAbemaAccount` | The profile and email checks over the instance's route, as Android's `AbemaAccountTransport` |
-| `AbemaAccountAccess` | The viewer's account, as Android's `AbemaViewerStartup` and `AbemaAccountAccessOwner`: its read on each route before playback, each feed's validation, and the re-check while a feed plays |
+| `AbemaAccountAccess` | The viewer's account, as Android's `AbemaViewerStartup` and `AbemaAccountAccessOwner`: its read on each route before playback, each feed's validation, a broadcast slot's subscription read, and the re-check while a feed plays |
+| `AbemaAccountLists`, `RoutedAbemaCollections` | The account's My List and History in Find streams, as Android's `AbemaCollectionAccountBinding` and `AbemaAccountCollectionsCatalog`: the account validated once for both, each list proven by its first page, and their pages over the instance's route |
 | `AbemaPageAccount` | A feed's account, given to its page once both are ready (the page script's deferred account) |
+| `AbemaRenewals` | Automatic renewal, as Android's timer, job, readiness and renewal operation: the hidden account page's grant, verified and saved in place of the saved one |
+| `AbemaRenewalLedger` | The renewal plans in an encrypted record (`model-abema-renewal-jobs`, the core's ledger document) |
 | `AbemaSignInScreen` (`Phone/`) | ABEMA's account page over the app, and its extension |
+| `AbemaRenewalPage` (`Phone/`) | The same browser out of sight, for a renewal |
+| `SignInTextReader` | The sign-in page's translation (#1936): the core's captures, reading and chips |
+| `SignInPageTranslation` (`Phone/`) | The header's Translate checkbox, the page's snapshots and the chips over it |
 
 The sign-in page is a `WKWebView` with the instance's own
 `WKWebsiteDataStore(forIdentifier:)`, so ABEMA's login is remembered per
@@ -186,6 +263,16 @@ the core, and verifies it with ABEMA when the user returns, as Android does.
 Nothing goes back to the page or the extension. The extension is unloaded when
 the page closes. Before iOS 18.4 the section says that sign-in needs iOS 18.4
 and offers no sign-in (UX-038).
+
+The header's Translate checkbox
+([#1936](https://github.com/altendky/tachiai/issues/1936),
+[security boundary](../../docs/src/project/security-and-privacy.md#sign-in-page-translation--2026-12-21))
+is off the first time and then as the device last left it
+(`model-sign-in-settings`). While it is checked, WebKit's snapshots of the
+page are read with the core's PaddleOCR and translated on the device, and the
+translations are drawn over the page by text in the video's chips, which take
+no touches. Nothing is added to the page for this; the snapshots and their
+text stay in memory.
 
 The device's log names each account request's step and HTTP status, each
 failure's category and each step of a sign-in page's observation, from the
@@ -240,6 +327,61 @@ models, fetched from Mozilla only while a switch is on and kept in Application
 Support outside backups; the core identifies the language for **Auto**
 ([#1751](https://github.com/altendky/tachiai/issues/1751)). Tests use a
 stand-in translator: the models are tens of MB.
+
+## Text in video
+
+Each provider's page also has Android's **Text in video** section with its
+**Translate text in video** default (#664), and the viewer's ⋯ More has the
+item after Quality that turns it over for the main feed until the viewer
+ends. While it runs, `FrameTextReader` copies the main feed's picture about
+every 2 s with an `AVPlayerItemVideoOutput` (`AVFrameTextVideo`), scales it
+with vImage to the core's sample size, reads it on `FrameTextSampling` with
+the core's PaddleOCR recognizer (`FrameTextOcr`, two threads) and translates
+held text with the shared translator; `FrameTextChips` draws the chips over
+the video. The core decides every step, as on Android: when it runs, what is
+read, held, paired, glossed and shown, and every log line. Pictures, text
+read from them and translations stay in memory: nothing logs, stores or
+sends them. Debug builds log only the core's `TachiaiFrameText` lines
+(timings, counts and fixed states) in the device's log, category
+`translation`. Tests use synthetic pictures and a stand-in recognizer; never
+a provider's video.
+
+### Text recognizer speed check
+
+Text in video is read by the core's PaddleOCR recognizer (#1751), whose
+models `FrameTextModels` fetches from ModelScope (about 21 MB) only while
+Translate text in video is on, as the core decides, following only the one
+redirect the core allows (to ModelScope's download CDN) in its own session.
+Launched with
+`-frame-text-speed-check <rounds>`, a Debug build fetches the models if they
+are missing, then reads the four synthetic sumo captions it carries
+(`TestMedia/frame-text-*.jpg`, 960×540, from
+`scripts/frame-text-speed-images.py`; no video or provider frame) `rounds`
+times with 1, 2 and 4 threads. It shows and keeps only numbers, never text:
+in the device's log (category `frame-text`), the console and
+`Documents/frame-text-speed.txt`, each line starting `FRAMETEXT_SPEED`:
+
+| Line | Numbers |
+| --- | --- |
+| `START` | rounds, frames, frame size |
+| `MODELS` | whether they were already installed, the download's milliseconds |
+| `LOAD` | threads, milliseconds to load both models, peak resident memory so far (MB) |
+| `FRAME` | per read: threads, round, frame, `detectionMs`, `recognitionMs`, `callMs` (the whole call), lines found, character `accuracy` against the frame's known lines (1 is exact), lines read exactly of those expected |
+| `SUMMARY` | per thread count: medians of detection, recognition and their total, the slowest total, accuracy and exact lines of the first round, peak memory (MB) |
+| `ERROR` | the step that failed |
+
+The last line is `finished`. With the phone set up
+[as for screenshots](#screenshots-and-launching-1551) and a Debug build
+installed (the on-demand Build workflow's `-f targets=iphone` artifact):
+
+```sh
+ios launch <bundle-id> --kill-existing --arg=-frame-text-speed-check --arg=3
+ios syslog | grep FRAMETEXT_SPEED     # or wait for "finished" on screen
+ios file pull --app=<bundle-id> --remote=Documents/frame-text-speed.txt --local=frame-text-speed.txt
+```
+
+The Simulator tests run it once when `TEST_RUNNER_FRAME_TEXT_MODELS` names a
+folder holding `text-recognition-models/` as the app keeps it.
 
 ## Rikishi names
 
@@ -453,8 +595,9 @@ TachiaiCachedAbema LIVE_SOURCE PREPARED ms=13021
 ```
 
 Through a route, `connect_ms` includes the route's own connection and its look
-up of the host. The requests of one start share their connections; the gateway
-plans the manifest the preparation read instead of reading it again.
+up of the host. The requests of one start share their connections, and the
+feed's gateway then uses them too; the gateway plans the manifest the
+preparation read instead of reading it again.
 
 This keeps the lines of the category `abema` and nothing else of the phone's
 log. The phone must be paired and attached over USB; no tunnel is needed for the
@@ -475,23 +618,35 @@ The `apple-device` job in `.github/workflows/ci.yml` builds the Simulator and
 device slices of its platform, runs the unit and UI tests on an iPhone or Apple TV
 Simulator and compiles an unsigned device build, checking that
 the app bundles the notices unchanged. Nothing is
-signed or installed on hardware.
+signed with a certificate or installed on hardware. The iPhone build is
+signed ad hoc with `Phone.entitlements`, its Share extension first, so that
+the tool that re-signs them registers the App Group they share.
 
 The iPhone job also uploads that build as an unsigned `.ipa`
 (`tachiai-ios-unsigned-<commit>`, kept 7 days) for sideloading (#1538). On
-Linux x86_64, mise provides Impactor's `plumesign`, which re-signs it with
-your Apple ID and installs it on an iPhone connected over USB, trusted and in
-Developer Mode:
+Linux x86_64, mise provides [xtool](https://github.com/xtool-org/xtool), which
+re-signs it with your Apple ID and installs it on an iPhone connected over USB,
+trusted and in Developer Mode. It replaced Impactor's `plumesign`, which is
+archived upstream (#1845). xtool is an AppImage; where FUSE is unavailable, set
+`APPIMAGE_EXTRACT_AND_RUN=1`.
 
 ```sh
-plumesign account login --username <apple-id>   # once; you enter the password
+xtool auth login --mode password   # once; you enter the Apple ID, password and 2FA code
 gh run download <run-id> --name tachiai-ios-unsigned-<commit>
-plumesign sign --package Tachiai-iOS-unsigned.ipa --apple-id --register-and-install
+xtool install --usb Tachiai-iOS-unsigned.ipa
 ```
 
-The login is saved under `~/.config/PlumeImpactor/`, so later builds install
-without it until Apple's session expires. A free Apple ID's install expires
-after 7 days; re-signing a newer build starts another 7.
+xtool keeps a session token, not the password, under `~/.config/xtool/`, so
+later builds install without logging in until Apple's session expires. A free
+Apple ID's install expires after 7 days; re-signing a newer build starts
+another 7. xtool adds its own prefix to the bundle identifier of an app and its
+extensions, so the installed app's identifier differs from the build's.
+
+iOS won't replace an app that is open in the foreground. xtool then stops at
+"[Installing] 100%" and the old build stays installed, until the app leaves
+the foreground. Stop the app first (`ios kill <bundle-id>` with go-ios, below)
+or switch the phone to the home screen, and check that the install ended with
+"Successfully installed!".
 
 To get this build for a branch without running all of CI, run the on-demand
 Build workflow with `-f targets=iphone`; it uploads the same artifact. See
@@ -519,4 +674,44 @@ ios tunnel start --userspace --pair-record-path=<pair-dir>  # keep running
 ios screenshot --output=screen.png
 ios apps                     # the signed bundle ID gains a team suffix
 ios launch <bundle-id>
+```
+
+### Over Wi-Fi (#1945)
+
+The phone can be reached over Wi-Fi on the same network as the computer, so
+the cable is needed only once. While it is attached, let this computer connect
+to it over Wi-Fi (a setting on the phone, for paired computers; `off` turns it
+back off):
+
+```sh
+pymobiledevice3 lockdown wifi-connections on
+```
+
+mise provides netmuxd, a usbmuxd that also finds the phone over Wi-Fi through
+Bonjour and uses the computer's existing pairing. Run it beside the system
+usbmuxd, forwarding USB devices to it, and point the tools at it:
+
+```sh
+netmuxd --disable-unix --host 127.0.0.1 --port 27015 --upstream-usbmuxd /var/run/usbmuxd  # keep running
+export USBMUXD_SOCKET_ADDRESS=127.0.0.1:27015
+xtool devices --network --no-wait   # lists "iPhone [network]"
+xtool install --network Tachiai-iOS-unsigned.ipa
+ios apps
+ios ostrace --follow --level=default --subsystem=net.fstab.tachiai
+```
+
+With the cable attached the phone is listed twice, and go-ios uses the USB
+entry. Run one netmuxd at a time: a second one on the same computer made the
+phone close the first one's connection. Once the phone drops a connection,
+netmuxd stops listing it until it is restarted.
+
+go-ios starts its tunnel over USB only, so screenshots, launching and stopping
+the app go through pymobiledevice3, which builds the tunnel over Wi-Fi in
+userspace, without root. The developer disk image must already be mounted, as
+above; it stays mounted until the phone restarts.
+
+```sh
+pymobiledevice3 developer dvt screenshot --userspace screen.png
+pymobiledevice3 developer dvt launch --userspace <bundle-id>
+pymobiledevice3 developer dvt pkill --userspace --bundle <bundle-id>
 ```

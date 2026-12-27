@@ -23,14 +23,16 @@ export function loadCore(directory = coreDirectory(false)): TachiaiCore {
   return createRequire(import.meta.url)(join(directory, 'tachiai_core_web.js')) as TachiaiCore;
 }
 
-export function loadModel(directory = coreDirectory(false)): TachiaiModel {
+// The model's directory main.ts names (the repository build until then, as
+// in tests). A store built without its own loader reads the model from here,
+// so the packaged app never looks for the repository build (#1918).
+let modelDirectory: string | undefined, checkModel: TachiaiModel | undefined;
+export function useModelDirectory(directory: string): void { modelDirectory = directory; }
+
+export function loadModel(directory = modelDirectory ?? coreDirectory(false)): TachiaiModel {
   return createRequire(import.meta.url)(join(directory, 'tachiai_model_web.js')) as TachiaiModel;
 }
 
-// The model for checks anywhere in main, loaded on first use from the
-// directory main.ts names (the repository build until then, as in tests).
-let modelDirectory: string | undefined, checkModel: TachiaiModel | undefined;
-export function useModelDirectory(directory: string): void { modelDirectory = directory; }
 // Whether `value` is the model's canonical lowercase UUID (is_canonical_uuid,
 // #1500): a provider instance, route, revision or token id.
 export const checkingModel = (): TachiaiModel => (checkModel ??= loadModel(modelDirectory));

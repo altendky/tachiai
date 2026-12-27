@@ -119,6 +119,11 @@
 .route-missing { color: var(--error) !important; }
 .app-menu .menu-divided { border-top: 1px solid var(--outline); border-radius: 0 0 8px 8px; }
 .tachiai-app .add-route { min-height: 40px; padding: 0 16px; }
+/* A provider's Source language (#950): Android's full-width outlined button and its choices. */
+.source-language-button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; padding: 0 16px; text-align: left; }
+.source-language .app-menu { left: 0; right: auto; max-height: 60vh; overflow-y: auto; }
+.source-language .app-menu button { display: flex; align-items: center; gap: 12px; }
+.source-language .app-menu input { margin: 0; pointer-events: none; }
 .section-heading .compact-action { display: inline-flex; align-items: center; gap: 4px; }
 /* Configured rows: a browsable title and details form one target, as catalog rows. */
 .configured-row { min-height: 72px; border-bottom: 1px solid var(--outline); }

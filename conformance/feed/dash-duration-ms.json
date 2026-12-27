@@ -1,0 +1,83 @@
+{
+  "function": "dash_duration_ms",
+  "description": "An xs:duration attribute in milliseconds as Media3's parseXsDuration reads it, for a host whose player parses the manifest itself (#974): a live manifest's timeShiftBufferDepth or a period's start.",
+  "cases": [
+    {
+      "name": "seconds",
+      "input": {
+        "text": "PT6S"
+      },
+      "expected": 6000
+    },
+    {
+      "name": "fractional seconds",
+      "input": {
+        "text": "PT1.5S"
+      },
+      "expected": 1500
+    },
+    {
+      "name": "zero",
+      "input": {
+        "text": "PT0.0S"
+      },
+      "expected": 0
+    },
+    {
+      "name": "hours, minutes and seconds",
+      "input": {
+        "text": "PT1H2M3.25S"
+      },
+      "expected": 3723250
+    },
+    {
+      "name": "a day",
+      "input": {
+        "text": "P1D"
+      },
+      "expected": 86400000
+    },
+    {
+      "name": "a month as Media3 counts it",
+      "input": {
+        "text": "P1M"
+      },
+      "expected": 2629739000
+    },
+    {
+      "name": "negative",
+      "input": {
+        "text": "-PT2S"
+      },
+      "expected": -2000
+    },
+    {
+      "name": "a plain number is hours",
+      "input": {
+        "text": "1.5"
+      },
+      "expected": 5400000
+    },
+    {
+      "name": "a bare designator is zero",
+      "input": {
+        "text": "PT"
+      },
+      "expected": 0
+    },
+    {
+      "name": "letters",
+      "input": {
+        "text": "PTxS"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "text": ""
+      },
+      "expected": null
+    }
+  ]
+}

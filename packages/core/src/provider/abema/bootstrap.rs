@@ -14,11 +14,15 @@
 use super::replay_length::{form_bytes, json, replay_manifest};
 use super::reply::{self, Reach};
 use super::source::{
-    self, ANSWER, AbemaSlotAccess, Owner, SlotRead, configured_channel, usable_playlist,
+    self, ANSWER, AbemaSlotAccess, AbemaSlotPlan, AbemaSourceRefusal, Owner, SlotRead,
+    configured_channel, usable_playlist,
 };
-use super::{AbemaReplayDelivery, AbemaTimelineKind, abema_timeline_prefix};
+use super::{
+    AbemaReplayDelivery, AbemaTimelineKind, abema_modern_channels_url, abema_timeline_prefix,
+};
 use crate::export;
 use crate::provider::strict::Strict;
+use crate::provider::text;
 
 /// The media token answer, in bytes.
 const TOKEN_ANSWER: Reach = reply::reach(64 * 1024);
@@ -185,6 +189,36 @@ pub fn abema_bootstrap_region(
     })
 }
 
+/// The modern channel context's answer from the page (`context`, #1813),
+/// as Android's driver reads it: at most 1,024 UTF-16 units of bounded
+/// JSON, an object of exactly `division` (`null`, or `1` for the region's
+/// division) and `dtid` (`null`, or the device type ID ABEMA returned).
+/// Gives the modern channel list for them ([`abema_modern_channels_url`]);
+/// `None` for any other answer.
+#[export]
+pub fn abema_bootstrap_context_channels_url(answer_text: String) -> Option<String> {
+    if text::utf16_len(&answer_text) > CONTEXT_UNITS {
+        return None;
+    }
+    let root = reply::parse(&answer_text, reply::reach(CONTEXT_UNITS * 3)).ok()?;
+    let mut keys = root.keys();
+    keys.sort_unstable();
+    if !root.is_object() || keys != ["division", "dtid"] {
+        return None;
+    }
+    let division = match root.get("division")? {
+        Strict::Null => false,
+        value if value.as_i64() == Some(1) => true,
+        _ => return None,
+    };
+    let device_type_id = match root.get("dtid")? {
+        Strict::Null => None,
+        Strict::String(id) => Some(id.clone()),
+        _ => return None,
+    };
+    abema_modern_channels_url(division, device_type_id)
+}
+
 /// `GET /v1/channels`, returning the selected channel's object for the
 /// provider's selector (and, in the modern context, its channel model).
 ///
@@ -303,18 +337,7 @@ pub fn abema_bootstrap_slot(
     now_ms: i64,
 ) -> Result<AbemaBootstrapSlot, AbemaBootstrapReadError> {
     let root = reply::parse(&body_text, ANSWER).map_err(|_| AbemaBootstrapReadError::Validation)?;
-    let premium = account
-        .as_ref()
-        .and_then(|account| account.premium_expires_at_ms);
-    let chase = account
-        .as_ref()
-        .filter(|account| account.chase_expires_at_ms.is_some_and(|at| at > now_ms))
-        .map(|account| account.chase_authority_ids.as_slice());
-    let access = AbemaSlotAccess {
-        continuous,
-        premium: premium.is_some(),
-    };
-    let lapsed = continuous && premium.is_some_and(|at| at <= now_ms);
+    let (access, chase, lapsed) = slot_account_terms(account.as_ref(), continuous, now_ms);
     let read = source::slot_plan(&root, &channel_id, &slot_id, access, chase, lapsed, now_ms)
         .map_err(|refusal| refusal.bootstrap)?;
     Ok(match read {
@@ -339,6 +362,48 @@ pub fn abema_bootstrap_slot(
             expires_at_ms,
         },
     })
+}
+
+/// What a saved `account` (`None` for a guest) gives a slot read at
+/// `now_ms`, as Android's driver decides it: any Premium expiry grants
+/// Premium access, the Chase authorities count only before their expiry,
+/// and a `continuous` run's Premium that has expired refuses a slot not
+/// played live.
+fn slot_account_terms(
+    account: Option<&AbemaBootstrapSlotAccount>,
+    continuous: bool,
+    now_ms: i64,
+) -> (AbemaSlotAccess, Option<&[String]>, bool) {
+    let premium = account.and_then(|account| account.premium_expires_at_ms);
+    let chase = account
+        .filter(|account| account.chase_expires_at_ms.is_some_and(|at| at > now_ms))
+        .map(|account| account.chase_authority_ids.as_slice());
+    let access = AbemaSlotAccess {
+        continuous,
+        premium: premium.is_some(),
+    };
+    let lapsed = continuous && premium.is_some_and(|at| at <= now_ms);
+    (access, chase, lapsed)
+}
+
+/// [`abema_bootstrap_slot`]'s decision for a saved `account`'s slot run, as
+/// [`crate::abema_slot_plan`] answers it, with the plan's playlists and the
+/// web's coarse refusals: the desktop app reads a slot with the account this
+/// way (#1856), and its selector takes the playlists as a guest's.
+#[export]
+pub fn abema_account_slot_plan(
+    body_text: String,
+    channel_id: String,
+    slot_id: String,
+    continuous: bool,
+    account: AbemaBootstrapSlotAccount,
+    now_ms: i64,
+) -> Result<AbemaSlotPlan, AbemaSourceRefusal> {
+    let root = reply::parse(&body_text, ANSWER)?;
+    let (access, chase, lapsed) = slot_account_terms(Some(&account), continuous, now_ms);
+    let read = source::slot_plan(&root, &channel_id, &slot_id, access, chase, lapsed, now_ms)
+        .map_err(|refusal| refusal.coarse)?;
+    Ok(source::slot_plan_answer(read))
 }
 
 /// A replay program, as Android's bootstrap reads it.
@@ -373,6 +438,27 @@ pub fn abema_bootstrap_program(
         expires_at_ms: eligibility.expires_at_ms,
         timeline_prefix: timeline(&program, AbemaTimelineKind::Program, &episode_id),
     })
+}
+
+/// The timeline thumbnails (#673) a slot or program answer names, as
+/// [`abema_bootstrap_slot`] and [`abema_bootstrap_program`] read them, for a
+/// host that reads the answer by [`crate::abema_slot_plan`] or
+/// [`crate::abema_replay_eligibility`] (the web app). A slot's are in its
+/// `slot` object, a program's at the top. Ask only for a slot played as
+/// catch-up or a program that passed eligibility; anything unreadable is
+/// `None`, never a refusal.
+#[export]
+pub fn abema_timeline_answer_prefix(
+    body_text: String,
+    kind: AbemaTimelineKind,
+    id: String,
+) -> Option<String> {
+    let root = reply::parse(&body_text, ANSWER).ok()?;
+    let item = match kind {
+        AbemaTimelineKind::Slot => reply::record(root.get("slot"))?,
+        AbemaTimelineKind::Program => &root,
+    };
+    timeline(item, kind, &id)
 }
 
 /// The item's `timelineThumbComponent`: a PNG component whose `urlPrefix`

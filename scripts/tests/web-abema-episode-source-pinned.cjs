@@ -11,7 +11,7 @@ process.stdin.on('end', async () => {
     const context = createProviderContext('/proof', navigator, true,
       { uri: 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/SYNTHETIC_ARIN', body: '{}' });
     const fixture = vm.runInContext(`(() => {
-      const protocol = __load(45808), mapping = __load(43306), id = '394-72_s10_p8529';
+      const protocol = __load(31496), mapping = __load(85682), id = '394-72_s10_p8529';
       const end = Math.floor(Date.now()/1000) + 600;
       const metadata = { id, playback:{arin:'SYNTHETIC_ARIN'}, label:{free:true}, freeEndAt:end,
         terms:[{onDemandType:3,endAt:end}] };

@@ -11,7 +11,7 @@
 // (tsconfig.shared.json).
 import type {
   FeedAutoRecoveryDecision, FeedPaneRecovery, FeedAutoRecoveryEvent, FeedAutoRecoveryOutcome, FeedAutoRecoveryState, FeedFailure,
-  FeedPlaybackSample, RetryKind, RouteAnswer, RouteDiagnostic, RouteEffect, RouteEngineApplied, RouteEngineState, RouteEvent, RouteFeedSlot, RouteFeedTransport,
+  FeedPlaybackSample, PlayerFailureEvidence, RetryKind, RouteAnswer, RouteDiagnostic, RouteEffect, RouteEngineApplied, RouteEngineState, RouteEvent, RouteFeedSlot, RouteFeedTransport,
   RouteNotice, RouteQuery, RouteRunState, RouteService, RouteStatusLine, RouteStep, RoutingCapabilities, RunScope, ViewerStop,
 } from '../../../build/core/web/tachiai_core_web.js';
 
@@ -110,10 +110,13 @@ export type RunFeedSample = Pick<FeedPlaybackSample, 'activity' | 'playing' | 'p
 // What the viewer reports. feedObserved: each observation of a feed's
 // player, as Android's recordPlaybackHealth feeds its retry burst; blocked: a
 // pair operation holds playback. retryable: the feed can still be retried and
-// the viewer is not closing.
+// the viewer is not closing. A failed feed's player evidence, when its player
+// knows it (#722): its own failure record and how long ago its live stream
+// crossed a period boundary, sent together.
 export type RunEvent =
   | { kind: 'feedReady'; feed: number }
-  | { kind: 'feedFailed'; feed: number; failure: FeedFailure; waiting: boolean; retryable: boolean; live: boolean }
+  | { kind: 'feedFailed'; feed: number; failure: FeedFailure; waiting: boolean; retryable: boolean; live: boolean;
+    playerFailure?: PlayerFailureEvidence | null; periodBoundaryAgeMs?: number | null }
   | { kind: 'feedObserved'; feed: number; sample: RunFeedSample | null; blocked: boolean }
   | { kind: 'userRetry'; feed: number }
   // The user's Retry or a waiting check retries the feed itself.
@@ -244,7 +247,7 @@ export class RouteRuns {
           evidence: { transport: transport ? { stage: 'requestOpen', ageMs: transport.ageMs, failure: transport.evidence.failure, cause: 'io',
             localCancellation: transport.evidence.localCancellation } : null,
           http: event.failure.httpStatus !== null ? { stage: 'requestOpen', ageMs: 0, status: event.failure.httpStatus } : null,
-          player: null, periodBoundaryAgeMs: null } }]);
+          player: event.playerFailure ?? null, periodBoundaryAgeMs: event.periodBoundaryAgeMs ?? null } }]);
         const decision: FeedAutoRecoveryDecision = outcome?.kind === 'decision' ? outcome.decision : 'skipped';
         if (decision === 'scheduled') this.arm(id, event.feed);
         host.post({ kind: 'feedFailed', run: id, feed: event.feed, failure: { failure: event.failure, transport: transport ?? null, decision,

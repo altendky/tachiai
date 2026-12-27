@@ -118,6 +118,16 @@ pub enum DiagnosticTag {
     ExperimentAbemaSource,
     /// Android's debug opaque broker's native playback (`TachiaiAbemaPlayback`, #1380).
     ExperimentAbemaPlayback,
+    /// The iPhone's record storage: where its records are kept and their move
+    /// into its App Group (`TachiaiRecordStorage`, #1841). Android has none.
+    RecordStorage,
+    /// The iPhone's Share extension: the shared item's acceptance, the ABEMA
+    /// providers read, and how the sheet ended, with its peak memory in MB
+    /// (`TachiaiShare`, #1841). Never the shared text or link.
+    Share,
+    /// Sign-in page translation's counts and states, never text
+    /// (`TachiaiSignInText`, #1936).
+    SignInText,
 }
 
 impl DiagnosticTag {
@@ -171,6 +181,9 @@ impl DiagnosticTag {
             Self::ExperimentAbemaWeb => "TachiaiAbemaWeb",
             Self::ExperimentAbemaSource => "TachiaiAbemaSource",
             Self::ExperimentAbemaPlayback => "TachiaiAbemaPlayback",
+            Self::RecordStorage => "TachiaiRecordStorage",
+            Self::Share => "TachiaiShare",
+            Self::SignInText => "TachiaiSignInText",
         }
     }
 }
@@ -589,6 +602,10 @@ pub enum DiagnosticKey {
     MaxMs,
     /// How late a deadline callback ran.
     LateMs,
+    /// Whole minutes until an account grant expires (negative once it has).
+    ExpiresInMin,
+    /// Whole minutes until a renewal is due (negative once it is).
+    DueInMin,
     /// The time since the last progress.
     SinceProgressMs,
     /// The time remaining.
@@ -1097,6 +1114,8 @@ impl DiagnosticKey {
             Self::Ms => "ms",
             Self::MaxMs => "maxMs",
             Self::LateMs => "lateMs",
+            Self::ExpiresInMin => "expiresInMin",
+            Self::DueInMin => "dueInMin",
             Self::SinceProgressMs => "sinceProgressMs",
             Self::RemainingMs => "remainingMs",
             Self::AgeMs => "ageMs",
@@ -1378,6 +1397,7 @@ impl DiagnosticKey {
             | Self::RenderAgeMs
             | Self::ProgressAgeMs => ValueKind::Number(0, MAX_ELAPSED_MS),
             Self::TotalMs => ValueKind::Number(0, MAX_TOTAL_MS),
+            Self::ExpiresInMin | Self::DueInMin => ValueKind::Number(-MAX_MINUTES, MAX_MINUTES),
             Self::DeltaMs
             | Self::MovementMs
             | Self::MovementAMs
@@ -1573,6 +1593,8 @@ const MAX_PORT: i64 = 65_535;
 const MAX_TOTAL_MS: i64 = MAX_COUNT * MAX_ELAPSED_MS;
 /// Thirty days: a player's position, duration or buffered position.
 const MAX_MEDIA_MS: i64 = 30 * MAX_ELAPSED_MS;
+/// A year in minutes: how far a grant's expiry or renewal may be.
+const MAX_MINUTES: i64 = 366 * 24 * 60;
 /// A position on a stream's own clock, which may be wall-clock milliseconds
 /// since the epoch: up to 2100-01-01 UTC.
 const MAX_CLOCK_MS: i64 = 4_102_444_800_000;
@@ -1644,7 +1666,8 @@ pub fn diagnostic_event_line(
 
 /// The tags the interface page may write through the desktop app's
 /// diagnostics bridge (#1380): the viewer's, playback's, accounts', the
-/// catalog's and the route engine's. Android's own tags are not among them.
+/// catalog's, the route engine's and the scrub previews' (#673). Android's
+/// other tags are not among them.
 #[export]
 pub fn diagnostic_page_tags() -> Vec<DiagnosticTag> {
     use DiagnosticTag as T;
@@ -1656,6 +1679,7 @@ pub fn diagnostic_page_tags() -> Vec<DiagnosticTag> {
         T::TwitchAccount,
         T::Catalog,
         T::RouteEngine,
+        T::ScrubPreview,
     ]
 }
 
@@ -1669,6 +1693,22 @@ const MAX_DIAGNOSTIC_SPEED: f64 = 8.0;
 pub fn diagnostic_speed_ppm(rate: f64) -> Option<i64> {
     (rate.is_finite() && rate > 0.0 && rate <= MAX_DIAGNOSTIC_SPEED)
         .then(|| (rate * 1_000_000.0).round() as i64)
+}
+
+/// The fields of the ABEMA account line for a sign-in the user started that
+/// ended with nothing saved (#1937), written under
+/// [`DiagnosticTag::AbemaAccount`]: `TachiaiAbemaAccount event=ENDED_UNSAVED`.
+/// Cancel, Back, the account page closing, Forget, a newer sign-in, the time
+/// limit and a failed or interrupted verification all end one so; a sign-in
+/// whose grant was saved does not. Every platform writes the same line.
+#[export]
+pub fn abema_sign_in_ended_unsaved_fields() -> Vec<DiagnosticField> {
+    vec![DiagnosticField {
+        key: DiagnosticKey::Event,
+        value: DiagnosticValue::Name {
+            value: "ENDED_UNSAVED".to_owned(),
+        },
+    }]
 }
 
 fn push_fields(line: &mut String, fields: &[DiagnosticField]) {

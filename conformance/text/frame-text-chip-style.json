@@ -1,0 +1,18 @@
+{
+  "function": "frame_text_chip_style",
+  "description": "Android's chip style (FrameTextLayer).",
+  "cases": [
+    {
+      "name": "style",
+      "input": {},
+      "expected": {
+        "backgroundArgb": 3943699480,
+        "cornerRadiusDp": 4,
+        "maxLines": 4,
+        "paddingHorizontalDp": 6,
+        "paddingVerticalDp": 2,
+        "textArgb": 4294967295
+      }
+    }
+  ]
+}

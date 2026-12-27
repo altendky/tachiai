@@ -9,22 +9,22 @@
 //! user code and tokens stay with it. Times are the host's monotonic
 //! milliseconds. Each event carries the moment it happened: the time,
 //! whether the app is in the foreground, and how many times it has left the
-//! foreground.
+//! foreground. The steps are the shared device sign-in's
+//! (`device_sign_in.rs`); this reads Twitch's answers into it.
 
 use crate::export;
 
+use super::device_sign_in::{
+    Acceptance, Action, Checked, DevicePhase, DeviceProvider, Event, Moment, Poll, Stage, State,
+    Step,
+};
 use super::twitch::{TwitchAuthFailure, TwitchValidatedExpiry, twitch_validated_expiry};
 use super::twitch_device::{
-    TwitchCodeField, TwitchDeviceBackoff, TwitchDevicePoll, TwitchDeviceTiming, TwitchDeviceWait,
+    TwitchCodeField, TwitchDeviceBackoff, TwitchDevicePoll, TwitchDeviceTiming,
     TwitchSignInFailure, twitch_device_acceptance, twitch_device_code_failure,
-    twitch_device_deadline_ms, twitch_device_next_interval_ms, twitch_device_poll,
-    twitch_device_poll_failure, twitch_device_wait,
+    twitch_device_next_interval_ms, twitch_device_poll, twitch_device_poll_failure,
 };
 use super::twitch_section::TwitchSignInProgress;
-
-/// How long polls that do not reach Twitch are repeated, from the first one's
-/// start.
-const UNREACHED_MS: i64 = 30_000;
 
 /// When a sign-in event happened, as the host sees it.
 #[export]
@@ -216,283 +216,215 @@ pub struct TwitchSignInApplied {
     pub outcomes: Vec<TwitchSignInOutcome>,
 }
 
-enum Ready {
-    Go,
-    Await,
-    Expired,
+impl DeviceProvider for TwitchSignInProgress {
+    type Progress = Self;
+    type Failure = TwitchSignInFailure;
+
+    fn progress(phase: DevicePhase) -> Self {
+        match phase {
+            DevicePhase::Requesting => Self::Requesting,
+            DevicePhase::Waiting => Self::Waiting,
+            DevicePhase::Paused => Self::Paused,
+            DevicePhase::Validating => Self::Validating,
+            DevicePhase::Succeeded => Self::Succeeded,
+            DevicePhase::Cancelled => Self::Cancelled,
+        }
+    }
+
+    fn failed(failure: TwitchSignInFailure) -> Self {
+        Self::Failed { failure }
+    }
+
+    fn expired() -> TwitchSignInFailure {
+        TwitchSignInFailure::ActivationExpired
+    }
+
+    fn network() -> TwitchSignInFailure {
+        auth(TwitchAuthFailure::Network)
+    }
+
+    fn invalid() -> TwitchSignInFailure {
+        auth(TwitchAuthFailure::InvalidResponse)
+    }
 }
 
 const fn auth(failure: TwitchAuthFailure) -> TwitchSignInFailure {
     TwitchSignInFailure::Auth { failure }
 }
 
-struct Step<'a> {
-    state: &'a mut TwitchSignInState,
-    progress: Vec<TwitchSignInProgress>,
+const fn moment(at: TwitchSignInMoment) -> Moment {
+    Moment {
+        now_ms: at.now_ms,
+        foreground: at.foreground,
+        pauses: at.pauses,
+    }
 }
 
-impl Step<'_> {
-    fn publish(&mut self, progress: TwitchSignInProgress) {
-        if self.state.progress != Some(progress) {
-            self.state.progress = Some(progress);
-            self.progress.push(progress);
-        }
+const fn stage(stage: TwitchSignInStage) -> Stage {
+    use TwitchSignInStage as T;
+    match stage {
+        T::Idle => Stage::Idle,
+        T::Starting => Stage::Starting,
+        T::Requesting => Stage::Requesting,
+        T::Activating => Stage::Activating,
+        T::Waiting => Stage::Waiting,
+        T::Polling => Stage::Polling,
+        T::Granted => Stage::Granted,
+        T::Accepting => Stage::Accepting,
+        T::Validating => Stage::Validating,
+        T::Ended => Stage::Ended,
     }
+}
 
-    fn end(&mut self, failure: TwitchSignInFailure) -> TwitchSignInAction {
-        self.publish(TwitchSignInProgress::Failed { failure });
-        self.state.stage = TwitchSignInStage::Ended;
-        TwitchSignInAction::Ended {
-            failure: Some(failure),
-        }
+const fn twitch_stage(stage: Stage) -> TwitchSignInStage {
+    use TwitchSignInStage as T;
+    match stage {
+        Stage::Idle => T::Idle,
+        Stage::Starting => T::Starting,
+        Stage::Requesting => T::Requesting,
+        Stage::Activating => T::Activating,
+        Stage::Waiting => T::Waiting,
+        Stage::Polling => T::Polling,
+        Stage::Granted => T::Granted,
+        Stage::Accepting => T::Accepting,
+        Stage::Validating => T::Validating,
+        Stage::Ended => T::Ended,
     }
+}
 
-    fn expired(&mut self) -> TwitchSignInAction {
-        self.end(TwitchSignInFailure::ActivationExpired)
+fn engine_state(state: TwitchSignInState) -> State<TwitchSignInProgress> {
+    State {
+        stage: stage(state.stage),
+        progress: state.progress,
+        requested_at_ms: state.requested_at_ms,
+        expires_ms: state.expires_ms,
+        deadline_ms: state.deadline_ms,
+        interval_ms: state.interval_ms,
+        next_poll_ms: state.next_poll_ms,
+        started_ms: state.started_ms,
+        started_pauses: state.started_pauses,
+        unreached_since_ms: state.unreached_since_ms,
+        token_deadline_ms: state.token_deadline_ms,
+        acceptance_deadline_ms: state.acceptance_deadline_ms,
     }
+}
 
-    /// Android's `ready`: away, the step pauses; it goes on in the
-    /// foreground before `deadline`.
-    fn ready(
-        &mut self,
-        at: TwitchSignInMoment,
-        deadline: Option<i64>,
-        phase: TwitchSignInProgress,
-    ) -> Ready {
-        if !at.foreground {
-            self.publish(TwitchSignInProgress::Paused);
-        }
-        if deadline.is_some_and(|deadline| at.now_ms >= deadline) {
-            return Ready::Expired;
-        }
-        if !at.foreground {
-            return Ready::Await;
-        }
-        self.publish(phase);
-        Ready::Go
+fn twitch_state(state: State<TwitchSignInProgress>) -> TwitchSignInState {
+    TwitchSignInState {
+        stage: twitch_stage(state.stage),
+        progress: state.progress,
+        requested_at_ms: state.requested_at_ms,
+        expires_ms: state.expires_ms,
+        deadline_ms: state.deadline_ms,
+        interval_ms: state.interval_ms,
+        next_poll_ms: state.next_poll_ms,
+        started_ms: state.started_ms,
+        started_pauses: state.started_pauses,
+        unreached_since_ms: state.unreached_since_ms,
+        token_deadline_ms: state.token_deadline_ms,
+        acceptance_deadline_ms: state.acceptance_deadline_ms,
     }
+}
 
-    fn request(&mut self, at: TwitchSignInMoment) -> TwitchSignInAction {
-        match self.ready(at, None, TwitchSignInProgress::Requesting) {
-            Ready::Go => {
-                self.state.requested_at_ms = at.now_ms;
-                self.state.stage = TwitchSignInStage::Requesting;
-                TwitchSignInAction::RequestDeviceCode
-            }
-            Ready::Await => {
-                self.state.stage = TwitchSignInStage::Starting;
-                TwitchSignInAction::AwaitForeground { until_ms: None }
-            }
-            Ready::Expired => self.expired(),
-        }
-    }
-
-    /// The wait before the next poll, never past the challenge's deadline.
-    fn wait(&mut self, at: TwitchSignInMoment) -> TwitchSignInAction {
-        match twitch_device_wait(self.state.deadline_ms, at.now_ms, self.state.interval_ms) {
-            TwitchDeviceWait::Expired => self.expired(),
-            TwitchDeviceWait::Wait { ms } => {
-                self.publish(TwitchSignInProgress::Waiting);
-                let until_ms = at.now_ms.saturating_add(ms);
-                self.state.next_poll_ms = Some(until_ms);
-                self.state.stage = TwitchSignInStage::Waiting;
-                TwitchSignInAction::Wait { until_ms }
-            }
-        }
-    }
-
-    fn poll(&mut self, at: TwitchSignInMoment) -> TwitchSignInAction {
-        if let Some(until_ms) = self.state.next_poll_ms
-            && at.now_ms < until_ms
-        {
-            return TwitchSignInAction::Wait { until_ms };
-        }
-        let deadline = self.state.deadline_ms;
-        match self.ready(at, Some(deadline), TwitchSignInProgress::Waiting) {
-            Ready::Go => {
-                if at.pauses != self.state.started_pauses {
-                    self.state.unreached_since_ms = None;
-                }
-                self.state.started_ms = at.now_ms;
-                self.state.started_pauses = at.pauses;
-                self.state.stage = TwitchSignInStage::Polling;
-                TwitchSignInAction::Poll
-            }
-            Ready::Await => TwitchSignInAction::AwaitForeground {
-                until_ms: Some(deadline),
-            },
-            Ready::Expired => self.expired(),
-        }
-    }
-
-    /// A granted token is validated in the foreground within its acceptance
-    /// deadline, never by polling its spent device code again.
-    fn validate(&mut self, at: TwitchSignInMoment) -> TwitchSignInAction {
-        let deadline = self.state.acceptance_deadline_ms;
-        match self.ready(at, Some(deadline), TwitchSignInProgress::Validating) {
-            Ready::Go => {
-                self.state.started_ms = at.now_ms;
-                self.state.started_pauses = at.pauses;
-                self.state.stage = TwitchSignInStage::Validating;
-                TwitchSignInAction::Validate
-            }
-            Ready::Await => {
-                self.state.stage = TwitchSignInStage::Accepting;
-                TwitchSignInAction::AwaitForeground {
-                    until_ms: Some(deadline),
-                }
-            }
-            Ready::Expired => self.expired(),
-        }
-    }
-
-    /// Whether a request that got no answer was interrupted by a pause.
-    fn interrupted(&self, at: TwitchSignInMoment, held: bool) -> bool {
-        held || !at.foreground || at.pauses != self.state.started_pauses
-    }
-
-    fn apply(&mut self, event: TwitchSignInEvent) -> TwitchSignInAction {
-        use TwitchSignInEvent as E;
-        use TwitchSignInStage as S;
-        let stage = self.state.stage;
-        match event {
-            E::Start { at } if matches!(stage, S::Idle | S::Ended) => {
-                *self.state = TwitchSignInState::default();
-                self.request(at)
-            }
-            E::Tick { at } => match stage {
-                S::Starting => self.request(at),
-                S::Activating => self.wait(at),
-                S::Waiting => self.poll(at),
-                S::Accepting => self.validate(at),
-                _ => TwitchSignInAction::None,
-            },
-            E::DeviceCode { at, status, timing } if stage == S::Requesting => {
-                if let Some(failure) = twitch_device_code_failure(status) {
-                    return self.end(failure);
-                }
-                let Some(timing) = timing else {
-                    return self.end(auth(TwitchAuthFailure::InvalidResponse));
-                };
-                let Some(deadline) =
-                    twitch_device_deadline_ms(self.state.requested_at_ms, timing.expires_ms)
-                else {
-                    return self.end(auth(TwitchAuthFailure::InvalidResponse));
-                };
-                if at.now_ms >= deadline {
-                    return self.expired();
-                }
-                self.state.expires_ms = timing.expires_ms;
-                self.state.interval_ms = timing.interval_ms;
-                self.state.deadline_ms = deadline;
-                self.state.stage = S::Activating;
-                TwitchSignInAction::ShowActivation
-            }
-            E::PollAnswer {
-                at,
-                status,
-                error,
-                message,
-            } if stage == S::Polling => {
-                self.state.unreached_since_ms = None;
-                if at.now_ms >= self.state.deadline_ms {
-                    return self.expired();
-                }
-                match twitch_device_poll(status, error, message) {
-                    TwitchDevicePoll::Granted => {
-                        self.state.stage = S::Granted;
-                        TwitchSignInAction::ReadToken
-                    }
-                    TwitchDevicePoll::Pending => self.wait(at),
-                    TwitchDevicePoll::SlowDown => {
-                        self.state.interval_ms = twitch_device_next_interval_ms(
-                            self.state.interval_ms,
-                            self.state.expires_ms,
-                            TwitchDeviceBackoff::SlowDown,
-                        );
-                        self.wait(at)
-                    }
-                    poll => self.end(
-                        twitch_device_poll_failure(poll)
-                            .unwrap_or(auth(TwitchAuthFailure::Rejected)),
+/// Twitch's reading of an event, against the sign-in it applies to.
+fn event(
+    state: &State<TwitchSignInProgress>,
+    event: TwitchSignInEvent,
+) -> Event<TwitchSignInFailure> {
+    use TwitchSignInEvent as E;
+    match event {
+        E::Start { at } => Event::Start { at: moment(at) },
+        E::Tick { at } => Event::Tick { at: moment(at) },
+        E::DeviceCode { at, status, timing } => Event::DeviceCode {
+            at: moment(at),
+            refused: twitch_device_code_failure(status),
+            timing: timing.map(|timing| (timing.expires_ms, timing.interval_ms)),
+        },
+        E::PollAnswer {
+            at,
+            status,
+            error,
+            message,
+        } => Event::PollAnswer {
+            at: moment(at),
+            poll: match twitch_device_poll(status, error, message) {
+                TwitchDevicePoll::Granted => Poll::Granted,
+                TwitchDevicePoll::Pending => Poll::Pending,
+                TwitchDevicePoll::SlowDown => Poll::SlowDown {
+                    interval_ms: twitch_device_next_interval_ms(
+                        state.interval_ms,
+                        state.expires_ms,
+                        TwitchDeviceBackoff::SlowDown,
                     ),
+                },
+                poll => Poll::End(
+                    twitch_device_poll_failure(poll).unwrap_or(auth(TwitchAuthFailure::Rejected)),
+                ),
+            },
+        },
+        E::PollUnanswered { at, held } => Event::PollUnanswered {
+            at: moment(at),
+            held,
+        },
+        E::PollUnreached { at } => Event::PollUnreached { at: moment(at) },
+        E::Token { at, lifetime_ms } => Event::Token {
+            at: moment(at),
+            acceptance: twitch_device_acceptance(state.started_ms, lifetime_ms).map(|acceptance| {
+                Acceptance {
+                    token_deadline_ms: acceptance.token_deadline_ms,
+                    acceptance_deadline_ms: acceptance.acceptance_deadline_ms,
                 }
-            }
-            E::PollUnanswered { at, held } if stage == S::Polling => {
-                if !self.interrupted(at, held) {
-                    return self.end(auth(TwitchAuthFailure::Network));
-                }
-                self.publish(TwitchSignInProgress::Paused);
-                self.wait(at)
-            }
-            E::PollUnreached { at } if stage == S::Polling => {
-                let since = *self
-                    .state
-                    .unreached_since_ms
-                    .get_or_insert(self.state.started_ms);
-                if self.interrupted(at, false) {
-                    self.publish(TwitchSignInProgress::Paused);
-                } else if at.now_ms.saturating_sub(since) >= UNREACHED_MS {
-                    return self.end(auth(TwitchAuthFailure::Network));
-                }
-                self.wait(at)
-            }
-            E::Token { at, lifetime_ms } if stage == S::Granted => {
-                let Some(acceptance) = twitch_device_acceptance(self.state.started_ms, lifetime_ms)
-                else {
-                    return self.end(auth(TwitchAuthFailure::InvalidResponse));
-                };
-                self.state.token_deadline_ms = acceptance.token_deadline_ms;
-                self.state.acceptance_deadline_ms = acceptance.acceptance_deadline_ms;
-                self.validate(at)
-            }
-            E::Validation { at, lifetime_ms } if stage == S::Validating => {
-                if at.now_ms >= self.state.acceptance_deadline_ms {
-                    return self.expired();
-                }
-                // Only Twitch bounds the grant's lifetime; without a stated
-                // expiry it lasts until Twitch rejects it.
-                let provider_deadline_ms = match twitch_validated_expiry(
-                    self.state.token_deadline_ms,
-                    self.state.started_ms,
-                    lifetime_ms,
-                    at.now_ms,
-                    at.now_ms,
-                ) {
-                    None => return self.end(auth(TwitchAuthFailure::InvalidResponse)),
-                    Some(TwitchValidatedExpiry::Expired) => return self.expired(),
-                    Some(TwitchValidatedExpiry::Current {
-                        provider_deadline_ms,
-                        ..
-                    }) => provider_deadline_ms,
-                };
-                // A validation that straddled a pause is repeated in the
-                // foreground.
-                if !at.foreground || at.pauses != self.state.started_pauses {
-                    return self.validate(at);
-                }
-                self.publish(TwitchSignInProgress::Succeeded);
-                self.state.stage = S::Ended;
-                TwitchSignInAction::Approved {
-                    validated_at_ms: self.state.started_ms,
+            }),
+        },
+        E::Validation { at, lifetime_ms } => Event::Validation {
+            at: moment(at),
+            // Only Twitch bounds the grant's lifetime; without a stated
+            // expiry it lasts until Twitch rejects it.
+            checked: match twitch_validated_expiry(
+                state.token_deadline_ms,
+                state.started_ms,
+                lifetime_ms,
+                at.now_ms,
+                at.now_ms,
+            ) {
+                None => Checked::Ended(auth(TwitchAuthFailure::InvalidResponse)),
+                Some(TwitchValidatedExpiry::Expired) => Checked::Expired,
+                Some(TwitchValidatedExpiry::Current {
                     provider_deadline_ms,
-                }
-            }
-            E::ValidationUnanswered { at, held } if stage == S::Validating => {
-                if self.interrupted(at, held) {
-                    self.validate(at)
-                } else {
-                    self.end(auth(TwitchAuthFailure::Network))
-                }
-            }
-            E::Failed { failure } if !matches!(stage, S::Idle | S::Ended) => self.end(failure),
-            E::Cancel if !matches!(stage, S::Idle | S::Ended) => {
-                self.publish(TwitchSignInProgress::Cancelled);
-                self.state.stage = S::Ended;
-                TwitchSignInAction::Ended { failure: None }
-            }
-            _ => TwitchSignInAction::None,
-        }
+                    ..
+                }) => Checked::Current {
+                    provider_deadline_ms,
+                },
+            },
+        },
+        E::ValidationUnanswered { at, held } => Event::ValidationUnanswered {
+            at: moment(at),
+            held,
+        },
+        E::Failed { failure } => Event::Failed { failure },
+        E::Cancel => Event::Cancel,
+    }
+}
+
+fn action(action: Action<TwitchSignInFailure>) -> TwitchSignInAction {
+    use TwitchSignInAction as T;
+    match action {
+        Action::None => T::None,
+        Action::AwaitForeground { until_ms } => T::AwaitForeground { until_ms },
+        Action::RequestDeviceCode => T::RequestDeviceCode,
+        Action::ShowActivation => T::ShowActivation,
+        Action::Wait { until_ms } => T::Wait { until_ms },
+        Action::Poll => T::Poll,
+        Action::ReadToken => T::ReadToken,
+        Action::Validate => T::Validate,
+        Action::Approved {
+            validated_at_ms,
+            provider_deadline_ms,
+        } => T::Approved {
+            validated_at_ms,
+            provider_deadline_ms,
+        },
+        Action::Ended { failure } => T::Ended { failure },
     }
 }
 
@@ -502,22 +434,23 @@ pub fn twitch_sign_in_apply(
     state: Option<TwitchSignInState>,
     events: Vec<TwitchSignInEvent>,
 ) -> TwitchSignInApplied {
-    let mut state = state.unwrap_or_default();
+    let mut state = engine_state(state.unwrap_or_default());
     let outcomes = events
         .into_iter()
-        .map(|event| {
-            let mut step = Step {
-                state: &mut state,
-                progress: Vec::new(),
-            };
-            let action = step.apply(event);
+        .map(|next| {
+            let next = event(&state, next);
+            let mut step = Step::<TwitchSignInProgress>::new(&mut state);
+            let action = action(step.apply(next));
             TwitchSignInOutcome {
                 progress: step.progress,
                 action,
             }
         })
         .collect();
-    TwitchSignInApplied { state, outcomes }
+    TwitchSignInApplied {
+        state: twitch_state(state),
+        outcomes,
+    }
 }
 
 #[cfg(test)]

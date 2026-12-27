@@ -3,13 +3,20 @@ package net.fstab.tachiai.presentation
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
-import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
 import net.fstab.tachiai.core.FrameTextDiscontinuity
+import net.fstab.tachiai.core.FrameTextPixelFormat
+import net.fstab.tachiai.core.FrameTextRequests
+import net.fstab.tachiai.core.FrameTextSampleInput
+import net.fstab.tachiai.core.FrameTextSampleStep
+import net.fstab.tachiai.core.FrameTextSampleTiming as CoreFrameTextSampleTiming
+import net.fstab.tachiai.core.FrameTextToggle
+import net.fstab.tachiai.core.FrameTextTranslated
+import net.fstab.tachiai.core.FrameTextDetailRead
 import net.fstab.tachiai.core.FrameTextBlock as CoreFrameTextBlock
 import net.fstab.tachiai.core.FrameTextElement as CoreFrameTextElement
 import net.fstab.tachiai.core.FrameTextFeed as CoreFrameTextFeed
@@ -18,6 +25,23 @@ import net.fstab.tachiai.core.Glossary
 import net.fstab.tachiai.core.GlossaryList
 import net.fstab.tachiai.core.ViewerInsets as CoreViewerInsets
 import net.fstab.tachiai.core.frameTextBoxesOverlap as coreFrameTextBoxesOverlap
+import net.fstab.tachiai.core.frameTextChips
+import net.fstab.tachiai.core.frameTextChoice as coreFrameTextChoice
+import net.fstab.tachiai.core.frameTextPositionJumpLine
+import net.fstab.tachiai.core.frameTextRequestsCancelled
+import net.fstab.tachiai.core.frameTextRequestsDone
+import net.fstab.tachiai.core.frameTextRequestsHold
+import net.fstab.tachiai.core.frameTextRequestsStart
+import net.fstab.tachiai.core.frameTextResetLine
+import net.fstab.tachiai.core.frameTextSample
+import net.fstab.tachiai.core.frameTextSampleFailedLine
+import net.fstab.tachiai.core.frameTextSampleLine
+import net.fstab.tachiai.core.frameTextSamplerClear
+import net.fstab.tachiai.core.frameTextSamplerStart
+import net.fstab.tachiai.core.frameTextSignature
+import net.fstab.tachiai.core.frameTextStateLine
+import net.fstab.tachiai.core.frameTextToggle
+import net.fstab.tachiai.core.frameTextTranslateLine
 import net.fstab.tachiai.core.frameTextChipPlace
 import net.fstab.tachiai.core.frameTextClearArea as coreFrameTextClearArea
 import net.fstab.tachiai.core.frameTextDiscontinuityAction as coreFrameTextDiscontinuityAction
@@ -42,8 +66,8 @@ import net.fstab.tachiai.core.glossarySelect
 import net.fstab.tachiai.core.sumoGlossary
 import net.fstab.tachiai.platform.diagnostics.diagnosticEventMessage
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
-import net.fstab.tachiai.platform.diagnostics.diagnosticMessage
 import net.fstab.tachiai.platform.diagnostics.discontinuityReasonName
+import net.fstab.tachiai.platform.diagnostics.logTag
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.core
 import net.fstab.tachiai.platform.media.native
@@ -160,6 +184,10 @@ internal typealias FrameTextRun = net.fstab.tachiai.core.FrameTextRun
 
 private fun FrameTextFeed.core() = CoreFrameTextFeed(providerDefault, framesReadable)
 
+/** ⋯ More's item for the main feed (#1607): its label and state, as the core decides. */
+internal fun frameTextChoice(feed: FrameTextFeed?, override: Boolean?, surfaceReadable: Boolean) =
+    coreFrameTextChoice(feed?.core(), override, surfaceReadable)
+
 /** The in-stream override wins over the provider default. */
 internal fun frameTextEnabled(feed: FrameTextFeed?, override: Boolean?): Boolean = coreFrameTextEnabled(feed?.core(), override)
 
@@ -182,8 +210,10 @@ internal fun frameTextMainFeed(selected: Collection<NativeMixedSide>, primary: N
 internal class FrameTextOverrides<K> {
     private val values = mutableMapOf<K, Boolean>()
     operator fun get(key: K): Boolean? = values[key]
+    /** Turns the feed's current state over: the new state and its notice, as the core decides. */
+    fun turn(key: K, feed: FrameTextFeed): FrameTextToggle = frameTextToggle(feed.core(), values[key]).also { values[key] = it.overrideOn }
     /** Turns the feed's current state over and returns the new state. */
-    fun toggle(key: K, feed: FrameTextFeed): Boolean = (!frameTextEnabled(feed, values[key])).also { values[key] = it }
+    fun toggle(key: K, feed: FrameTextFeed): Boolean = turn(key, feed).overrideOn
     fun clear() = values.clear()
 }
 
@@ -207,34 +237,22 @@ internal fun placeFrameTextChip(target: ViewerRect, chipWidth: Int, chipHeight: 
 
 // ---- Unchanged frames ----
 
-/** Mean luminance of a coarse grid, sampled every few pixels: a cheap downscaled frame hash. */
-internal fun frameSignature(
-    pixels: IntArray,
-    width: Int,
-    height: Int,
-    columns: Int = FrameTextTuning.SIGNATURE_COLUMNS,
-    rows: Int = FrameTextTuning.SIGNATURE_ROWS,
-    stride: Int = FrameTextTuning.SIGNATURE_STRIDE,
-): ByteArray {
-    require(width > 0 && height > 0 && pixels.size >= width * height && columns > 0 && rows > 0 && stride > 0)
-    val signature = ByteArray(columns * rows)
-    for (row in 0 until rows) for (column in 0 until columns) {
-        val x0 = column * width / columns; val x1 = max(x0 + 1, (column + 1) * width / columns).coerceAtMost(width)
-        val y0 = row * height / rows; val y1 = max(y0 + 1, (row + 1) * height / rows).coerceAtMost(height)
-        var sum = 0L; var count = 0
-        var y = y0
-        while (y < y1) {
-            var x = x0
-            while (x < x1) {
-                val pixel = pixels[y * width + x]
-                sum += ((pixel shr 16 and 0xFF) * 77 + (pixel shr 8 and 0xFF) * 150 + (pixel and 0xFF) * 29) shr 8
-                count++; x += stride
-            }
-            y += stride
-        }
-        signature[row * columns + column] = (if (count == 0) 0 else sum / count).toInt().toByte()
+/**
+ * The core's unchanged-frame signature of RGBA pixels, as one byte per cell
+ * (#1607): a coarse grid's mean luminance. Empty when the size and buffer disagree.
+ */
+internal fun frameSignature(rgba: ByteArray, width: Int, height: Int): ByteArray =
+    frameTextSignature(rgba, width, height, width * 4, FrameTextPixelFormat.RGBA)
+        ?.let { levels -> ByteArray(levels.size) { levels[it].toByte() } } ?: ByteArray(0)
+
+/** The signature of ARGB pixels (Android's `Bitmap.getPixels`). */
+internal fun frameSignature(pixels: IntArray, width: Int, height: Int): ByteArray {
+    val rgba = ByteArray(pixels.size * 4)
+    pixels.forEachIndexed { index, pixel ->
+        rgba[index * 4] = (pixel shr 16).toByte(); rgba[index * 4 + 1] = (pixel shr 8).toByte()
+        rgba[index * 4 + 2] = pixel.toByte(); rgba[index * 4 + 3] = (pixel ushr 24).toByte()
     }
-    return signature
+    return frameSignature(rgba, width, height)
 }
 
 private fun ByteArray.levels() = map { it.toInt() and 0xFF }
@@ -351,18 +369,19 @@ internal data class FrameTextSampleTiming(
     val highRes: Boolean = false,
 )
 
-internal fun frameTextSampleLog(timing: FrameTextSampleTiming): String = diagnosticEventMessage(DiagnosticTag.FRAME_TEXT,
-    "SAMPLE", DiagnosticKey.INTERVAL_MS to timing.intervalMs, DiagnosticKey.CAPTURE_MS to timing.captureMs,
-    DiagnosticKey.OCR_MS to timing.ocrMs, DiagnosticKey.OCR to if (timing.ocrMs == null) "SKIPPED_UNCHANGED" else null,
-    DiagnosticKey.BLOCKS to timing.blocks, DiagnosticKey.STABLE to timing.stable, DiagnosticKey.SHOWN to timing.shown,
-    DiagnosticKey.ROMANIZED to timing.romanized, DiagnosticKey.CAPTURE to if (timing.highRes) "HIGH_RES" else null)
+// The core writes each line (#1607); logcat carries the tag apart from the message.
+private fun frameTextMessage(line: String): String = line.removePrefix(DiagnosticTag.FRAME_TEXT.logTag).removePrefix(" ")
+
+private fun FrameTextSampleTiming.core() =
+    CoreFrameTextSampleTiming(intervalMs, captureMs, ocrMs, blocks, stable, shown, romanized, highRes)
+
+internal fun frameTextSampleLog(timing: FrameTextSampleTiming): String = frameTextMessage(frameTextSampleLine(timing.core()))
 
 /** A sample that failed; no exception text, which could describe frame content. */
-internal fun frameTextSampleFailedLog(): String =
-    diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "SAMPLE", DiagnosticKey.RESULT to "FAILED")
+internal fun frameTextSampleFailedLog(): String = frameTextMessage(frameTextSampleFailedLine())
 
-internal fun frameTextTranslateLog(ms: Long, translated: Boolean): String = diagnosticEventMessage(DiagnosticTag.FRAME_TEXT,
-    "TRANSLATE", DiagnosticKey.MS to ms, DiagnosticKey.RESULT to if (translated) "TRANSLATED" else "ORIGINAL")
+internal fun frameTextTranslateLog(ms: Long, translated: Boolean): String =
+    frameTextMessage(frameTextTranslateLine(ms, translated))
 
 /**
  * The playing position on the stream's own clock: the window's start time
@@ -450,19 +469,18 @@ internal fun frameTextDiscontinuityLog(
 
 /** A jump found between samples, with the same numbers as [frameTextDiscontinuityLog]. */
 internal fun frameTextPositionJumpLog(check: FrameTextPositionCheck, windowStartKnown: Boolean): String =
-    diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "POSITION_JUMP",
-        diagnosticFields(DiagnosticKey.WINDOW_START to windowStartName(windowStartKnown)) + check.closedFields())
+    frameTextMessage(frameTextPositionJumpLine(check, windowStartKnown))
 
 internal enum class FrameTextResetCause { DISCONTINUITY, POSITION_JUMP, PLAYER_CHANGED }
 
-internal fun frameTextResetLog(cause: FrameTextResetCause): String =
-    diagnosticEventMessage(DiagnosticTag.FRAME_TEXT, "RESET", DiagnosticKey.CAUSE to cause)
+internal fun frameTextResetLog(cause: FrameTextResetCause): String = frameTextMessage(frameTextResetLine(when (cause) {
+    FrameTextResetCause.DISCONTINUITY -> net.fstab.tachiai.core.FrameTextResetCause.DISCONTINUITY
+    FrameTextResetCause.POSITION_JUMP -> net.fstab.tachiai.core.FrameTextResetCause.POSITION_JUMP
+    FrameTextResetCause.PLAYER_CHANGED -> net.fstab.tachiai.core.FrameTextResetCause.PLAYER_CHANGED
+}))
 
-internal fun frameTextStateLog(run: FrameTextRun, sampleWidth: Int = 0, sampleHeight: Int = 0): String {
-    val sized = sampleWidth > 0 && sampleHeight > 0
-    return diagnosticMessage(DiagnosticTag.FRAME_TEXT, DiagnosticKey.STATE to run,
-        DiagnosticKey.WIDTH_PX to sampleWidth.takeIf { sized }, DiagnosticKey.HEIGHT_PX to sampleHeight.takeIf { sized })
-}
+internal fun frameTextStateLog(run: FrameTextRun, sampleWidth: Int = 0, sampleHeight: Int = 0): String =
+    frameTextMessage(frameTextStateLine(run, sampleWidth, sampleHeight))
 
 /**
  * One feed's processing: skip recognition for an unchanged frame, keep stable
@@ -484,63 +502,80 @@ internal class FrameTextPipeline(
     private val changed: () -> Unit,
 ) {
     private val lock = Any()
-    private val stability = FrameTextStability()
-    private var signature: ByteArray? = null
-    private var blocks: List<FrameTextBlock> = emptyList()
-    private var held: List<HeldFrameText> = emptyList()
-    private val names = FrameTextNames()
-    private val pending = mutableSetOf<String>()
-    // Held texts that keep their original (same language, unsure, unavailable); not retried while held.
-    private val originals = mutableSetOf<String>()
+    // The core's sampling state (#1607); worker thread only.
+    private var sampler = frameTextSamplerStart()
+    // Held blocks, texts being translated and texts kept as originals; under [lock].
+    private var requests: FrameTextRequests = frameTextRequestsStart()
 
     /** True when the next capture should include a higher-resolution frame for small name readings. */
-    val wantsDetail: Boolean get() = names.wantsDetail
+    @Volatile var wantsDetail: Boolean = false
+        private set
 
     fun process(sample: FrameTextSample, captureMs: Long, intervalMs: Long): List<FrameTextChip> {
-        val next = sample.signature()
+        val signature = sample.signature().levels()
         var ocrMs: Long? = null
-        val unchanged = frameUnchanged(signature, next)
-        val recognized = if (unchanged) blocks else {
+        var recognized: List<CoreFrameTextBlock>? = null
+        val reads = mutableListOf<FrameTextDetailRead>()
+        val romanize = translator.romanizes()
+        // The core steps through the sample (#1607): recognition only for a changed
+        // frame, then higher-resolution reads for names' small readings.
+        fun input() = FrameTextSampleInput(signature, recognized, romanize, sample.width, sample.height, reads.toList())
+        var step = frameTextSample(sampler, input())
+        while (step !is FrameTextSampleStep.Sampled) {
             val started = clock()
-            sample.recognize().also { ocrMs = clock() - started }
+            when (step) {
+                FrameTextSampleStep.Recognize -> {
+                    recognized = sample.recognize().map { it.core() }
+                    ocrMs = clock() - started
+                }
+                is FrameTextSampleStep.ReadDetail -> {
+                    val lines = sample.recognizeRegion(step.region.toViewer())
+                    reads += FrameTextDetailRead(lines?.map { it.core() }, clock() - started)
+                }
+                is FrameTextSampleStep.Sampled -> Unit
+            }
+            step = frameTextSample(sampler, input())
         }
-        signature = next; blocks = recognized
-        // Names with a printed reading are found before the stability and height filters.
-        val pairing = names.pair(recognized, translator.romanizes(), sample.width, sample.height,
-            detail = if (unchanged) null else sample::recognizeRegion, clock = clock)
+        val sampled = step
+        sampler = sampled.state
+        wantsDetail = sampled.wantsDetail
         // Glossary sources are replaced by their English forms; text left without Japanese is not translated.
-        val stable = stability.update(pairing.blocks, sample.height, glossary, translator.romanizes())
-        val texts = stable.filter { it.literal == null }.map { it.text }.toSet()
-        synchronized(lock) { held = stable; originals.retainAll(texts) }
-        texts.forEach(::request)
+        val held = glossary?.let { coreFrameTextGlossary(it, sampled.held, romanize) } ?: sampled.held
+        val cached = held.filter { it.literal == null && translator.cached(it.text) != null }.map { it.text }
+        val asked = synchronized(lock) {
+            frameTextRequestsHold(requests, held, cached).also { requests = it.state }.translate
+        }
+        asked.forEach(::request)
         val chips = chips()
-        val romanized = stable.count { it.literal != null }
-        log(frameTextSampleLog(FrameTextSampleTiming(intervalMs, captureMs, ocrMs, recognized.size, stable.size, chips.size, romanized, sample.detailed)))
-        if (pairing.stats.relevant) log(frameTextPairingLog(pairing.stats.copy(filteredSmall = stability.filteredSmall)))
+        val romanized = held.count { it.literal != null }
+        log(frameTextSampleLog(FrameTextSampleTiming(intervalMs, captureMs, ocrMs, sampled.blocks, held.size, chips.size,
+            romanized, sample.detailed)))
+        sampled.pairing?.let { log(frameTextPairingLog(it.android().copy(filteredSmall = sampled.filteredSmall))) }
         return chips
     }
 
     /** Held blocks with a romanized reading, or whose translation is ready. */
-    fun chips(): List<FrameTextChip> = synchronized(lock) {
-        held.mapNotNull { entry ->
-            (entry.literal ?: translator.cached(entry.text))?.let { FrameTextChip(entry.id, entry.box, entry.lineHeight, it) }
-        }
+    fun chips(): List<FrameTextChip> {
+        val held = synchronized(lock) { requests.held }
+        val translations = held.filter { it.literal == null }
+            .mapNotNull { entry -> translator.cached(entry.text)?.let { FrameTextTranslated(entry.text, it) } }
+        return frameTextChips(held, translations).map { FrameTextChip(it.id, it.bounds.toViewer(), it.lineHeight, it.text) }
     }
 
     private fun request(text: String) {
-        if (translator.cached(text) != null) return
-        if (!synchronized(lock) { text !in originals && pending.add(text) }) return
         scope.launch {
             val started = clock()
-            val result = try { translator.translate(text) }
-                catch (error: CancellationException) { throw error }
-                catch (_: Exception) { null }
-                finally { synchronized(lock) { pending.remove(text) } }
-            log(frameTextTranslateLog(clock() - started, result != null))
-            val stillHeld = synchronized(lock) {
-                held.any { it.text == text }.also { if (it && result == null) originals += text }
+            var result: String? = null
+            try { result = translator.translate(text) }
+            catch (error: CancellationException) {
+                // Asked again at the next sample while it is held.
+                synchronized(lock) { requests = frameTextRequestsCancelled(requests, text) }
+                throw error
             }
-            if (result != null && stillHeld) changed()
+            catch (_: Exception) { }
+            log(frameTextTranslateLog(clock() - started, result != null))
+            val done = synchronized(lock) { frameTextRequestsDone(requests, text, result != null).also { requests = it.state } }
+            if (done.changed) changed()
         }
     }
 
@@ -549,7 +584,7 @@ internal class FrameTextPipeline(
      * must settle again. Used on detach and on any position discontinuity.
      */
     fun clear() {
-        synchronized(lock) { held = emptyList(); pending.clear(); originals.clear() }
-        signature = null; blocks = emptyList(); stability.clear(); names.clear()
+        synchronized(lock) { requests = frameTextRequestsStart() }
+        sampler = frameTextSamplerClear(sampler); wantsDetail = false
     }
 }

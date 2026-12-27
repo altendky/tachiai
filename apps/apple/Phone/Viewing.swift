@@ -13,6 +13,9 @@ struct Viewing {
     /// What tries the providers' routes before the viewer opens and moves its
     /// feeds between them; nil where no provider is asked.
     var routes: ViewerRoutes?
+    /// A live ABEMA channel's airing programmes, for the glossary of text in
+    /// its video (#1752).
+    var airing: (@Sendable (ChosenStream, Int64) async -> [GlossaryProgram]?)?
     private let start = ContinuousClock.now
     /// Why feeds failed and how they played, for a developer to read.
     static let journals = Journals(directory: .applicationSupportDirectory.appending(path: "diagnostics"))
@@ -58,6 +61,7 @@ struct Viewing {
                 if stream.isAbema { return AbemaScrubPreviews(stream, playback: abema, files: files) }
                 return TwitchScrubPreviews(stream, exchange: RoutedTwitch(stream.instance, routes: routes), files: files)
             })
+        viewing.airing = { stream, now in await abema.airing(stream, nowEpochMs: now) }
         // Each provider's account is read on the routes it is tried on.
         let abemaInstances = Set([streams.a, streams.b].compactMap { $0 }.filter(\.isAbema).map(\.instance))
         viewing.routes = ViewerRoutes(streams, routes: routes, nowMs: viewing.clock) { instance in
@@ -80,10 +84,13 @@ struct Viewing {
             streams, audio: DeviceAudio(), memory: memory, routes: routes, recovery: recovery,
             diagnostics: WatchDiagnostics(Self.journals), nowMs: clock, open: open)
         watch.translation = translation
+        // Translate text in video's defaults as last saved (#664).
+        translation?.refresh()
         let model = ViewerModel(
             watch, turns: Orientation.turns,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
+        model.frameTextAiring = airing
         return model
     }
 }

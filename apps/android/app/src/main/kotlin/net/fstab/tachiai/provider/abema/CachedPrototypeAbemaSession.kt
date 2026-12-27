@@ -202,6 +202,9 @@ internal class CachedPrototypeAbemaSession(
         finishTransportCleanup(); onCleanupChanged()
     }
     private val deferredAccount = AbemaDeferredAccount()
+    // A continuous slot's page opens once its account is decided, so its
+    // policy has the modern channel context only with the account (#1816).
+    private val pageOpening = AbemaPageOpening(awaitsAccount = continuousSlotPlayback)
     // Kotlin reads the page's provider answers with the shared core (#1300).
     // The slot authority it handed the page, for the slot read; memory only.
     @Volatile private var bootstrapSlotAccount: AbemaBootstrapSlotAccount? = null
@@ -553,6 +556,7 @@ internal class CachedPrototypeAbemaSession(
         // diagnostic channel modes still require the account at start.
         val deferHost = ownership != null && !observeChannelPreparation && !observeModernChannelContext
         deferredAccount.begin(run)
+        pageOpening.begin(run)
         awaitingAccount = deferHost
         fun cached(identity: AbemaPublicBundleIdentity): AbemaBundlePrepared {
             val http = AbemaPublicBundleHttp(
@@ -612,13 +616,16 @@ internal class CachedPrototypeAbemaSession(
                 "/_tachiai/native/initialize.js" to initialization,
             )
             handler.post {
-                if (preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline) {
-                    record(DiagnosticKey.CACHE to prepared.origin, DiagnosticKey.SUPPORT to support.origin, DiagnosticKey.LEGACY to legacy.origin,
-                        DiagnosticKey.UTILITIES to utilities.origin)
-                    ownedResources = resources
-                    view.loadUrl(AbemaNativeBootstrapPolicy.PAGE)
-                    waitForHelper(run, readinessDeadline)
+                val waits = pageOpening.hostReady(run) {
+                    if (preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline) {
+                        record(DiagnosticKey.CACHE to prepared.origin, DiagnosticKey.SUPPORT to support.origin, DiagnosticKey.LEGACY to legacy.origin,
+                            DiagnosticKey.UTILITIES to utilities.origin)
+                        ownedResources = resources
+                        view.loadUrl(AbemaNativeBootstrapPolicy.PAGE)
+                        waitForHelper(run, readinessDeadline)
+                    }
                 }
+                if (waits) record(DiagnosticKey.STARTUP to "PAGE_AWAITS_ACCOUNT")
             }
         }
         fun failAccount(error: AbemaAccountException) {
@@ -764,7 +771,7 @@ internal class CachedPrototypeAbemaSession(
                         else AbemaDeferredAccount.encode(accountArgument)
                     if (!deferredAccount.offer(run, payload)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
                     record(DiagnosticKey.STARTUP to "ACCOUNT_OFFERED")
-                    handler.post { deliverAccount(run) }
+                    handler.post { pageOpening.accountDecided(run); deliverAccount(run) }
                 } else startHost(accountArgument)
             } catch (error: AbemaAccountException) { failAccount(error) }
             catch (error: Throwable) { failHost(error) }
@@ -1380,6 +1387,7 @@ internal class CachedPrototypeAbemaSession(
         helperPreparationEvidence.seal()
         nativePreparationEvidence.seal(sourcePending.get()?.isDone == false, pending.get()?.isDone == false)
         deferredAccount.cancel()
+        pageOpening.cancel()
         synchronized(accountLock) {
             accountClient.get()?.close()
             slotPremiumReceipt.set(null); slotPremiumScope.set(null)

@@ -19,7 +19,7 @@ function fixture(helper = 'module.exports = utilities => () => { throw new Error
   vm.runInContext(source, context, { timeout: 1000 });
   vm.runInContext(`window.__LOADABLE_LOADED_CHUNKS__.push([[1], {
     27594: function(module, exports, require) { ${utilities} },
-    14405: function(module, exports, require) { ${helper} }
+    40557: function(module, exports, require) { ${helper} }
     ${extra}
   }, () => { throw new Error('PRIVATE_SENTINEL'); }]);`, context, { timeout: 1000 });
   const begin = () => vm.runInContext(initialize, context, { timeout: 1000 });
@@ -106,7 +106,7 @@ test('actual queued Promise rejection is refused before readiness and never prin
     vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), context);
     vm.runInContext('window.__LOADABLE_LOADED_CHUNKS__.push([[1], {' +
       '27594: module => module.exports = {},' +
-      '14405: module => module.exports = () => { Promise.resolve().then(() => { throw new Error("PRIVATE_SENTINEL"); }); return () => {}; }' +
+      '40557: module => module.exports = () => { Promise.resolve().then(() => { throw new Error("PRIVATE_SENTINEL"); }); return () => {}; }' +
       '}]); window.__tachiaiInitializeCachedHelper();', context);
     setTimeout(() => process.stdout.write(vm.runInContext('window.__tachiaiCachedHelperResult', context)), 50);
   `, path.join(assets, 'cached-helper.js')], { timeout: 2000, killSignal: 'SIGKILL', maxBuffer: 2048, encoding: 'utf8', env: {} });

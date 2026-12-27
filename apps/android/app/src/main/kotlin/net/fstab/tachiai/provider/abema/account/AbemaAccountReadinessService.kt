@@ -3,6 +3,8 @@ package net.fstab.tachiai.provider.abema.account
 import net.fstab.tachiai.platform.diagnostics.diagnosticFields
 import net.fstab.tachiai.core.AbemaApprovalProfileChoice
 import net.fstab.tachiai.core.AbemaRenewalFact
+import net.fstab.tachiai.core.AbemaRenewalMethod
+import net.fstab.tachiai.core.abemaRenewalMethod
 import net.fstab.tachiai.core.DiagnosticKey
 import android.app.Service
 import android.content.Context
@@ -20,6 +22,14 @@ import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.network.AndroidNetworkEgress
 import net.fstab.tachiai.platform.network.RouteNetworkEgress
+
+// The renewal operation for a saved grant (#1989): the shared core's method,
+// by whether the record keeps a TV sign-in's device session.
+internal fun <O> abemaRenewalOperationFor(record: AbemaStoredAccount, device: () -> O, browser: () -> O): O =
+    when (abemaRenewalMethod(record.deviceSession)) {
+        AbemaRenewalMethod.DEVICE_SESSION -> device()
+        AbemaRenewalMethod.BROWSER -> browser()
+    }
 
 // RAM-only capability captured once for an operation. Each resource gets a
 // fresh scope, while all scopes retain this exact Network and original deadline.
@@ -129,7 +139,7 @@ internal object AndroidAbemaRenewalReadiness {
     private val main = Handler(Looper.getMainLooper())
     // Application-owned operations survive individual readiness Service/Activity
     // observers. Unconfirmed cleanup keeps the actual operation and reservation.
-    private val operations = ConcurrentHashMap<String, AbemaAccountRenewalOperation>()
+    private val operations = ConcurrentHashMap<String, AbemaRenewalOwnedOperation>()
     private val ownedAdmission = AbemaRenewalOwnedAdmission(coordinator, operations,
         validate = ::workCurrent, dispatch = { action -> main.post(action) },
         elapsed = SystemClock::elapsedRealtime,
@@ -148,7 +158,7 @@ internal object AndroidAbemaRenewalReadiness {
         })
     // Foreground-route callers only (#635 steps 1 and 5): readiness and the
     // pre-expiry timer. The renewal job keeps its ledger policy and Network.
-    private val retries: AbemaRenewalRetryLoop<Work, AbemaAccountRenewalOperation> = AbemaRenewalRetryLoop(coordinator, ownedAdmission,
+    private val retries: AbemaRenewalRetryLoop<Work, AbemaRenewalOwnedOperation> = AbemaRenewalRetryLoop(coordinator, ownedAdmission,
         instanceOf = { it.owner.instance.id }, scopeOf = { AbemaRenewalScope.of(it.owner, it.expected) },
         elapsed = SystemClock::elapsedRealtime, log = ::logAbemaRenewal)
 
@@ -311,6 +321,29 @@ internal object AndroidAbemaRenewalReadiness {
     }.getOrNull()
 
     private fun createOperation(context: Context, ticket: String, work: Work,
+        completed: (AbemaRenewalOperationOutcome) -> Unit): AbemaRenewalOwnedOperation =
+        abemaRenewalOperationFor(checkNotNull(work.expected.record), device = { createDeviceOperation(context, ticket, work, completed) },
+            browser = { createBrowserOperation(context, ticket, work, completed) })
+
+    // One renewal request in this process (#1989), with no browser process.
+    // The hold still keeps this process, its route and deadlines out of the
+    // cached state until the operation completes (#682).
+    private fun createDeviceOperation(context: Context, ticket: String, work: Work,
+        completed: (AbemaRenewalOperationOutcome) -> Unit): AbemaDeviceRenewalOperation {
+        val release = AndroidAbemaRenewalHold.acquire(context, work.deadline)
+        val done: (AbemaRenewalOperationOutcome) -> Unit = { outcome -> try { completed(outcome) } finally { release() } }
+        return try {
+            AbemaDeviceRenewalOperation(work.binding, work.owner, work.expected, work.deadline,
+                AbemaAccountWorkers.worker, AbemaAccountWorkers.cancellation,
+                { action -> check(main.post(action)) }, { delay, action -> check(main.postDelayed(action, delay)) },
+                SystemClock::elapsedRealtime, System::currentTimeMillis, { coordinator.current(ticket) },
+                beforeRenewal = { id, deadline, gate ->
+                    net.fstab.tachiai.platform.network.ProviderStartupScopeCleanup.awaitReady(id, deadline, gate)
+                }, completed = done, completionUnavailable = done)
+        } catch (error: Throwable) { release(); throw error }
+    }
+
+    private fun createBrowserOperation(context: Context, ticket: String, work: Work,
         completed: (AbemaRenewalOperationOutcome) -> Unit): AbemaAccountRenewalOperation {
         // Keeps this process and the browser process out of the cached state
         // until the operation completes (#682).

@@ -1,0 +1,20 @@
+{
+  "function": "sign_in_text_failed_line",
+  "description": "A sign-in page capture that could not be taken or read, without error text (#1936).",
+  "cases": [
+    {
+      "name": "capture",
+      "input": {
+        "failure": "capture"
+      },
+      "expected": "TachiaiSignInText CAPTURE result=FAILED"
+    },
+    {
+      "name": "recognize",
+      "input": {
+        "failure": "recognize"
+      },
+      "expected": "TachiaiSignInText RECOGNIZE result=FAILED"
+    }
+  ]
+}

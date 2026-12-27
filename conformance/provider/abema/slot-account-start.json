@@ -1,0 +1,486 @@
+{
+  "function": "abema_slot_account_start",
+  "description": "A slot run's authority from the saved account's fresh subscription profile (Android's account step in CachedPrototypeAbemaSession, #1813): Premium and Chase receipts published by abema_slot_receipt, and what the slot read is given.",
+  "cases": [
+    {
+      "name": "a free plan publishes nothing",
+      "input": {
+        "profile": {
+          "premium": "noAffirmativeAuthority",
+          "premiumExpiresAtMs": null,
+          "chase": "absent",
+          "chaseExpiresAtMs": []
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": null,
+          "chaseExpiresAtMs": null,
+          "chaseAuthorityIds": []
+        }
+      }
+    },
+    {
+      "name": "no subscriptions publish nothing",
+      "input": {
+        "profile": {
+          "premium": "absent",
+          "premiumExpiresAtMs": null,
+          "chase": "absent",
+          "chaseExpiresAtMs": []
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": null,
+          "chaseExpiresAtMs": null,
+          "chaseAuthorityIds": []
+        }
+      }
+    },
+    {
+      "name": "a refused or inconclusive profile is not verified",
+      "input": {
+        "profile": null,
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "notVerified"
+      }
+    },
+    {
+      "name": "Premium publishes its expiry",
+      "input": {
+        "profile": {
+          "premium": "premium",
+          "premiumExpiresAtMs": 5000,
+          "chase": "absent",
+          "chaseExpiresAtMs": []
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": 5000,
+          "chaseExpiresAtMs": null,
+          "chaseAuthorityIds": []
+        }
+      }
+    },
+    {
+      "name": "an expired Premium grants none in a continuous run",
+      "input": {
+        "profile": {
+          "premium": "premium",
+          "premiumExpiresAtMs": 1100,
+          "chase": "absent",
+          "chaseExpiresAtMs": []
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": null,
+          "chaseExpiresAtMs": null,
+          "chaseAuthorityIds": []
+        }
+      }
+    },
+    {
+      "name": "an expired Premium fails a run that is not continuous",
+      "input": {
+        "profile": {
+          "premium": "premium",
+          "premiumExpiresAtMs": 1100,
+          "chase": "absent",
+          "chaseExpiresAtMs": []
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": false,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "expired"
+      }
+    },
+    {
+      "name": "Premium past the readiness deadline grants none",
+      "input": {
+        "profile": {
+          "premium": "premium",
+          "premiumExpiresAtMs": 5000,
+          "chase": "absent",
+          "chaseExpiresAtMs": []
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 100
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": null,
+          "chaseExpiresAtMs": null,
+          "chaseAuthorityIds": []
+        }
+      }
+    },
+    {
+      "name": "Chase publishes its claims' earliest expiry and distinct IDs",
+      "input": {
+        "profile": {
+          "premium": "noAffirmativeAuthority",
+          "premiumExpiresAtMs": null,
+          "chase": "verified",
+          "chaseExpiresAtMs": [
+            7000,
+            6000,
+            8000
+          ]
+        },
+        "chaseIds": [
+          "CHASE_B",
+          "CHASE_A",
+          "CHASE_B"
+        ],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": null,
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": null,
+          "chaseExpiresAtMs": 6000,
+          "chaseAuthorityIds": [
+            "CHASE_B",
+            "CHASE_A"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Premium and Chase together",
+      "input": {
+        "profile": {
+          "premium": "premium",
+          "premiumExpiresAtMs": 5000,
+          "chase": "verified",
+          "chaseExpiresAtMs": [
+            6000
+          ]
+        },
+        "chaseIds": [
+          "CHASE_A"
+        ],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": {
+            "expiresAtMs": 5000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "chase": {
+            "expiresAtMs": 6000,
+            "playbackDeadline": 500,
+            "minimumWall": 1200,
+            "minimumElapsed": 20,
+            "refused": false
+          },
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": 5000,
+          "chaseExpiresAtMs": 6000,
+          "chaseAuthorityIds": [
+            "CHASE_A"
+          ]
+        }
+      }
+    },
+    {
+      "name": "an unverified Chase grants none",
+      "input": {
+        "profile": {
+          "premium": "noAffirmativeAuthority",
+          "premiumExpiresAtMs": null,
+          "chase": "unverified",
+          "chaseExpiresAtMs": []
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": null,
+          "chaseExpiresAtMs": null,
+          "chaseAuthorityIds": []
+        }
+      }
+    },
+    {
+      "name": "an expired Chase grants none and does not fail",
+      "input": {
+        "profile": {
+          "premium": "noAffirmativeAuthority",
+          "premiumExpiresAtMs": null,
+          "chase": "verified",
+          "chaseExpiresAtMs": [
+            1100
+          ]
+        },
+        "chaseIds": [
+          "CHASE_A"
+        ],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": false,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": false
+        },
+        "account": {
+          "premiumExpiresAtMs": null,
+          "chaseExpiresAtMs": null,
+          "chaseAuthorityIds": []
+        }
+      }
+    },
+    {
+      "name": "IDs that do not match the claims are not verified",
+      "input": {
+        "profile": {
+          "premium": "noAffirmativeAuthority",
+          "premiumExpiresAtMs": null,
+          "chase": "verified",
+          "chaseExpiresAtMs": [
+            6000
+          ]
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 1200,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "notVerified"
+      }
+    },
+    {
+      "name": "a clock behind the run's start grants none",
+      "input": {
+        "profile": {
+          "premium": "premium",
+          "premiumExpiresAtMs": 5000,
+          "chase": "absent",
+          "chaseExpiresAtMs": []
+        },
+        "chaseIds": [],
+        "run": {
+          "run": 1,
+          "beganWall": 1000,
+          "beganElapsed": 10,
+          "readinessDeadline": 100,
+          "playbackDeadline": 500
+        },
+        "continuous": true,
+        "wall": 900,
+        "elapsed": 20
+      },
+      "expected": {
+        "kind": "granted",
+        "authority": {
+          "premium": null,
+          "chase": null,
+          "mode": "unselected",
+          "continuous": true
+        },
+        "account": {
+          "premiumExpiresAtMs": null,
+          "chaseExpiresAtMs": null,
+          "chaseAuthorityIds": []
+        }
+      }
+    }
+  ]
+}

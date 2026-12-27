@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "net.fstab.tachiai.ocr"
+cdylib_name = "tachiai_core_ffi"
+
+[bindings.swift]
+module_name = "TachiaiOcr"
+ffi_module_name = "TachiaiOcrFFI"

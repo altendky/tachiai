@@ -51,9 +51,13 @@ struct ViewerScreen: View {
         .onChange(of: model.wantsLandscape, initial: true) { _, landscape in
             Orientation.ask(landscape ? .landscape : .portrait)
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            ViewerStatusBar.show()
+        }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            ViewerStatusBar.hide()
             Orientation.release()
         }
     }
@@ -332,7 +336,10 @@ private struct FeedPaneView: View {
     var body: some View {
         let pane = model.panes[side]
         ZStack {
-            PlayerPicture(player: (model.player(side) as? AVFeedPlayer)?.player)
+            PlayerPicture(
+                player: (model.player(side) as? AVFeedPlayer)?.player, text: model.frameText[side],
+                insets: layout.insets[side] ?? ViewerInsets(top: 0, right: 0, bottom: 0)
+            ) { [model, side] in model.videoShown(side, width: $0, height: $1) }
                 .background(Color.black)
                 .contentShape(Rectangle())
                 .gesture(touch)

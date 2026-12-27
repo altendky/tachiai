@@ -55,6 +55,13 @@ public protocol FeedPlayer: AnyObject {
     func seekLiveDefault() -> SeekPlan
     /// Stops and lets go of the media; whether that is confirmed.
     func close() -> Bool
+    /// Its pictures for Translate text in video (#664); nil for a player
+    /// whose pictures cannot be read.
+    var frameTextVideo: (any FrameTextVideo)? { get }
+}
+
+extension FeedPlayer {
+    public var frameTextVideo: (any FrameTextVideo)? { nil }
 }
 
 extension TimingSample {

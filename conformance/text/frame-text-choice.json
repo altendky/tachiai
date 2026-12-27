@@ -1,0 +1,147 @@
+{
+  "function": "frame_text_choice",
+  "description": "More's Translate text in video item (Android's addFrameTextChoice): left out without a main feed, disabled and unchecked when frames or the surface cannot be read.",
+  "cases": [
+    {
+      "name": "no main feed",
+      "input": {
+        "feed": null,
+        "overrideOn": null,
+        "surfaceReadable": true
+      },
+      "expected": {
+        "checked": false,
+        "enabled": false,
+        "label": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Translate text in video"
+            }
+          ]
+        },
+        "visible": false
+      }
+    },
+    {
+      "name": "on by default",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "surfaceReadable": true
+      },
+      "expected": {
+        "checked": true,
+        "enabled": true,
+        "label": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Translate text in video"
+            }
+          ]
+        },
+        "visible": true
+      }
+    },
+    {
+      "name": "turned off for the stream",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": false,
+        "surfaceReadable": true
+      },
+      "expected": {
+        "checked": false,
+        "enabled": true,
+        "label": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Translate text in video"
+            }
+          ]
+        },
+        "visible": true
+      }
+    },
+    {
+      "name": "off by default",
+      "input": {
+        "feed": {
+          "providerDefault": false,
+          "framesReadable": true
+        },
+        "overrideOn": null,
+        "surfaceReadable": true
+      },
+      "expected": {
+        "checked": false,
+        "enabled": true,
+        "label": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Translate text in video"
+            }
+          ]
+        },
+        "visible": true
+      }
+    },
+    {
+      "name": "frames unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": false
+        },
+        "overrideOn": null,
+        "surfaceReadable": true
+      },
+      "expected": {
+        "checked": false,
+        "enabled": false,
+        "label": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Translate text in video (unavailable for this feed)"
+            }
+          ]
+        },
+        "visible": true
+      }
+    },
+    {
+      "name": "surface unreadable",
+      "input": {
+        "feed": {
+          "providerDefault": true,
+          "framesReadable": true
+        },
+        "overrideOn": true,
+        "surfaceReadable": false
+      },
+      "expected": {
+        "checked": false,
+        "enabled": false,
+        "label": {
+          "parts": [
+            {
+              "kind": "literal",
+              "text": "Translate text in video (unavailable for this feed)"
+            }
+          ]
+        },
+        "visible": true
+      }
+    }
+  ]
+}

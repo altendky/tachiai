@@ -1,0 +1,492 @@
+{
+  "function": "hls_recorder_behind_live",
+  "description": "Whether a recorder refresh left the live feed's player behind its window (#1874, Media3's BehindLiveWindowException on Android): after a no-overlap reset, the first listed segment comes after the one following the newest its rendition, the one refreshed last, declared.",
+  "cases": [
+    {
+      "name": "a playlist that jumps past the segment after the newest declared leaves its player behind live",
+      "input": {
+        "previous": {
+          "renditions": [
+            {
+              "key": "https://edge.example/v1/index-live.m3u8",
+              "index": 1,
+              "entries": [
+                {
+                  "sequence": 101,
+                  "uri": "https://edge.example/v1/seg-101.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 2000,
+                  "endMs": 4000
+                },
+                {
+                  "sequence": 102,
+                  "uri": "https://edge.example/v1/seg-102.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 4000,
+                  "endMs": 6000
+                },
+                {
+                  "sequence": 103,
+                  "uri": "https://edge.example/v1/seg-103.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 6000,
+                  "endMs": 8000
+                },
+                {
+                  "sequence": 104,
+                  "uri": "https://edge.example/v1/seg-104.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 8000,
+                  "endMs": 10000
+                }
+              ],
+              "firstEmitted": 101,
+              "used": 2
+            }
+          ],
+          "newestEndMs": 10000,
+          "uses": 2,
+          "renditionCount": 1
+        },
+        "rendition": "https://edge.example/v1/index-live.m3u8",
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 4,
+          "providerCached": 0,
+          "retained": 0,
+          "retainedMs": 0,
+          "firstSequence": 108,
+          "discontinuitySequence": 0,
+          "stop": "notDeclared",
+          "reset": "noOverlap"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "one that lists the next segment first does not",
+      "input": {
+        "previous": {
+          "renditions": [
+            {
+              "key": "https://edge.example/v1/index-live.m3u8",
+              "index": 1,
+              "entries": [
+                {
+                  "sequence": 101,
+                  "uri": "https://edge.example/v1/seg-101.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 2000,
+                  "endMs": 4000
+                },
+                {
+                  "sequence": 102,
+                  "uri": "https://edge.example/v1/seg-102.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 4000,
+                  "endMs": 6000
+                },
+                {
+                  "sequence": 103,
+                  "uri": "https://edge.example/v1/seg-103.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 6000,
+                  "endMs": 8000
+                },
+                {
+                  "sequence": 104,
+                  "uri": "https://edge.example/v1/seg-104.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 8000,
+                  "endMs": 10000
+                }
+              ],
+              "firstEmitted": 101,
+              "used": 2
+            }
+          ],
+          "newestEndMs": 10000,
+          "uses": 2,
+          "renditionCount": 1
+        },
+        "rendition": "https://edge.example/v1/index-live.m3u8",
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 4,
+          "providerCached": 0,
+          "retained": 0,
+          "retainedMs": 0,
+          "firstSequence": 105,
+          "discontinuitySequence": 0,
+          "stop": "notDeclared",
+          "reset": "noOverlap"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an overlapping refresh does not",
+      "input": {
+        "previous": {
+          "renditions": [
+            {
+              "key": "https://edge.example/v1/index-live.m3u8",
+              "index": 1,
+              "entries": [
+                {
+                  "sequence": 101,
+                  "uri": "https://edge.example/v1/seg-101.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 2000,
+                  "endMs": 4000
+                },
+                {
+                  "sequence": 102,
+                  "uri": "https://edge.example/v1/seg-102.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 4000,
+                  "endMs": 6000
+                },
+                {
+                  "sequence": 103,
+                  "uri": "https://edge.example/v1/seg-103.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 6000,
+                  "endMs": 8000
+                },
+                {
+                  "sequence": 104,
+                  "uri": "https://edge.example/v1/seg-104.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 8000,
+                  "endMs": 10000
+                }
+              ],
+              "firstEmitted": 101,
+              "used": 2
+            }
+          ],
+          "newestEndMs": 10000,
+          "uses": 2,
+          "renditionCount": 1
+        },
+        "rendition": "https://edge.example/v1/index-live.m3u8",
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 4,
+          "providerCached": 0,
+          "retained": 0,
+          "retainedMs": 0,
+          "firstSequence": 103,
+          "discontinuitySequence": 0,
+          "stop": "notDeclared",
+          "reset": "none"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a restarted sequence does not",
+      "input": {
+        "previous": {
+          "renditions": [
+            {
+              "key": "https://edge.example/v1/index-live.m3u8",
+              "index": 1,
+              "entries": [
+                {
+                  "sequence": 101,
+                  "uri": "https://edge.example/v1/seg-101.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 2000,
+                  "endMs": 4000
+                },
+                {
+                  "sequence": 102,
+                  "uri": "https://edge.example/v1/seg-102.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 4000,
+                  "endMs": 6000
+                },
+                {
+                  "sequence": 103,
+                  "uri": "https://edge.example/v1/seg-103.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 6000,
+                  "endMs": 8000
+                },
+                {
+                  "sequence": 104,
+                  "uri": "https://edge.example/v1/seg-104.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 8000,
+                  "endMs": 10000
+                }
+              ],
+              "firstEmitted": 101,
+              "used": 2
+            }
+          ],
+          "newestEndMs": 10000,
+          "uses": 2,
+          "renditionCount": 1
+        },
+        "rendition": "https://edge.example/v1/index-live.m3u8",
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 4,
+          "providerCached": 0,
+          "retained": 0,
+          "retainedMs": 0,
+          "firstSequence": 0,
+          "discontinuitySequence": 0,
+          "stop": "notDeclared",
+          "reset": "restartedSequence"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a rendition switched back to finds its place by time",
+      "input": {
+        "previous": {
+          "renditions": [
+            {
+              "key": "https://edge.example/v1/index-live.m3u8",
+              "index": 1,
+              "entries": [
+                {
+                  "sequence": 101,
+                  "uri": "https://edge.example/v1/seg-101.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 2000,
+                  "endMs": 4000
+                },
+                {
+                  "sequence": 102,
+                  "uri": "https://edge.example/v1/seg-102.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 4000,
+                  "endMs": 6000
+                },
+                {
+                  "sequence": 103,
+                  "uri": "https://edge.example/v1/seg-103.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 6000,
+                  "endMs": 8000
+                },
+                {
+                  "sequence": 104,
+                  "uri": "https://edge.example/v1/seg-104.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 8000,
+                  "endMs": 10000
+                }
+              ],
+              "firstEmitted": 101,
+              "used": 2
+            },
+            {
+              "key": "https://edge.example/v1/index-low.m3u8",
+              "index": 2,
+              "entries": [
+                {
+                  "sequence": 105,
+                  "uri": "https://edge.example/v1/seg-105.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 10000,
+                  "endMs": 12000
+                },
+                {
+                  "sequence": 106,
+                  "uri": "https://edge.example/v1/seg-106.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 12000,
+                  "endMs": 14000
+                },
+                {
+                  "sequence": 107,
+                  "uri": "https://edge.example/v1/seg-107.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 14000,
+                  "endMs": 16000
+                },
+                {
+                  "sequence": 108,
+                  "uri": "https://edge.example/v1/seg-108.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 16000,
+                  "endMs": 18000
+                }
+              ],
+              "firstEmitted": 105,
+              "used": 3
+            }
+          ],
+          "newestEndMs": 18000,
+          "uses": 3,
+          "renditionCount": 2
+        },
+        "rendition": "https://edge.example/v1/index-live.m3u8",
+        "refresh": {
+          "rendition": 1,
+          "providerSegments": 4,
+          "providerCached": 0,
+          "retained": 0,
+          "retainedMs": 0,
+          "firstSequence": 112,
+          "discontinuitySequence": 0,
+          "stop": "notDeclared",
+          "reset": "noOverlap"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a rendition not seen before has no place to lose",
+      "input": {
+        "previous": {
+          "renditions": [
+            {
+              "key": "https://edge.example/v1/index-live.m3u8",
+              "index": 1,
+              "entries": [
+                {
+                  "sequence": 101,
+                  "uri": "https://edge.example/v1/seg-101.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 2000,
+                  "endMs": 4000
+                },
+                {
+                  "sequence": 102,
+                  "uri": "https://edge.example/v1/seg-102.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 4000,
+                  "endMs": 6000
+                },
+                {
+                  "sequence": 103,
+                  "uri": "https://edge.example/v1/seg-103.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 6000,
+                  "endMs": 8000
+                },
+                {
+                  "sequence": 104,
+                  "uri": "https://edge.example/v1/seg-104.ts",
+                  "info": "#EXTINF:2.000,live",
+                  "dateTime": null,
+                  "discontinuity": false,
+                  "discontinuityNumber": 0,
+                  "startMs": 8000,
+                  "endMs": 10000
+                }
+              ],
+              "firstEmitted": 101,
+              "used": 2
+            }
+          ],
+          "newestEndMs": 10000,
+          "uses": 2,
+          "renditionCount": 1
+        },
+        "rendition": "https://edge.example/v1/index-low.m3u8",
+        "refresh": {
+          "rendition": 2,
+          "providerSegments": 4,
+          "providerCached": 0,
+          "retained": 0,
+          "retainedMs": 0,
+          "firstSequence": 108,
+          "discontinuitySequence": 0,
+          "stop": "notDeclared",
+          "reset": "noOverlap"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

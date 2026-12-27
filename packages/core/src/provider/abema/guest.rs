@@ -13,7 +13,8 @@
 //!
 //! As in `account.rs`, secrets go out only as plain strings returned by a
 //! `reveal_*` function, one field per call; each call checks the whole body
-//! again. Device-token success bodies are never opened, here or by the page.
+//! again. A device-token success body is opened only by the TV sign-in
+//! (#1989, [`reveal_abema_device_token_value`]), never by the page.
 
 use super::AbemaAccountError::{self, Refused};
 use super::account::{account_id, object, printable};
@@ -210,6 +211,9 @@ pub enum AbemaDeviceChallengeField {
     DeviceCode,
     /// The complete verification URI, shown to the user.
     VerificationUri,
+    /// The code shown beside the QR code, for the user to confirm in
+    /// ABEMA's phone app.
+    UserCode,
 }
 
 /// The challenge's lifetime in seconds and the object holding its fields.
@@ -255,7 +259,7 @@ pub fn abema_device_challenge_expires_in(body: String) -> Result<i64, AbemaAccou
 }
 
 /// One field of a challenge [`abema_device_challenge_expires_in`] accepts:
-/// the device code or the complete verification URI.
+/// the device code, the complete verification URI or the user code.
 #[export]
 pub fn reveal_abema_device_challenge_value(
     body: String,
@@ -265,8 +269,62 @@ pub fn reveal_abema_device_challenge_value(
     let key = match field {
         AbemaDeviceChallengeField::DeviceCode => "device_code",
         AbemaDeviceChallengeField::VerificationUri => "verification_uri_complete",
+        AbemaDeviceChallengeField::UserCode => "user_code",
     };
     string(&value, key).map(str::to_owned)
+}
+
+// The device-token grant.
+
+/// A field of a granted device token's answer.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaDeviceTokenField {
+    /// Secret: the account's bearer.
+    AccessToken,
+    /// The account's user ID.
+    UserId,
+}
+
+/// One field of a granted device token's answer (#1989). Read from ABEMA's
+/// web bundles and unverified until a real sign-in: a JSON object of at most
+/// 64 KiB (as the challenge) with `access_token` (1 to 6144 printable ASCII
+/// characters) and `user_id` (an account ID), and optionally
+/// `refresh_token` (1 to 8192 printable ASCII characters), `token_type`
+/// (`Bearer` in any case) and `expires_in` (a whole number of seconds,
+/// read as JavaScript reads one). Anything else is refused. The refresh
+/// token is checked but never revealed.
+#[export]
+pub fn reveal_abema_device_token_value(
+    body: String,
+    field: AbemaDeviceTokenField,
+) -> Result<String, AbemaAccountError> {
+    let value = object(&body, ANSWER_BYTES)?;
+    let optional = ["refresh_token", "token_type", "expires_in"];
+    let known = value
+        .keys()
+        .iter()
+        .all(|key| ["access_token", "user_id"].contains(key) || optional.contains(key));
+    let access = string(&value, "access_token")?;
+    let user = string(&value, "user_id")?;
+    let refresh = value
+        .get("refresh_token")
+        .is_none_or(|item| item.as_str().is_some_and(|text| printable(text, 1, 8192)));
+    let kind = value.get("token_type").is_none_or(|item| {
+        item.as_str()
+            .is_some_and(|text| text.eq_ignore_ascii_case("bearer"))
+    });
+    let lifetime = value
+        .get("expires_in")
+        .is_none_or(|item| safe_integer(item).is_some());
+    if !(known && printable(access, 1, 6144) && account_id(user) && refresh && kind && lifetime) {
+        return Err(Refused);
+    }
+    Ok(match field {
+        AbemaDeviceTokenField::AccessToken => access,
+        AbemaDeviceTokenField::UserId => user,
+    }
+    .to_owned())
 }
 
 // The device-token refusal.

@@ -144,8 +144,8 @@ fetch wrapper for the discovery operations: `VERIFY_EPISODE`, `FETCH_EPISODE`,
   ends the operation with its category. A refused replay-length item is
   Kotlin's to skip. The operation's 45-second budget covers every request
   Kotlin asks for.
-- Kotlin hands each body to the core: `abema_program_title`,
-  `abema_slot_title`, `abema_timetable`, `abema_search_modules`,
+- Kotlin hands each body to the core: `abema_program_metadata`,
+  `abema_slot_metadata`, `abema_timetable`, `abema_search_modules`,
   `abema_series_structure`, `abema_series_sections`, `abema_series_contents`,
   `reveal_abema_media_token`, `abema_replay_length_slot`,
   `abema_replay_length_manifest` and `abema_manifest_seconds`. A refusal ends
@@ -414,11 +414,23 @@ receipt before confirming cleanup. These corrections close an existing retention
 on the runtime path Schedule reuses; central poisoning and cleanup budgets
 continue to prevent publication or replacement after uncertainty.
 
-Schedule-specific raw limits preserve the older metadata parser bounds. Local
-admission is 8 MiB, depth 24, 300,000 values and 20,000 items per array; these
-are implementation ceilings awaiting real-response measurement. Slots,
+Schedule-specific raw limits are local admission bounds: 16 MiB, depth 24,
+600,000 values and 40,000 items per array; these are implementation ceilings.
+One real answer, measured on 2026-12-18 through
+the `tachiai-dev` emulator (API 36, windscribe Tokyo route, saved account),
+was 7,644,990 bytes with 174,218 values, nesting 4 below the root, 6,532 slots,
+59 channels and 15 available dates
+([#1822](https://github.com/altendky/tachiai/issues/1822)). On 2026-12-26 the
+answer through the iPhone (iOS 26, Windscribe Tokyo route, saved account) was
+8,617,030 bytes, past the earlier 8 MiB ceiling, so Schedule and every
+channel's Browse programs failed with `GUEST_SCHEDULE_RESPONSE`; the ceilings
+were doubled, about twice that answer
+([#1981](https://github.com/altendky/tachiai/issues/1981)). Slots,
 channels and `yyyyMMdd` available-date arrays require strict types, unique IDs
-and unambiguous JSON. At most 501 exact BROADCAST identities/titles are retained,
+and unambiguous JSON. A slot whose string title cannot be shown (blank, over
+160 units, or holding a control or format character) is left out, since one
+such title, a U+200B in that measured answer, otherwise refused every channel's
+schedule (#1822). At most 501 exact BROADCAST identities/titles are retained,
 with explicit prefix truncation and a 256 KiB normalized IPC ceiling. UNKNOWN
 availability and omitted timestamps avoid treating schedule membership as live
 playback, regional availability or entitlement. See
@@ -646,6 +658,142 @@ not a claimed provider failure. The bounded successful observation does not
 qualify denied/expired/revoked responses, account approval or durable session
 lifetime. Those remain [#103](https://github.com/altendky/tachiai/issues/103).
 
+## Debug trial of device sign-in
+
+**Try ABEMA device sign-in** on the same debug screen is a trial for
+[#196](https://github.com/altendky/tachiai/issues/196) and
+[#1989](https://github.com/altendky/tachiai/issues/1989): the user approves one
+temporary guest with their own ABEMA account, and the screen shows what came
+back in closed words. The product's email sign-in is unchanged.
+
+Three runs on 2026-12-26, approved in ABEMA's phone app (its "account sharing"),
+are recorded in [#1989](https://github.com/altendky/tachiai/issues/1989):
+
+- **The grant:** `access_token`, `token_type` and `user_id`, with no refresh token
+  and no `expires_in`. The bearer names the guest's device and lasts under a day.
+- **The account check:** an account with a registered email passes it, the same
+  kind of account as the email sign-in's.
+- **Renewal:** the approved answer sets one `user_session` cookie (`HttpOnly`,
+  `Secure`, `SameSite=Strict`, `Path=/`, with an expiry). One renewal as ABEMA's
+  web client sends it returned a new bearer for the same account and device, and
+  set `user_session` again.
+
+The isolated runtime's `PREPARE_ACCOUNT_LINK` operation prepares a fresh guest,
+verifies its profile and requests one challenge, without a token request. Since
+the TV sign-in every build allows the operation for a captured owner; the trial
+screen still exists only in the debug source set. After the runtime's confirmed teardown the screen shows
+the user code, a QR code of the complete verification link and a button that
+opens the link in the device's browser. Nothing opens by itself, and the link is
+limited to `https://abema.tv`. The browser does not use the provider's saved
+route, so the screen first says that it probably needs its own Japan connection.
+
+`AbemaDeviceLinkTrial` then sends the token request through the instance's saved
+route with the account transport. The shared core sets the pace and reads the
+answers (`abema_device_link_next`, `abema_device_link_answer`): every 5 seconds,
+because ABEMA's challenge states no interval, until ABEMA approves or refuses,
+the challenge expires, three requests in a row get no usable answer or the user
+stops. No request starts while the screen is in the background or after the
+saved route changed. If the email sign-in would accept the returned bearer, the
+trial makes one read, the account's email registration that the account check
+uses.
+
+After that read the trial tries one renewal as ABEMA's web client does it:
+`POST https://abema.tv/api/auth/accessToken` with the bearer's device ID
+(`abema_device_link_renewal_body`), the cookies the approved answer set that
+apply to that path (`reveal_abema_device_link_cookie_header`) and no bearer. The
+account transport returns `Set-Cookie` headers only for the device-token and
+renewal requests and keeps them in memory; the user agreed to this for the trial
+on 2026-12-26.
+
+The screen then shows the outcome, which known fields were present, a coarse
+lifetime, whether a refresh credential came back and the account check's result.
+It also shows the names and attributes of the cookies set, never their values
+(`abema_device_link_cookies`), whether the bearer names the guest's device, and
+what the renewal returned (`abema_device_link_renewal`). The trial opens no
+account storage and saves nothing. The code, link, grant and cookies are dropped
+and never logged; complete heap wiping is not claimed. It sends no
+logout, so whether ABEMA keeps a device or session entry is unknown.
+
+## TV sign-in by QR code
+
+On Android TV the ABEMA account section signs in by ABEMA's QR code first and
+ABEMA's email page second ([#1989](https://github.com/altendky/tachiai/issues/1989); UX-052 in the
+[UX variation register](ux-variations.md)). Phones and tablets keep the email
+page only. The shared core's `abema_sign_in_methods` and
+`abema_sign_in_choices` pick the buttons and menu items.
+
+**Sign in with QR code** asks the isolated runtime, over the same-UID bootstrap
+service (`AbemaAccountBootstrapIpc`'s `DEVICE_LINK` operation), for a fresh
+guest's challenge: the same `PREPARE_ACCOUNT_LINK` operation as the trial, now
+allowed in every build for a captured owner. The runtime answers with the guest
+ID and bearer, the token request body, the user code, the complete verification
+link and its lifetime, kept in memory only. The screen shows a QR code of the
+link, only when the shared core's `abema_verification_uri_valid` accepts it,
+the user code, a short instruction, progress and Cancel. Nothing opens the link
+on the TV; the user approves the sign-in in ABEMA's phone app.
+
+`requestAbemaDeviceSignIn` (`AbemaDeviceSignIn.kt`) then runs on its own thread,
+off the account worker, with the shared core's `abema_device_sign_in_apply`
+deciding each step: `POST https://abema.tv/api/auth/oauth/device/token` through
+the saved route every 5 seconds within the challenge's lifetime, a 429 or 5xx
+answer or an unreached request repeated for up to 30 seconds, a pause while
+Tachiai is in the background, and an end on expiry, refusal or Cancel. An
+approved answer must pass `abema_device_sign_in_grant_check`: not the guest's
+account, an expiry ahead, the guest bearer's device, and a `user_session`
+cookie that reaches the renewal. Without that cookie nothing is saved. The
+account then passes the email sign-in's checks (the profile names the account
+and not the guest, and an email is registered); an inconclusive answer does not
+verify it. The grant is saved through the ordinary replacement path with the
+bearer's device ID and the cookie
+(`AbemaAccountGrantStore.replaceDeviceSnapshot`), and later
+[renews with that device session](#renewal-with-a-tvs-device-session).
+
+Leaving the foreground pauses the sign-in; Cancel, Forget, another sign-in or
+closing the section ends it. The challenge, code, link, grant, device ID and
+cookie are never logged; only the saved account keeps the grant, device ID and
+cookie, in protected storage.
+
+## Renewal with a TV's device session
+
+A saved grant with a device session (a TV's QR sign-in,
+[#1989](https://github.com/altendky/tachiai/issues/1989)) renews without a
+browser. Only the [TV sign-in by QR code](#tv-sign-in-by-qr-code) saves such
+a grant. Android's readiness picks the operation by the
+shared core's `abema_renewal_method`: `AbemaDeviceRenewalOperation` for a
+device session, the approval-browser `AbemaAccountRenewalOperation` otherwise.
+The device path starts neither the browser process nor the renewal hold job;
+`AbemaAccountConnectionController.renewEmail` refuses such a grant.
+
+`AbemaDeviceRenewalOperation` keeps the browser renewal's owner, scope, clock,
+deadline, cancellation and cleanup gates, and its triggers (readiness, the
+timer, the job) and schedule (`abema_renewal_policy`). It makes one request on
+the instance's route with the account transport: `POST
+https://abema.tv/api/auth/accessToken` with `reveal_abema_device_renewal_body`,
+the saved `user_session` cookie and no bearer. The shared core reads the answer
+(`abema_device_renewal_answer`) and the newest cookie
+(`reveal_abema_device_session_cookie`):
+
+- **Renewed:** the new bearer and newest cookie are saved at once
+  (`abema_grant_replace_device`), as long as the bearer extends the saved one.
+  The profile and email checks then run on the saved record. A check that ABEMA
+  refused the bearer for the account restores the previous record
+  (`abema_device_renewal_undone`); an inconclusive check, a failed request or a
+  cancellation keeps it and ends as a temporary failure or a cancellation.
+- **Renewed, but the answer deleted the cookie:** signed out
+  (`abema_device_renewal_session`). Nothing is saved, and the user signs in
+  again.
+- **Signed out (any 401):** the user signs in again
+  (`abema_renewal_candidate_verdict`'s `DeviceAnswer`).
+- **Temporary (429, 5xx or an unread body):** a temporary failure. The
+  foreground loop retries it, and the job's ledger retries it as it does a
+  route failure (`abema_device_renewal_retryable`).
+- **Refused:** a temporary failure. The foreground loop retries it like any
+  temporary failure; the job's ledger does not.
+
+Whether a renewal invalidates the previous cookie and how long a cookie lasts
+are not yet measured. The boundary is in
+[security and privacy](security-and-privacy.md#abema-tv-session-cookie--2026-12-26).
+
 ## Optional exact episode verification
 
 Module 74284 of the same pinned first-party asset supplies the coherent current
@@ -689,8 +837,9 @@ the original profile's 64 KiB bound and validation behavior. Episode validation
 rejects duplicate or escaped-duplicate keys anywhere, malformed/trailing JSON,
 unpaired surrogates in any string, a mismatched raw `id`, and a missing/unsafe
 nested title. The title must be trimmed, 1–160 UTF-16 code units and free of Unicode
-control/format characters. Since #1300 the core's `abema_program_title` reads it
-from the body Kotlin received; source URLs, status, terms and other values are
+control/format characters. Since #1300 the core's `abema_program_metadata` reads it
+from the body Kotlin received, and since #1990 also the listed length
+`info.duration`; source URLs, status, terms and other values are
 discarded without being fetched or interpreted as availability, entitlement or
 playability.
 
@@ -800,7 +949,7 @@ candidate. The original destroy-before-clear rule and strongly retained poisoned
 runtime/backend apply across both entry points.
 
 `FETCH_EPISODE` reads the program body through the page's fetch wrapper and
-the core's `abema_program_title` (#1300). Native code validates the exact
+the core's `abema_program_metadata` (#1300). Native code validates the exact
 requested identity and title, then returns them after confirmed destruction,
 route cleanup and a final worker ownership check. Diagnostic operations retain
 their status/stop-only API. Guest values, profile data, raw response metadata,

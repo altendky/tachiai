@@ -1,0 +1,16 @@
+{
+  "function": "frame_text_model_limits",
+  "description": "Where the text recognizer's models come from and the bounds on what is fetched (#1751).",
+  "cases": [
+    {
+      "name": "the limits",
+      "input": {},
+      "expected": {
+        "urlPrefix": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv5/",
+        "fileMaxBytes": 33554432,
+        "retryAfterMs": 300000,
+        "directory": "text-recognition-models"
+      }
+    }
+  ]
+}

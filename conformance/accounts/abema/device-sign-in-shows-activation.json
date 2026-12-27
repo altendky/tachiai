@@ -1,0 +1,77 @@
+{
+  "function": "abema_device_sign_in_shows_activation",
+  "description": "Whether a TV sign-in's QR code and code stay shown (#1989): while the code is requested and shown and while polling waits, not once the account is checked or the sign-in ended.",
+  "cases": [
+    {
+      "name": "no sign-in",
+      "input": {
+        "progress": null
+      },
+      "expected": false
+    },
+    {
+      "name": "requesting",
+      "input": {
+        "progress": {
+          "kind": "requesting"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "waiting",
+      "input": {
+        "progress": {
+          "kind": "waiting"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "paused",
+      "input": {
+        "progress": {
+          "kind": "paused"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "validating",
+      "input": {
+        "progress": {
+          "kind": "validating"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "succeeded",
+      "input": {
+        "progress": {
+          "kind": "succeeded"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "progress": {
+          "kind": "cancelled"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "failed",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": "timeLimitReached"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

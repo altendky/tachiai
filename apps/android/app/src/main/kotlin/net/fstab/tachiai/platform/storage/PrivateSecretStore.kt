@@ -16,7 +16,7 @@ internal val MODEL_DOCUMENT_LIMITS: DocumentByteLimits = documentByteLimits()
 // The largest model document (its setup bundle's), for checks across slots.
 internal val MODEL_DOCUMENT_LIMIT: Int = with(MODEL_DOCUMENT_LIMITS) {
     listOf(providerRegistry, streamList, viewerSelection, textSettings, pairOffsets, replayPositions, routeInventory,
-        abemaGrant, twitchGrant, setupBundle).max().toInt()
+        abemaGrant, twitchGrant, setupBundle, signInSettings).max().toInt()
 }
 private const val ENVELOPE_HEADER = 13 // Version plus 12-byte random GCM IV.
 

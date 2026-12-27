@@ -34,9 +34,9 @@ neither: the Android enum's entry names and assets, the classic worker and the
 fixtures, including the core's conformance vector. CI's pre-commit job runs the same script with
 `--check` and fails when any copy disagrees. Module IDs and exports are only
 checked, never rewritten, because a renumbered module is a code change that
-needs review. Since 2026-11-20 the pinned build is the one described in
-[Pin refresh](#pin-refresh--2026-11-20). The analysis on this page was made on
-the previous pins, build `v26.1001.1`. Module counts and timings below describe
+needs review. Since 2026-12-19 the pinned build is the one described in
+[Pin refresh](#pin-refresh--2026-12-19). The analysis on this page was made on
+earlier pins, build `v26.1001.1`. Module counts and timings below describe
 that build unless a row says otherwise.
 
 | Manifest role | Android asset | Loaded by |
@@ -402,6 +402,30 @@ Within one viewer process, transient route failures also occurred (media
 token `FETCH_REJECTED_BEFORE_HTTP`, account acquire failure). They cleared
 after the app restarted, and they are independent of the bundles.
 
+### Pin refresh — 2026-12-19
+
+ABEMA's web app moved from `v26.1126.0` to `v26.1210.0`, and all six pinned
+files are new ([#1683](https://github.com/altendky/tachiai/issues/1683)). The
+previous files still resolved on 2026-12-14, and the daily drift check still
+reported `v26.1210.0` on 2026-12-19. The comparison executed no provider code.
+
+- `scripts/abema-bundle-refresh.py` found all 33 listed modules: 19 keep their
+  number and 14 moved. Module numbers elsewhere on this page are those of the
+  build each section names. The moved ones are 87 → 69823, 14405 → 40557,
+  17046 → 55902, 18278 → 55886, 29067 → 88099, 32025 → 16385, 43306 → 85682,
+  45808 → 31496, 47994 → 40162, 58482 → 51695, 65364 → 53580, 73418 → 96482,
+  75284 → 18876 and 89206 → 80126.
+- Of the 455 modules they depend on, 18 differ in content. The license helper,
+  the guest DTOs, the stream filter, the media URL builder and the playback
+  resource format are identical after renaming.
+- Stream selection can now take a preferred advertising mode. Tachiai passes
+  none, so it selects as before.
+- The debug opaque broker and `scripts/abema-helper-runtime.cjs` are not bound
+  to the manifest and keep their own module IDs.
+- On 2026-12-14, `npm run test:abema:app` and `npm run test:provider:frame`
+  passed with the same new files, offline and with owned answers. No emulator
+  or device has run them against ABEMA yet.
+
 ### Drift check
 
 `scripts/abema-bundle-drift.py` compares ABEMA's live public bundles with the
@@ -708,6 +732,14 @@ modules, reports `WAITING_ACCOUNT` and waits. The account result, or
 owned object. Diagnostic channel modes still pass the account at start. New
 markers: `startup=HOST_BEGIN`, `startup=HOST_READY`,
 `startup=ACCOUNT_OFFERED` and `startup=ACCOUNT_DELIVERED`.
+
+A continuous slot's page is the exception (#1816): its content security
+policy names ABEMA's modern channel context only with the account, and a
+page's policy is fixed when it opens. Its bundles still prepare beside the
+account check, but the page opens only once the account or `GUEST` is
+decided, marked `startup=PAGE_AWAITS_ACCOUNT` when the host was ready first.
+Before this, the host was ready first (as measured below), so an account's
+airing slot opened with the guest policy.
 
 Measured on the SHIELD in one session, alternating builds, each a cold app
 start, timed from the feed's `PREPARING` event:

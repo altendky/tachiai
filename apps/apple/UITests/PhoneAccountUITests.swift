@@ -17,6 +17,11 @@ final class PhoneAccountUITests: XCTestCase {
 
     /// Types into `field` once it has the keyboard's focus. CI's simulator once
     /// lost the tap on a field at rest, so a second one is tried, and named in the log.
+    ///
+    /// Typed keys reach the app apart from taps, and on a busy simulator the
+    /// next tap can overtake the last of them (#1928), so this waits until the
+    /// field holds all of the text. Text that the keyboard's Return ends needs
+    /// no wait: Return comes after the keys it follows.
     @MainActor
     private func enter(_ text: String, into field: XCUIElement, _ app: XCUIApplication) {
         field.tap()
@@ -25,6 +30,24 @@ final class PhoneAccountUITests: XCTestCase {
             XCTContext.runActivity(named: "The first tap gave no focus") { _ in field.tap() }
         }
         field.typeText(text)
+        if !text.hasSuffix("\n") {
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+            XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 10), .completed)
+        }
+    }
+
+    /// Taps `button` until `shown` appears. A busy CI simulator may lose a tap
+    /// made just after a page closed (#1967), so a second one is tried, and
+    /// named in the log.
+    @MainActor
+    private func reach(
+        _ shown: XCUIElement, by button: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        button.tap()
+        if !shown.waitForExistence(timeout: 15), button.exists, button.isHittable {
+            XCTContext.runActivity(named: "The first tap opened nothing") { _ in button.tap() }
+        }
+        XCTAssertTrue(shown.waitForExistence(timeout: 30), file: file, line: line)
     }
 
     @MainActor
@@ -193,14 +216,61 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(connect.waitForExistence(timeout: 30))
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
         reveal(connect, app)
-        connect.tap()
         let back = app.buttons["Return to Tachiai"]
-        XCTAssertTrue(back.waitForExistence(timeout: 30))
+        reach(back, by: connect)
         XCTAssertTrue(app.staticTexts["ABEMA sign-in"].exists)
         _ = capture(app, "ABEMA, sign-in")
         back.tap()
         XCTAssertTrue(back.waitForNonExistence(timeout: 10))
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+    }
+
+    /// The sign-in header's Translate checkbox (#1936) is off the first time,
+    /// draws translations over the page while checked, and is remembered.
+    /// The page is blank here and a stand-in reads one line on it: no model
+    /// is fetched and nothing reaches ABEMA.
+    @MainActor
+    func testTranslatingTheAbemaSignInPage() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", "/dev/null"]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.waitForExistence(timeout: 30))
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        providers.tap()
+        let abema = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ABEMA'")).firstMatch
+        XCTAssertTrue(abema.waitForExistence(timeout: 10))
+        abema.tap()
+        let connect = app.buttons["Connect by email"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 30))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reveal(connect, app)
+        let back = app.buttons["Return to Tachiai"]
+        reach(back, by: connect)
+        // A checkbox reads to accessibility as a switch.
+        let translate = app.switches["Translate"]
+        XCTAssertTrue(translate.waitForExistence(timeout: 10))
+        XCTAssertEqual(translate.value as? String, "0")
+        translate.tap()
+        for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "1")
+        // The chips are drawn once the page settles; they are hidden from
+        // accessibility, so the picture shows them.
+        sleep(3)
+        _ = capture(app, "ABEMA, sign-in translated")
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10))
+
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reach(back, by: connect)
+        XCTAssertTrue(translate.waitForExistence(timeout: 10))
+        for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "1")
+        translate.tap()
+        for _ in 0..<25 where translate.value as? String != "0" { usleep(200_000) }
+        XCTAssertEqual(translate.value as? String, "0")
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 10))
     }
 
     /// ABEMA's lists, and the preparation of an episode, come through real web
@@ -368,8 +438,7 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(connect.waitForExistence(timeout: 10))
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         _ = capture(app, "Twitch, not connected")
-        connect.tap()
-        XCTAssertTrue(app.buttons["Open Twitch activation"].waitForExistence(timeout: 5))
+        reach(app.buttons["Open Twitch activation"], by: connect)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ABCDWXYZ'")).firstMatch.exists)
         let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil))
         // The code may be drawn a moment after the button, later still on a busy

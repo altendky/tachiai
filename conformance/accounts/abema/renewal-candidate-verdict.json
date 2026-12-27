@@ -357,6 +357,46 @@
         }
       },
       "expected": "storageFailure"
+    },
+    {
+      "name": "a device session's new bearer",
+      "input": {
+        "step": {
+          "kind": "deviceAnswer",
+          "renewal": "renewed"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a device session signed out needs the user",
+      "input": {
+        "step": {
+          "kind": "deviceAnswer",
+          "renewal": "signedOut"
+        }
+      },
+      "expected": "interactionRequired"
+    },
+    {
+      "name": "a device session's temporary answer",
+      "input": {
+        "step": {
+          "kind": "deviceAnswer",
+          "renewal": "temporary"
+        }
+      },
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "a device session's refused answer",
+      "input": {
+        "step": {
+          "kind": "deviceAnswer",
+          "renewal": "refused"
+        }
+      },
+      "expected": "temporaryFailure"
     }
   ]
 }

@@ -1,0 +1,82 @@
+{
+  "function": "reveal_abema_device_grant_device_id",
+  "description": "The device ID an approved ABEMA device-token answer's bearer names, for the saved account's device session (#1989).",
+  "cases": [
+    {
+      "name": "the bearer's device",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "ok": "device-1"
+      }
+    },
+    {
+      "name": "the guest's own account",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"guest-1\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an expired bearer",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "expired"
+        }
+      }
+    },
+    {
+      "name": "a bearer naming no device",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMH0.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a device ID the renewal body cannot carry",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlXCIxIn0.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an unknown field",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"user_id\":\"user_1-A\",\"scope\":\"CANARY-scope\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

@@ -10,6 +10,7 @@
 use crate::AbemaAccountCheck;
 use crate::AbemaAccountFailure;
 use crate::AbemaAccountReadiness;
+use crate::AbemaDeviceRenewal;
 use crate::AbemaReadinessStatus;
 use crate::export;
 
@@ -97,6 +98,39 @@ pub fn abema_renewal_policy() -> AbemaRenewalPolicy {
             retry_ms: vec![30_000, 2 * 60_000],
         },
     }
+}
+
+/// How a saved grant is renewed.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaRenewalMethod {
+    /// ABEMA's sign-in page in the approval browser, with the account's
+    /// own session there.
+    Browser,
+    /// ABEMA's bearer renewal with the account's device session (#1989,
+    /// `abema_device_renewal_answer`), without a browser.
+    DeviceSession,
+}
+
+/// How a saved grant is renewed: with its device session when it has one
+/// (`AbemaGrantInfo::device_session`, a TV's QR sign-in), otherwise in the
+/// approval browser.
+#[export]
+pub fn abema_renewal_method(device_session: bool) -> AbemaRenewalMethod {
+    if device_session {
+        AbemaRenewalMethod::DeviceSession
+    } else {
+        AbemaRenewalMethod::Browser
+    }
+}
+
+/// Whether a device renewal's answer shows ABEMA temporarily unavailable
+/// (429, 5xx or an unread body), so a temporary failure is safe to retry:
+/// a host passes it, or its own transport evidence, as
+/// `abema_renewal_verdict`'s `transport_retryable`.
+#[export]
+pub fn abema_device_renewal_retryable(renewal: AbemaDeviceRenewal) -> bool {
+    renewal == AbemaDeviceRenewal::Temporary
 }
 
 /// One accepted grant: its generation number and when it was accepted and
@@ -516,6 +550,9 @@ pub fn abema_renewal_failure_result(failure: AbemaAccountFailure) -> AbemaRenewa
 pub enum AbemaRenewalCandidateStep {
     /// The renewal browser closed, with a candidate grant or without.
     Delivered { present: bool },
+    /// A device session's renewal answered (`abema_device_renewal_answer`),
+    /// in place of the browser; a renewed bearer is the candidate.
+    DeviceAnswer { renewal: AbemaDeviceRenewal },
     /// Whether the candidate's bearer decodes to its stated expiry.
     Decoded { consistent: bool },
     /// The candidate's profile check.
@@ -536,6 +573,9 @@ pub enum AbemaRenewalCandidateStep {
 
 /// How a candidate step ends the renewal, or `None` to go on (after
 /// [`AbemaRenewalCandidateStep::Adoption`], to replace the saved grant).
+/// A device session that ABEMA signed out needs the user to sign in again;
+/// any other device answer but a renewed bearer fails temporarily (whether
+/// that is safe to retry is `abema_device_renewal_retryable`).
 /// No candidate, a failed profile or email check, a renewal no longer
 /// eligible and a candidate that does not extend the saved grant fail
 /// temporarily; one that does not decode as stated is cancelled. A different
@@ -551,6 +591,13 @@ pub fn abema_renewal_candidate_verdict(
     use AbemaRenewalResult as R;
     match step {
         S::Delivered { present: false } => Some(R::TemporaryFailure),
+        S::DeviceAnswer { renewal } => match renewal {
+            AbemaDeviceRenewal::Renewed => None,
+            AbemaDeviceRenewal::SignedOut => Some(R::InteractionRequired),
+            AbemaDeviceRenewal::Temporary | AbemaDeviceRenewal::Refused => {
+                Some(R::TemporaryFailure)
+            }
+        },
         S::Decoded { consistent: false } => Some(R::Cancelled),
         S::Profile { check } | S::Email { check } if check != AbemaAccountCheck::Verified => {
             Some(R::TemporaryFailure)

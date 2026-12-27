@@ -966,6 +966,8 @@ functions! {
     abema_renewal_due_wall_ms(generation);
     abema_renewal_failure_result(failure);
     abema_renewal_candidate_verdict(step);
+    abema_renewal_method(device_session);
+    abema_device_renewal_retryable(renewal);
     abema_renewal_ledger_decode(#[bytes] document) -> Result;
     abema_renewal_ledger_encode(records) -> Result bytes;
     abema_renewal_ledger_limits();
@@ -1059,6 +1061,14 @@ functions! {
     reveal_abema_device_token_value(body, field) -> Result;
     abema_device_poll(status, refusal);
     abema_device_sign_in_apply(state, events);
+    abema_sign_in_methods(television);
+    abema_device_grant_check(body, guest_id, guest_bearer, now_ms);
+    reveal_abema_device_grant_device_id(body, guest_id, now_ms) -> Result;
+    reveal_abema_device_session_cookie(answer, set_cookie, previous);
+    abema_device_renewal_url();
+    reveal_abema_device_renewal_body(device_id) -> Result;
+    abema_device_renewal_answer(status, body, user_id, device_id, now_ms);
+    reveal_abema_device_renewal_bearer(body, user_id, device_id, now_ms) -> Result;
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);

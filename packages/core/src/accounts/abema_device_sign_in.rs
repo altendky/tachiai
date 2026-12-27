@@ -10,9 +10,10 @@
 //! the device code, user code and tokens stay with it. Times are the host's
 //! monotonic milliseconds.
 //!
-//! Only `AUTHORIZATION_PENDING` has been seen in a poll answer (HTTP 400,
-//! abema-metadata-runtime.md). The other codes' meanings are read from
-//! ABEMA's code list and are unverified until a real sign-in.
+//! Polls are answered 400 `AUTHORIZATION_PENDING` (abema-metadata-runtime.md)
+//! until an approval, which three runs on 2026-12-26 answered 200 with the
+//! grant (#1989). The other codes' meanings are read from ABEMA's code list
+//! and have not been seen.
 
 use crate::AbemaDeviceTokenRefusal;
 use crate::export;
@@ -41,31 +42,38 @@ pub enum AbemaDevicePoll {
     Pending,
     /// `RESOURCE_EXHAUSTED`: keep polling at a longer interval.
     SlowDown,
-    /// `DEVICE_AUTHORIZATION_EXPIRED` or `EXPIRED`.
+    /// `DEVICE_AUTHORIZATION_EXPIRED`, `EXPIRED` or `SYNC_CODE_FLOW_EXPIRED`.
     Expired,
+    /// 429 or 5xx without one of the codes above: no usable answer, so the
+    /// poll is repeated as one that did not reach ABEMA is.
+    Unanswered,
     /// Another status or code, or a body that is not ABEMA's flat refusal.
     Rejected,
 }
 
 /// Classify a device poll answer by its status and, for a refusal, what
 /// `abema_device_token_refusal` read from its body (`None` when not read).
-/// A refusal counts only in ABEMA's flat shape with a listed `code`, and
-/// pending only with status 400, as seen.
+/// A refusal's code counts only for a 4xx in ABEMA's flat shape with a
+/// listed `code`, and pending only with status 400, as seen. Otherwise a 429
+/// or 5xx is unanswered and anything else rejected.
 #[export]
 pub fn abema_device_poll(status: i32, refusal: Option<AbemaDeviceTokenRefusal>) -> AbemaDevicePoll {
     if status == 200 {
         return AbemaDevicePoll::Granted;
     }
-    let Some(refusal) = refusal.filter(|refusal| refusal.schema.starts_with("FLAT_")) else {
-        return AbemaDevicePoll::Rejected;
+    let retryable = matches!(status, 429 | 500..=599);
+    let refusal = refusal.filter(|refusal| refusal.schema.starts_with("FLAT_"));
+    let code = match &refusal {
+        Some(refusal) if (400..=499).contains(&status) => refusal.code.as_str(),
+        _ => "",
     };
-    if !(400..=499).contains(&status) {
-        return AbemaDevicePoll::Rejected;
-    }
-    match refusal.code.as_str() {
+    match code {
         "AUTHORIZATION_PENDING" if status == 400 => AbemaDevicePoll::Pending,
         "RESOURCE_EXHAUSTED" => AbemaDevicePoll::SlowDown,
-        "DEVICE_AUTHORIZATION_EXPIRED" | "EXPIRED" => AbemaDevicePoll::Expired,
+        "DEVICE_AUTHORIZATION_EXPIRED" | "EXPIRED" | "SYNC_CODE_FLOW_EXPIRED" => {
+            AbemaDevicePoll::Expired
+        }
+        _ if retryable => AbemaDevicePoll::Unanswered,
         _ => AbemaDevicePoll::Rejected,
     }
 }
@@ -143,8 +151,9 @@ pub struct AbemaDeviceSignInState {
     /// When the poll or check in flight started, and the pause count then.
     pub started_ms: i64,
     pub started_pauses: i64,
-    /// When the first of the polls that did not reach ABEMA started, until
-    /// one is answered or the app leaves the foreground.
+    /// When the first of the polls that did not reach ABEMA, or that it
+    /// answered 429 or 5xx, started, until one is answered or the app leaves
+    /// the foreground.
     pub unreached_since_ms: Option<i64>,
     /// The new bearer's expiry, and the deadline for accepting it.
     pub token_deadline_ms: Option<i64>,
@@ -175,7 +184,9 @@ pub enum AbemaDeviceSignInEvent {
         expires_in: Option<i64>,
     },
     /// A poll's answer: its status and, for a refusal, what
-    /// `abema_device_token_refusal` read from its body.
+    /// `abema_device_token_refusal` read from its body. One that
+    /// `abema_device_poll` reads as unanswered (429 or 5xx) counts as
+    /// `PollUnreached`.
     PollAnswer {
         at: AbemaDeviceSignInMoment,
         status: i32,
@@ -400,9 +411,8 @@ fn event(
             at,
             status,
             refusal,
-        } => Event::PollAnswer {
-            at: moment(at),
-            poll: match abema_device_poll(status, refusal) {
+        } => {
+            let poll = match abema_device_poll(status, refusal) {
                 AbemaDevicePoll::Granted => Poll::Granted,
                 AbemaDevicePoll::Pending => Poll::Pending,
                 AbemaDevicePoll::SlowDown => Poll::SlowDown {
@@ -412,9 +422,18 @@ fn event(
                         .min(state.expires_ms),
                 },
                 AbemaDevicePoll::Expired => Poll::End(AbemaAccountFailure::TimeLimitReached),
+                // Repeated at the interval for 30 seconds from the first
+                // such poll, as one that did not reach ABEMA.
+                AbemaDevicePoll::Unanswered => {
+                    return Event::PollUnreached { at: moment(at) };
+                }
                 AbemaDevicePoll::Rejected => Poll::End(AbemaAccountFailure::Refused),
-            },
-        },
+            };
+            Event::PollAnswer {
+                at: moment(at),
+                poll,
+            }
+        }
         E::PollUnanswered { at, held } => Event::PollUnanswered {
             at: moment(at),
             held,
@@ -496,5 +515,29 @@ pub fn abema_device_sign_in_apply(
     AbemaDeviceSignInApplied {
         state: to_abema(state),
         outcomes,
+    }
+}
+
+/// A way to sign in to ABEMA.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaSignInMethod {
+    /// A QR code and code shown on the TV, approved in ABEMA's phone app
+    /// (`abema_device_sign_in_apply`).
+    DeviceQr,
+    /// ABEMA's own sign-in page with the account's email.
+    Email,
+}
+
+/// The ways to sign in to ABEMA a device offers, in the order shown (#1989):
+/// TVs offer the QR code first, as ABEMA's TV apps do, and ABEMA's email page
+/// after it; phones and tablets offer ABEMA's email page. More of the code
+/// options ABEMA's TV apps offer may follow.
+#[export]
+pub fn abema_sign_in_methods(television: bool) -> Vec<AbemaSignInMethod> {
+    if television {
+        vec![AbemaSignInMethod::DeviceQr, AbemaSignInMethod::Email]
+    } else {
+        vec![AbemaSignInMethod::Email]
     }
 }

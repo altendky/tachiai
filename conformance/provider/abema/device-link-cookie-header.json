@@ -1,5 +1,5 @@
 {
-  "function": "abema_device_link_cookie_header",
+  "function": "reveal_abema_device_link_cookie_header",
   "description": "The renewal request's Cookie header from an ABEMA answer's cookies (#1989).",
   "cases": [
     {

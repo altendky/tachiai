@@ -700,7 +700,7 @@ uses.
 After that read the trial tries one renewal as ABEMA's web client does it:
 `POST https://abema.tv/api/auth/accessToken` with the bearer's device ID
 (`abema_device_link_renewal_body`), the cookies the approved answer set that
-apply to that path (`abema_device_link_cookie_header`) and no bearer. The
+apply to that path (`reveal_abema_device_link_cookie_header`) and no bearer. The
 account transport returns `Set-Cookie` headers only for the device-token and
 renewal requests and keeps them in memory; the user agreed to this for the trial
 on 2026-12-26.

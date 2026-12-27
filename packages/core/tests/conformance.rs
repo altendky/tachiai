@@ -1054,7 +1054,7 @@ functions! {
     abema_device_link_renewal_url();
     abema_device_link_renewal_body(approved, guest_id, now_ms) -> Result;
     abema_device_link_cookies(set_cookie);
-    abema_device_link_cookie_header(set_cookie);
+    reveal_abema_device_link_cookie_header(set_cookie);
     abema_device_link_renewal(status, body, approved, guest_id, now_ms);
     reveal_abema_device_token_value(body, field) -> Result;
     abema_device_poll(status, refusal);

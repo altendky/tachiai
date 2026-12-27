@@ -6,17 +6,17 @@
       "name": "names and attributes (30 days is longer than under a month)",
       "input": {
         "setCookie": [
-          "CANARY-a=CANARY-value-1; Path=/api/auth; Domain=.abema.tv; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax",
-          "CANARY-b=CANARY-value-2; Path=/api/auth/oauth; HttpOnly",
-          "CANARY-c=CANARY-value-3; Domain=example.com; Path=/",
-          "CANARY-d=CANARY-value-4; Max-Age=0; Path=/",
-          "CANARY-e=CANARY-value-5",
-          "CANARY-f=CANARY-value-6; path=/; expires=Wed, 01 Jan 2031 00:00:00 GMT"
+          "abm_a=CANARY-value-1; Path=/api/auth; Domain=.abema.tv; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax",
+          "abm_b=CANARY-value-2; Path=/api/auth/oauth; HttpOnly",
+          "abm_c=CANARY-value-3; Domain=example.com; Path=/",
+          "abm_d=CANARY-value-4; Max-Age=0; Path=/",
+          "abm_e=CANARY-value-5",
+          "abm_f=CANARY-value-6; path=/; expires=Wed, 01 Jan 2031 00:00:00 GMT"
         ]
       },
       "expected": [
         {
-          "name": "CANARY-a",
+          "name": "abm_a",
           "httpOnly": true,
           "secure": true,
           "sameSite": "Lax",
@@ -27,7 +27,7 @@
           "renewal": true
         },
         {
-          "name": "CANARY-b",
+          "name": "abm_b",
           "httpOnly": true,
           "secure": false,
           "sameSite": null,
@@ -38,7 +38,7 @@
           "renewal": false
         },
         {
-          "name": "CANARY-c",
+          "name": "abm_c",
           "httpOnly": false,
           "secure": false,
           "sameSite": null,
@@ -49,7 +49,7 @@
           "renewal": false
         },
         {
-          "name": "CANARY-d",
+          "name": "abm_d",
           "httpOnly": false,
           "secure": false,
           "sameSite": null,
@@ -60,7 +60,7 @@
           "renewal": false
         },
         {
-          "name": "CANARY-e",
+          "name": "abm_e",
           "httpOnly": false,
           "secure": false,
           "sameSite": null,
@@ -71,7 +71,7 @@
           "renewal": false
         },
         {
-          "name": "CANARY-f",
+          "name": "abm_f",
           "httpOnly": false,
           "secure": false,
           "sameSite": null,

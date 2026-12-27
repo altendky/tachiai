@@ -12,7 +12,7 @@ import net.fstab.tachiai.core.AbemaDeviceLinkNext
 import net.fstab.tachiai.core.AbemaDeviceLinkStep
 import net.fstab.tachiai.core.AbemaGuestField
 import net.fstab.tachiai.core.abemaDeviceLinkAnswer
-import net.fstab.tachiai.core.abemaDeviceLinkCookieHeader
+import net.fstab.tachiai.core.revealAbemaDeviceLinkCookieHeader
 import net.fstab.tachiai.core.abemaDeviceLinkCookies
 import net.fstab.tachiai.core.abemaDeviceLinkNext
 import net.fstab.tachiai.core.abemaDeviceLinkRenewal
@@ -146,7 +146,7 @@ internal class AbemaDeviceLinkTrial(private val link: AbemaDeviceLink,
         val now = wallMs()
         val cookies = abemaDeviceLinkCookies(setCookie)
         val sameDevice = abemaDeviceLinkSameDevice(link.guest.bearer, link.guest.userId, approved, now)
-        val header = abemaDeviceLinkCookieHeader(setCookie)
+        val header = revealAbemaDeviceLinkCookieHeader(setCookie)
         fun report(status: Int? = null, answer: AbemaDeviceLinkRenewal? = null, renewalCookies: List<String> = emptyList()) =
             AbemaDeviceLinkRenewalReport(cookies, sameDevice, header != null, status, answer, abemaDeviceLinkCookies(renewalCookies))
         if (stopped || !ownerCurrent()) return report()

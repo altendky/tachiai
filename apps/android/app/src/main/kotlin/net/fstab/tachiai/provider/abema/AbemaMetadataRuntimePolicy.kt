@@ -1,7 +1,6 @@
 package net.fstab.tachiai.provider.abema
 
 import java.net.URI
-import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.core.AbemaMetadataAdmissionState
 import net.fstab.tachiai.core.AbemaMetadataOperation
 import net.fstab.tachiai.core.AbemaMetadataPreflight
@@ -25,11 +24,6 @@ internal enum class AbemaMetadataRuntimeOperation { GUEST_ONLY, VERIFY_PROFILE, 
 
 // The shared core's name for an operation (#1374).
 internal val AbemaMetadataRuntimeOperation.core: AbemaMetadataOperation get() = AbemaMetadataOperation.valueOf(name)
-
-// PREPARE_ACCOUNT_LINK is the developer trial of ABEMA's device sign-in
-// (#196): a build that is not debuggable never starts it.
-internal fun abemaOperationInBuild(operation: AbemaMetadataRuntimeOperation, debug: Boolean = BuildConfig.DEBUG) =
-    debug || operation != AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_LINK
 
 // One admitted request of the series contentlist chain.
 internal enum class AbemaSeriesStep { SERIES, SECTIONS, CONTENTS }

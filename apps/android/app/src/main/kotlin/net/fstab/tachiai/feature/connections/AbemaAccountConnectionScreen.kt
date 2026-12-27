@@ -9,9 +9,11 @@ import net.fstab.tachiai.feature.presentation.RemoteTextButton as TextButton
 import net.fstab.tachiai.feature.presentation.RemoteIconButton as IconButton
 import net.fstab.tachiai.feature.presentation.RemoteDropdownMenuItem as DropdownMenuItem
 import net.fstab.tachiai.feature.presentation.tvFocusGroup
+import net.fstab.tachiai.feature.presentation.LocalTelevision
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -29,6 +31,10 @@ import net.fstab.tachiai.core.abemaAccountControls
 import net.fstab.tachiai.core.abemaAccountCompactText
 import net.fstab.tachiai.core.abemaAccountDetailText
 import net.fstab.tachiai.core.abemaAccountHelpText
+import net.fstab.tachiai.core.abemaAccountDeviceHelpText
+import net.fstab.tachiai.core.abemaDeviceSignInProgressText
+import net.fstab.tachiai.core.abemaSignInChoices
+import net.fstab.tachiai.core.AbemaSignInMethod
 import net.fstab.tachiai.core.AbemaSignInFinishLine
 import net.fstab.tachiai.core.abemaSignInFinishText
 import net.fstab.tachiai.core.SettingsLine
@@ -38,7 +44,7 @@ import net.fstab.tachiai.core.render
 internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, onConnect: () -> Unit,
     onValidate: () -> Unit, onForget: () -> Unit, ready: Boolean = true,
     onSignInAgain: (() -> Unit)? = null, enabled: Boolean = true, onBack: (() -> Unit)? = null,
-    onCancelConnection: (() -> Unit)? = null) {
+    onCancelConnection: (() -> Unit)? = null, onConnectDevice: (() -> Unit)? = null) {
     val connectionPending = onCancelConnection != null
     // The shared core decides the controls (#1494): Cancel after half a
     // second pending, and which actions are enabled.
@@ -54,7 +60,15 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingForget by remember { mutableStateOf(false) }
     LaunchedEffect(enabled, ready) { if (!enabled || !ready) { menuOpen = false; confirmingForget = false } }
-    val help = abemaAccountHelpText(state.status.core(), state.progress.core()).render()
+    // A TV offers ABEMA's QR code first and its email page second (#1989,
+    // the shared core's choices); phones and tablets the email page.
+    val television = LocalTelevision.current && onConnectDevice != null
+    val choices = abemaSignInChoices(controls.mainLine, television)
+    fun start(method: AbemaSignInMethod?, email: () -> Unit) {
+        if (method == AbemaSignInMethod.DEVICE_QR) onConnectDevice?.invoke() else email()
+    }
+    val help = (if (television) abemaAccountDeviceHelpText(state.status.core(), state.progress.core(), state.device?.progress)
+        else abemaAccountHelpText(state.status.core(), state.progress.core())).render()
     val actions: @Composable RowScope.() -> Unit = {
         Box {
             IconButton(onClick = { menuOpen = true }, enabled = controls.menuEnabled,
@@ -62,8 +76,10 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
                 Text("⋮", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
             }
             DropdownMenu(expanded = menuOpen && controls.menuEnabled, onDismissRequest = { menuOpen = false }) {
-                onSignInAgain?.let { action -> DropdownMenuItem(text = { Text(SettingsLine.SignInAgain.render()) }, enabled = idleActions,
-                    onClick = { menuOpen = false; action() }) }
+                onSignInAgain?.let { action -> choices.again.forEach { choice ->
+                    DropdownMenuItem(text = { Text(choice.line.render()) }, enabled = idleActions,
+                        onClick = { menuOpen = false; start(choice.method, action) })
+                } }
                 DropdownMenuItem(text = { Text(SettingsLine.CheckConnection.render()) }, enabled = idleActions,
                     onClick = { menuOpen = false; onValidate() })
                 DropdownMenuItem(text = { Text(SettingsLine.ForgetAccountEllipsis.render()) }, enabled = canForget,
@@ -89,15 +105,21 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
                     Modifier.align(Alignment.CenterEnd).size(16.dp).testTag("abema-connection-progress"), strokeWidth = 2.dp)
             }
             Box(Modifier.weight(1.6f), contentAlignment = Alignment.CenterEnd) {
-                Button({ if (showPending) onCancelConnection?.invoke() else onConnect() },
+                Button({ if (showPending) onCancelConnection?.invoke() else start(choices.mainMethod, onConnect) },
                     enabled = controls.mainEnabled,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(controls.mainLine.render(),
+                    Text(choices.mainLine.render(),
                         style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center)
                 }
             }
         }
+        if (choices.more.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            choices.more.forEach { choice ->
+                TextButton({ start(choice.method, onConnect) }, enabled = controls.mainEnabled) { Text(choice.line.render()) }
+            }
+        }
+        state.device?.let { AbemaDeviceSignInPanel(it) }
     }
     if (confirmingForget && controls.menuEnabled) AlertDialog(onDismissRequest = { confirmingForget = false },
         title = { Text(SettingsLine.ForgetAbemaAccount.render()) },
@@ -134,6 +156,26 @@ internal fun AbemaAccountConnectionFlow(state: AbemaAccountConnectionState, onCo
         confirmButton = { TextButton(onContinue, enabled = enabled && ready && state.canContinue) { Text(line(AbemaSignInFinishLine.FINISH)) } },
         dismissButton = { TextButton(onCancel, enabled = canCancel) { Text(line(AbemaSignInFinishLine.CANCEL)) } },
         properties = DialogProperties(dismissOnClickOutside = false))
+}
+
+// A TV sign-in's QR code with its code and instruction beside it, while the
+// shared core shows them, and its progress line (#1989). Nothing offers to
+// open the link on this device: it is approved in ABEMA's phone app.
+@Composable
+private fun AbemaDeviceSignInPanel(device: AbemaDeviceSignInView) {
+    val qrSize = minOf(280.dp, LocalConfiguration.current.screenHeightDp.dp / 2)
+    Column(Modifier.fillMaxWidth().testTag("abema-device-sign-in"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        device.activation?.let { activation ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.widthIn(max = qrSize)) { AbemaActivationQr(activation, maxSize = qrSize) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(SettingsLine.ActivationCode(activation.userCode).render(), style = MaterialTheme.typography.titleLarge)
+                    Text(SettingsLine.AbemaActivationQrHelp.render())
+                }
+            }
+        }
+        device.progress?.let { Text(abemaDeviceSignInProgressText(it).render()) }
+    }
 }
 
 // The account's one-line status, help and sign-in line come from the shared

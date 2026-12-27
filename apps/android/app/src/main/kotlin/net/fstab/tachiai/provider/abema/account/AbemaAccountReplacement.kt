@@ -4,10 +4,12 @@ package net.fstab.tachiai.provider.abema.account
 // callback runs after the serialized disk section, allowing protected owner
 // reconciliation without nesting registry and account-store locks. A rejected
 // publication rolls back only while this receipt still owns the slot.
+// [device]: a TV sign-in's device session, saved with the grant (#1989).
 internal fun withAbemaAccountReplacement(store: AbemaAccountGrantStore,
     grant: AbemaAccountGrant, profileId: String, expectedRevision: Long,
     minimumWallMs: Long, wallMs: () -> Long,
     onRestored: (AbemaAccountSnapshot) -> Unit = {},
+    device: AbemaDeviceSessionValues? = null,
     canCommit: () -> Boolean, accept: (AbemaAccountSnapshot, Long) -> Boolean): Boolean {
     if (profileId != grant.userId) return false
     var published: AbemaAccountSnapshot? = null
@@ -16,7 +18,8 @@ internal fun withAbemaAccountReplacement(store: AbemaAccountGrantStore,
         val wall = wallMs()
         if (wall < minimumWallMs || decodedAbemaGrant(grant.bearer, grant.userId, wall).expiresAtMs != grant.expiresAtMs)
             return false
-        val receipt = store.replaceSnapshot(grant, wall, expectedRevision, onRestored, canCommit)
+        val receipt = if (device == null) store.replaceSnapshot(grant, wall, expectedRevision, onRestored, canCommit)
+            else store.replaceDeviceSnapshot(grant, device.deviceId, device.cookie, wall, expectedRevision, onRestored, canCommit)
         published = receipt
         val record = receipt.record ?: return false
         val now = wallMs()

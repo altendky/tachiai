@@ -47,6 +47,14 @@
 - Provider-controlled pages or explicitly scoped device-authorization flows
   handle login. Tachiai does not collect passwords; saved grants follow the
   documented [security boundaries](security-and-privacy.md).
+- On 2026-12-26 the user decided that TVs sign in to ABEMA the way ABEMA's TV
+  apps do, by QR code with the other options beside it ("I mean that sort of
+  stuff with options would be good and seems like we should do it across
+  tvs?"), and that the user may type a provider's one-time code
+  into Tachiai ("I think we can let the user enter the code yeah?"). Tachiai
+  still never takes passwords: "these codes obviously make sense. But I don't
+  want to be holding passwords"
+  ([#1989](https://github.com/altendky/tachiai/issues/1989)).
 - On 2026-12-02 the user decided that Tachiai does not impose its own short
   lifetime limits, such as the former seven-day cap, on the Twitch connection:
   "let the provider limit such things. and let's refresh when we can".

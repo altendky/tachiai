@@ -194,11 +194,14 @@ terminal states or establish a connected account.
 
 ### Debug ABEMA device sign-in trial
 
-A debug-only trial ([#196](https://github.com/altendky/tachiai/issues/196)) adds
-no destination. Its runtime operation admits the guest, profile and one
-challenge request; the account transport, whose rules already list the URL,
-repeats `POST https://abema.tv/api/auth/oauth/device/token` at a bounded pace and
-makes one email-registration read. The verification link opens only on a tap, in
+A debug-only trial ([#196](https://github.com/altendky/tachiai/issues/196),
+[#1989](https://github.com/altendky/tachiai/issues/1989)) adds one destination on
+the already admitted `abema.tv` host. Its runtime operation admits the guest,
+profile and one challenge request; the account transport, whose rules already
+list the URL, repeats `POST https://abema.tv/api/auth/oauth/device/token` at a
+bounded pace and makes one email-registration read. After an approval it makes
+one `POST https://abema.tv/api/auth/accessToken` with the cookies the approved
+answer set and no bearer, the only account request that sends cookies. The verification link opens only on a tap, in
 the device's own browser. See
 [the trial](abema-metadata-runtime.md#debug-trial-of-device-sign-in).
 

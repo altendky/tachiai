@@ -661,12 +661,22 @@ lifetime. Those remain [#103](https://github.com/altendky/tachiai/issues/103).
 ## Debug trial of device sign-in
 
 **Try ABEMA device sign-in** on the same debug screen is a trial for
-[#196](https://github.com/altendky/tachiai/issues/196): the user approves one
+[#196](https://github.com/altendky/tachiai/issues/196) and
+[#1989](https://github.com/altendky/tachiai/issues/1989): the user approves one
 temporary guest with their own ABEMA account, and the screen shows what came
-back in closed words. It is implemented and tested with fixtures only. No
-approval has been observed, so it establishes nothing yet about the grant, its
-lifetime or what ABEMA records in the account. The product's email sign-in is
-unchanged.
+back in closed words. The product's email sign-in is unchanged.
+
+Three runs on 2026-12-26, approved in ABEMA's phone app (its "account sharing"),
+are recorded in [#1989](https://github.com/altendky/tachiai/issues/1989):
+
+- **The grant:** `access_token`, `token_type` and `user_id`, with no refresh token
+  and no `expires_in`. The bearer names the guest's device and lasts under a day.
+- **The account check:** an account with a registered email passes it, the same
+  kind of account as the email sign-in's.
+- **Renewal:** the approved answer sets one `user_session` cookie (`HttpOnly`,
+  `Secure`, `SameSite=Strict`, `Path=/`, with an expiry). One renewal as ABEMA's
+  web client sends it returned a new bearer for the same account and device, and
+  set `user_session` again.
 
 The isolated runtime's `PREPARE_ACCOUNT_LINK` operation prepares a fresh guest,
 verifies its profile and requests one challenge, without a token request. A
@@ -687,10 +697,21 @@ saved route changed. If the email sign-in would accept the returned bearer, the
 trial makes one read, the account's email registration that the account check
 uses.
 
+After that read the trial tries one renewal as ABEMA's web client does it:
+`POST https://abema.tv/api/auth/accessToken` with the bearer's device ID
+(`abema_device_link_renewal_body`), the cookies the approved answer set that
+apply to that path (`abema_device_link_cookie_header`) and no bearer. The
+account transport returns `Set-Cookie` headers only for the device-token and
+renewal requests and keeps them in memory; the user agreed to this for the trial
+on 2026-12-26.
+
 The screen then shows the outcome, which known fields were present, a coarse
 lifetime, whether a refresh credential came back and the account check's result.
-The trial opens no account storage and saves nothing. The code, link and grant
-are dropped and never logged; complete heap wiping is not claimed. It sends no
+It also shows the names and attributes of the cookies set, never their values
+(`abema_device_link_cookies`), whether the bearer names the guest's device, and
+what the renewal returned (`abema_device_link_renewal`). The trial opens no
+account storage and saves nothing. The code, link, grant and cookies are dropped
+and never logged; complete heap wiping is not claimed. It sends no
 logout, so whether ABEMA keeps a device or session entry is unknown.
 
 ## Optional exact episode verification

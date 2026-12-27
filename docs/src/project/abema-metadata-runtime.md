@@ -144,8 +144,8 @@ fetch wrapper for the discovery operations: `VERIFY_EPISODE`, `FETCH_EPISODE`,
   ends the operation with its category. A refused replay-length item is
   Kotlin's to skip. The operation's 45-second budget covers every request
   Kotlin asks for.
-- Kotlin hands each body to the core: `abema_program_title`,
-  `abema_slot_title`, `abema_timetable`, `abema_search_modules`,
+- Kotlin hands each body to the core: `abema_program_metadata`,
+  `abema_slot_metadata`, `abema_timetable`, `abema_search_modules`,
   `abema_series_structure`, `abema_series_sections`, `abema_series_contents`,
   `reveal_abema_media_token`, `abema_replay_length_slot`,
   `abema_replay_length_manifest` and `abema_manifest_seconds`. A refusal ends
@@ -701,8 +701,9 @@ the original profile's 64 KiB bound and validation behavior. Episode validation
 rejects duplicate or escaped-duplicate keys anywhere, malformed/trailing JSON,
 unpaired surrogates in any string, a mismatched raw `id`, and a missing/unsafe
 nested title. The title must be trimmed, 1–160 UTF-16 code units and free of Unicode
-control/format characters. Since #1300 the core's `abema_program_title` reads it
-from the body Kotlin received; source URLs, status, terms and other values are
+control/format characters. Since #1300 the core's `abema_program_metadata` reads it
+from the body Kotlin received, and since #1990 also the listed length
+`info.duration`; source URLs, status, terms and other values are
 discarded without being fetched or interpreted as availability, entitlement or
 playability.
 
@@ -812,7 +813,7 @@ candidate. The original destroy-before-clear rule and strongly retained poisoned
 runtime/backend apply across both entry points.
 
 `FETCH_EPISODE` reads the program body through the page's fetch wrapper and
-the core's `abema_program_title` (#1300). Native code validates the exact
+the core's `abema_program_metadata` (#1300). Native code validates the exact
 requested identity and title, then returns them after confirmed destruction,
 route cleanup and a final worker ownership check. Diagnostic operations retain
 their status/stop-only API. Guest values, profile data, raw response metadata,

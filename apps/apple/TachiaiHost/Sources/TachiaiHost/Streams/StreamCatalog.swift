@@ -17,7 +17,7 @@ protocol StreamCatalog: Sendable {
     /// The entry a link names. `connected` is whether metadata can be read.
     func lookup(_ link: String, connected: Bool) async throws(CatalogRefusal) -> FindStreamsEntry
     /// A configured stream's metadata again.
-    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> FindStreamsEntry
+    func refresh(_ key: CatalogResourceKey) async throws(CatalogRefusal) -> RefreshedEntry
     /// How long finished broadcasts' replays are, as far as that can be read.
     func replayLengths(_ keys: [CatalogResourceKey]) async throws(CatalogRefusal) -> [ReplayLength]
 }
@@ -62,4 +62,11 @@ final class ReplayLengths {
         order.removeAll { $0 == key }
         order.append(key)
     }
+}
+
+/// A refresh's entry and the fields it did not read, which saving keeps
+/// (#1990).
+struct RefreshedEntry: Sendable {
+    let entry: FindStreamsEntry
+    let unread: [FindStreamsField]
 }

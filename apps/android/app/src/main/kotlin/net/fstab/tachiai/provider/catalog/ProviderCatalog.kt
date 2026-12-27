@@ -2,6 +2,7 @@ package net.fstab.tachiai.provider.catalog
 
 import net.fstab.tachiai.core.CatalogBroadcastTimes
 import net.fstab.tachiai.core.CatalogPageFailure
+import net.fstab.tachiai.core.FindStreamsField
 import net.fstab.tachiai.core.SettingsLine
 import net.fstab.tachiai.core.catalogChildGroupIdValid
 import net.fstab.tachiai.core.catalogCollectionIdValid
@@ -51,6 +52,8 @@ internal data class CatalogEntry(
     // A listed broadcast's scheduled times, for its row only (#1754); never
     // saved with a configured stream.
     val broadcastTimes: CatalogBroadcastTimes? = null,
+    // The fields a refresh did not read, which saving keeps (#1990).
+    val unread: List<FindStreamsField> = emptyList(),
 ) {
     init {
         require(validModelText(title, MODEL_LIMITS.maxStreamTitle))

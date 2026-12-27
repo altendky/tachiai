@@ -168,7 +168,7 @@ described below. Whether text may
 be in a fixed source language written in its own script comes from the
 shared core (`text_may_be_in_language`,
 [#1357](https://github.com/altendky/tachiai/issues/1357)), by each
-character's Unicode 17.0 Script property, the property Android read from its
+character's Unicode 18.0 Script property, the property Android read from its
 own Unicode data before. Which text is sent to the translator, what a detected
 language or an answer means, when a failed model download is retried, the
 limits, the Source language labels and the settings' wording, including each

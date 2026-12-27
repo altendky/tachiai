@@ -22,7 +22,8 @@
           "connected": true,
           "expiresAtMs": 1900000000000,
           "acceptedAtMs": 1800000000000,
-          "generation": 1
+          "generation": 1,
+          "deviceSession": false
         }
       }
     },
@@ -48,7 +49,8 @@
           "connected": true,
           "expiresAtMs": 1900003600000,
           "acceptedAtMs": 1800000000000,
-          "generation": 4
+          "generation": 4,
+          "deviceSession": false
         }
       }
     },
@@ -74,7 +76,8 @@
           "connected": true,
           "expiresAtMs": 1900000000000,
           "acceptedAtMs": 1800000000000,
-          "generation": 4
+          "generation": 4,
+          "deviceSession": false
         }
       }
     },
@@ -100,7 +103,8 @@
           "connected": true,
           "expiresAtMs": 1900003600000,
           "acceptedAtMs": 1799999995000,
-          "generation": 4
+          "generation": 4,
+          "deviceSession": false
         }
       }
     },
@@ -153,7 +157,8 @@
           "connected": true,
           "expiresAtMs": 1900000000000,
           "acceptedAtMs": 1800000000000,
-          "generation": 1
+          "generation": 1,
+          "deviceSession": false
         }
       }
     },
@@ -242,6 +247,33 @@
       "expected": {
         "error": {
           "kind": "generationExhausted"
+        }
+      }
+    },
+    {
+      "name": "replacing a device account drops its device session",
+      "input": {
+        "grant": {
+          "$call": "abema_grant_from_storage_bytes",
+          "input": {
+            "bytes": {
+              "utf8": "{\"format\":\"tachiai-abema-grant\",\"schema\":{\"major\":1,\"minor\":1},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"account\":{\"userId\":\"CANARY-user-1\",\"bearer\":\"eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJDQU5BUlktdXNlci0xIiwiZXhwIjoxOTAwMDAwMDAwLCJkZXYiOiJDQU5BUlktZGV2aWNlIn0.CANARY-signature\",\"expiresAtMs\":1900000000000,\"acceptedAtMs\":1799999995000,\"generation\":3,\"deviceSession\":{\"deviceId\":\"CANARY-device\",\"cookie\":\"user_session=CANARY-cookie-1\"}}}"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        },
+        "userId": "CANARY-user-1",
+        "bearer": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJDQU5BUlktdXNlci0xIiwiZXhwIjoxOTAwMDAzNjAwLCJkZXYiOiJDQU5BUlktZGV2aWNlIn0.CANARY-signature",
+        "nowMs": 1800000000000
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "connected": true,
+          "expiresAtMs": 1900003600000,
+          "acceptedAtMs": 1800000000000,
+          "generation": 4,
+          "deviceSession": false
         }
       }
     }

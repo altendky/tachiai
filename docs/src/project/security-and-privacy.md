@@ -953,7 +953,13 @@ bodies and the replay media token reach Kotlin and the shared core in memory
 ([2026-12-08 decision](#shared-core-as-the-application--2026-12-08)). It
 neither reads existing browser state nor implements account linking or renewal.
 
-- Provider credentials are entered only into provider-controlled pages.
+- Provider account passwords are entered only into provider-controlled pages;
+  Tachiai never asks for, accepts or holds them. The one exception to
+  provider-controlled entry is a provider-issued one-time code typed into
+  Tachiai's own field, such as ABEMA's TV sign-in codes
+  ([#1989](https://github.com/altendky/tachiai/issues/1989)). The field is
+  labelled as a code and accepts only the code's format, and the code is never
+  logged or kept.
 - Ordinary builds do not add key listeners, form listeners, DOM serialization,
   or debugging instrumentation to login and account pages. The explicit local
   inspection exception above permits tooling access in `inspect`.

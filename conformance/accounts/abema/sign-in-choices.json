@@ -1,0 +1,175 @@
+{
+  "function": "abema_sign_in_choices",
+  "description": "The ABEMA account section's sign-in actions (#1989), from abema_account_controls' main line: a TV's main button signs in with the QR code and Connect by email follows, and its menu signs in again with each; a phone or tablet keeps Connect by email and Sign in again. Cancel and Open account stay.",
+  "cases": [
+    {
+      "name": "a TV, connecting",
+      "input": {
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "television": true
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          },
+          {
+            "line": {
+              "kind": "signInAgainByEmail"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "signInWithQrCode"
+        },
+        "mainMethod": "deviceQr",
+        "more": [
+          {
+            "line": {
+              "kind": "connectByEmail"
+            },
+            "method": "email"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a TV, connected",
+      "input": {
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "television": true
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          },
+          {
+            "line": {
+              "kind": "signInAgainByEmail"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainMethod": "email",
+        "more": []
+      }
+    },
+    {
+      "name": "a TV, pending",
+      "input": {
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "television": true
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          },
+          {
+            "line": {
+              "kind": "signInAgainByEmail"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainMethod": null,
+        "more": []
+      }
+    },
+    {
+      "name": "a phone, connecting",
+      "input": {
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "television": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgain"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainMethod": "email",
+        "more": []
+      }
+    },
+    {
+      "name": "a phone, connected",
+      "input": {
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "television": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgain"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainMethod": "email",
+        "more": []
+      }
+    },
+    {
+      "name": "a phone, pending",
+      "input": {
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "television": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgain"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainMethod": null,
+        "more": []
+      }
+    }
+  ]
+}

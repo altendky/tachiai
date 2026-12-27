@@ -39,7 +39,7 @@
       "name": "another device",
       "input": {
         "status": 200,
-        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTIfQ.CANARY-signature\"}",
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLW90aGVyIn0.CANARY-signature\"}",
         "userId": "user_1-A",
         "deviceId": "device-1",
         "nowMs": 1700000000000
@@ -146,7 +146,7 @@
       "expected": "signedOut"
     },
     {
-      "name": "401 another code",
+      "name": "401 another code is signed out",
       "input": {
         "status": 401,
         "body": "{\"code\":\"UNAUTHORIZED\",\"message\":\"CANARY-message\"}",
@@ -154,10 +154,10 @@
         "deviceId": "device-1",
         "nowMs": 1700000000000
       },
-      "expected": "refused"
+      "expected": "signedOut"
     },
     {
-      "name": "401 not ABEMA's refusal",
+      "name": "401 not ABEMA's refusal is signed out",
       "input": {
         "status": 401,
         "body": "{\"error\":\"CANARY-error\"}",
@@ -165,7 +165,7 @@
         "deviceId": "device-1",
         "nowMs": 1700000000000
       },
-      "expected": "refused"
+      "expected": "signedOut"
     },
     {
       "name": "403 TOKEN_REVOKED",
@@ -179,7 +179,7 @@
       "expected": "refused"
     },
     {
-      "name": "401 unread",
+      "name": "401 unread is signed out",
       "input": {
         "status": 401,
         "body": null,
@@ -187,7 +187,7 @@
         "deviceId": "device-1",
         "nowMs": 1700000000000
       },
-      "expected": "temporary"
+      "expected": "signedOut"
     },
     {
       "name": "429",

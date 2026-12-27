@@ -31,7 +31,7 @@
     {
       "name": "another device",
       "input": {
-        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLTIfQ.CANARY-signature\"}",
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MzYwMCwiZGV2IjoiZGV2aWNlLW90aGVyIn0.CANARY-signature\"}",
         "userId": "user_1-A",
         "deviceId": "device-1",
         "nowMs": 1700000000000

@@ -365,7 +365,7 @@
       "expected": "user_session=CANARY-cookie-1"
     },
     {
-      "name": "an empty value is ignored",
+      "name": "an empty value deletes the cookie",
       "input": {
         "answer": "renewal",
         "setCookie": [
@@ -373,7 +373,7 @@
         ],
         "previous": "user_session=CANARY-cookie-1"
       },
-      "expected": "user_session=CANARY-cookie-1"
+      "expected": null
     },
     {
       "name": "a header without a value is ignored",

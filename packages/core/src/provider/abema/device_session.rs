@@ -19,7 +19,7 @@ use super::AbemaAccountError::{self, Expired, Refused};
 use super::account::{
     abema_bearer_device_id, abema_bearer_expiry_ms, account_id, claims, object, printable,
 };
-use super::guest::{AbemaDeviceTokenField, abema_device_token_refusal};
+use super::guest::AbemaDeviceTokenField;
 use crate::AbemaAccountFailure;
 use crate::export;
 use crate::provider::strict::Strict;
@@ -184,7 +184,8 @@ fn session_cookie(header: &str, default_path: &str) -> Option<Option<String>> {
     let mut parts = header.split(';');
     let (name, value) = parts.next()?.split_once('=')?;
     let (name, value) = (name.trim(), value.trim());
-    if name != SESSION_COOKIE || !abema_session_cookie_value_valid(value) {
+    // An empty value is how a server deletes a cookie; it expires the saved one.
+    if name != SESSION_COOKIE || !value.is_empty() && !abema_session_cookie_value_valid(value) {
         return None;
     }
     let mut domain = None;
@@ -221,7 +222,7 @@ fn session_cookie(header: &str, default_path: &str) -> Option<Option<String>> {
     if !domain || !path_matches(path) {
         return None;
     }
-    Some((!expired).then(|| format!("{SESSION_COOKIE}={value}")))
+    Some((!expired && !value.is_empty()).then(|| format!("{SESSION_COOKIE}={value}")))
 }
 
 /// The saved account's session cookie (secret) after an answer's `Set-Cookie`
@@ -229,9 +230,9 @@ fn session_cookie(header: &str, default_path: &str) -> Option<Option<String>> {
 /// and the renewal path (RFC 6265 domain and path matching; a missing or
 /// relative `Path` defaults to the directory of the `answer`'s request), as
 /// `user_session=<value>`. `previous` stays when they set none; `None` when
-/// the last one expires it (`Max-Age` of zero or less; `Expires` is not
-/// read). A value must be 1 to 2048 RFC 6265 cookie-octets; other headers
-/// are ignored, as are headers past the first 32 and any longer than 8 KiB.
+/// the last one deletes it (an empty value, or `Max-Age` of zero or less;
+/// `Expires` is not read). Any other value must be 1 to 2048 RFC 6265
+/// cookie-octets; other headers are ignored, as are headers past the first 32 and any longer than 8 KiB.
 /// A `previous` that is not such a cookie counts as none.
 #[export]
 pub fn reveal_abema_device_session_cookie(
@@ -278,8 +279,9 @@ pub enum AbemaDeviceRenewal {
     /// 200 with a new bearer for the account and device, still unexpired
     /// ([`reveal_abema_device_renewal_bearer`]).
     Renewed,
-    /// 401 whose code is `TOKEN_REVOKED`: the account was signed out, and
-    /// only a new sign-in brings it back.
+    /// 401, whatever its body: the saved cookie is refused (ABEMA's
+    /// `TOKEN_REVOKED`, or an expired or replaced cookie), and only a new
+    /// sign-in brings it back.
     SignedOut,
     /// 429 or 5xx, or a body the host did not read: try again later.
     Temporary,
@@ -313,10 +315,9 @@ fn renewed(
 /// host did not read it. A 200 is renewed when its body is an object of at
 /// most 64 KiB whose `access_token` names the account (its `sub`) and the
 /// device (its `dev`) with an expiry still ahead, and refused otherwise;
-/// other fields are ignored. A 401 is signed out when its body, read as
-/// [`super::abema_device_token_refusal`] reads a refusal, is ABEMA's flat
-/// shape with the code `TOKEN_REVOKED`. 429, 5xx and an unread body are
-/// temporary; anything else is refused.
+/// other fields are ignored. A 401 is signed out whatever its body, as the
+/// renewal sends no bearer and only the saved cookie can be refused. 429,
+/// 5xx and an unread body are temporary; anything else is refused.
 #[export]
 pub fn abema_device_renewal_answer(
     status: i32,
@@ -328,6 +329,11 @@ pub fn abema_device_renewal_answer(
     if matches!(status, 429 | 500..=599) {
         return AbemaDeviceRenewal::Temporary;
     }
+    // ABEMA's renewal sends no bearer, so a 401 refuses the saved cookie
+    // itself: `TOKEN_REVOKED`, or a cookie that expired or was replaced.
+    if status == 401 {
+        return AbemaDeviceRenewal::SignedOut;
+    }
     let Some(body) = body else {
         return AbemaDeviceRenewal::Temporary;
     };
@@ -337,12 +343,7 @@ pub fn abema_device_renewal_answer(
             Err(_) => AbemaDeviceRenewal::Refused,
         };
     }
-    let refusal = abema_device_token_refusal(body);
-    if status == 401 && refusal.schema.starts_with("FLAT_") && refusal.code == "TOKEN_REVOKED" {
-        AbemaDeviceRenewal::SignedOut
-    } else {
-        AbemaDeviceRenewal::Refused
-    }
+    AbemaDeviceRenewal::Refused
 }
 
 /// The new bearer (secret) of a 200 renewal body that

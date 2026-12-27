@@ -296,8 +296,9 @@ test('the SDK reads the written manifest as the audit read it', async ({ page })
     const text = write('<BaseURL><![CDATA[https://linear-abematv.akamaized.net/&amp;/]]></BaseURL>' +
       '<Period><BaseURL>a<!-- comment -->b/&lt;</BaseURL><AdaptationSet><SegmentTemplate media="$Number$.m4s"><SegmentTimeline><S t="0" d="1"/>' +
       '</SegmentTimeline></SegmentTemplate><Representation id="a&amp;b" label=\'say "x"\'/></AdaptationSet></Period>');
-    // A processing instruction holding an element: Shaka cannot read the
-    // source at all, and reads the written manifest's one entry.
+    // A processing instruction holding an element: the pinned SDK reads it
+    // in the source as an element named `?hidden`, not as a timeline entry,
+    // and reads the written manifest's one entry.
     const instruction = write('<Period><AdaptationSet><SegmentTemplate media="$Number$.m4s"><SegmentTimeline><S t="0" d="1"/>' +
       '<?hidden <S d="1" r="99"/>?></SegmentTimeline></SegmentTemplate><Representation id="v"/></AdaptationSet></Period>');
     // Names Media3 reads by their written prefixes, which Shaka finds by namespace.
@@ -328,7 +329,7 @@ test('the SDK reads the written manifest as the audit read it', async ({ page })
         nested: TXml.getContents(find(find(text.read, 'Period'), 'BaseURL')),
         id: find(text.read, 'Representation').attributes.id, idBefore: find(text.before, 'Representation').attributes.id,
         label: find(text.read, 'Representation').attributes.label },
-      instruction: { before: instruction.before, entries: TXml.findChildren(find(instruction.read, 'SegmentTimeline'), 'S').length },
+      instruction: { before: TXml.findChildren(find(instruction.before, 'SegmentTimeline'), 'S').length, entries: TXml.findChildren(find(instruction.read, 'SegmentTimeline'), 'S').length },
       prefixed: { codecs: TXml.getAttributeNS(representation, scte214, 'supplementalCodecs'),
         profiles: TXml.getAttributeNS(representation, scte214, 'supplementalProfiles'), attributes: Object.keys(representation.attributes) },
       // The core's attribute rule (#1487): an entity left in a URL attribute
@@ -348,7 +349,7 @@ test('the SDK reads the written manifest as the audit read it', async ({ page })
   expect(results.privateWritten).toBe(false);
   expect(results.text).toEqual({ before: 'https://linear-abematv.akamaized.net/&/', after: 'https://linear-abematv.akamaized.net/&amp;/',
     nested: 'ab/<', id: 'a&b', idBefore: 'a&amp;b', label: 'say "x"' });
-  expect(results.instruction).toEqual({ before: null, entries: 1 });
+  expect(results.instruction).toEqual({ before: 1, entries: 1 });
   expect(results.prefixed).toEqual({ codecs: 'dvh1.05.01', profiles: null, attributes: ['id', 'scte214:supplementalCodecs'] });
   expect(results.events).toEqual(['urn:example:other']);
   expect(results.refused).toEqual(['MANIFEST', 'MANIFEST', 'MANIFEST', 'MANIFEST']);

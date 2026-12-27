@@ -1,6 +1,6 @@
 {
   "function": "replay_positions_read",
-  "description": "Replay positions for use: an absent or unreadable document reads as empty (Android ReplayPositionStore), the only document with that rule.",
+  "description": "Replay positions for use: an absent or unreadable document reads as empty (Android ReplayPositionStore), a rule only it and provider data have.",
   "cases": [
     {
       "name": "absent",

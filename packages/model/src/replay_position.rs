@@ -5,7 +5,8 @@
 //! public identity (no instance, so accounts share a position); at most 200
 //! entries, most recently saved first. These are conveniences, not settings:
 //! an unreadable document reads as empty ([`replay_positions_read`]) and the
-//! next save replaces it. This is the only document with that rule.
+//! next save replaces it. Only this document and provider data
+//! ([`crate::provider_data`]) have that rule.
 
 use crate::document::DocumentType;
 use crate::error::{DocumentError, ModelError, Reason, RecordError, field, index};

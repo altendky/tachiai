@@ -284,6 +284,7 @@ mod grant_migrations;
 mod grant_twitch;
 mod keys;
 mod links;
+mod provider_data;
 mod resource;
 mod routes;
 mod setup;
@@ -296,6 +297,7 @@ const AREAS: &[(Dispatch, &[&str])] = &[
     (grant_migrations::invoke, grant_migrations::FUNCTIONS),
     (keys::invoke, keys::FUNCTIONS),
     (links::invoke, links::FUNCTIONS),
+    (provider_data::invoke, provider_data::FUNCTIONS),
     (resource::invoke, resource::FUNCTIONS),
     (routes::invoke, routes::FUNCTIONS),
     (setup::invoke, setup::FUNCTIONS),

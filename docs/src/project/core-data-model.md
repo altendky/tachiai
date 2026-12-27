@@ -112,6 +112,7 @@ packages/model/src/
   route/{mod,ip,wireguard,http_connect,socks5,openvpn,openconnect,inventory}.rs
   pair_offset.rs       key derivation, records, PairOffsets
   replay_position.rs   key derivation, ReplayPositions
+  provider_data.rs     ProviderDataStore: provider reads with read times, freshness
   grant/{twitch,abema,jwt}.rs
   document.rs          envelope, schema versions, unknown-field preservation
   legacy/{java_data,android,web,desktop}.rs   decoders and migrate_from_* helpers
@@ -216,6 +217,7 @@ All limits are constants in `limits.rs` and are exported to every binding.
 | `MAX_PAIR_OFFSET_MS` | 86_400_000 | offset and residual magnitude | `A/presentation/PairOffsetPreference.kt` |
 | `MAX_REPLAY_POSITIONS` | 200 | replay-position entries | `A/presentation/ReplayPositions.kt:15` |
 | `MAX_REPLAY_POSITION_MS` | 604_800_000 | one position | `A/presentation/ReplayPositions.kt:17` |
+| `MAX_PROVIDER_DATA_RECORDS` | 5000 | provider-data records | none: new in #1995 |
 | `ROUTE_IMPORT_LIMIT` | 8192 bytes | one route import and one stored configuration | `A/platform/network/ConnectionProfile.kt:9` |
 | `MAX_LINK_INPUT` | 2048 UTF-16 units | one public-link input | `A/provider/abema/AbemaPublicResourceParser.kt:26` |
 
@@ -678,8 +680,58 @@ Local. Android only (`A/feature/connections/ReplayPositionStore.kt`,
   `tachiai:replay-position:v1`, provider ID, kind, identity, uppercase legacy
   intent name. No instance ID, so accounts share a position.
 - An unreadable document reads as empty and the next save replaces it, as on
-  Android (`A/feature/connections/ReplayPositionStore.kt:29-31`). This is the
-  only record with that rule.
+  Android (`A/feature/connections/ReplayPositionStore.kt:29-31`). Only this
+  record and [provider data](#provider-data) have that rule.
+
+### Provider data
+
+Local, a cache of what Tachiai last read from providers
+([#1995](https://github.com/altendky/tachiai/issues/1995), step 2 of
+[#1988](https://github.com/altendky/tachiai/issues/1988)). The model has the
+record, the merge, freshness, the bounds and the document; no platform uses it
+yet.
+
+```json
+{ "records": [ { "instance": "<UUID>", "resource": { "kind": "slot", "identity": "…", "intent": "broadcast" },
+  "title": { "readAtMs": 1800000000000, "value": "…" }, "availability": { "readAtMs": 1800000000000, "value": "available" },
+  "scheduledStartMs": { "readAtMs": 1800000000000, "value": null }, "durationSeconds": null, "replayLengthSeconds": null } ] }
+```
+
+- One record per provider instance and resource. Each of its five fields
+  (title, availability, scheduled start, listed duration, real replay length)
+  is never read (`null`), read as none (`value` `null`) or read with a value,
+  with the time it was read. Values have the configured stream's bounds; only
+  a `broadcast` has a replay length. Titles are the provider's own text, and
+  times and lengths numbers: no rendered text is kept.
+- **The merge** (`provider_data_merge`) is `merge_read`'s rule with read
+  times. A read names the fields it did not read. Each field it read takes
+  its value, including none, and its read time, unless the record holds a
+  later read of that field; every other field keeps both. A read that read
+  no field changes nothing.
+- **Bounds:** at most 5,000 records, the most recently read first. Each read
+  moves its record to the front and the least recently read are dropped
+  beyond 5,000; a merge, and `provider_data_prune`, drop any record whose
+  latest read is 30 days or more old.
+- **Freshness** (`provider_data_stale`) is one function, with its windows
+  kept together in `provider_data.rs`. A field never read, or read after
+  now, is stale. Live status is a live resource's (`channel` intent's)
+  availability: 1 minute. A schedule slot's start and length (a `broadcast`'s
+  or a live resource's): 1 hour. Other availability: 6 hours. Titles and
+  other starts and lengths, such as an episode's: 1 day. A real replay length
+  read with a value never goes stale; one read as none waits on the broadcast
+  ending, so it ages like availability, 6 hours.
+- **Saved streams** keep their own copy, which shows offline and before the
+  store has anything. `stream_merge_provider_data` and
+  `stream_list_merge_provider_data` merge the record of the stream's
+  resource into it by `merge_read`: a field the record never read keeps the
+  saved value, and every other field is the record's, as every read reaches
+  the store before a saved stream. Two fields follow `merge_read`'s own
+  rules: a title read as none keeps the saved title, as a saved stream always
+  has one, and a saved replay length is kept unless the record has one.
+- The store crosses the bindings as an opaque handle (`ProviderDataStore`);
+  a merge or prune returns a new one. As with replay positions, an absent or
+  unreadable document, a newer major included, loads as empty
+  (`provider_data_load`) and the next save replaces it.
 
 ### Twitch grant
 
@@ -935,6 +987,7 @@ Every document is UTF-8 JSON without a byte-order mark:
 | `RouteInventory` | `tachiai-route-inventory` | profiles | yes |
 | `PairOffsets` | `tachiai-pair-offsets` | records | no |
 | `ReplayPositions` | `tachiai-replay-positions` | entries | no |
+| `ProviderDataStore` | `tachiai-provider-data` | provider reads with read times | no |
 | `TwitchGrantRecord` | `tachiai-twitch-grant` | one instance | yes |
 | `AbemaGrantRecord` | `tachiai-abema-grant` | one instance | yes |
 
@@ -1247,6 +1300,7 @@ Vectors live in `packages/model/vectors/`, one file per suite:
 | `route-inventory` | limits, restore of older canonical forms |
 | `pair-offset-key`, `pair-offsets` | key bytes and orientation, BROADCAST as REPLAY, timelines |
 | `replay-position-key`, `replay-positions` | key bytes, MRU order, cap |
+| `provider-data` | the merge with read times, freshness windows at their boundaries, 30-day and recency eviction (the 5,000 cap in Rust tests), round trips, the saved-stream merge |
 | `twitch-grant`, `twitch-token-response`, `twitch-validate-response` | states, client mismatch, expiry rules, `3600.0`, `login: null` |
 | `abema-grant`, `abema-bearer` | replace and successor rules, JWT decoding |
 | `documents` | round trips, unknown fields and values preserved, version handling, size limits, duplicate keys |

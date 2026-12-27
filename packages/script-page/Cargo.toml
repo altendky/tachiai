@@ -18,7 +18,7 @@ uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 # bundle (#1980).
 rquickjs = { version = "=0.15.0", default-features = false, features = ["std", "array-buffer"] }
 sha2 = { version = "=0.11.3", default-features = false }
-getrandom = { version = "=0.4.3", default-features = false }
+getrandom = { version = "=0.4.4", default-features = false }
 serde_json = "=1.0.157"
 
 # rquickjs ships no generated bindings for iOS or tvOS, so they are generated

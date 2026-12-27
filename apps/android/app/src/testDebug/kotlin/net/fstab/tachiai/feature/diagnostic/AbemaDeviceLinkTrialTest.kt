@@ -28,14 +28,17 @@ class AbemaDeviceLinkTrialTest {
         var onToken: () -> Unit = {}; var onSleep: () -> Unit = {}; var failClose = false
         lateinit var gate: () -> Boolean
         val tokens = mutableListOf<Long>(); val emails = mutableListOf<Pair<String, String>>(); var closes = 0; var cancels = 0
-        val trial = AbemaDeviceLinkTrial(AbemaDeviceLink(AbemaGuestIdentity("PRIVATE-guest", "PRIVATE-guest-bearer"),
+        var renewalReply: Any = AbemaAccountException(AbemaAccountFailure.TEMPORARY)
+        val renewals = mutableListOf<Pair<String, String?>>()
+        val guestBearer = bearer("PRIVATE-guest")
+        val trial = AbemaDeviceLinkTrial(AbemaDeviceLink(AbemaGuestIdentity("PRIVATE-guest", guestBearer),
             AbemaDeviceChallenge("PRIVATE-device-code", uri, "PRIVATE-USER", 300), "PRIVATE-token-body", 1_000),
             ownerCurrent = { current }, foreground = { foreground }, elapsedMs = { now }, wallMs = { wall },
             sleep = { now += it; onSleep() }, createTransport = { gate = it; this })
         override fun profile(id: String, bearer: String): AbemaAccountProfileResult = error("No profile read")
         override fun subscriptionProfile(id: String, bearer: String): AbemaSubscriptionProfileResult = error("No profile read")
         override fun deviceToken(body: String, bearer: String): AbemaDeviceTokenReply {
-            assertEquals("PRIVATE-token-body", body); assertEquals("PRIVATE-guest-bearer", bearer); assertTrue(gate())
+            assertEquals("PRIVATE-token-body", body); assertEquals(guestBearer, bearer); assertTrue(gate())
             tokens += now; onToken()
             return when (val next = if (answers.size > 1) answers.removeAt(0) else answers.single()) {
                 is AbemaDeviceTokenReply -> next
@@ -43,6 +46,10 @@ class AbemaDeviceLinkTrialTest {
             }
         }
         override fun emailRegistration(id: String, bearer: String): AbemaAccountEmailResult { emails += id to bearer; return email }
+        override fun accessToken(body: String, cookie: String?): AbemaDeviceTokenReply {
+            assertTrue(gate()); renewals += body to cookie
+            return renewalReply as? AbemaDeviceTokenReply ?: throw renewalReply as Exception
+        }
         override fun cancelActiveRequest() { cancels++ }
         override fun close() { closes++; if (failClose) throw AbemaAccountException(AbemaAccountFailure.CLEANUP_FAILED) }
         fun run() = trial.run().also { assertEquals(1, closes); assertEquals(tokens.size, it.requests)
@@ -106,6 +113,31 @@ class AbemaDeviceLinkTrialTest {
         assertEquals(AbemaDeviceLinkEnd.APPROVED, approved.run().end); assertTrue(approved.emails.isEmpty())
         val changed = Fixture(pending); changed.current = false
         assertEquals(AbemaDeviceLinkEnd.OWNER_CHANGED, changed.run().end); assertTrue(changed.tokens.isEmpty())
+    }
+    @Test fun anApprovedGrantTriesOneRenewalWithTheCookiesItsAnswerSet() {
+        val cookies = listOf("abm_rt=PRIVATE-cookie; Path=/api/auth; Domain=.abema.tv; HttpOnly; Secure; SameSite=Lax",
+            "abm_other=PRIVATE-other; Path=/api/auth/oauth")
+        val f = Fixture(AbemaDeviceTokenReply(200, granted().body, cookies))
+        f.renewalReply = AbemaDeviceTokenReply(200, "{\"access_token\":\"${bearer(expires = wall / 1000 + 12 * 3_600)}\"}")
+        val text = abemaDeviceLinkReportText(f.run())
+        assertEquals(listOf("{\"device_id\":\"PRIVATE-device\"}" to "abm_rt=PRIVATE-cookie"), f.renewals)
+        for (line in listOf("Cookies set by the approved answer: abm_rt HttpOnly Secure SameSite=Lax Domain=.abema.tv Path=/api/auth " +
+                "sent with renewal; abm_other Path=/api/auth/oauth.",
+            "The account's bearer names the trial guest's device: yes.",
+            "Renewal (cookie sent: yes): HTTP 200. New bearer: yes, other fields 0, same account yes, same device yes, " +
+                "different from the approved one yes, lifetime UNDER_DAY.", "any grant and its cookies were discarded"))
+            assertTrue(line, text.contains(line))
+    }
+    @Test fun aRefusedRenewalIsReportedAndNoneIsSentOnceTheRouteChanged() {
+        val refused = Fixture(granted()); refused.renewalReply = AbemaDeviceTokenReply(401, null)
+        val text = abemaDeviceLinkReportText(refused.run())
+        assertEquals(listOf("{\"device_id\":\"PRIVATE-device\"}" to null), refused.renewals)
+        for (line in listOf("Cookies set by the approved answer: none.", "Renewal (cookie sent: no): HTTP 401. New bearer: no"))
+            assertTrue(line, text.contains(line))
+        val unanswered = Fixture(granted())
+        assertTrue(abemaDeviceLinkReportText(unanswered.run()).contains("Renewal: not sent or no answer."))
+        val changed = Fixture(granted()); changed.onToken = { changed.current = false }
+        assertEquals(AbemaDeviceLinkEnd.APPROVED, changed.run().end); assertTrue(changed.renewals.isEmpty())
     }
     @Test fun theQrCodeHoldsTheCompleteVerificationLink() {
         val qr = abemaDeviceLinkQr(uri); val scale = 4; val side = qr.width * scale

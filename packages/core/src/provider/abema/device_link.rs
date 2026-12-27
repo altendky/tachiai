@@ -437,7 +437,7 @@ pub fn abema_device_link_cookies(set_cookie: Vec<String>) -> Vec<AbemaDeviceLink
 /// each cookie set by `set_cookie` that applies to `abema.tv` and the
 /// renewal path, in order; `None` when there is none.
 #[export]
-pub fn abema_device_link_cookie_header(set_cookie: Vec<String>) -> Option<String> {
+pub fn reveal_abema_device_link_cookie_header(set_cookie: Vec<String>) -> Option<String> {
     let pairs: Vec<_> = cookies(&set_cookie)
         .filter_map(|cookie| cookie.pair)
         .collect();

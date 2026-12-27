@@ -85,23 +85,24 @@ class AbemaEpisodeMetadataService : Service() {
                 else -> abemaMetadataReadOutcome(if (request.slot == null) AbemaMetadataRead.EPISODE else AbemaMetadataRead.SLOT,
                     result.category)
             }
-            send(reply, request, outcome, entry?.title.takeIf { outcome == "OK" })
+            send(reply, request, outcome, entry?.title.takeIf { outcome == "OK" }, entry?.durationSeconds.takeIf { outcome == "OK" })
         }
         if (!accepted) {
             active = null; lease.cancel(request.nonce); runCatching { reply.binder.unlinkToDeath(death, 0) }
             send(reply, request, "TEMPORARY")
         }
     }
-    private fun send(reply: Messenger, request: Request, outcome: String, title: String? = null) {
+    private fun send(reply: Messenger, request: Request, outcome: String, title: String? = null, durationSeconds: Long? = null) {
         try { reply.send(Message.obtain().apply {
             if (request.slot == null) {
                 what = AbemaEpisodeMetadataIpc.RESULT
                 data = AbemaEpisodeMetadataIpc.result(AbemaEpisodeMetadataIpc.Result(request.nonce, outcome,
-                    request.episode?.episodeId.takeIf { outcome == "OK" }, title))
+                    request.episode?.episodeId.takeIf { outcome == "OK" }, title, durationSeconds))
             } else {
                 what = AbemaSlotMetadataIpc.RESULT
                 data = AbemaSlotMetadataIpc.result(AbemaSlotMetadataIpc.Result(request.nonce, outcome,
-                    request.slot.slot.channelId.takeIf { outcome == "OK" }, request.slot.slot.slotId.takeIf { outcome == "OK" }, title))
+                    request.slot.slot.channelId.takeIf { outcome == "OK" }, request.slot.slot.slotId.takeIf { outcome == "OK" }, title,
+                    durationSeconds))
             }
         }) }
         catch (_: Exception) { /* Closed category only; never log IPC payload. */ }

@@ -184,12 +184,12 @@ public actor AbemaPlayback {
         #if DEBUG
         let began = clock.monotonicMs()
         #endif
+        // The preparation's own requests and then the gateway's share their
+        // connections (#1749): the gateway's first requests go to the CDN
+        // host whose manifest the preparation read.
         return try await routes.playback(
-            stream.instance, service: .abema,
+            stream.instance, service: .abema, sharingConnections: true,
             prepare: { path async throws(FeedRefusal) in
-                // The preparation's own requests share their connections (#1749).
-                let path = path.sharingConnections()
-                defer { path.connections?.end() }
                 let atMs = clock.wallMs()
                 let source: AbemaChannelSource
                 if slot {
@@ -239,7 +239,8 @@ public actor AbemaPlayback {
                     dash: DashFeed(
                         manifest: media.address, admission: .abema, keys: source.keys, accepts: refreshes.accepts,
                         first: source.first),
-                    kind: media.kind, configure: { $0.proxyConfigurations = proxies }, notes: Self.gatewayNotes
+                    kind: media.kind, configure: { $0.proxyConfigurations = proxies }, connections: path.connections,
+                    notes: Self.gatewayNotes
                 ) { Self.allows($0, $1, ofManifest: manifest) }
                 guard let local = try? await gateway.start() else {
                     Self.playbackNotes("NO_START")

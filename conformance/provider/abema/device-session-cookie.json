@@ -1,0 +1,475 @@
+{
+  "function": "reveal_abema_device_session_cookie",
+  "description": "The user_session cookie an ABEMA device session keeps after an answer's Set-Cookie headers (#1989): the last one for abema.tv and the renewal path, the previous one when none, none when expired.",
+  "cases": [
+    {
+      "name": "the approved answer's cookie",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a renewal's cookie replaces the previous",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-2"
+    },
+    {
+      "name": "other cookies keep the previous",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "other=CANARY-value; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "no headers keep the previous",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "no headers and no previous",
+      "input": {
+        "answer": "token",
+        "setCookie": [],
+        "previous": null
+      },
+      "expected": null
+    },
+    {
+      "name": "Max-Age=0 expires it",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; Max-Age=0"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative Max-Age expires it",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; Max-Age=-1"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "a positive Max-Age keeps it",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; Max-Age=2592000"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-2"
+    },
+    {
+      "name": "a Max-Age that is not a number is ignored",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; Max-Age=soon"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-2"
+    },
+    {
+      "name": "a lone minus Max-Age is ignored",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; Max-Age=-"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-2"
+    },
+    {
+      "name": "attribute names in any case",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; path=/; max-age=0"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "the last cookie counts",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/",
+          "user_session=CANARY-cookie-2; Path=/"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-2"
+    },
+    {
+      "name": "an expiry after a cookie removes it",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/",
+          "user_session=CANARY-gone; Path=/; Max-Age=0"
+        ],
+        "previous": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a cookie after an expiry is kept",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-gone; Path=/; Max-Age=0",
+          "user_session=CANARY-cookie-2; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-2"
+    },
+    {
+      "name": "the token answer's default path is not the renewal's",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1"
+        ],
+        "previous": null
+      },
+      "expected": null
+    },
+    {
+      "name": "the renewal answer's default path is",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-2"
+    },
+    {
+      "name": "a relative path takes the token answer's default",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=api"
+        ],
+        "previous": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a relative path takes the renewal answer's default",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=api"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-2"
+    },
+    {
+      "name": "a parent path applies",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/api/auth"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a parent path with a slash applies",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/api/auth/"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "the renewal path applies",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/api/auth/accessToken"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a prefix that is not a parent does not apply",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/api/auth/access"
+        ],
+        "previous": null
+      },
+      "expected": null
+    },
+    {
+      "name": "another path does not apply",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/api/auth/oauth"
+        ],
+        "previous": null
+      },
+      "expected": null
+    },
+    {
+      "name": "the domain abema.tv applies",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Domain=abema.tv"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a leading dot and any case apply",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Domain=.ABEMA.tv"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "an empty domain is ignored",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; Domain="
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "another domain does not apply",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; Domain=example.com"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a subdomain does not apply",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; Domain=api.abema.tv"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "names compare exactly",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "User_Session=CANARY-cookie-2; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "space around the name and value is trimmed",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          " user_session = CANARY-cookie-1 ; Path=/"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a quoted value is ignored",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=\"CANARY-cookie-2\"; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a value with a space is ignored",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY cookie-2; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a value with a comma is ignored",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY,cookie-2; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "an empty value deletes the cookie",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "a header without a value is ignored",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "the longest value",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "user_session=CANARY-ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc; Path=/"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "name": "a value past 2048 bytes is ignored",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc; Path=/"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "a header past 8 KiB is ignored",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "user_session=CANARY-cookie-2; Path=/; SameSite=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "previous": "user_session=CANARY-cookie-1"
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
+      "name": "headers past the first 32 are ignored",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "other=CANARY-value; Path=/",
+          "user_session=CANARY-cookie-1; Path=/"
+        ],
+        "previous": null
+      },
+      "expected": null
+    },
+    {
+      "name": "an invalid previous is none",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [],
+        "previous": "session=CANARY-cookie-1"
+      },
+      "expected": null
+    }
+  ]
+}

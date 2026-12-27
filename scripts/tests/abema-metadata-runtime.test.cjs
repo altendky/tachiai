@@ -11,6 +11,9 @@ const requestMs = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conf
   .cases[0].expected.requestMs;
 const manifestBytes = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../conformance/feed/dash-manifest-limits.json'), 'utf8'))
   .cases[0].expected.bytes;
+// The longest body the runtime reads: a timetable, or a manifest (#1981).
+const fetchMaximum = Math.max(manifestBytes, JSON.parse(fs.readFileSync(path.resolve(__dirname,
+  '../../conformance/provider/abema/response-bytes.json'), 'utf8')).cases.find(({ name }) => name === 'timetable').expected);
 const source = fs.readFileSync(path.join(assets, 'metadata-runtime.js'), 'utf8').replaceAll('__ABEMA_REQUEST_MS__', String(requestMs))
   .replaceAll('__DASH_MANIFEST_BYTES__', String(manifestBytes));
 const nonce = '1234567890abcdef1234567890abcdef';
@@ -429,7 +432,7 @@ test('a fetch outside its operation, limits or arguments is refused before any r
   const f = await ready({ operation: 'FETCH_SCHEDULE', accountContext: sharedAccount(), wallMs: 1000 });
   for (const call of [`fetch(1, 1, ${requestMs}, false, true)`, `fetch('', 1, ${requestMs}, false, true)`,
     `fetch(${JSON.stringify('https://x.invalid/' + 'a'.repeat(4096))}, 1, ${requestMs}, false, true)`,
-    `fetch('${scheduleUrl}', 0, ${requestMs}, false, true)`, `fetch('${scheduleUrl}', ${manifestBytes + 1}, ${requestMs}, false, true)`,
+    `fetch('${scheduleUrl}', 0, ${requestMs}, false, true)`, `fetch('${scheduleUrl}', ${fetchMaximum + 1}, ${requestMs}, false, true)`,
     `fetch('${scheduleUrl}', 1.5, ${requestMs}, false, true)`, `fetch('${scheduleUrl}', 1, 0, false, true)`,
     `fetch('${scheduleUrl}', 1, ${requestMs + 1}, false, true)`, `fetch('${scheduleUrl}', 1, ${requestMs}, 'false', true)`,
     `fetch('${scheduleUrl}', 1, ${requestMs}, false, 1)`, `fetch('not a URL', 1, ${requestMs}, false, false)`,

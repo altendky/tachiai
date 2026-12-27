@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "net.fstab.tachiai.scriptpage"
+cdylib_name = "tachiai_core_ffi"
+
+[bindings.swift]
+module_name = "TachiaiScriptPage"
+ffi_module_name = "TachiaiScriptPageFFI"

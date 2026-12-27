@@ -7,6 +7,7 @@
 
 use crate::export;
 
+use super::device_sign_in;
 use super::twitch::{ACCEPTANCE_MS, TwitchAuthFailure, TwitchNumberField};
 
 /// The poll interval when Twitch states none.
@@ -76,13 +77,9 @@ pub enum TwitchDeviceWait {
 /// challenge's deadline.
 #[export]
 pub fn twitch_device_wait(deadline_ms: i64, now_ms: i64, interval_ms: i64) -> TwitchDeviceWait {
-    let remaining = deadline_ms.wrapping_sub(now_ms);
-    if remaining <= 0 {
-        TwitchDeviceWait::Expired
-    } else {
-        TwitchDeviceWait::Wait {
-            ms: interval_ms.min(remaining),
-        }
+    match device_sign_in::wait_ms(deadline_ms, now_ms, interval_ms) {
+        None => TwitchDeviceWait::Expired,
+        Some(ms) => TwitchDeviceWait::Wait { ms },
     }
 }
 
@@ -264,15 +261,12 @@ pub fn twitch_device_acceptance(
     poll_started_ms: i64,
     token_lifetime_ms: Option<i64>,
 ) -> Option<TwitchDeviceAcceptance> {
-    let token_deadline_ms = match token_lifetime_ms {
-        Some(lifetime) => Some(poll_started_ms.checked_add(lifetime)?),
-        None => None,
-    };
-    let budget = poll_started_ms.checked_add(ACCEPTANCE_MS)?;
-    Some(TwitchDeviceAcceptance {
-        token_deadline_ms,
-        acceptance_deadline_ms: token_deadline_ms.unwrap_or(i64::MAX).min(budget),
-    })
+    device_sign_in::acceptance(poll_started_ms, token_lifetime_ms, ACCEPTANCE_MS).map(
+        |acceptance| TwitchDeviceAcceptance {
+            token_deadline_ms: acceptance.token_deadline_ms,
+            acceptance_deadline_ms: acceptance.acceptance_deadline_ms,
+        },
+    )
 }
 
 /// Whether a Connect that has ended asks Twitch to revoke the access token

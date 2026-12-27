@@ -31,7 +31,8 @@
           "nowMs": 104000,
           "memoryReadMs": 104000,
           "liveReadMs": null,
-          "peak": null
+          "peak": null,
+          "underWay": null
         }
       },
       "expected": {
@@ -69,7 +70,8 @@
           "nowMs": 104000,
           "memoryReadMs": 44001,
           "liveReadMs": 104000,
-          "peak": null
+          "peak": null,
+          "underWay": null
         }
       },
       "expected": {
@@ -107,7 +109,8 @@
           "nowMs": 104000,
           "memoryReadMs": 44000,
           "liveReadMs": null,
-          "peak": null
+          "peak": null,
+          "underWay": null
         }
       },
       "expected": null
@@ -141,7 +144,8 @@
           "nowMs": 104000,
           "memoryReadMs": null,
           "liveReadMs": null,
-          "peak": null
+          "peak": null,
+          "underWay": null
         }
       },
       "expected": null
@@ -163,7 +167,8 @@
           "nowMs": 104000,
           "memoryReadMs": 104000,
           "liveReadMs": null,
-          "peak": null
+          "peak": null,
+          "underWay": null
         }
       },
       "expected": null
@@ -185,7 +190,8 @@
           "nowMs": 700000,
           "memoryReadMs": 700000,
           "liveReadMs": 699000,
-          "peak": null
+          "peak": null,
+          "underWay": null
         }
       },
       "expected": {
@@ -217,7 +223,8 @@
           "nowMs": 700000,
           "memoryReadMs": 700000,
           "liveReadMs": 690000,
-          "peak": null
+          "peak": null,
+          "underWay": null
         }
       },
       "expected": {
@@ -253,7 +260,8 @@
             "bitsPerSecond": 700000,
             "sinceMs": 699800,
             "dated": true
-          }
+          },
+          "underWay": null
         }
       },
       "expected": {
@@ -283,7 +291,8 @@
             "bitsPerSecond": 700000,
             "sinceMs": 701900,
             "dated": true
-          }
+          },
+          "underWay": null
         }
       },
       "expected": null
@@ -321,7 +330,8 @@
             "bitsPerSecond": 700000,
             "sinceMs": 99001,
             "dated": false
-          }
+          },
+          "underWay": null
         }
       },
       "expected": {
@@ -363,7 +373,8 @@
             "bitsPerSecond": 700000,
             "sinceMs": 99000,
             "dated": false
-          }
+          },
+          "underWay": null
         }
       },
       "expected": {
@@ -371,6 +382,48 @@
         "dated": false,
         "sinceMs": 104000
       }
+    },
+    {
+      "name": "a slow transfer still under way",
+      "input": {
+        "input": {
+          "speed": {
+            "transfers": []
+          },
+          "nowMs": 10000,
+          "memoryReadMs": 10000,
+          "liveReadMs": null,
+          "peak": null,
+          "underWay": {
+            "bytes": 65000,
+            "elapsedMs": 2000
+          }
+        }
+      },
+      "expected": {
+        "bitsPerSecond": 182000,
+        "dated": false,
+        "sinceMs": 10000
+      }
+    },
+    {
+      "name": "a transfer under way too briefly",
+      "input": {
+        "input": {
+          "speed": {
+            "transfers": []
+          },
+          "nowMs": 10000,
+          "memoryReadMs": 10000,
+          "liveReadMs": null,
+          "peak": null,
+          "underWay": {
+            "bytes": 60000,
+            "elapsedMs": 1999
+          }
+        }
+      },
+      "expected": null
     }
   ]
 }

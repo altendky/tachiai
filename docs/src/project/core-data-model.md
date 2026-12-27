@@ -769,6 +769,12 @@ desktop, which keeps this record since #991: `D/abema-account-store.ts`.
 | `expiresAtMs` | ms | from the bearer's `exp` claim, see below |
 | `acceptedAtMs` | ms | ≥ 0 (Android); desktop requires > 0 |
 | `generation` | integer ≥ 1 | previous + 1 on every replacement |
+| `deviceSession` | object, optional (1.1) | a TV's QR sign-in (#1989): `deviceId` and `cookie`, below |
+
+| `deviceSession` field | Type | Rule |
+| --- | --- | --- |
+| `deviceId` | `Secret` | printable ASCII 0x21–0x7E without `"` or `\`, 1..=256; the bearer's `dev` claim |
+| `cookie` | `Secret` | exactly `user_session=<value>`, the value 1..=2048 RFC 6265 cookie-octets (printable ASCII without `"`, `,`, `;`, `\` or space) |
 
 - `account: null` is a forgotten or never-connected record. Android writes it
   with a pending-forget marker; desktop deletes the file, which reads as the
@@ -780,6 +786,18 @@ desktop, which keeps this record since #991: `D/abema-account-store.ts`.
   model and refuses as Android does.
 - A successor (renewal) must have the same user, a later expiry and
   generation `+1` (`:133-142`).
+- **Device session** (schema 1.1, #1989): a TV's QR sign-in keeps the bearer's
+  device ID and ABEMA's `user_session` cookie with the account, in protected
+  storage on that TV, to renew the bearer without a browser (the user's
+  2026-12-26 decision). The cookie is sent only on the renewal and never
+  logged, shown or exported. `abema_grant_replace_device` applies the
+  replacement rules above and requires the bearer's `dev` claim to be the
+  device ID (`DeviceMismatch` otherwise; a device ID or cookie outside the
+  rules is `Malformed`). `abema_grant_replace` (the email sign-in and the
+  browser's renewal) leaves the account without one. `AbemaGrantInfo` shows
+  only whether there is one (`deviceSession`). A 1.0 reader keeps the object
+  as an unknown account field, and drops it with the account when it
+  replaces the bearer; the 16 KiB limit holds the largest record with one.
 - **Bearer decoding** (`A/provider/abema/account/AbemaAccountAuthorization.kt:106-116`,
   `D/abema-account-policy.ts:120-149`): three dot-separated base64url parts
   without padding; a part whose length is `1 mod 4` is refused; the payload is
@@ -792,7 +810,8 @@ desktop, which keeps this record since #991: `D/abema-account-store.ts`.
 - Not persisted on any platform, and not part of the model: the registered
   email (checked during sign-in only), profile IDs (must equal `userId` at
   acceptance), device and guest tokens, the device-flow refresh token (Android
-  type-checks and discards it), the `dev` claim (derived at use).
+  type-checks and discards it), the `dev` claim (derived at use; a device
+  session keeps it as its `deviceId`).
 - The renewal plan (Android `abema-renewal-jobs-v1.bin`; in memory on desktop)
   is Phase 3.
 

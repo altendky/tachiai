@@ -14,7 +14,7 @@ import { wellFormed } from './app-model';
 import { loadAppModel } from './app-model-loader';
 import type { QualityKind, QualityPreferences, QualityRequest, QualityTrack } from './quality';
 import type { QualityDefaults } from './quality-store';
-import type { AudioCodec, ConfiguredStream, EpisodeChoice, FeedChoice, ProviderTextSettings, QualityPreference, Resource, RouteRef, SetupBundle, StreamList,
+import type { AudioCodec, ConfiguredStream, EpisodeChoice, FeedChoice, ProviderTextSettings, QualityPreference, Resource, RouteRef, SetupBundle, StreamField, StreamList,
   VideoCodec } from '../../../build/core/node/tachiai_model_web.js';
 
 export type AppService = 'abema' | 'twitch';
@@ -211,9 +211,10 @@ export interface AppSetupEdit {
   // A stream already in the list is not added again (Android's add); a
   // broadcast keeps its real length when known (#713).
   addStream(instanceId: string, entry: Omit<AppStream, 'id'>, replayLengthSeconds?: number): void;
-  // Keeps the stream's identity, order, quality and choices, and its saved
-  // real length unless given a newer one.
-  refreshStream(instanceId: string, entry: AppStream, replayLengthSeconds?: number): void;
+  // Keeps the stream's identity, order, quality and choices, the fields the
+  // refresh did not read, and its saved real length unless given a newer
+  // one: the model's merge rule (#1990).
+  refreshStream(instanceId: string, entry: AppStream, unread: readonly StreamField[], replayLengthSeconds?: number): void;
   // Saves real replay lengths read for configured broadcasts lacking one
   // (Android's recordReplayLengths): only missing lengths of broadcasts, 1
   // second to 7 days; nothing is written when none is new.
@@ -272,9 +273,9 @@ class SetupEdit implements AppSetupEdit {
     if (!wellFormed(entry.title)) throw refused();
     this.setList(this.model.streamListAdd(this.list(instanceId), configuredStream(crypto.randomUUID(), entry, replayLengthSeconds)));
   }
-  refreshStream(instanceId: string, entry: AppStream, replayLengthSeconds?: number) {
+  refreshStream(instanceId: string, entry: AppStream, unread: readonly StreamField[], replayLengthSeconds?: number) {
     if (!wellFormed(entry.title)) throw refused();
-    this.setList(this.model.streamListRefresh(this.list(instanceId), configuredStream(entry.id, entry, replayLengthSeconds)));
+    this.setList(this.model.streamListRefresh(this.list(instanceId), configuredStream(entry.id, entry, replayLengthSeconds), [...unread]));
   }
   // The shared model's save rule (Android's recordReplayLengths): only
   // broadcasts lacking a length gain one, and nothing new skips the write.

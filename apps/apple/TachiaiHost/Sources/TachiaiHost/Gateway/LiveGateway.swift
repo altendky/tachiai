@@ -47,6 +47,8 @@ public final class LiveGateway: @unchecked Sendable {
         var body = Data()
         var answers: [LoopbackServer.Answer]
         var task: URLSessionTask?
+        /// When the provider was last asked for it, on the upstream's clock.
+        var askedMs: Int64?
 
         /// Without an answer, for what the gateway itself waits for.
         init(_ address: URL, playlist: Int?, name: String, for answer: LoopbackServer.Answer?) {
@@ -175,6 +177,10 @@ public final class LiveGateway: @unchecked Sendable {
     private var troubles: [URL: Trouble] = [:]
     private var recordings: Set<String> = []
     private var waiting: [String] = []
+    /// The provider requests the player left before any of their answer
+    /// arrived, newest last: what each was, how long it had waited and when it
+    /// was left (#1649).
+    private var left: [(request: GatewayRequest, waitedMs: Int64, leftMs: Int64)] = []
     /// When the player last asked for a recorded segment, and for one still
     /// being produced.
     private var memoryReadMs: Int64?
@@ -219,14 +225,17 @@ public final class LiveGateway: @unchecked Sendable {
     /// address is asked for as a playlist. `configure` gives the session of
     /// all its requests the feed's route. A live feed has a rewind buffer
     /// (#1745); a replay, a static manifest's (#1747), none. `notes` is told
-    /// why the feed failed, as names.
+    /// why the feed failed, as names. With `connections`, its requests use
+    /// the connections that its start's requests opened (#1749).
     convenience init(
         dash feed: DashFeed, kind: FeedPlaybackKind = .live, configure: (URLSessionConfiguration) -> Void = { _ in },
+        connections: SharedConnections? = nil,
         wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
         notes: @escaping @Sendable (String) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
         self.init(
-            feed.manifest, maxBytes: Self.history(kind), live: kind == .live, configure: configure, wallMs: wallMs, notes: notes
+            feed.manifest, maxBytes: Self.history(kind), live: kind == .live, configure: configure, connections: connections,
+            wallMs: wallMs, notes: notes
         ) {
             $0.scheme == "https" && admit($0, $1)
         }
@@ -245,7 +254,8 @@ public final class LiveGateway: @unchecked Sendable {
 
     init(
         _ address: URL, maxBytes: Int64 = liveCacheLimits().maxBytes, live: Bool = true, keys: HlsKeys = .refused,
-        configure: (URLSessionConfiguration) -> Void = { _ in }, reads: @escaping @Sendable (URL, String) -> Void = { _, _ in },
+        configure: (URLSessionConfiguration) -> Void = { _ in }, connections: SharedConnections? = nil,
+        reads: @escaping @Sendable (URL, String) -> Void = { _, _ in },
         wallMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
         notes: @escaping @Sendable (String) -> Void = { _ in }, admit: @escaping @Sendable (URL, GatewayRequest) -> Bool
     ) {
@@ -256,7 +266,7 @@ public final class LiveGateway: @unchecked Sendable {
         self.live = live
         self.keys = keys
         playlists = [address]
-        upstream = GatewayUpstream(queue: queue, configure: configure, admit: admit)
+        upstream = GatewayUpstream(queue: queue, configure: configure, connections: connections, admit: admit)
         store = LiveSegmentStore(maxBytes: maxBytes)
         server = LoopbackServer(queue: queue) { [weak self] in self?.answer($0, $1) }
         #if canImport(Darwin)
@@ -300,6 +310,23 @@ public final class LiveGateway: @unchecked Sendable {
     /// Why the feed failed, once a request could not be made good.
     public var failure: FeedFailure? { lock.withLock { failed?.failure } }
 
+    /// What a player's failure should name when the gateway counted none: a
+    /// provider that the player just gave up waiting for (#1649).
+    var silentFailure: FeedFailure? {
+        queue.sync {
+            let now = upstream.nowMs
+            // Those still waiting too: AVPlayer may fail before it leaves them.
+            let waiting = loads.values.compactMap { load -> LiveGatewaySilentRequest? in
+                guard load.body.isEmpty, let asked = load.askedMs else { return nil }
+                return LiveGatewaySilentRequest(request: load.request, waitedMs: now - asked, leftMsAgo: 0)
+            }
+            let gone = left.map {
+                LiveGatewaySilentRequest(request: $0.request, waitedMs: $0.waitedMs, leftMsAgo: now - $0.leftMs)
+            }
+            return liveGatewaySilentFailure(silent: gone + waiting, live: live)
+        }
+    }
+
     /// How that request failed.
     var evidence: RequestEvidence? { lock.withLock { failed?.evidence } }
 
@@ -331,7 +358,7 @@ public final class LiveGateway: @unchecked Sendable {
                 peak = liveGatewayPeakBitRate(
                     input: LiveGatewayPeakInput(
                         speed: upstream.speed, nowMs: upstream.nowMs, memoryReadMs: memoryReadMs, liveReadMs: liveReadMs,
-                        peak: peak))
+                        peak: peak, underWay: upstream.underWay))
                 answer.resume(returning: peak.map { Double($0.bitsPerSecond) } ?? 0)
             }
         }
@@ -438,6 +465,10 @@ public final class LiveGateway: @unchecked Sendable {
             // An initialization may still be waited for by the gateway itself.
             guard load.answers.isEmpty, dash?.waiters[load.address] == nil else { return }
             loads[key] = nil
+            if load.body.isEmpty, let asked = load.askedMs {
+                left.append((load.request, upstream.nowMs - asked, upstream.nowMs))
+                if left.count > 16 { left.removeFirst() }
+            }
             load.task?.cancel()
         }
         if let load = loads[key] {
@@ -482,6 +513,7 @@ public final class LiveGateway: @unchecked Sendable {
             }
             return
         }
+        load.askedMs = upstream.nowMs
         load.task = upstream.get(
             load.address, as: load.request, measured: load.request == .segment && finished(load.address.absoluteString)
         ) { [weak self] data in
@@ -490,7 +522,12 @@ public final class LiveGateway: @unchecked Sendable {
             if load.request == .segment, dash == nil { load.answers.forEach { self.pass(data, of: load, to: $0) } }
         } done: { [weak self] failure in
             guard let self, loads[load.key] === load else { return }
-            if let failure { failing(load, failure) } else { loaded(load) }
+            guard let failure else {
+                // The provider answers this kind of request again.
+                left.removeAll { $0.request == load.request }
+                return loaded(load)
+            }
+            failing(load, failure)
         }
     }
 
@@ -542,6 +579,8 @@ public final class LiveGateway: @unchecked Sendable {
     private func failing(_ load: Load, _ failure: LiveGatewayFailure) {
         let key = load.address.absoluteString
         let attempts = (troubles[load.address]?.attempts ?? 0) + 1
+        // It was answered, or failed: no longer silent while it waits to retry.
+        load.askedMs = nil
         if let wait = liveGatewayRetryMs(
             request: load.playlist == nil ? .media : .manifest, failure: failure, failedAttempts: attempts)
         {

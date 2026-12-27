@@ -36,6 +36,20 @@ final class PhoneAccountUITests: XCTestCase {
         }
     }
 
+    /// Taps `button` until `shown` appears. A busy CI simulator may lose a tap
+    /// made just after a page closed (#1967), so a second one is tried, and
+    /// named in the log.
+    @MainActor
+    private func reach(
+        _ shown: XCUIElement, by button: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        button.tap()
+        if !shown.waitForExistence(timeout: 15), button.exists, button.isHittable {
+            XCTContext.runActivity(named: "The first tap opened nothing") { _ in button.tap() }
+        }
+        XCTAssertTrue(shown.waitForExistence(timeout: 30), file: file, line: line)
+    }
+
     @MainActor
     private func add(_ link: String, _ app: XCUIApplication) {
         let open = app.buttons["Add link"]
@@ -202,9 +216,8 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(connect.waitForExistence(timeout: 30))
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
         reveal(connect, app)
-        connect.tap()
         let back = app.buttons["Return to Tachiai"]
-        XCTAssertTrue(back.waitForExistence(timeout: 30))
+        reach(back, by: connect)
         XCTAssertTrue(app.staticTexts["ABEMA sign-in"].exists)
         _ = capture(app, "ABEMA, sign-in")
         back.tap()
@@ -232,9 +245,8 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(connect.waitForExistence(timeout: 30))
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
         reveal(connect, app)
-        connect.tap()
         let back = app.buttons["Return to Tachiai"]
-        XCTAssertTrue(back.waitForExistence(timeout: 30))
+        reach(back, by: connect)
         // A checkbox reads to accessibility as a switch.
         let translate = app.switches["Translate"]
         XCTAssertTrue(translate.waitForExistence(timeout: 10))
@@ -250,8 +262,7 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(back.waitForNonExistence(timeout: 10))
 
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
-        connect.tap()
-        XCTAssertTrue(back.waitForExistence(timeout: 30))
+        reach(back, by: connect)
         XCTAssertTrue(translate.waitForExistence(timeout: 10))
         for _ in 0..<25 where translate.value as? String != "1" { usleep(200_000) }
         XCTAssertEqual(translate.value as? String, "1")
@@ -427,8 +438,7 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(connect.waitForExistence(timeout: 10))
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         _ = capture(app, "Twitch, not connected")
-        connect.tap()
-        XCTAssertTrue(app.buttons["Open Twitch activation"].waitForExistence(timeout: 5))
+        reach(app.buttons["Open Twitch activation"], by: connect)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ABCDWXYZ'")).firstMatch.exists)
         let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil))
         // The code may be drawn a moment after the button, later still on a busy

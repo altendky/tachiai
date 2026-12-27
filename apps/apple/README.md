@@ -200,14 +200,15 @@ Android app's assets.
 | `AbemaBundles` | ABEMA's public code, kept in the caches and used only when its SHA-256 is the one the core knows |
 | `AbemaEpisodes` | Prepares an episode for playback, in a page of its own with Android's `native-bootstrap.js` |
 | `AbemaLiveChannels` | Prepares a live channel the same way: its DASH manifest and, from ABEMA's own licence helper, its key, kept in memory |
-| `AbemaWebPage` (`Phone/`) | The page: a `WKWebView` that shows and keeps nothing, loads no script and starts its own once its policy applies |
+| `AbemaScriptPages` | The page: the core's page without a browser (`ScriptPage`, [#1980](https://github.com/altendky/tachiai/issues/1980)), which runs the scripts in QuickJS-ng; its requests are made here, on the route, where its policy allows them |
+| `AbemaWebPage` (`Phone/`) | The page in a `WKWebView`, which shows and keeps nothing, loads no script and starts its own once its policy applies; a Debug build launched with `TACHIAI_ABEMA_PAGES=web` uses it, to compare the two |
 
 A finished broadcast's length is read once and saved with its stream, as on
 Android. Nothing of a guest is logged or stored.
 
 In Debug builds, `TestPages.swift` also stands in for ABEMA under
 `-test-accounts`: a UI test opens a series' episodes and prepares one through
-the real web view and page scripts, with made-up code and answers inside the
+the real page and page scripts, with made-up code and answers inside the
 page.
 
 ## ABEMA accounts
@@ -594,8 +595,9 @@ TachiaiCachedAbema LIVE_SOURCE PREPARED ms=13021
 ```
 
 Through a route, `connect_ms` includes the route's own connection and its look
-up of the host. The requests of one start share their connections; the gateway
-plans the manifest the preparation read instead of reading it again.
+up of the host. The requests of one start share their connections, and the
+feed's gateway then uses them too; the gateway plans the manifest the
+preparation read instead of reading it again.
 
 This keeps the lines of the category `abema` and nothing else of the phone's
 log. The phone must be paired and attached over USB; no tunnel is needed for the
@@ -639,6 +641,12 @@ later builds install without logging in until Apple's session expires. A free
 Apple ID's install expires after 7 days; re-signing a newer build starts
 another 7. xtool adds its own prefix to the bundle identifier of an app and its
 extensions, so the installed app's identifier differs from the build's.
+
+iOS won't replace an app that is open in the foreground. xtool then stops at
+"[Installing] 100%" and the old build stays installed, until the app leaves
+the foreground. Stop the app first (`ios kill <bundle-id>` with go-ios, below)
+or switch the phone to the home screen, and check that the install ended with
+"Successfully installed!".
 
 To get this build for a branch without running all of CI, run the on-demand
 Build workflow with `-f targets=iphone`; it uploads the same artifact. See

@@ -192,6 +192,44 @@ unexpected success body is never opened or adopted. See
 Actual response acceptance is recorded separately and cannot qualify unobserved
 terminal states or establish a connected account.
 
+### Debug ABEMA device sign-in trial
+
+A debug-only trial ([#196](https://github.com/altendky/tachiai/issues/196),
+[#1989](https://github.com/altendky/tachiai/issues/1989)) adds one destination on
+the already admitted `abema.tv` host. Its runtime operation admits the guest,
+profile and one challenge request; the account transport, whose rules already
+list the URL, repeats `POST https://abema.tv/api/auth/oauth/device/token` at a
+bounded pace and makes one email-registration read. After an approval it makes
+one `POST https://abema.tv/api/auth/accessToken` with the cookies the approved
+answer set and no bearer, the only account request that sends cookies. The verification link opens only on a tap, in
+the device's own browser. See
+[the trial](abema-metadata-runtime.md#debug-trial-of-device-sign-in).
+
+### ABEMA TV sign-in by QR code
+
+The Android TV sign-in ([#1989](https://github.com/altendky/tachiai/issues/1989)) uses the trial's destinations in product
+use and adds no host, path or method. The isolated runtime's
+`PREPARE_ACCOUNT_LINK` operation, now allowed in every build for a captured
+owner, admits the guest, profile and one challenge request. The account
+transport repeats `POST https://abema.tv/api/auth/oauth/device/token` with the
+guest's bearer at the shared core's pace and makes the email sign-in's profile
+and email-registration reads. The approved answer's `Set-Cookie` headers stay in
+memory until its `user_session` cookie is saved with the account. Nothing opens
+the verification link on the TV. See
+[the TV sign-in](abema-metadata-runtime.md#tv-sign-in-by-qr-code).
+
+### ABEMA device session renewal
+
+A saved grant with a TV sign-in's device session
+([#1989](https://github.com/altendky/tachiai/issues/1989)) renews in product
+use with the trial's `POST https://abema.tv/api/auth/accessToken`, followed by
+the email sign-in's profile and email-registration reads. It adds no host,
+path or method: the account transport's rules already list the URL. The
+request sends the device ID as its body and the saved `user_session` cookie,
+and no bearer; its `Set-Cookie` headers stay in memory until the newest cookie
+is saved with the account. See
+[the renewal](abema-metadata-runtime.md#renewal-with-a-tvs-device-session).
+
 ### Routed ABEMA account approval — 2026-10-11
 
 The owner requested an in-app browser using the configured provider route after

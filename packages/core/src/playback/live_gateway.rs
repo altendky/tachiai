@@ -831,6 +831,17 @@ pub struct LiveGatewayPeakInput {
     pub live_read_ms: Option<i64>,
     /// The last answer.
     pub peak: Option<LiveGatewayPeak>,
+    /// The measured transfers still under way, if any (#1649).
+    pub under_way: Option<LiveGatewayUnderWay>,
+}
+
+/// What the measured transfers still under way brought since the last one
+/// ended, and over how long (#1649).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LiveGatewayUnderWay {
+    pub bytes: i64,
+    pub elapsed_ms: i64,
 }
 
 /// The peak bitrate the player may choose, or none for no limit. Segments
@@ -840,6 +851,11 @@ pub struct LiveGatewayPeakInput {
 /// Android's player does not count such reads. So while the player reads
 /// recorded segments, and for at most a minute after, it is limited to what the
 /// provider's own recent transfers carry.
+///
+/// Transfers still under way count once they have taken as long as the
+/// speed needs ([`SPEED_ELAPSED_MS`]): on a slow connection a segment of a
+/// high quality may take a minute, and the player would choose freely
+/// meanwhile (#1649).
 ///
 /// After steady playback near live there are none of those, so the last known
 /// speed stands in. It may long be wrong, so it gives way as soon as enough was
@@ -852,12 +868,20 @@ pub fn live_gateway_peak_bit_rate(input: LiveGatewayPeakInput) -> Option<LiveGat
         .memory_read_ms
         .filter(|read| now_ms.saturating_sub(*read) < MEMORY_READ_LIMIT_MS)?;
     let transfers = input.speed.transfers;
-    let recent = transfers
-        .iter()
-        .copied()
-        .filter(|transfer| now_ms.saturating_sub(transfer.ended_ms) < SPEED_AGE_MS)
-        .collect();
-    let (speed, dated) = match median(recent) {
+    let mut recent = LiveGatewaySpeed {
+        transfers: transfers
+            .iter()
+            .copied()
+            .filter(|transfer| now_ms.saturating_sub(transfer.ended_ms) < SPEED_AGE_MS)
+            .collect(),
+    };
+    if let Some(under_way) = input
+        .under_way
+        .filter(|under_way| under_way.elapsed_ms >= SPEED_ELAPSED_MS)
+    {
+        recent = live_gateway_speed_add(recent, under_way.bytes, under_way.elapsed_ms, now_ms);
+    }
+    let (speed, dated) = match median(recent.transfers) {
         Some(speed) => (speed, false),
         None if input.live_read_ms.is_none_or(|live| live <= read_ms) => (median(transfers)?, true),
         None => return None,
@@ -885,6 +909,7 @@ mod tests {
                 memory_read_ms: Some(now_ms),
                 live_read_ms,
                 peak,
+                under_way: None,
             })
         };
         let bits = |peak: Option<LiveGatewayPeak>| peak.map(|peak| peak.bits_per_second);
@@ -920,6 +945,36 @@ mod tests {
     }
 
     #[test]
+    fn a_long_transfer_under_way_counts_once_it_took_long_enough() {
+        let peak = |under_way| {
+            live_gateway_peak_bit_rate(LiveGatewayPeakInput {
+                speed: LiveGatewaySpeed::default(),
+                now_ms: 10_000,
+                memory_read_ms: Some(10_000),
+                live_read_ms: None,
+                peak: None,
+                under_way,
+            })
+        };
+        assert_eq!(peak(None), None);
+        let early = LiveGatewayUnderWay {
+            bytes: 60_000,
+            elapsed_ms: 1_999,
+        };
+        assert_eq!(peak(Some(early)), None);
+        // About 260 kb/s, of which a quality may use 70 %.
+        let slow = LiveGatewayUnderWay {
+            bytes: 65_000,
+            elapsed_ms: 2_000,
+        };
+        assert_eq!(
+            peak(Some(slow)).map(|peak| peak.bits_per_second),
+            Some(182_000)
+        );
+        assert!(peak(Some(slow)).is_some_and(|peak| !peak.dated));
+    }
+
+    #[test]
     fn only_a_request_that_may_still_succeed_is_made_again() {
         use LiveGatewayFailure as F;
         let retry = |failure, attempts| {
@@ -940,6 +995,47 @@ mod tests {
             assert_eq!(retry(failure, 1), None, "{failure:?}");
         }
     }
+}
+
+/// How long a request must have gone unanswered, and how recently the player
+/// left it, for the player's failure to name the provider (#1649).
+const SILENT_WAITED_MS: i64 = 5_000;
+const SILENT_LEFT_MS: i64 = 10_000;
+
+/// A provider request without any of its answer yet: still waiting, or left by
+/// the player.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LiveGatewaySilentRequest {
+    pub request: LiveGatewayRequest,
+    /// How long it had waited for an answer, until now or until the player
+    /// left it.
+    pub waited_ms: i64,
+    /// How long ago the player left it; 0 while it still waits.
+    pub left_ms_ago: i64,
+}
+
+/// What a feed whose player failed should name, when the gateway counted no
+/// failure itself. A player that gives up on a provider that does not answer
+/// leaves the gateway's request before the gateway's own time limit, so no
+/// failure is counted for it. When one of the provider requests still waiting,
+/// or left by the player shortly before, had waited a while without any of its
+/// answer, the provider is named as Android's player names it (#1649), by the
+/// one that waited longest; otherwise none, and the player's own error is used.
+/// Requests the player leaves after a seek don't end a feed by themselves: this
+/// only names a failure once the player failed.
+#[export]
+pub fn live_gateway_silent_failure(
+    silent: Vec<LiveGatewaySilentRequest>,
+    live: bool,
+) -> Option<FeedFailure> {
+    silent
+        .into_iter()
+        .filter(|silent| {
+            silent.waited_ms >= SILENT_WAITED_MS && silent.left_ms_ago <= SILENT_LEFT_MS
+        })
+        .max_by_key(|silent| silent.waited_ms)
+        .map(|silent| live_gateway_feed_failure(silent.request, LiveGatewayFailure::NoAnswer, live))
 }
 
 /// Target durations without a request for media after which a waiting player
@@ -991,6 +1087,45 @@ pub fn live_gateway_stall_failure() -> FeedFailure {
 #[cfg(test)]
 mod stall_tests {
     use super::*;
+
+    #[test]
+    fn a_player_that_gave_up_on_a_silent_provider_names_it() {
+        let silent = |request, waited_ms, left_ms_ago| LiveGatewaySilentRequest {
+            request,
+            waited_ms,
+            left_ms_ago,
+        };
+        let segment = LiveGatewayRequest::Segment;
+        let playlist = LiveGatewayRequest::Playlist;
+        let named = |request| {
+            Some(live_gateway_feed_failure(
+                request,
+                LiveGatewayFailure::NoAnswer,
+                true,
+            ))
+        };
+        assert_eq!(live_gateway_silent_failure(vec![], true), None);
+        assert_eq!(
+            live_gateway_silent_failure(vec![silent(segment, 4_999, 0)], true),
+            None
+        );
+        assert_eq!(
+            live_gateway_silent_failure(vec![silent(segment, 5_000, 10_001)], true),
+            None
+        );
+        assert_eq!(
+            live_gateway_silent_failure(vec![silent(segment, 5_000, 10_000)], true),
+            named(segment)
+        );
+        // The one that waited longest, whichever was left last.
+        assert_eq!(
+            live_gateway_silent_failure(
+                vec![silent(segment, 20_000, 3_000), silent(playlist, 6_000, 0)],
+                true
+            ),
+            named(segment)
+        );
+    }
 
     fn waiting(asked: Option<i64>, grew: Option<i64>, now_ms: i64) -> LiveGatewayStallInput {
         LiveGatewayStallInput {

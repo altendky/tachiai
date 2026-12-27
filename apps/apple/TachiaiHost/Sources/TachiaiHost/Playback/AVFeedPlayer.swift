@@ -153,7 +153,7 @@ public final class AVFeedPlayer: FeedPlayer, JointFeed {
     /// got none.
     private func fail(_ errors: [AvPlayerError]) {
         guard !closed, stopped == nil else { return }
-        if let refused = gateway?.failure {
+        if let refused = gateway?.failure ?? gateway?.silentFailure {
             stopped = refused
             return
         }

@@ -10,6 +10,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal interface AbemaAccountBootstrap : AutoCloseable {
     fun prepareValidation(): AbemaAccountValidationContext? = null
+    // A TV sign-in's challenge from the isolated runtime (#1989), in memory only.
+    fun prepareDeviceLink(): AbemaPreparedDeviceLink? = null
     fun cancel()
 }
 
@@ -70,11 +72,12 @@ internal class AndroidAbemaAccountBootstrapClient(context: Context, private val 
             main.postAtTime({ pulse() }, this, SystemClock.uptimeMillis() + AbemaAccountBootstrapIpc.PULSE_MS)
         }
     }
-    override fun prepareValidation(): AbemaAccountValidationContext? = request()?.validation
-    private fun request(): AbemaAccountBootstrapIpc.Result? {
+    override fun prepareValidation(): AbemaAccountValidationContext? = request(AbemaAccountBootstrapIpc.Operation.VALIDATION)?.validation
+    override fun prepareDeviceLink(): AbemaPreparedDeviceLink? = request(AbemaAccountBootstrapIpc.Operation.DEVICE_LINK)?.deviceLink
+    private fun request(kind: AbemaAccountBootstrapIpc.Operation): AbemaAccountBootstrapIpc.Result? {
         if (Looper.myLooper() == Looper.getMainLooper() || Build.VERSION.SDK_INT < 28 || closed.get() || !canRequest()) return null
         val request = AbemaAccountBootstrapIpc.Start(UUID.randomUUID().toString().replace("-", ""), instanceId, proof,
-            SystemClock.elapsedRealtime() + AbemaAccountBootstrapIpc.OPERATION_MS)
+            SystemClock.elapsedRealtime() + AbemaAccountBootstrapIpc.OPERATION_MS, kind)
         val operation = Operation(request)
         if (!synchronized(lock) { if (active != null || closed.get()) false else { active = operation; true } }) return null
         main.post {

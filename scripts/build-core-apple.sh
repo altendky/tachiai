@@ -25,12 +25,13 @@ fi
 uv run --no-project "$task_root/scripts/check-build-toolchain.py" rust
 # The Apple library links the shared translator (#1751), compiled from the
 # pinned Bergamot sources, and the shared text recognizer, which links the
-# pinned prebuilt ONNX Runtime (none for tvOS, whose recognizer is unsupported).
+# pinned prebuilt ONNX Runtime (none for tvOS, whose recognizer is unsupported),
+# and the page without a browser for ABEMA's scripts (#1980), QuickJS-ng.
 uv run --no-project "$task_root/scripts/fetch-bergamot-sources.py"
 uv run --no-project "$task_root/scripts/fetch-onnxruntime.py" "${task_targets[@]}"
 for task_target in "${task_targets[@]}"; do
   rustup target add "$task_target"
-  cargo build --locked --release -p tachiai-core-ffi --features translator,ocr --target "$task_target"
+  cargo build --locked --release -p tachiai-core-ffi --features translator,ocr,script-page --target "$task_target"
 done
 
 # The Swift sources and the export check, as on Linux, from a library built
@@ -44,13 +45,14 @@ mkdir -p "$task_output/headers" "$task_package"/Sources/{TachiaiCore,TachiaiText
 cp packages/core-ffi/apple/Package.swift "$task_package/"
 cp build/core/bindings/swift/TachiaiCore.swift build/core/bindings/swift/TachiaiModel.swift \
   build/core/bindings/swift/TachiaiTranslator.swift build/core/bindings/swift/TachiaiOcr.swift \
-  "$task_package/Sources/TachiaiCore/"
+  build/core/bindings/swift/TachiaiScriptPage.swift "$task_package/Sources/TachiaiCore/"
 cp build/core/bindings/swift-texts/TextVectors.swift "$task_package/Sources/TachiaiTextVectors/"
 cp build/core/bindings/swift/TachiaiCoreFFI.h build/core/bindings/swift/TachiaiModelFFI.h \
-  build/core/bindings/swift/TachiaiTranslatorFFI.h build/core/bindings/swift/TachiaiOcrFFI.h "$task_output/headers/"
+  build/core/bindings/swift/TachiaiTranslatorFFI.h build/core/bindings/swift/TachiaiOcrFFI.h \
+  build/core/bindings/swift/TachiaiScriptPageFFI.h "$task_output/headers/"
 cat build/core/bindings/swift/TachiaiCoreFFI.modulemap build/core/bindings/swift/TachiaiModelFFI.modulemap \
   build/core/bindings/swift/TachiaiTranslatorFFI.modulemap build/core/bindings/swift/TachiaiOcrFFI.modulemap \
-  > "$task_output/headers/module.modulemap"
+  build/core/bindings/swift/TachiaiScriptPageFFI.modulemap > "$task_output/headers/module.modulemap"
 
 task_libraries=()
 for task_target in "${task_targets[@]}"; do
@@ -64,5 +66,5 @@ task_platforms=()
 for task_target in "${task_targets[@]}"; do
   task_platforms+=(--platform "$task_target")
 done
-uv run packages/core-ffi/collect-licenses.py "${task_platforms[@]}" --package tachiai-core-ffi --translator --ocr \
+uv run packages/core-ffi/collect-licenses.py "${task_platforms[@]}" --package tachiai-core-ffi --translator --ocr --script-page \
   --output "$task_output/licenses"

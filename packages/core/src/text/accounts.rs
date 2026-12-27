@@ -6,9 +6,9 @@
 
 use super::Text;
 use crate::{
-    AbemaAccountCompact, AbemaAccountProgress, AbemaAccountStatus, TwitchAccountNotice,
-    TwitchAccountStatus, TwitchAuthFailure, TwitchForgetNotice, TwitchSignInFailure,
-    TwitchSignInProgress, export,
+    AbemaAccountCompact, AbemaAccountFailure, AbemaAccountProgress, AbemaAccountStatus,
+    AbemaDeviceSignInProgress, TwitchAccountNotice, TwitchAccountStatus, TwitchAuthFailure,
+    TwitchForgetNotice, TwitchSignInFailure, TwitchSignInProgress, export,
 };
 
 const RENEWING: &str = "Renewing the remembered ABEMA account…";
@@ -77,16 +77,67 @@ pub fn abema_account_progress_text(progress: AbemaAccountProgress) -> Text {
 /// the progress sentences on their own lines.
 #[export]
 pub fn abema_account_help_text(status: AbemaAccountStatus, progress: AbemaAccountProgress) -> Text {
+    Text::from(ABEMA_ACCOUNT_HELP)
+        .append(abema_account_status_text(status))
+        .push("\n")
+        .append(abema_account_progress_text(progress))
+}
+
+const ABEMA_ACCOUNT_HELP: &str = "Connect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.\n\n\
+     ABEMA uses this provider’s selected connection. If Account management already shows your email, return to Tachiai. Otherwise choose Switch account → Email address and sign in. Tachiai verifies the account when you return.\n\n\
+     Open account uses the same provider-controlled browser and verifies the account when you return.\n\n\
+     Sign in again clears only ABEMA’s sign-in browser session. Saved accounts, routes and streams are retained until a new connection completes.\n\n\
+     Check connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes, other provider instances and browser login are retained.\n\n";
+
+/// The account section's help on a device that offers ABEMA's QR code
+/// sign-in (`abema_sign_in_methods`, #1989): how it works, then the email
+/// sign-in's help and the status. The progress line is the TV sign-in's
+/// while one runs (`device`), else the section's.
+#[export]
+pub fn abema_account_device_help_text(
+    status: AbemaAccountStatus,
+    progress: AbemaAccountProgress,
+    device: Option<AbemaDeviceSignInProgress>,
+) -> Text {
     Text::from(
-        "Connect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.\n\n\
-         ABEMA uses this provider’s selected connection. If Account management already shows your email, return to Tachiai. Otherwise choose Switch account → Email address and sign in. Tachiai verifies the account when you return.\n\n\
-         Open account uses the same provider-controlled browser and verifies the account when you return.\n\n\
-         Sign in again clears only ABEMA’s sign-in browser session. Saved accounts, routes and streams are retained until a new connection completes.\n\n\
-         Check connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes, other provider instances and browser login are retained.\n\n",
+        "Sign in with QR code shows a QR code and a code. Scan it with your phone and approve the sign-in in the ABEMA app. Tachiai checks the account and keeps its sign-in on this device. Tachiai never asks for your password.\n\n",
     )
+    .push(ABEMA_ACCOUNT_HELP)
     .append(abema_account_status_text(status))
     .push("\n")
-    .append(abema_account_progress_text(progress))
+    .append(match device {
+        Some(device) => abema_device_sign_in_progress_text(device),
+        None => abema_account_progress_text(progress),
+    })
+}
+
+/// A TV sign-in's progress line below its QR code (#1989), as Twitch's is.
+/// A failure says how it ended; nothing was saved.
+#[export]
+pub fn abema_device_sign_in_progress_text(progress: AbemaDeviceSignInProgress) -> Text {
+    use AbemaAccountFailure as F;
+    use AbemaDeviceSignInProgress as P;
+    Text::from(match progress {
+        P::Requesting => "Requesting an ABEMA sign-in code…",
+        P::Waiting => "Waiting for approval in the ABEMA app.",
+        P::Paused => "ABEMA sign-in paused.",
+        P::Validating => "Checking the ABEMA account…",
+        P::Succeeded => "ABEMA account connected.",
+        P::Cancelled => "ABEMA sign-in cancelled.",
+        P::Failed { failure } => match failure {
+            F::Cancelled => "ABEMA sign-in cancelled.",
+            F::TimeLimitReached | F::Expired => {
+                "The code expired before approval. Sign in again for a new code."
+            }
+            F::Refused => "ABEMA did not approve a usable sign-in. No account was saved.",
+            F::NotVerified => "The ABEMA account could not be verified. No account was saved.",
+            F::Temporary => "ABEMA could not be reached. No account was saved; try again.",
+            F::CleanupFailed => {
+                "Connection cleanup could not be confirmed. Restart Tachiai before signing in again."
+            }
+            F::StorageFailed => "The ABEMA account could not be saved.",
+        },
+    })
 }
 
 /// The lines of the dialog that finishes an ABEMA sign-in by hand (#1249;

@@ -494,7 +494,7 @@ pub fn abema_lookup_route(
 
 /// The most of an answer to `operation` a host reads, in bytes, as
 /// Android's metadata runtime and the app's guest read them: the timetable
-/// 8 MiB; a series structure 256 KiB; an episode group's sections, the
+/// 16 MiB (#1981); a series structure 256 KiB; an episode group's sections, the
 /// guest, its profile and the media token 64 KiB; the region check 4 KiB;
 /// any other metadata or setup answer 512 KiB. `None` for the account's
 /// email and device authorization requests, which the account limits bound
@@ -504,7 +504,7 @@ pub fn abema_response_bytes(operation: AbemaRequestOperation) -> Option<i32> {
     use AbemaRequestOperation as Operation;
     const KIB: i32 = 1024;
     match operation {
-        Operation::Timetable => Some(8 * KIB * KIB),
+        Operation::Timetable => Some(16 * KIB * KIB),
         Operation::SeriesStructure => Some(256 * KIB),
         Operation::SeriesSections
         | Operation::Guest

@@ -17,7 +17,8 @@
           "connected": true,
           "expiresAtMs": 1900000000000,
           "acceptedAtMs": 1800000000000,
-          "generation": 4
+          "generation": 4,
+          "deviceSession": false
         }
       }
     },

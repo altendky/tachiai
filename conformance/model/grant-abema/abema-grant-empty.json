@@ -14,7 +14,8 @@
           "connected": false,
           "expiresAtMs": null,
           "acceptedAtMs": null,
-          "generation": null
+          "generation": null,
+          "deviceSession": false
         }
       }
     },
@@ -29,7 +30,8 @@
           "connected": false,
           "expiresAtMs": null,
           "acceptedAtMs": null,
-          "generation": null
+          "generation": null,
+          "deviceSession": false
         }
       }
     },

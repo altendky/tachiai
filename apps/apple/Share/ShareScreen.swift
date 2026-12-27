@@ -58,7 +58,7 @@ final class ShareModel {
         let pages = SharePages(
             records: records, routes: ProviderRoutes(records: records, owner: engines),
             abema: AbemaParts(
-                helper: .bundled, pages: AbemaWebPages(), connection: AbemaConnection(),
+                helper: .bundled, pages: abemaPages(), connection: AbemaConnection(),
                 directory: .cachesDirectory.appending(path: "abema")))
         self.engines = engines
         self.pages = pages

@@ -458,6 +458,30 @@ also holds one unpersisted
 [JobScheduler hold job](source-network-routing.md#renewal-stalls-in-frozen-processes--2026-11-24),
 so Android's cached-app freezer doesn't stop it. This is internal as well.
 
+A saved ABEMA grant with a TV sign-in's device session
+([#1989](https://github.com/altendky/tachiai/issues/1989)) renews with one
+native request (`POST https://abema.tv/api/auth/accessToken` with its saved
+`user_session` cookie) instead of the approval browser, by the shared core's
+`abema_renewal_method`. It runs in the ordinary process, without the browser
+process or the hold job, and keeps the browser renewal's triggers, schedule,
+gates and results; the renewed grant and newest cookie are saved before the
+account checks. Only the Android TV's QR sign-in saves such a grant. Other
+implementations have no device session and keep their browser renewal
+([details](abema-metadata-runtime.md#renewal-with-a-tvs-device-session)).
+
+Android TV's ABEMA sign-in by QR code
+([#1989](https://github.com/altendky/tachiai/issues/1989), UX-052 in the
+[UX variation register](ux-variations.md)) prepares a fresh guest and ABEMA's
+device challenge in the isolated metadata runtime, which hands them to the
+ordinary process over the same-UID bootstrap service that validation already
+uses. The ordinary process then polls ABEMA's device token through the saved
+route on its own thread, runs the email sign-in's account checks and saves the
+account with its `user_session` cookie as a device session. The shared core
+decides each step (`abema_device_sign_in_apply`) and what an approved answer
+must hold (`abema_device_sign_in_grant_check`). No other implementation has a
+TV sign-in yet
+([details](abema-metadata-runtime.md#tv-sign-in-by-qr-code)).
+
 Android playback and the ABEMA guest and approval WebViews run in separate
 processes. Their WireGuard routes lease
 loopback listeners from the ordinary process's single device per key pair over
@@ -954,19 +978,22 @@ requests, only that request is repeated with the new token, where Android reads
 the list again from its beginning.
 
 It reads ABEMA's lists with Android's page script (`metadata-runtime.js`) and
-the same public code, in a `WKWebView` for each read where Android has a
-process for them. A `WKWebView` answers no `https` request from the app, so the
-scripts are user scripts instead of files of the page, the page's text is the
-app's and the core's content security policy (`abema_metadata_csp`) is an
-element of it. Nor does it show the app its requests: the core admits each
-(`abema_metadata_admit`) before the app asks the page to send it, where Android
-checks what the page sends, and a CORS preflight is not seen. As a script the
-page loaded would not be seen either, its policy allows none
-(`abema_injected_scripts_csp`), where Android's allows the page's own files,
-which the app serves. WebKit's own user agent is used unchanged. All of a read's
-requests, the public code's included, take its provider's route
-(`abema_metadata_route_purpose`): the view's data store has the route's local
-proxy as its only way out, where Android sets the proxy of the process.
+the same public code, in the core's page without a browser (`ScriptPage`,
+[#1980](https://github.com/altendky/tachiai/issues/1980)) for each read, where
+Android has a WebView process for them. The page runs the scripts in QuickJS-ng
+on a thread of its own, with the browser objects they use (fetch, URL,
+TextEncoder, timers, Web Crypto's HMAC, a minimal `Intl` and a console that
+keeps nothing) written in JavaScript in the core. It loads nothing itself: the
+scripts are the app's and the pinned public code. Its fetch is the app's, which
+makes each request only where the core's content security policy
+(`abema_metadata_csp`) names the address in `connect-src`, as WebKit reads it,
+and follows a redirect only where the request allows one and the policy names
+its address. The page names itself with a user agent of WebKit's form. All of a
+read's requests take its provider's route (`abema_metadata_route_purpose`): the
+app's session for the page has the route as its only way out, where Android
+sets the proxy of the process. A debug build launched with
+`TACHIAI_ABEMA_PAGES=web` reads them in a `WKWebView` instead, to compare the
+two.
 
 It plays a feed with AVPlayer, where Android uses Media3. The core reads
 AVPlayer's clocks and errors (`av_player_sample`, `av_player_failure`).
@@ -992,14 +1019,24 @@ needs three things Media3 does not:
   the network's speed. Media3 leaves them out of its measurement. Without enough
   recent transfers the last known speed stands in, until enough is measured
   anew or the player is back near live.
+  Transfers still under way count once they have run 2 s, so a slow
+  connection is limited before its first segment finishes
+  ([#1649](https://github.com/altendky/tachiai/issues/1649)).
+- When AVPlayer gives up on a provider that doesn't answer, it leaves the
+  gateway's request before the gateway's own 15 s limit, so the gateway counts
+  no failure. If a provider request still waiting, or left within the last
+  10 s, had waited 5 s or more without any answer, the feed's failure names the
+  provider's missing answer, as Android's player does
+  (`live_gateway_silent_failure`, #1649). A later answer to the same kind of
+  request clears what was left.
 
 An ABEMA episode is prepared with Android's page script
-(`native-bootstrap.js`), in a `WKWebView` as for the lists
-([#1646](https://github.com/altendky/tachiai/issues/1646)). That script signs
+(`native-bootstrap.js`), in the core's page without a browser as for the lists
+([#1646](https://github.com/altendky/tachiai/issues/1646),
+[#1980](https://github.com/altendky/tachiai/issues/1980)). That script signs
 its guest in by itself, so the core admits that request
-(`abema_bootstrap_request_allowed`) before the app starts the script, which it
-does once the page has loaded with its policy; Android starts it with the page
-and checks the request when the page sends it. AVPlayer plays no
+(`abema_bootstrap_request_allowed`) before the app starts the script; Android
+starts it with the page and checks the request when the page sends it. AVPlayer plays no
 DASH, so the app names the replay streams it plays when it starts the script
 (`abema_replay_delivery_argument`): HLS with an ordinary key. Android leaves
 that out and plays DASH with Clear Key. ABEMA's own code chooses among those,
@@ -1021,7 +1058,9 @@ gateway serves the stream as HLS: the core plans each manifest refresh
 ([security](security-and-privacy.md#abema-live-channels-on-iphone--2026-12-15)).
 The gateway plans first the manifest that the preparation read, so ABEMA is
 asked for it once, as Android's player asks; the preparation's own requests
-share their connections for that start
+and then the gateway's share their connections until the feed's route is
+closed, as Android's route session keeps one connection pool, so the gateway's
+first requests reuse the connection that read the manifest
 ([#1749](https://github.com/altendky/tachiai/issues/1749)).
 Sound representations of one language are bitrate tiers there: only the
 highest is offered, so the player shows no language choice between them,

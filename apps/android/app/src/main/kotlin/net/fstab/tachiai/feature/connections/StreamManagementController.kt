@@ -243,7 +243,7 @@ internal class StreamManagementController(
                 when (val result = catalogCall { catalog.refresh(resource) }) {
                     is CatalogResult.Value -> {
                         check(result.value.resource == resource)
-                        FindStreamsAnswer.Entry(result.value.core())
+                        FindStreamsAnswer.Refreshed(result.value.core(), result.value.unread)
                     }
                     is CatalogResult.Failure -> result.answer()
                 } to {}
@@ -347,7 +347,7 @@ internal class StreamManagementController(
                     is FindStreamsWrite.Remove -> store.remove(write.id, legacy)
                     is FindStreamsWrite.Move -> store.move(write.id, write.delta, legacy)
                     is FindStreamsWrite.Reorder -> store.reorder(write.ids, legacy)
-                    is FindStreamsWrite.Refresh -> store.refresh(write.id, write.entry.android(), length, legacy)
+                    is FindStreamsWrite.Refresh -> store.refresh(write.id, write.entry.android(), write.unread, length, legacy)
                 }
                 apply(FindStreamsEvent.Written(effect.mutation, saved.map { it.core() })) { configured = saved }
             } catch (error: Exception) {

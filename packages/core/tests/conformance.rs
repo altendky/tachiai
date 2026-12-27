@@ -1047,6 +1047,9 @@ functions! {
     abema_device_challenge_expires_in(body) -> Result;
     reveal_abema_device_challenge_value(body, field) -> Result;
     abema_device_token_refusal(body);
+    reveal_abema_device_token_value(body, field) -> Result;
+    abema_device_poll(status, refusal);
+    abema_device_sign_in_apply(state, events);
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);

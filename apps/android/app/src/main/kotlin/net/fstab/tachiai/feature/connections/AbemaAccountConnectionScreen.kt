@@ -80,22 +80,37 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
     val mainFocus = remember { FocusRequester() }
     val statusFocus = remember { FocusRequester() }
     var deviceStarting by remember { mutableStateOf(false) }
+    var deviceWasPending by remember { mutableStateOf(false) }
+    // Only this screen's own start moves focus to the activation's Cancel.
+    var deviceRevealPending by remember { mutableStateOf(false) }
     fun start(method: AbemaSignInMethod?, email: () -> Unit) {
         if (method == AbemaSignInMethod.DEVICE_QR) {
             deviceStarting = inputMode.inputMode == InputMode.Keyboard
+            deviceWasPending = false
+            deviceRevealPending = true
             onConnectDevice?.invoke()
         } else email()
     }
-    LaunchedEffect(deviceStarting) {
+    // The controller marks the flow pending a moment after it starts, and a
+    // closing menu hands focus back to its disabled button, so the status line
+    // takes focus once the flow is pending; Cancel takes it once shown, or
+    // the main button if the flow ended first.
+    LaunchedEffect(deviceStarting, connectionPending, showPending) {
         if (!deviceStarting) return@LaunchedEffect
+        if (connectionPending) deviceWasPending = true
         withFrameNanos { }
-        runCatching { statusFocus.requestFocus() }
+        if (showPending || (deviceWasPending && !connectionPending)) {
+            runCatching { mainFocus.requestFocus() }
+            deviceStarting = false
+        } else if (connectionPending) runCatching { statusFocus.requestFocus() }
     }
-    LaunchedEffect(deviceStarting, showPending, connectionPending) {
-        if (!deviceStarting || (!showPending && connectionPending)) return@LaunchedEffect
+    // As on Twitch's screen, remote focus moves to Cancel when the code shows.
+    val activationShown = state.device?.activation != null
+    LaunchedEffect(activationShown, showPending) {
+        if (!activationShown || !showPending || !deviceRevealPending) return@LaunchedEffect
+        deviceRevealPending = false
         withFrameNanos { }
-        runCatching { mainFocus.requestFocus() }
-        deviceStarting = false
+        if (inputMode.inputMode == InputMode.Keyboard) runCatching { mainFocus.requestFocus() }
     }
     val help = (if (television) abemaAccountDeviceHelpText(state.status.core(), state.progress.core(), state.device?.progress)
         else abemaAccountHelpText(state.status.core(), state.progress.core())).render()

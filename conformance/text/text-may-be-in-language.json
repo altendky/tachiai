@@ -1,6 +1,6 @@
 {
   "function": "text_may_be_in_language",
-  "description": "Whether text may be in a fixed source language (Android's textMayBeInLanguage): false when the language is written in its own script and no character's Unicode Script property (Unicode 17.0, as Java's Character.UnicodeScript.of; not Script_Extensions) is that script. Latin-script and unknown tags are not checked. Characters assigned to these scripts after a platform's Unicode version (CJK Extensions I and J and a few Arabic, Cyrillic, Telugu and Kannada letters after 15.0) count only in the core.",
+  "description": "Whether text may be in a fixed source language (Android's textMayBeInLanguage): false when the language is written in its own script and no character's Unicode Script property (Unicode 18.0, as Java's Character.UnicodeScript.of; not Script_Extensions) is that script. Latin-script and unknown tags are not checked. Characters assigned to these scripts after a platform's Unicode version (CJK Extensions I and J and a few Arabic, Cyrillic, Telugu and Kannada letters after 15.0, and a few Han, kana, Arabic, Bengali, Devanagari, Greek and Hebrew characters in 18.0) count only in the core.",
   "cases": [
     {
       "name": "a Latin-script language is not checked",

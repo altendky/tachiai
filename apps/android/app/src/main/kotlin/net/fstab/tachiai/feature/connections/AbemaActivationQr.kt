@@ -21,9 +21,10 @@ internal fun createAbemaActivationQrCode(activation: AbemaDeviceActivation): Abe
     return AbemaActivationQrCode(deviceActivationQrModules(activation.verificationUri))
 }
 
-// The QR code alone: the screen shows the code and how to use it beside it.
+// The QR code with how to use it above, as Twitch's; the screen shows the
+// code below it.
 @Composable
 internal fun AbemaActivationQr(activation: AbemaDeviceActivation, maxSize: Dp = 320.dp, modifier: Modifier = Modifier,
     encode: (AbemaDeviceActivation) -> AbemaActivationQrCode = ::createAbemaActivationQrCode) =
     DeviceActivationQr(activation, SettingsLine.AbemaActivationQr.render(), SettingsLine.AbemaActivationQrUnavailable.render(),
-        null, maxSize, modifier, encode)
+        SettingsLine.AbemaActivationQrHelp.render(), maxSize, modifier, encode)

@@ -1,7 +1,11 @@
 package net.fstab.tachiai.feature.connections
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import net.fstab.tachiai.feature.presentation.RemoteButton as Button
@@ -13,6 +17,10 @@ import net.fstab.tachiai.feature.presentation.LocalTelevision
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -64,8 +72,30 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
     // the shared core's choices); phones and tablets the email page.
     val television = LocalTelevision.current && onConnectDevice != null
     val choices = abemaSignInChoices(controls.mainLine, television)
+    // Starting a QR sign-in disables the control that had remote focus (the
+    // menu, or the main button until Cancel shows). The status line holds
+    // focus meanwhile, so it does not fall back to the top of the page, and
+    // Cancel takes it once shown, as on Twitch's screen.
+    val inputMode = LocalInputModeManager.current
+    val mainFocus = remember { FocusRequester() }
+    val statusFocus = remember { FocusRequester() }
+    var deviceStarting by remember { mutableStateOf(false) }
     fun start(method: AbemaSignInMethod?, email: () -> Unit) {
-        if (method == AbemaSignInMethod.DEVICE_QR) onConnectDevice?.invoke() else email()
+        if (method == AbemaSignInMethod.DEVICE_QR) {
+            deviceStarting = inputMode.inputMode == InputMode.Keyboard
+            onConnectDevice?.invoke()
+        } else email()
+    }
+    LaunchedEffect(deviceStarting) {
+        if (!deviceStarting) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { statusFocus.requestFocus() }
+    }
+    LaunchedEffect(deviceStarting, showPending, connectionPending) {
+        if (!deviceStarting || (!showPending && connectionPending)) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { mainFocus.requestFocus() }
+        deviceStarting = false
     }
     val help = (if (television) abemaAccountDeviceHelpText(state.status.core(), state.progress.core(), state.device?.progress)
         else abemaAccountHelpText(state.status.core(), state.progress.core())).render()
@@ -98,7 +128,8 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
         // uses its natural label height; Material supplies its minimum touch target.
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = statusHeight + 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(statusHeight), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).height(statusHeight).focusRequester(statusFocus)
+                .then(if (deviceStarting) Modifier.focusable() else Modifier), contentAlignment = Alignment.CenterStart) {
                 Text(compactAccountStatus(state, ready), Modifier.padding(end = 24.dp), style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (showPending && !state.canContinue) CircularProgressIndicator(
@@ -106,7 +137,7 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
             }
             Box(Modifier.weight(1.6f), contentAlignment = Alignment.CenterEnd) {
                 Button({ if (showPending) onCancelConnection?.invoke() else start(choices.mainMethod, onConnect) },
-                    enabled = controls.mainEnabled,
+                    Modifier.focusRequester(mainFocus), enabled = controls.mainEnabled,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                     Text(choices.mainLine.render(),
                         style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -158,20 +189,29 @@ internal fun AbemaAccountConnectionFlow(state: AbemaAccountConnectionState, onCo
         properties = DialogProperties(dismissOnClickOutside = false))
 }
 
-// A TV sign-in's QR code with its code and instruction beside it, while the
-// shared core shows them, and its progress line (#1989). Nothing offers to
-// open the link on this device: it is approved in ABEMA's phone app.
+// A TV sign-in's instruction, QR code and code, laid out as Twitch's
+// activation (#1989), while the shared core shows them, and its progress line.
+// Nothing offers to open the link on this device: it is approved in ABEMA's
+// phone app.
 @Composable
 private fun AbemaDeviceSignInPanel(device: AbemaDeviceSignInView) {
-    val qrSize = minOf(280.dp, LocalConfiguration.current.screenHeightDp.dp / 2)
-    Column(Modifier.fillMaxWidth().testTag("abema-device-sign-in"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        device.activation?.let { activation ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.widthIn(max = qrSize)) { AbemaActivationQr(activation, maxSize = qrSize) }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(SettingsLine.ActivationCode(activation.userCode).render(), style = MaterialTheme.typography.titleLarge)
-                    Text(SettingsLine.AbemaActivationQrHelp.render())
-                }
+    val qrSize = minOf(320.dp, LocalConfiguration.current.screenHeightDp.dp / 2)
+    val panelInView = remember { BringIntoViewRequester() }
+    val qrInView = remember { BringIntoViewRequester() }
+    val codeInView = remember { BringIntoViewRequester() }
+    val activation = device.activation
+    // Show the whole panel when it fits; otherwise prefer the code, then the
+    // QR itself, as Twitch's activation does.
+    LaunchedEffect(activation != null) {
+        if (activation == null) return@LaunchedEffect
+        withFrameNanos { }
+        panelInView.bringIntoView(); codeInView.bringIntoView(); qrInView.bringIntoView()
+    }
+    Column(Modifier.fillMaxWidth().testTag("abema-device-sign-in"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        activation?.let {
+            Column(Modifier.bringIntoViewRequester(panelInView), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AbemaActivationQr(it, maxSize = qrSize, modifier = Modifier.bringIntoViewRequester(qrInView))
+                SelectionContainer { Text(SettingsLine.ActivationCode(it.userCode).render(), Modifier.bringIntoViewRequester(codeInView)) }
             }
         }
         device.progress?.let { Text(abemaDeviceSignInProgressText(it).render()) }

@@ -73,44 +73,22 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
     val television = LocalTelevision.current && onConnectDevice != null
     val choices = abemaSignInChoices(controls.mainLine, television)
     // Starting a QR sign-in disables the control that had remote focus (the
-    // menu, or the main button until Cancel shows). The status line holds
-    // focus meanwhile, so it does not fall back to the top of the page, and
-    // Cancel takes it once shown, as on Twitch's screen.
+    // menu, or the main button until Cancel shows), and the page rebuilds its
+    // content when an account action starts. So, from the sign-in's own state
+    // rather than this composition's memory: while a QR sign-in is pending the
+    // status line holds remote focus, then Cancel takes it once shown, as on
+    // Twitch's screen. Focus does not fall back to the top of the page.
     val inputMode = LocalInputModeManager.current
     val mainFocus = remember { FocusRequester() }
     val statusFocus = remember { FocusRequester() }
-    var deviceStarting by remember { mutableStateOf(false) }
-    var deviceWasPending by remember { mutableStateOf(false) }
-    // Only this screen's own start moves focus to the activation's Cancel.
-    var deviceRevealPending by remember { mutableStateOf(false) }
+    val deviceActive = state.device != null && connectionPending
     fun start(method: AbemaSignInMethod?, email: () -> Unit) {
-        if (method == AbemaSignInMethod.DEVICE_QR) {
-            deviceStarting = inputMode.inputMode == InputMode.Keyboard
-            deviceWasPending = false
-            deviceRevealPending = true
-            onConnectDevice?.invoke()
-        } else email()
+        if (method == AbemaSignInMethod.DEVICE_QR) onConnectDevice?.invoke() else email()
     }
-    // The controller marks the flow pending a moment after it starts, and a
-    // closing menu hands focus back to its disabled button, so the status line
-    // takes focus once the flow is pending; Cancel takes it once shown, or
-    // the main button if the flow ended first.
-    LaunchedEffect(deviceStarting, connectionPending, showPending) {
-        if (!deviceStarting) return@LaunchedEffect
-        if (connectionPending) deviceWasPending = true
+    LaunchedEffect(deviceActive, showPending) {
+        if (!deviceActive || inputMode.inputMode != InputMode.Keyboard) return@LaunchedEffect
         withFrameNanos { }
-        if (showPending || (deviceWasPending && !connectionPending)) {
-            runCatching { mainFocus.requestFocus() }
-            deviceStarting = false
-        } else if (connectionPending) runCatching { statusFocus.requestFocus() }
-    }
-    // As on Twitch's screen, remote focus moves to Cancel when the code shows.
-    val activationShown = state.device?.activation != null
-    LaunchedEffect(activationShown, showPending) {
-        if (!activationShown || !showPending || !deviceRevealPending) return@LaunchedEffect
-        deviceRevealPending = false
-        withFrameNanos { }
-        if (inputMode.inputMode == InputMode.Keyboard) runCatching { mainFocus.requestFocus() }
+        runCatching { if (showPending) mainFocus.requestFocus() else statusFocus.requestFocus() }
     }
     val help = (if (television) abemaAccountDeviceHelpText(state.status.core(), state.progress.core(), state.device?.progress)
         else abemaAccountHelpText(state.status.core(), state.progress.core())).render()
@@ -144,7 +122,7 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = statusHeight + 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(statusHeight).focusRequester(statusFocus)
-                .then(if (deviceStarting) Modifier.focusable() else Modifier), contentAlignment = Alignment.CenterStart) {
+                .then(if (deviceActive && !showPending) Modifier.focusable() else Modifier), contentAlignment = Alignment.CenterStart) {
                 Text(compactAccountStatus(state, ready), Modifier.padding(end = 24.dp), style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (showPending && !state.canContinue) CircularProgressIndicator(

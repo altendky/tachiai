@@ -472,8 +472,11 @@ class ManageStreamsActivity : ComponentActivity() {
     private fun accountActionStarted() {
         // An explicit browser return owns account verification. Do not start
         // automatic renewal from onResume while that verification is pending.
+        // A second action while one is pending, such as a QR Cancel (#2002),
+        // keeps the route the first one saved: its startup is already retired.
+        val route = routeStartup?.selectedRoute ?: pendingStartupOwner.takeIf { accountActionPending }
         accountActionPending = true
-        pendingStartupOwner = routeStartup?.selectedRoute
+        pendingStartupOwner = route
         accountReadiness.onPause()
         invalidateCatalog()
     }
@@ -483,8 +486,11 @@ class ManageStreamsActivity : ComponentActivity() {
         readOwner(checksAccount)
     }
     private fun invalidateCatalog() {
+        // The next revision first (#2002): the retired startup's own cancelled
+        // phase must not replace the route the Connection row shows.
+        revision++
         retireRouteStartup()
-        revision++; readJob?.cancel(); controller?.close(); controller = null
+        readJob?.cancel(); controller?.close(); controller = null
         if (!accountActionPending) detailOwnerProof = null
         reading = false; checkingAccount = false; message = SettingsLine.UpdatingProviderAccess.render()
     }

@@ -2,7 +2,7 @@ import { appLimits, type AppProvider, type AppResource, type AppStream } from '.
 import { localPublicLink, samePublicResource } from './app-public-links';
 import { BEFORE_CORE } from './core-text';
 import type { CatalogAccess as CoreAccess, CatalogEntryIntent, CatalogResourceKey, FindStreamsAnswer, FindStreamsCapabilities, FindStreamsEffect,
-  FindStreamsEntry, FindStreamsEvent, FindStreamsLink, FindStreamsListing, FindStreamsQuery, FindStreamsState, FindStreamsStream, FindStreamsUpdate,
+  FindStreamsEntry, FindStreamsEvent, FindStreamsField, FindStreamsLink, FindStreamsListing, FindStreamsQuery, FindStreamsState, FindStreamsStream, FindStreamsUpdate,
   SettingsLine, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import { AppCatalogError, AppEpisodesError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities,
   type AppCatalogEntry, type AppCatalogPage, type AppCatalogQuery } from './app-services';
@@ -87,7 +87,7 @@ const paging = (listing: FindStreamsListing): CatalogPageState => ({ keys: listi
 // A configured-stream write the session asked for, with a broadcast's real
 // length when it is known.
 export type AppDiscoveryWrite = { kind: 'add'; entry: Entry; replayLengthSeconds?: number }
-  | { kind: 'refresh'; id: string; entry: Entry; replayLengthSeconds?: number }
+  | { kind: 'refresh'; id: string; entry: Entry; unread: FindStreamsField[]; replayLengthSeconds?: number }
   | { kind: 'remove'; id: string } | { kind: 'move'; id: string; delta: number } | { kind: 'reorder'; ids: string[] };
 
 // Find streams for one provider instance: the shared core's session (#1555),
@@ -272,7 +272,8 @@ export class AppStreamDiscovery {
           if (!accounts?.refresh) throw new AppCatalogError('UNSUPPORTED');
           const entry = await diagnosed(provider, 'REFRESH', signal, () => accounts.refresh!(provider, resource, this.timeout(signal)), () => undefined);
           if (!samePublicResource(entry.resource, resource)) throw Error('Resource changed');
-          return { kind: 'entry', entry: coreEntry(service, entry) };
+          // The desktop's refreshes read every field (#1990).
+          return { kind: 'refreshed', entry: coreEntry(service, entry), unread: [] };
         });
         break;
       }
@@ -285,7 +286,7 @@ export class AppStreamDiscovery {
       case 'write': {
         const known = effect.lengthOf ? this.cache.get(service, appResource(effect.lengthOf)) : undefined, length = known === undefined ? {} : { replayLengthSeconds: known };
         const write = effect.write, change: AppDiscoveryWrite = write.kind === 'add' ? { kind: 'add', entry: appEntry(write.entry), ...length }
-          : write.kind === 'refresh' ? { kind: 'refresh', id: write.id, entry: appEntry(write.entry), ...length } : structuredClone(write);
+          : write.kind === 'refresh' ? { kind: 'refresh', id: write.id, entry: appEntry(write.entry), unread: write.unread, ...length } : structuredClone(write);
         // It starts once this event is done, as Android's, and outlives the session.
         const saving = Promise.resolve().then(() => this.write(provider, change)).catch(() => undefined);
         const pending = AppStreamDiscovery.writes.get(provider.id) ?? new Set(); pending.add(saving); AppStreamDiscovery.writes.set(provider.id, pending);

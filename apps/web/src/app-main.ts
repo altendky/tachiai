@@ -320,12 +320,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // configured streams, failures showing in its notice as on Android;
   // without them only Add link. The model's add (a stream already
   // configured is not added twice; the 33rd is refused); refresh keeps the
-  // item's identity, order, quality and choices, and replaces its title,
-  // availability, scheduled start and length.
+  // item's identity, order, quality and choices, and merges the read by the
+  // model's rule (#1990).
   const discovery = new AppStreamDiscovery(accounts,
     (provider, change) => perform(edit => {
       if (change.kind === 'add') edit.addStream(provider.id, change.entry, change.replayLengthSeconds);
-      else if (change.kind === 'refresh') edit.refreshStream(provider.id, { ...change.entry, id: change.id }, change.replayLengthSeconds);
+      else if (change.kind === 'refresh') edit.refreshStream(provider.id, { ...change.entry, id: change.id }, change.unread, change.replayLengthSeconds);
       else if (change.kind === 'reorder') edit.reorderStreams(provider.id, change.ids);
       else {
         const ids = providerStreams(edit.current, provider.id)?.map(item => item.id) ?? [];

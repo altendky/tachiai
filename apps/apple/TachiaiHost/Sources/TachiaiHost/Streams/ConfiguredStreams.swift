@@ -88,10 +88,11 @@ struct ConfiguredStreamStore: Sendable {
         case .remove(let id): return try streamListRemove(list: list, id: id)
         case .move(let id, let delta): return try streamListMove(list: list, id: id, delta: Int64(delta))
         case .reorder(let ids): return try streamListReorderShown(list: list, order: ids)
-        case .refresh(let id, let entry):
+        case .refresh(let id, let entry, let unread):
             guard let stored = list.streams.first(where: { $0.id == id }) else { return list }
             return try streamListRefresh(
-                list: list, entry: ConfiguredStream(id: id, entry, replayLength, quality: stored.quality, extra: stored.extra))
+                list: list, entry: ConfiguredStream(id: id, entry, replayLength, quality: stored.quality, extra: stored.extra),
+                unread: unread.map(StreamField.init))
         }
     }
 }
@@ -237,5 +238,16 @@ extension PickerSlot {
             return PickerEpisode(collection: collection, episode: episode, title: chosen.title)
         }
         self.init(choice: PickerChoice(stream: choice.stream, instance: choice.instance), episode: episode)
+    }
+}
+
+extension StreamField {
+    /// The model's name for a field a refresh did not read (#1990).
+    init(_ field: FindStreamsField) {
+        switch field {
+        case .availability: self = .availability
+        case .scheduledStart: self = .scheduledStart
+        case .duration: self = .duration
+        }
     }
 }

@@ -27,6 +27,13 @@ class AbemaEpisodeMetadataIpcTest {
             assertNull(AbemaEpisodeMetadataIpc.decodeResult(valid + ("title" to it)))
         }
         assertNull(AbemaEpisodeMetadataIpc.decodeResult(valid + ("grant" to "MUST_NOT_CROSS")))
+        // A refresh's listed length (#1990): absent, or 1 second to 7 days.
+        assertNull(AbemaEpisodeMetadataIpc.decodeResult(valid)?.durationSeconds)
+        assertEquals(1440L, AbemaEpisodeMetadataIpc.decodeResult(valid + ("duration" to 1440L))?.durationSeconds)
+        assertEquals(604_800L, AbemaEpisodeMetadataIpc.decodeResult(valid + ("duration" to 604_800L))?.durationSeconds)
+        listOf<Any?>(0L, 604_801L, -1L, 1440, "1440", null).forEach {
+            assertNull(AbemaEpisodeMetadataIpc.decodeResult(valid + ("duration" to it)))
+        }
         for (outcome in listOf("TEMPORARY", "NOT_FOUND", "RATE_LIMITED", "NOT_VERIFIED")) {
             assertNotNull(AbemaEpisodeMetadataIpc.decodeResult(mapOf("nonce" to nonce, "outcome" to outcome)))
             assertNull(AbemaEpisodeMetadataIpc.decodeResult(valid + ("outcome" to outcome)))

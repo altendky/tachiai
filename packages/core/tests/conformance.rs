@@ -1056,6 +1056,9 @@ functions! {
     abema_device_link_cookies(set_cookie);
     abema_device_link_cookie_header(set_cookie);
     abema_device_link_renewal(status, body, approved, guest_id, now_ms);
+    reveal_abema_device_token_value(body, field) -> Result;
+    abema_device_poll(status, refusal);
+    abema_device_sign_in_apply(state, events);
     abema_replay_length_projection(text, request);
     abema_schedule_projection(text, channel_id);
     abema_search_projection(text, module_page);
@@ -1221,8 +1224,9 @@ functions! {
     abema_slot_authority_check(authority, same_scope, wall, elapsed);
     abema_slot_authority_select(authority, selected, same_scope, wall, elapsed);
     abema_slot_available_until(authority, source_expires_at_ms);
-    abema_program_title(body_text, episode_id) -> Result;
-    abema_slot_title(body_text, channel_id, slot_id) -> Result;
+    abema_program_metadata(body_text, episode_id) -> Result;
+    abema_slot_metadata(body_text, channel_id, slot_id) -> Result;
+    abema_refreshed_unread(metadata);
     abema_request_limits();
     abema_response_limits();
     abema_retry_at_ms(retry_after, now_wall_ms);

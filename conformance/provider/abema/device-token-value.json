@@ -1,0 +1,154 @@
+{
+  "function": "reveal_abema_device_token_value",
+  "description": "A field of a granted device token's answer (#1989), as ABEMA's web bundles show it; unverified until a real sign-in. The refresh token is checked but never revealed.",
+  "cases": [
+    {
+      "name": "the bearer of a minimal answer",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"user_id\":\"user-1\"}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "ok": "aaa.bbb.ccc"
+      }
+    },
+    {
+      "name": "the user ID of a minimal answer",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"user_id\":\"user-1\"}",
+        "field": "userId"
+      },
+      "expected": {
+        "ok": "user-1"
+      }
+    },
+    {
+      "name": "every listed field",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"refresh_token\":\"PRIVATE_REFRESH\",\"token_type\":\"bearer\",\"expires_in\":3600,\"user_id\":\"user-1\"}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "ok": "aaa.bbb.ccc"
+      }
+    },
+    {
+      "name": "expires_in 3.6e3",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"user_id\":\"user-1\",\"expires_in\":3.6e3}",
+        "field": "userId"
+      },
+      "expected": {
+        "ok": "user-1"
+      }
+    },
+    {
+      "name": "no user ID",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\"}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "no bearer",
+      "input": {
+        "body": "{\"user_id\":\"user-1\"}",
+        "field": "userId"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "another field",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"user_id\":\"user-1\",\"scope\":\"all\"}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "another token type",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"user_id\":\"user-1\",\"token_type\":\"mac\"}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a malformed user ID",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"user_id\":\"user 1\"}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an empty refresh token",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"user_id\":\"user-1\",\"refresh_token\":\"\"}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a fractional lifetime",
+      "input": {
+        "body": "{\"access_token\":\"aaa.bbb.ccc\",\"user_id\":\"user-1\",\"expires_in\":1.5}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a bearer with a space",
+      "input": {
+        "body": "{\"access_token\":\"aaa bbb\",\"user_id\":\"user-1\"}",
+        "field": "accessToken"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "not an object",
+      "input": {
+        "body": "[]",
+        "field": "accessToken"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

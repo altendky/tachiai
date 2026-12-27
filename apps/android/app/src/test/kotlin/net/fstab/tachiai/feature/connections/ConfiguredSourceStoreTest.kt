@@ -313,7 +313,7 @@ class ConfiguredSourceStoreTest {
         val renamed = slot("day15").copy(title = "Renamed broadcast")
         assertEquals(12_240L, configured.refresh(day15.id, renamed, { emptyList() }).first().replayLengthSeconds)
         assertEquals(renamed, abemaStore(memory).read().first().entry)
-        assertEquals(12_300L, configured.refresh(day15.id, renamed, 12_300, { emptyList() }).first().replayLengthSeconds)
+        assertEquals(12_300L, configured.refresh(day15.id, renamed, renamed.unread, 12_300, { emptyList() }).first().replayLengthSeconds)
         assertEquals(12_300L, abemaStore(memory).read().first().shownEntry.durationSeconds)
         // Only a broadcast holds a real length, within the display bounds.
         listOf<() -> Unit>(

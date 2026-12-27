@@ -11,6 +11,7 @@ import net.fstab.tachiai.core.AbemaAccountAction
 import net.fstab.tachiai.core.AbemaAccountActivity
 import net.fstab.tachiai.core.AbemaAccountStart
 import net.fstab.tachiai.core.AbemaApprovalProfileChoice
+import net.fstab.tachiai.core.AbemaRenewalMethod
 import net.fstab.tachiai.core.AbemaAccountForegroundAction
 import net.fstab.tachiai.core.AbemaSignInReturn
 import net.fstab.tachiai.core.DiagnosticTag
@@ -20,6 +21,7 @@ import net.fstab.tachiai.core.abemaAccountExpiryWaitMs
 import net.fstab.tachiai.core.abemaAccountMaintenanceAllowed
 import net.fstab.tachiai.core.abemaAccountForegroundAction
 import net.fstab.tachiai.core.abemaRenewalFailureResult
+import net.fstab.tachiai.core.abemaRenewalMethod
 import net.fstab.tachiai.core.abemaSignInOffersFinish
 import net.fstab.tachiai.core.abemaSignInReplacement
 import net.fstab.tachiai.core.abemaSignInEndedUnsavedFields
@@ -196,6 +198,11 @@ internal class AbemaAccountConnectionController(
     fun signInAgain(launch: (AbemaApprovalBrowserRequest) -> Boolean) = beginEmail(true, launch)
     fun renewEmail(expectedSnapshot: AbemaAccountSnapshot, launch: (AbemaApprovalBrowserRequest) -> Boolean,
         onComplete: (AbemaAutomaticRenewalResult) -> Unit, originalDeadlineElapsedMs: Long? = null) {
+        // A grant with a TV sign-in's device session renews with it, never in
+        // the browser (#1989, the shared core's method); this path does not run.
+        if (expectedSnapshot.record?.let { abemaRenewalMethod(it.deviceSession) } == AbemaRenewalMethod.DEVICE_SESSION) {
+            post { runCatching { onComplete(AbemaAutomaticRenewalResult.CANCELLED) } }; return
+        }
         val renewal = try {
             val began = elapsedMs()
             if (began < 0 || began > Long.MAX_VALUE - ABEMA_ACCOUNT_LIMITS.renewalMs) {

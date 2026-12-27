@@ -117,4 +117,54 @@ class AbemaAccountGrantStoreTest {
         store.forget()
         assertNull(legacy.bytes); assertFalse(storage.pending); assertNull(store.read())
     }
+
+    // A TV sign-in's device session (#1989): bearer, device ID and cookie are
+    // written together, read back after a restart and revealed only on request.
+    @Test fun aDeviceSessionIsWrittenWithItsBearerAndReadBack() {
+        val instance = UUID.randomUUID().toString()
+        val storage = MemoryAbemaAccountStorage(); val store = AbemaAccountGrantStore(instance, storage)
+        val grant = decodedAbemaGrant(fixtureDeviceToken(), "intended-account", 1_000_000)
+        val first = store.replaceDeviceSnapshot(grant, FIXTURE_DEVICE, FIXTURE_COOKIE, 1_000_000, store.revision()) { true }
+        assertTrue(first.record!!.deviceSession)
+        val read = AbemaAccountGrantStore(instance, storage).read()!!
+        assertTrue(read.deviceSession); assertEquals(1, read.generation); assertEquals(grant.bearer, read.grant.bearer)
+        assertEquals(FIXTURE_DEVICE, read.revealDeviceId()); assertEquals(FIXTURE_COOKIE, read.revealDeviceCookie())
+        for (text in listOf(read.toString(), first.toString(), store.toString()))
+            for (secret in listOf(FIXTURE_DEVICE, "fixture-session", grant.bearer)) assertFalse(text.contains(secret))
+
+        // A renewal with a rotated cookie is the direct successor; rolling it
+        // back restores the previous cookie.
+        val renewed = decodedAbemaGrant(fixtureDeviceToken(expiry = "3000"), "intended-account", 1_500_000)
+        val receipt = store.replaceDeviceSnapshot(renewed, FIXTURE_DEVICE, "user_session=fixture-session-two", 1_500_000,
+            store.revision()) { true }
+        assertNotNull(store.successor(first))
+        assertEquals("user_session=fixture-session-two", store.read()!!.revealDeviceCookie())
+        store.rollbackPublished(receipt)
+        assertEquals(FIXTURE_COOKIE, store.read()!!.revealDeviceCookie()); assertEquals(1, store.read()!!.generation)
+
+        // An email sign-in replaces the account without its device session.
+        store.replace(decodedAbemaGrant(fixtureAccountToken(expiry = "3000"), "intended-account", 1_600_000), 1_600_000,
+            store.revision()) { true }
+        val email = AbemaAccountGrantStore(instance, storage).read()!!
+        assertFalse(email.deviceSession); assertNull(email.revealDeviceId()); assertNull(email.revealDeviceCookie())
+    }
+
+    @Test fun aDeviceSessionWhoseBearerNamesAnotherDeviceOrMalformedIsRefusedUnwritten() {
+        val instance = UUID.randomUUID().toString()
+        val storage = MemoryAbemaAccountStorage(); val store = AbemaAccountGrantStore(instance, storage)
+        val grant = decodedAbemaGrant(fixtureDeviceToken(), "intended-account", 1_000_000)
+        for ((device, cookie) in listOf("other-device" to FIXTURE_COOKIE, FIXTURE_DEVICE to "session=other",
+                FIXTURE_DEVICE to "user_session=", "bad\"device" to FIXTURE_COOKIE)) {
+            assertEquals(AbemaAccountFailure.REFUSED, assertThrows(AbemaAccountException::class.java) {
+                store.replaceDeviceSnapshot(grant, device, cookie, 1_000_000, store.revision()) { true }
+            }.category)
+            assertNull(storage.bytes); assertNull(store.read())
+        }
+        // A bearer without a device claim has no device session to keep.
+        assertThrows(AbemaAccountException::class.java) {
+            store.replaceDeviceSnapshot(decodedAbemaGrant(fixtureAccountToken(), "intended-account", 1_000_000),
+                FIXTURE_DEVICE, FIXTURE_COOKIE, 1_000_000, store.revision()) { true }
+        }
+        assertNull(store.read())
+    }
 }

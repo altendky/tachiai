@@ -322,16 +322,26 @@ internal object AndroidAbemaRenewalReadiness {
 
     private fun createOperation(context: Context, ticket: String, work: Work,
         completed: (AbemaRenewalOperationOutcome) -> Unit): AbemaRenewalOwnedOperation =
-        abemaRenewalOperationFor(checkNotNull(work.expected.record), device = {
-            // One request in this process (#1989): no browser process and no hold.
+        abemaRenewalOperationFor(checkNotNull(work.expected.record), device = { createDeviceOperation(context, ticket, work, completed) },
+            browser = { createBrowserOperation(context, ticket, work, completed) })
+
+    // One renewal request in this process (#1989), with no browser process.
+    // The hold still keeps this process, its route and deadlines out of the
+    // cached state until the operation completes (#682).
+    private fun createDeviceOperation(context: Context, ticket: String, work: Work,
+        completed: (AbemaRenewalOperationOutcome) -> Unit): AbemaDeviceRenewalOperation {
+        val release = AndroidAbemaRenewalHold.acquire(context, work.deadline)
+        val done: (AbemaRenewalOperationOutcome) -> Unit = { outcome -> try { completed(outcome) } finally { release() } }
+        return try {
             AbemaDeviceRenewalOperation(work.binding, work.owner, work.expected, work.deadline,
                 AbemaAccountWorkers.worker, AbemaAccountWorkers.cancellation,
                 { action -> check(main.post(action)) }, { delay, action -> check(main.postDelayed(action, delay)) },
                 SystemClock::elapsedRealtime, System::currentTimeMillis, { coordinator.current(ticket) },
                 beforeRenewal = { id, deadline, gate ->
                     net.fstab.tachiai.platform.network.ProviderStartupScopeCleanup.awaitReady(id, deadline, gate)
-                }, completed = completed, completionUnavailable = completed)
-        }, browser = { createBrowserOperation(context, ticket, work, completed) })
+                }, completed = done, completionUnavailable = done)
+        } catch (error: Throwable) { release(); throw error }
+    }
 
     private fun createBrowserOperation(context: Context, ticket: String, work: Work,
         completed: (AbemaRenewalOperationOutcome) -> Unit): AbemaAccountRenewalOperation {

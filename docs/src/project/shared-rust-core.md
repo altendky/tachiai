@@ -193,7 +193,9 @@ types, plus three kinds of top-level value that phase 2 needed:
   no fields in any binding: a Kotlin or Swift class wrapping a pointer, a
   JavaScript class holding only `__wbg_ptr`. Records that hold secrets cross
   the bindings this way (generated Kotlin data classes and Swift structs
-  print every field, so a secret is never a record field). Their fields stay
+  print every field, so a secret is never a record field). So does the
+  model's provider-data store (#1995), so that a lookup or merge does not
+  copy up to 5,000 records across the binding. Their fields stay
   private to the crate. Release Kotlin handles with `close()` and JavaScript
   handles with `free()`; Kotlin also releases them on garbage collection.
 - Each crate that uses `#[export]` provides `crate::wasm` (the marshalling

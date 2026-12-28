@@ -234,6 +234,10 @@
   {
    "suites": "setup-bundle/",
    "reason": "Bundle edits (stream lists in registry order, reorder and remove instances, resolve the selection): the web's setup calls the model for these (#1556)."
+  },
+  {
+   "suites": "provider-data/",
+   "reason": "The provider data store is new in the model and has no TypeScript copy (#1995)."
   }
  ]
 }

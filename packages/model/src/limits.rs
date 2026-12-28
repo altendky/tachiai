@@ -20,6 +20,8 @@ pub const MAX_PAIR_OFFSET_RECORDS: u32 = 64;
 pub const MAX_PAIR_OFFSET_MS: i64 = tachiai_core::MAX_PAIR_OFFSET_MS;
 pub const MAX_REPLAY_POSITIONS: u32 = tachiai_core::MAX_REPLAY_POSITION_RECORDS as u32;
 pub const MAX_REPLAY_POSITION_MS: i64 = tachiai_core::MAX_REPLAY_POSITION_MS;
+/// Records in the provider-data store (#1995).
+pub const MAX_PROVIDER_DATA_RECORDS: u32 = 5000;
 /// One route import and one stored route configuration, in UTF-8 bytes.
 pub const ROUTE_IMPORT_LIMIT: u32 = 8192;
 /// One public-link input, in UTF-16 code units.
@@ -64,6 +66,7 @@ pub struct ModelLimits {
     pub max_pair_offset_ms: i64,
     pub max_replay_positions: u32,
     pub max_replay_position_ms: i64,
+    pub max_provider_data_records: u32,
     pub route_import_limit: u32,
     pub max_link_input: u32,
     pub max_provider_name: u32,
@@ -93,6 +96,7 @@ pub fn model_limits() -> ModelLimits {
         max_pair_offset_ms: MAX_PAIR_OFFSET_MS,
         max_replay_positions: MAX_REPLAY_POSITIONS,
         max_replay_position_ms: MAX_REPLAY_POSITION_MS,
+        max_provider_data_records: MAX_PROVIDER_DATA_RECORDS,
         route_import_limit: ROUTE_IMPORT_LIMIT,
         max_link_input: MAX_LINK_INPUT,
         max_provider_name: MAX_PROVIDER_NAME,
@@ -124,6 +128,7 @@ pub struct DocumentByteLimits {
     pub twitch_grant: u32,
     pub setup_bundle: u32,
     pub sign_in_settings: u32,
+    pub provider_data: u32,
 }
 
 /// The model's document byte limits.
@@ -142,5 +147,6 @@ pub fn document_byte_limits() -> DocumentByteLimits {
         twitch_grant: bytes(crate::grant::twitch::MAX_TWITCH_GRANT_DOCUMENT_BYTES),
         setup_bundle: bytes(crate::setup::MAX_SETUP_BUNDLE_DOCUMENT_BYTES),
         sign_in_settings: bytes(crate::sign_in_settings::MAX_SIGN_IN_SETTINGS_DOCUMENT_BYTES),
+        provider_data: bytes(crate::provider_data::MAX_PROVIDER_DATA_DOCUMENT_BYTES),
     }
 }

@@ -516,3 +516,31 @@ test('Watch plays each chosen episode as its own feed, labeled with the episode 
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
   expect(await page.evaluate(() => (window as any).episodeWatch)).toBe('done');
 });
+
+test('an Episodes page\'s listing and replay lengths go through the provider-data store into saved streams, shown from the next setup read (#1995)', async ({ page }) => {
+  await boot(page, { lengths: true });
+  // Once the fixture has saved its streams, a saved broadcast that the series lists.
+  await expect(row(page, 'ABEMA大相撲2026')).toHaveCount(1);
+  const saved = '22222222-2222-4222-8222-222222222222';
+  await page.evaluate(async saved => {
+    const { AppConfigStore } = await import('/harness/src/app-config.ts');
+    await new AppConfigStore().changeConfig(config => { config.providers[0].streams.push({ id: saved, title: 'Saved day 1',
+      resource: { kind: 'slot', identity: 'sumo/s1', intent: 'BROADCAST' }, availability: 'UNKNOWN' }); return config; });
+  }, saved);
+  await page.reload();
+  await expect(row(page, 'Saved day 1')).toHaveCount(1);
+  await row(page, 'ABEMA大相撲2026').getByRole('button', { name: 'Episodes ›', exact: true }).click();
+  await queued(page);
+  await answer(page, { entries: [slot('s1', 'Day 1', 28800), slot('s2', 'Day 2', 28800)], groups, group: '189-85_eg1' });
+  await expect(page.locator('.episodes-page .source-row .source-copy')).toHaveCount(2);
+  await expect.poll(() => lengthCalls(page)).toEqual([{ identities: ['sumo/s1', 'sumo/s2'], aborted: false }]);
+  await lengths(page, 0, [['sumo/s1', 5400]]);
+  // The listing read the title and length, not the availability it does not state; the replay length is the length read's.
+  const stream = async () => (await setup(page)).providers[0].streams.find(item => item.id === saved);
+  await expect.poll(stream).toEqual({ id: saved, title: 'Day 1', resource: { kind: 'slot', identity: 'sumo/s1', intent: 'BROADCAST' }, availability: 'UNKNOWN',
+    durationSeconds: 28800, replayLengthSeconds: 5400 });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.episodes-page')).toHaveCount(0);
+  await expect(row(page, 'Saved day 1')).toHaveCount(0);
+  await expect(row(page, 'Day 1')).toHaveCount(1);
+});

@@ -1,7 +1,7 @@
 import './app-style.css';
 import { AppConfigStore, appLimits, configuredSources, defaultAppConfig, isDefaultProvider, providerName,
   linkInput, providerNameDraft, providerNames, sameEpisode, serviceTitle, shownStream, streamTitle, validEpisodeChoice, type AppChoice, type AppConfig, type AppConfiguredSource, type AppSetupEdit,
-  type AppEpisodeChoice, type AppProvider, type AppResource, type AppService, type AppSide, type AppStream } from './app-config';
+  type AppEpisodeChoice, type AppProvider, type AppResource, type AppService, type AppSide, type AppStream, type ProviderReads } from './app-config';
 import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerKey, pickerSelection, pickerSetupRead, pickerStatusLines,
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection, type PlaybackNotice } from './app-picker';
 import { localPublicLink, samePublicResource } from './app-public-links';
@@ -187,6 +187,16 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // press reveals the activation; later renders keep the user's scroll.
   let twitchReveal: { id: string; focus: boolean } | undefined;
   const abemaPendingSince = new Map<string, number>();
+  // Every provider read goes through the provider-data store (#1995): its
+  // one merge, then its newer reads into the instance's saved streams, in one
+  // transaction. Manage streams' rows on screen take the changed setup at
+  // once, as they take a write's (`shown`); the picker shows it from its next
+  // setup read, as on Android. A failed merge changes nothing shown.
+  const recordProviderData = (reads: ProviderReads, shown = false): Promise<void> => store.mergeProviderData(reads).then(next => {
+    if (!next || !shown) return;
+    config = next; accounts?.sync(next.providers);
+    playback?.configChanged?.(configuredSources(next), next.providers.map(item => item.id)); render();
+  }, () => {});
   // A saved collection's episodes for the picker (#550). Loads run in the
   // background and never delay Watch; pages stay for this session.
   const episodes = accounts?.episodes ? new PickerCollectionEpisodes((source, group, cursor, signal) => {
@@ -205,7 +215,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const text = picker;
     const readiness = await abemaPlayback.readiness(source.instanceId, signal, () => status(renderText(text.abemaAccountReadinessText('handoff')!)));
     return readiness === 'ready' || signal.aborted ? undefined : renderText(text.abemaAccountReadinessText(readiness)!);
-  } : undefined) : undefined;
+  } : undefined, reads => { void recordProviderData(reads); }) : undefined;
   // The collection whose Episodes page shows, as Android's page reports it shown.
   let episodesShown: AppConfiguredSource | undefined, episodesRendered: AppConfiguredSource | undefined;
   const showEpisodes = (source: AppConfiguredSource | undefined) => {
@@ -225,7 +235,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   const live = new PickerLiveStatuses(accounts?.liveIds && accounts.liveLogin ? {
     liveIds: async (instanceId, ids, signal) => accounts.liveIds!(liveProvider(instanceId), ids, signal),
     liveLogin: async (instanceId, login, signal) => accounts.liveLogin!(liveProvider(instanceId), login, signal),
-  } : undefined, () => render());
+  } : undefined, () => render(), undefined, reads => { void recordProviderData(reads); });
   // The picker's screen is in front, with the app in the foreground (#1249:
   // the tab visible, and desktop's window neither hidden nor minimized), and
   // whether Watch is active; the shared core checks when the picker becomes
@@ -344,7 +354,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         playback?.configChanged?.(configuredSources(next), next.providers.map(item => item.id)); render();
       }
       return structuredClone(providerStreams(next, provider.id));
-    });
+    }, undefined, reads => recordProviderData(reads, true));
   if (providerTexts.offered) discovery.providerText = providerTexts;
   const read = async () => {
     const version = ++readVersion;

@@ -7,15 +7,16 @@
 // record. Every change is one of the model's functions, as on Android; the
 // page shows `AppConfig`, a view of the instances and streams it can show,
 // and an entry it cannot show (an unsupported service, intent or codec)
-// stays in the document.
+// stays in the document. The provider-data store (#1995) is another record
+// of the same store, which updates the streams.
 import type { TachiaiModel } from './app-model';
 import type { PickerCore } from './app-picker';
-import { wellFormed } from './app-model';
+import { wellFormed, withHandle } from './app-model';
 import { loadAppModel } from './app-model-loader';
 import type { QualityKind, QualityPreferences, QualityRequest, QualityTrack } from './quality';
 import type { QualityDefaults } from './quality-store';
-import type { AudioCodec, ConfiguredStream, EpisodeChoice, FeedChoice, ProviderTextSettings, QualityPreference, Resource, RouteRef, SetupBundle, StreamField, StreamList,
-  VideoCodec } from '../../../build/core/node/tachiai_model_web.js';
+import type { AudioCodec, ConfiguredStream, EpisodeChoice, FeedChoice, ProviderDataRead, ProviderDataStore, ProviderTextSettings, QualityPreference, Resource, RouteRef,
+  SetupBundle, StreamField, StreamList, VideoCodec } from '../../../build/core/node/tachiai_model_web.js';
 
 export type AppService = 'abema' | 'twitch';
 export type AppSide = 'A' | 'B';
@@ -43,6 +44,9 @@ export interface AppEpisodeChoice { collection: AppResource; episode: AppResourc
 // A choice without an episode keeps its original two-field form.
 export interface AppChoice { itemId: string; instanceId: string; episode?: AppEpisodeChoice }
 export interface AppConfig { schema: 1; providers: AppProvider[]; assignments: Record<AppSide, AppChoice | null> }
+// One batch of provider reads for the provider-data store (#1995), built
+// with the model's functions once it has loaded (app-provider-data.ts).
+export type ProviderReads = (model: TachiaiModel) => ProviderDataRead[];
 export interface AppConfiguredSource extends AppStream { instanceId: string; service: AppService; providerName: string; routes: readonly AppRouteRef[] }
 
 // The model's service title (#1496). Only setup screens show it, after a
@@ -133,7 +137,7 @@ export function streamTitle(core: Pick<PickerCore, 'configuredStreamDisplayTitle
 
 const appResource = (value: Resource): AppResource | undefined => value.intent.kind === 'unsupported' ? undefined :
   { kind: value.kind, identity: value.identity, intent: value.intent.kind.toUpperCase() as AppResource['intent'] };
-const modelResource = (value: AppResource): Resource =>
+export const modelResource = (value: AppResource): Resource =>
   ({ kind: value.kind, identity: value.identity, intent: { kind: value.intent.toLowerCase() } as Resource['intent'] });
 const appCodec = (codec: VideoCodec | AudioCodec) => codec.kind === 'unsupported' ? undefined : codec.kind.toUpperCase() as QualityTrack['codec'];
 // Undefined when a requested codec is one this version does not know
@@ -332,6 +336,22 @@ function encode(model: TachiaiModel, bundle: SetupBundle): string {
   return text;
 }
 
+// The provider-data document's key in the setup's store (#1995).
+const PROVIDER_DATA = 'provider-data';
+// The stored setup with the store's newer reads merged into each read
+// instance's saved streams (the model's stream_list_merge_provider_data);
+// undefined when the setup is not stored or no stream changes.
+function withProviderData(model: TachiaiModel, stored: unknown, data: ProviderDataStore, reads: readonly ProviderDataRead[]): SetupBundle | undefined {
+  if (typeof stored !== 'string') return undefined;
+  let bundle = model.setupBundleFromJson(new TextEncoder().encode(stored)), changed = false;
+  for (const instance of new Set(reads.map(read => read.instance))) {
+    const list = bundle.streams.find(item => item.instance === instance), next = list && model.streamListMergeProviderData(list, data);
+    if (next) { bundle = model.setupBundleSetStreamList(bundle, next); changed = true; }
+  }
+  // Every write leaves no stale A/B choice behind (Android's rule).
+  return changed ? model.setupBundleResolved(bundle) : undefined;
+}
+
 // The former quality record (`tachiai-app-quality` / `defaults` / `record`),
 // read for the migration and deleted after it. Without that database there is
 // none, and none is created.
@@ -426,6 +446,51 @@ export class AppConfigStore {
     const work = this.pending.then(() => this.transaction(update));
     this.pending = work.then(() => {}, () => {});
     return work.then(bundle => { try { this.channel?.postMessage('committed'); } catch { /* Committed already. */ } return view(bundle); });
+  }
+  // Merges provider reads into the provider-data store (#1995), then the
+  // store's newer reads into the read instances' saved streams by the
+  // model's rule, in one transaction, so stored streams take exactly this
+  // store's reads and never an older one's. The setup, when a stream
+  // changed; a setup never stored stays unwritten. A refused batch or a
+  // failed write changes nothing.
+  mergeProviderData(reads: ProviderReads): Promise<AppConfig | undefined> {
+    const work = this.pending.then(() => this.providerDataTransaction(reads));
+    this.pending = work.then(() => {}, () => {});
+    return work.then(bundle => {
+      if (!bundle) return undefined;
+      try { this.channel?.postMessage('committed'); } catch { /* Committed already. */ }
+      return view(bundle);
+    });
+  }
+  // What Tachiai last read from providers, with when each field was read: the
+  // model's provider-data document beside the setup (key `provider-data`).
+  // Like replay positions it is a cache: an absent or unreadable document
+  // loads as empty and this save replaces it. The model loads, prunes,
+  // merges and encodes; this only reads and writes.
+  private async providerDataTransaction(reads: ProviderReads): Promise<SetupBundle | undefined> {
+    const model = loaded = await loadAppModel(), db = await this.database;
+    return new Promise<SetupBundle | undefined>((resolve, reject) => {
+      const tx = db.transaction('setup', 'readwrite'), store = tx.objectStore('setup');
+      let result: SetupBundle | undefined;
+      tx.onerror = tx.onabort = () => reject(refused());
+      tx.oncomplete = () => resolve(result);
+      const stored = store.get(PROVIDER_DATA), saved = store.get('bundle');
+      saved.onsuccess = () => {
+        try {
+          const batch = reads(model); if (!batch.length) return;
+          const nowMs = Date.now(), text = typeof stored.result === 'string' ? stored.result : undefined;
+          withHandle(withHandle(model.providerDataLoad(text), data => model.providerDataPrune(data, nowMs)), data =>
+            withHandle(model.providerDataMerge(data, batch, nowMs), merged => {
+              store.put(model.providerDataToJson(merged), PROVIDER_DATA);
+              // As the store is saved first, a setup that cannot take its reads stays as it is.
+              try {
+                const next = withProviderData(model, saved.result, merged, batch);
+                if (next) { store.put(encode(model, next), 'bundle'); result = next; }
+              } catch { result = undefined; }
+            }));
+        } catch { result = undefined; tx.abort(); }
+      };
+    });
   }
   // A whole setup in the page's view, for test fixtures (see replace).
   changeConfig(update: (current: AppConfig) => AppConfig): Promise<AppConfig> {

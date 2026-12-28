@@ -1,6 +1,7 @@
-import type { AppConfig, AppResource } from './app-config';
+import type { AppConfig, AppResource, ProviderReads } from './app-config';
 import { pickerStreams } from './app-picker';
-import type { PickerLiveEvent, PickerLiveLookup, PickerLiveRequest, PickerLiveState, PickerLiveStatus } from '../../../build/core/web/tachiai_core_web.js';
+import { liveStatusReads } from './app-provider-data';
+import type { PickerLiveEntry, PickerLiveEvent, PickerLiveLookup, PickerLiveRequest, PickerLiveState, PickerLiveStatus } from '../../../build/core/web/tachiai_core_web.js';
 
 // The picker's live status for Twitch channels (#1223), as Android's
 // PickerLiveStatuses: a placeholder until a fresh result arrives, never the
@@ -9,7 +10,9 @@ import type { PickerLiveEvent, PickerLiveLookup, PickerLiveRequest, PickerLiveSt
 // platform: this reports the setup reads, whether the picker is in front and
 // whether Watch is active, and runs the checks the core asks for. It reads
 // Helix through the instance's account and keeps the state for this session
-// only. Nothing is written to the setup.
+// only. Nothing is written to the setup here; each fresh result also goes to
+// record, as a read of the channel's live status for the provider-data store
+// (#1995).
 export type LiveStatusCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
   'pickerLiveApply' | 'pickerLiveLookup' | 'pickerLiveStatusText' | 'twitchLiveBatches'>;
 export interface LiveStatusReads {
@@ -23,7 +26,8 @@ export class PickerLiveStatuses {
   private state: PickerLiveState | null = null;
   private readonly controller = new AbortController();
   constructor(private readonly reads: LiveStatusReads | undefined, private readonly changed: () => void,
-    private readonly now: () => number = Date.now) {}
+    private readonly now: () => number = Date.now,
+    private readonly record: (reads: ProviderReads) => void = () => {}) {}
   // The stream's live status, or undefined when it shows its saved label.
   status(instanceId: string, streamId: string): PickerLiveStatus | undefined {
     return this.state?.entries.find(entry => entry.instance === instanceId && entry.stream === streamId)?.status;
@@ -52,9 +56,21 @@ export class PickerLiveStatuses {
     if (this.controller.signal.aborted) return;
     const applied = core.pickerLiveApply(this.state, events);
     const changed = JSON.stringify(applied.state.entries) !== JSON.stringify(this.state?.entries ?? []);
+    const previous = this.state?.entries ?? [];
     this.state = applied.state;
+    if (changed) this.recordResults(previous, applied.state.entries);
     for (const request of applied.requests) void this.check(core, request);
     if (changed) this.changed();
+  }
+  // The live and offline results new in entries, as live-status reads.
+  private recordResults(previous: readonly PickerLiveEntry[], entries: readonly PickerLiveEntry[]) {
+    const known = new Set(previous.map(entry => JSON.stringify(entry)));
+    const fresh = entries.filter(entry => (entry.status === 'live' || entry.status === 'offline') && !known.has(JSON.stringify(entry)));
+    for (const instance of new Set(fresh.map(entry => entry.instance))) {
+      this.record(liveStatusReads(instance, fresh.filter(entry => entry.instance === instance).map(entry => ({
+        resource: { kind: entry.resource.kind, identity: entry.resource.identity, intent: entry.resource.intent as AppResource['intent'] },
+        live: entry.status === 'live', atMs: entry.atMs }))));
+    }
   }
   // One instance's check: its login aliases first, then its broadcasters in
   // reads of at most 100. Any failure leaves its streams unknown.

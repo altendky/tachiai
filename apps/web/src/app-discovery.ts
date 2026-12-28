@@ -1,4 +1,4 @@
-import { appLimits, type AppProvider, type AppResource, type AppStream } from './app-config';
+import { appLimits, type AppProvider, type AppResource, type AppStream, type ProviderReads } from './app-config';
 import { localPublicLink, samePublicResource } from './app-public-links';
 import { BEFORE_CORE } from './core-text';
 import type { CatalogAccess as CoreAccess, CatalogEntryIntent, CatalogResourceKey, FindStreamsAnswer, FindStreamsCapabilities, FindStreamsEffect,
@@ -12,6 +12,7 @@ import { renderText } from './core-text';
 import { diagnostic } from './diagnostics';
 import { ReplayLengthCache } from './app-collection-episodes';
 import { forStream, type ProviderTextSource, type ProviderTextTranslation } from './app-provider-text';
+import { listedReads, refreshedReads, replayLengthReads } from './app-provider-data';
 
 type Entry = AppCatalogEntry;
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
@@ -94,6 +95,7 @@ export type AppDiscoveryWrite = { kind: 'add'; entry: Entry; replayLengthSeconds
 // as Android's StreamManagementController uses it, decides every listing,
 // Back step, kept tab, rebuild, retry, replay-length request, link dialog
 // step and which actions wait; this reads and writes for it and renders it.
+// Every provider read also goes through the provider-data store (#1995).
 // Account-derived discovery is memory-only: leaving the instance, changing
 // its routes or its account access erases results, continuations and drafts
 // together. Without accounts only Add link and the configured streams'
@@ -139,7 +141,10 @@ export class AppStreamDiscovery {
     // Saves real lengths of configured broadcasts lacking one, in the
     // background (Android's recordReplayLengths): the instance's streams after.
     private readonly record: (provider: AppProvider, lengths: { resource: AppResource; seconds: number }[]) => Promise<AppStream[] | undefined> = async () => undefined,
-    private readonly cache: ReplayLengthCache = ReplayLengthCache.session) {
+    private readonly cache: ReplayLengthCache = ReplayLengthCache.session,
+    // Merges a provider read into the provider-data store (#1995), and its
+    // newer reads into the instance's saved streams.
+    private readonly providerData: (reads: ProviderReads) => Promise<void> = async () => {}) {
     loadCatalogCore().then(core => { this.core = core; }, () => { this.coreFailed = true; })
       .finally(() => { if (this.provider) this.changed(); });
   }
@@ -260,12 +265,17 @@ export class AppStreamDiscovery {
         this.answer(effect.call, async signal => {
           if (!accounts?.browse) throw new AppCatalogError('UNSUPPORTED');
           const page: AppCatalogPage = await diagnosed(provider, read, signal, () => accounts.browse!(provider, query, cursor, this.timeout(signal)), page => page.entries.length);
+          await this.recordReads(listedReads(provider.id, service, page.entries));
           return { kind: 'page', entries: page.entries.map(entry => coreEntry(service, entry)), nextCursor: page.cursor ?? null,
             groups: page.groups ?? [], group: page.group ?? null };
         });
         break;
       }
-      case 'lookup': this.answer(effect.call, async signal => ({ kind: 'entry', entry: coreEntry(service, await this.lookup(provider, effect.input, signal)) })); break;
+      case 'lookup': this.answer(effect.call, async signal => {
+        const entry = await this.lookup(provider, effect.input, signal);
+        await this.recordReads(listedReads(provider.id, service, [entry]));
+        return { kind: 'entry', entry: coreEntry(service, entry) };
+      }); break;
       case 'refresh': {
         const resource = appResource(effect.key);
         this.answer(effect.call, async signal => {
@@ -273,6 +283,7 @@ export class AppStreamDiscovery {
           const entry = await diagnosed(provider, 'REFRESH', signal, () => accounts.refresh!(provider, resource, this.timeout(signal)), () => undefined);
           if (!samePublicResource(entry.resource, resource)) throw Error('Resource changed');
           // The desktop's refreshes read every field (#1990).
+          await this.recordReads(refreshedReads(provider.id, service, entry, []));
           return { kind: 'refreshed', entry: coreEntry(service, entry), unread: [] };
         });
         break;
@@ -303,8 +314,10 @@ export class AppStreamDiscovery {
         const read = accounts?.replayLengths, asked = effect.keys.map(appResource), controller = new AbortController();
         if (!read) { queueMicrotask(() => { if (epoch === this.epoch) this.send({ kind: 'lengthsAnswered', run: effect.run, answer: { kind: 'notSent' } }); }); break; }
         this.lengthsActive = controller;
-        void read.call(accounts, provider, asked, controller.signal).then(lengths => ({ kind: 'read' as const,
-          lengths: lengths.map(length => ({ key: coreKey(service, length.resource), seconds: length.seconds })) }),
+        void read.call(accounts, provider, asked, controller.signal).then(async lengths => {
+          await this.recordReads(replayLengthReads(provider.id, lengths));
+          return { kind: 'read' as const, lengths: lengths.map(length => ({ key: coreKey(service, length.resource), seconds: length.seconds })) };
+        },
         error => ({ kind: 'failed' as const, failure: pageFailure(error instanceof AppEpisodesError ? error.failure : 'TEMPORARY') })).then(answer => {
           if (this.lengthsActive === controller) this.lengthsActive = undefined;
           if (epoch === this.epoch) this.send({ kind: 'lengthsAnswered', run: effect.run, answer: controller.signal.aborted ? { kind: 'notSent' } : answer });
@@ -325,6 +338,11 @@ export class AppStreamDiscovery {
       case 'streamLengths': break;
     }
   }
+  // A provider read goes through the provider-data store's one merge before
+  // the session sees it, so a stream saved from the read is never newer than
+  // the store. The store is a cache: a failed merge changes nothing shown and
+  // is not a catalog failure.
+  private async recordReads(reads: ProviderReads) { await this.providerData(reads).catch(() => {}); }
   // Answers the waiting capability read once the accounts have checked each list.
   private answerCapabilities() {
     const call = this.capabilitiesCall, provider = this.provider; if (call === undefined || !provider) return;

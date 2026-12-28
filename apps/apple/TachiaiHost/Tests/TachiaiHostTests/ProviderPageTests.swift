@@ -446,6 +446,69 @@ final class ProviderPageTests: XCTestCase {
         await eventually { picker.state.providers[1].streams.first?.lines == [live] }
     }
 
+    // MARK: The provider-data store (#1995)
+
+    private func saveChannel(_ identity: String, _ title: String, in records: RecordStore) async throws {
+        _ = try await ConfiguredStreamStore(twitch, records: records).write(.add(entry: FindStreamsEntry(
+            key: CatalogResourceKey(provider: "twitch", kind: "broadcaster", identity: identity, intent: "CHANNEL"),
+            title: title, availability: .offline, scheduledStartMs: nil, durationSeconds: nil, broadcastTimes: nil)))
+    }
+
+    private func savedStreams() async throws -> [FindStreamsStream] {
+        try await ConfiguredStreamStore(twitch, records: RecordStore(directory: directory, keys: keys)).read().shown
+    }
+
+    private func providerData() async throws -> [ProviderDataRecord] {
+        let stored = try await RecordStore(directory: directory, keys: keys).read(.providerData)
+        return providerDataRecords(store: providerDataLoad(json: stored.map { String(decoding: $0, as: UTF8.self) }))
+    }
+
+    func testAListingUpdatesTheSavedStreamAndItsRow() async throws {
+        try await saveChannel("2", "Old name", in: RecordStore(directory: directory, keys: keys))
+        _ = await open(FakeAccountServer())
+        XCTAssertEqual(page.streams?.rows?.map(\.title), ["Old name"])
+        let channel = #"{"broadcaster_id":"2","broadcaster_login":"c2","broadcaster_name":"Gamma","followed_at":"2022-05-24T22:22:08Z"}"#
+        let live = #"{"id":"92","user_id":"2","user_login":"c2","user_name":"Gamma","type":"live","title":"Now"}"#
+        await api.answer("/helix/channels/followed", [.answer(200, #"{"data":[\#(channel)],"pagination":{}}"#)])
+        await api.answer("/helix/streams/followed", [.answer(200, #"{"data":[\#(live)],"pagination":{}}"#)])
+        await connect()
+        await eventually { page.streams?.rows?.map(\.title) == ["Gamma"] }
+        let saved = try await savedStreams()
+        XCTAssertEqual(saved.map(\.entry.title), ["Gamma"])
+        XCTAssertEqual(saved.map(\.entry.availability), [.live])
+        let records = try await providerData()
+        XCTAssertEqual(records.map(\.resource.identity), ["2"])
+        guard case .present("Gamma", _)? = records.first?.title else { return XCTFail("\(records)") }
+    }
+
+    func testALiveCheckOnTheStreamsScreenUpdatesTheSavedChannelAndItsRowInPlace() async throws {
+        let server = FakeAccountServer()
+        let records = RecordStore(directory: directory, keys: keys)
+        try await saveChannel("40934651", "MidnightSumo", in: records)
+        let accounts = TwitchAccounts(records: records, exchange: server, clock: clock.clock)
+        await accounts.setForeground(true)
+        api = FakeTwitch([], paths: FakeTwitch.lists)
+        let pages = ProviderPages(accounts: accounts, records: records, routes: .test(records), api: api, clock: clock.clock)
+        page = pages.page(twitch.id, .twitch)
+        await page.enter()
+        await settle()
+        await connect()
+        let offline = try XCTUnwrap(page.streams?.rows?.first)
+        await api.answer("/helix/streams", [.answer(200, FakeTwitch.liveStream)])
+        await pages.picker.refresh()
+        pages.picker.visible(true, watching: false)
+        // The row on screen takes the live status without being read again.
+        await eventually { page.streams?.rows?.first?.details != offline.details }
+        XCTAssertEqual(page.streams?.rows?.map(\.id), [offline.id])
+        XCTAssertEqual(page.streams?.rows?.first?.title, "MidnightSumo")
+        let saved = try await savedStreams()
+        XCTAssertEqual(saved.map(\.entry.availability), [.live])
+        let stored = try await providerData()
+        XCTAssertEqual(stored.map(\.title), [.neverRead])
+        pages.picker.visible(false, watching: false)
+        guard case .present(.live, _)? = stored.first?.availability else { return XCTFail("\(stored)") }
+    }
+
     func testTheProvidersPageListsTheInstances() async throws {
         let accounts = await open(FakeAccountServer())
         let records = RecordStore(directory: directory, keys: keys)

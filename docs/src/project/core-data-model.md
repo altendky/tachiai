@@ -689,8 +689,9 @@ Local, a cache of what Tachiai last read from providers
 ([#1995](https://github.com/altendky/tachiai/issues/1995), step 2 of
 [#1988](https://github.com/altendky/tachiai/issues/1988)). The model has the
 record, the merge, freshness, the bounds and the document. Android keeps it in
-its `model-provider-data` slot and sends every provider read through the merge;
-the iPhone and desktop do not use it yet.
+its `model-provider-data` slot and the iPhone and iPad app in its
+`model-provider-data` record, and both send every provider read through the
+merge; the desktop does not use it yet.
 
 ```json
 { "records": [ { "instance": "<UUID>", "resource": { "kind": "slot", "identity": "…", "intent": "broadcast" },

@@ -669,7 +669,17 @@ streams and the picker read providers from separate processes. Each read is
 merged under that lock and the result saved into the instance's stream list
 before the lock is released. Manage streams observes the store through a flow
 and its rows on screen take the newer reads; the picker shows them from its
-next setup read. The iPhone and desktop do not keep the store yet.
+next setup read. The desktop does not keep the store yet.
+
+The iPhone and iPad app keeps the same document as an encrypted record
+(`model-provider-data`) beside its other records in the App Group. The app and
+its Share extension read providers in separate processes, so each merge holds
+the records' lock (`records.lock`) from reading the store to writing the
+instance's stream list. Merges within one process run one at a time, in the
+order asked. Manage streams observes the store through an observable model
+(`ProviderDataFile`, with Observation's `withObservationTracking`), where
+Android uses a flow, and its rows on screen take the newer reads; the picker
+shows them from its next setup read, as on Android.
 
 Android's saved account grants are the shared model's grant records as well:
 each Twitch catalog instance's in `model-twitch-grant-<instance>` and each
@@ -795,7 +805,8 @@ The iPhone and iPad Share extension is Android's `AbemaShareActivity` and the
 Manage streams it hands the item to, in one process of its own
 ([#1841](https://github.com/altendky/tachiai/issues/1841), UX-046). It starts
 its own routes and ABEMA pages, reads the saved ABEMA account for My List and
-History without renewing it, and writes only the chosen provider's streams.
+History without renewing it, and writes only the chosen provider's streams
+and the provider-data store.
 Its failures are not written to the app's failure journal. Its ABEMA public
 code and translation models, when provider text is on, are kept in the
 extension's own caches and Application Support, apart from the app's. The app

@@ -18,6 +18,9 @@ public final class ProviderPages {
     private let exchange: @Sendable (String) -> any TwitchExchange
     private let abema: AbemaParts
     private let lengths = ReplayLengths()
+    /// What Tachiai last read from providers, which every page's reads go
+    /// through (#1995).
+    private let providerData: ProviderDataFile
     private let clock: AccountClock
     /// ABEMA's sign-in can run on this device (iOS 18.4 or later, #1777).
     public var abemaSignIn = false
@@ -70,15 +73,33 @@ public final class ProviderPages {
         abemaRenewals = AbemaRenewals(
             records: records, exchange: RoutedAbemaAccount(routes: renewing), route: { await renewing.signIn($0) }, clock: clock)
         let wallMs = clock.wallMs
+        let providerData = ProviderDataFile(records: records, wallMs: wallMs)
+        self.providerData = providerData
+        let record = Self.recording(providerData, records)
         picker = PickerModel(
             records: records,
-            live: LiveStatuses(wallMs: wallMs) {
+            live: LiveStatuses(wallMs: wallMs, record: record) {
                 TwitchCatalog(instance: $0, accounts: accounts, exchange: api($0), failures: routes.failures, wallMs: wallMs)
             },
-            series: SeriesEpisodes(lengths: lengths) {
+            series: SeriesEpisodes(lengths: lengths, record: record, wallMs: wallMs) {
                 let channels = AbemaChannels(instance: $0, routes: routes, connection: abema.connection, wallMs: wallMs)
                 return abema.listings($0, routes, channels, refused: false, clock)
             }, failures: routes.failures, translation: translation)
+    }
+
+    /// The picker's provider reads (episode pages, replay lengths, live
+    /// status) go through the provider-data store (#1995), and its newer reads
+    /// into the instance's saved streams, which the picker shows from its next
+    /// setup read. A failure changes nothing shown.
+    private static func recording(
+        _ providerData: ProviderDataFile, _ records: RecordStore
+    ) -> (_ instance: String, _ reads: [ProviderDataRead]) -> Void {
+        { instance, reads in
+            Task {
+                guard let saved = try? await records.providers().instances.first(where: { $0.id == instance }) else { return }
+                await providerData.merge(reads, into: ConfiguredStreamStore(saved, records: records))
+            }
+        }
     }
 
     /// Prepares ABEMA's streams for the viewer, with each instance's saved
@@ -158,7 +179,7 @@ public final class ProviderPages {
         return ProviderPage(
             instance: instance, service: service == .abema ? .abema : .twitch, account: account, abemaAccount: abemaAccount,
             records: records, lengths: lengths, routes: paths, clock: clock, attempt: attempt, catalog: catalog,
-            text: ProviderTextPage(translation: translation, instance: instance, service: service))
+            text: ProviderTextPage(translation: translation, instance: instance, service: service), providerData: providerData)
     }
 }
 
@@ -276,6 +297,7 @@ public final class ProviderPage {
     @ObservationIgnored private let instance: String
     @ObservationIgnored private let records: RecordStore
     @ObservationIgnored private let lengths: ReplayLengths
+    @ObservationIgnored private let providerData: ProviderDataFile?
     @ObservationIgnored private let routes: ProviderRoutes
     @ObservationIgnored private let clock: AccountClock
     /// The route its account and its lists use.
@@ -298,7 +320,7 @@ public final class ProviderPage {
         records: RecordStore, lengths: ReplayLengths,
         routes: ProviderRoutes, clock: AccountClock, attempt: @escaping ViewerRoutes.Attempt,
         catalog: @escaping (ListingsAccess) -> any StreamCatalog, text: ProviderTextPage? = nil,
-        sharing: FindStreamsEntry? = nil
+        sharing: FindStreamsEntry? = nil, providerData: ProviderDataFile? = nil
     ) {
         self.text = text
         self.sharing = sharing
@@ -308,6 +330,7 @@ public final class ProviderPage {
         self.abemaAccount = abemaAccount
         self.records = records
         self.lengths = lengths
+        self.providerData = providerData
         self.routes = routes
         self.clock = clock
         self.service = service
@@ -461,7 +484,7 @@ public final class ProviderPage {
                 let streams = StreamManagement(
                     instance: saved, catalog: catalog(!checksAccount ? .unchecked : search.failed ? .refused : .checked),
                     lengths: lengths, records: records, failures: routes.failures, wallMs: clock.wallMs,
-                    translation: text?.translation)
+                    translation: text?.translation, providerData: providerData)
             else {
                 message = settingsText(line: .instanceUnavailableReturn).render()
                 return

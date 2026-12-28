@@ -165,6 +165,24 @@ final class SeriesEpisodesTests: XCTestCase {
         XCTAssertNil(picker.state.chosen?.a)
     }
 
+    /// Each page goes through the provider-data store (#1995), and a saved
+    /// episode takes its newer title, which the picker shows from its next
+    /// read.
+    func testAPageIsKeptInTheProviderDataStoreAndUpdatesASavedEpisode() async throws {
+        await open()
+        let streams = ConfiguredStreamStore(instance, records: records)
+        await eventually {
+            (try? await streams.read().shown.first { $0.entry.key.identity == "E1" }?.entry.title) == "Day 1"
+        }
+        let stored = try await records.read(.providerData)
+        let data = providerDataLoad(json: stored.map { String(decoding: $0, as: UTF8.self) })
+        let day20 = Resource(kind: "episode", identity: "E20", intent: .video)
+        let title = providerDataLookup(store: data, instance: instance.id, resource: day20)?.title
+        guard case .present("Day 20", _)? = title else { return XCTFail("\(String(describing: title))") }
+        await picker.refresh()
+        XCTAssertNotNil(picker.state.providers.flatMap(\.streams).first { $0.title == "Day 1" })
+    }
+
     /// A listed broadcast gets its replay's real length, and says that it
     /// cannot be played here yet.
     func testABroadcastShowsItsRealLength() async throws {

@@ -669,7 +669,23 @@ streams and the picker read providers from separate processes. Each read is
 merged under that lock and the result saved into the instance's stream list
 before the lock is released. Manage streams observes the store through a flow
 and its rows on screen take the newer reads; the picker shows them from its
-next setup read. The desktop does not keep the store yet.
+next setup read.
+
+Desktop keeps the provider-data store as the same model document, unencrypted
+like the setup it updates, under `provider-data` in the setup's IndexedDB store
+(`tachiai-app-public` / `setup`), beside the setup bundle in the page's own
+partition. One IndexedDB transaction covers each merge: it loads and prunes the
+document, merges the reads, saves it and saves the store's newer reads into
+the read instances' stream lists, so windows of the app never interleave
+merges. Every provider read on desktop goes through it, as on Android: Find
+streams' listings, lookups, Refresh metadata and replay lengths, and the
+picker's Episodes pages, their replay lengths and Twitch live checks. Instead of
+a flow, the rows observe the setup itself: a merge that changes a stream
+commits the setup like any other change, so other windows read it again on the
+setup's existing change message, and Manage streams in the same window takes
+the changed setup at once, which moves its rows on screen through the core's
+`streamsChanged` event. As on Android, the picker shows the newer reads from its
+next setup read.
 
 The iPhone and iPad app keeps the same document as an encrypted record
 (`model-provider-data`) beside its other records in the App Group. The app and

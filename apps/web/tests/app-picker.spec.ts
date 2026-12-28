@@ -193,8 +193,10 @@ test('Twitch channels show a placeholder until their live status is checked, the
   await expect(watch(page)).toBeEnabled();
   await expect(small(twitch[0])).toHaveText('live');
   expect(await drive(page, 'window.liveFake.reads.length')).toBe(1);
-  // Nothing fresh was written to the saved setup.
-  expect((await setup(page)).providers[1].streams.map((stream: any) => stream.availability)).toEqual(['LIVE', 'OFFLINE', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN']);
+  // Each fresh live or offline result is a read of the channel's live status,
+  // which the provider-data store saves into the stream (#1995).
+  await expect.poll(async () => (await setup(page)).providers[1].streams.map((stream: any) => stream.availability))
+    .toEqual(['LIVE', 'LIVE', 'OFFLINE', 'UNKNOWN', 'LIVE']);
 });
 
 test('a failed live check shows the unknown state, never the saved status (#1223)', async ({ page }) => {

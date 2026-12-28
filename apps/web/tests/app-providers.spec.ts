@@ -379,6 +379,7 @@ test('the next page loads as the end nears; more than 500 results, or exactly 50
   for (const last of [4, 9]) {
     await t(page, `t.last = ${last}`);
     await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
+    await expect(shown).toHaveCount(100);
     const from = (await calls(page)).length;
     await find.getByRole('tab', { name: 'Live channels', exact: true }).scrollIntoViewIfNeeded();
     await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
@@ -628,8 +629,10 @@ test('configured browsable rows browse their videos; Refresh saves title, availa
   await boot(page, [{ id: '12345678-1234-4234-8234-123456789012', title: 'Saved channel', resource: { kind: 'broadcaster', identity: '1', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
     { id: '12345678-1234-4234-8234-123456789013', title: 'Saved video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'UNKNOWN' }]);
   const configured = section(page, 'Configured streams'), find = section(page, 'Find streams');
-  const browse = configured.getByRole('button', { name: 'Browse videos for Saved channel', exact: true });
-  await expect(browse.locator('small')).toHaveText('Browse videos › · Availability unknown');
+  // A listing's read of a configured stream replaces its saved title and
+  // availability on screen, through the provider-data store (#1995).
+  const browse = configured.getByRole('button', { name: 'Browse videos for Followed sample', exact: true });
+  await expect(browse.locator('small')).toHaveText('Browse videos › · Live');
   await expect(configured.locator('.configured-row', { hasText: 'Saved video' }).locator('small')).toHaveText('On-demand video · Availability unknown');
   await expect(find.locator('.catalog-row')).toHaveCount(1);
   await browse.click();
@@ -637,16 +640,17 @@ test('configured browsable rows browse their videos; Refresh saves title, availa
   // resource before the configured one.
   await expect(find.getByRole('heading', { name: 'Videos from Followed sample', exact: true })).toBeVisible();
   await expect(find.getByRole('button', { name: 'Back to Following', exact: true })).toBeVisible();
+  await expect(configured.locator('.configured-row', { hasText: 'Sample video' }).locator('small')).toHaveText('On-demand video · Available · 1h 2m');
   // Refresh: the same resource's title, availability and length.
   await t(page, `t.refreshed = { resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, title: 'Renamed video', availability: 'AVAILABLE', durationSeconds: 90 }`);
-  await configured.getByRole('button', { name: 'Refresh metadata for Saved video', exact: true }).click();
+  await configured.getByRole('button', { name: 'Refresh metadata for Sample video', exact: true }).click();
   await expect(configured.locator('.configured-row', { hasText: 'Renamed video' }).locator('small')).toHaveText('On-demand video · Available · 2m');
   const saved = (await setup(page)).providers[1].streams[1];
   expect(saved).toEqual({ id: '12345678-1234-4234-8234-123456789013', title: 'Renamed video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'AVAILABLE', durationSeconds: 90 });
   await expect(find.getByText('No catalog items found.', { exact: true })).toBeVisible();
   // A typed failure shows in the snackbar, and Retry catalog repeats the refresh.
   await t(page, 't.fail = new t.AppCatalogError("TEMPORARY")');
-  await configured.getByRole('button', { name: 'Refresh metadata for Saved channel', exact: true }).click();
+  await configured.getByRole('button', { name: 'Refresh metadata for Followed sample', exact: true }).click();
   await expect(find.locator('.snackbar')).toContainText('The catalog could not be loaded. Retry; your configured streams are retained.');
   await t(page, 't.fail = undefined; t.refreshed = undefined');
   await find.getByRole('button', { name: 'Retry catalog', exact: true }).click();
@@ -702,19 +706,20 @@ test('Browse episodes shows real replay lengths; configured broadcasts save thei
   await expect(details.nth(0)).toContainText('1h 30m');
   await expect(details.nth(1)).toContainText('8h');
   await expect(details.nth(2)).toContainText('1m');
-  // The configured broadcast saves its real length in the background and shows it.
-  await expect.poll(savedLengths).toEqual([['Saved day 1', 5400]]);
-  await expect(configured.locator('.configured-row', { hasText: 'Saved day 1' }).locator('small')).toContainText('1h 30m');
+  // The configured broadcast saves its real length in the background and
+  // shows it; the listing's read of it replaced its saved title (#1995).
+  await expect.poll(savedLengths).toEqual([['Day 1', 5400]]);
+  await expect(configured.locator('.configured-row', { hasText: 'Day 1' }).locator('small')).toContainText('1h 30m');
   // An added broadcast keeps its known real length; one without is asked once added.
   await find.getByRole('button', { name: 'Add Day 3', exact: true }).click();
-  await expect.poll(savedLengths).toEqual([['Saved day 1', 5400], ['Day 3', 60]]);
+  await expect.poll(savedLengths).toEqual([['Day 1', 5400], ['Day 3', 60]]);
   await find.getByRole('button', { name: 'Add Day 2', exact: true }).click();
-  await expect.poll(savedLengths).toEqual([['Saved day 1', 5400], ['Day 3', 60], ['Day 2', null]]);
+  await expect.poll(savedLengths).toEqual([['Day 1', 5400], ['Day 3', 60], ['Day 2', null]]);
   await asked([{ identities: ['sumo/S2'], aborted: false }]);
   await answer([]);
   // Refresh keeps a saved real length, and asks a missing one again.
   await t(page, `t.refreshed = { resource: { kind: 'slot', identity: 'sumo/S1', intent: 'BROADCAST' }, title: 'Day 1 renamed', availability: 'AVAILABLE', durationSeconds: 28800 }`);
-  await configured.getByRole('button', { name: 'Refresh metadata for Saved day 1', exact: true }).click();
+  await configured.getByRole('button', { name: 'Refresh metadata for Day 1', exact: true }).click();
   await expect.poll(savedLengths).toEqual([['Day 1 renamed', 5400], ['Day 3', 60], ['Day 2', null]]);
   await t(page, `t.refreshed = { resource: { kind: 'slot', identity: 'sumo/S2', intent: 'BROADCAST' }, title: 'Day 2 renamed', availability: 'AVAILABLE', durationSeconds: 28800 }`);
   await configured.getByRole('button', { name: 'Refresh metadata for Day 2', exact: true }).click();
@@ -937,4 +942,51 @@ test('saved streams keep a known scheduled start and length within Android\'s bo
     return results.map(value => value === 'refused' ? value : 'kept');
   });
   expect(checks).toEqual(['kept', 'refused', 'refused', 'refused', 'refused']);
+});
+
+test('provider reads are kept in the provider-data store beside the setup; an unreadable store loads as empty (#1995)', async ({ page }) => {
+  await boot(page, [{ id: '12345678-1234-4234-8234-123456789012', title: 'Saved found', resource: { kind: 'broadcaster', identity: '3', intent: 'CHANNEL' }, availability: 'UNKNOWN' }]);
+  const find = section(page, 'Find streams'), configured = section(page, 'Configured streams');
+  await expect(find.locator('.catalog-row strong')).toHaveText(['Followed sample']);
+  const document = () => page.evaluate(() => new Promise<unknown>(resolve => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const db = open.result, read = db.transaction('setup').objectStore('setup').get('provider-data');
+      read.onsuccess = () => { db.close(); resolve(read.result); };
+    };
+  }));
+  // The listing went through the store's merge: a model document.
+  await expect.poll(document).toEqual(expect.stringContaining('"tachiai-provider-data"'));
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('setup', 'readwrite'); tx.objectStore('setup').put('not a document', 'provider-data');
+      tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(Error('Owned write failed'));
+    };
+  }));
+  const before = Date.now();
+  await find.getByRole('searchbox', { name: 'Search streams', exact: true }).fill('found');
+  await page.keyboard.press('Enter');
+  await expect(find.getByRole('heading', { name: 'Search results', exact: true })).toBeVisible();
+  // The configured row on screen takes the search's read, which is saved.
+  await expect(configured.getByRole('button', { name: 'Browse videos for Found channel', exact: true }).locator('small')).toHaveText('Browse videos › · Offline');
+  const instance = (await setup(page)).providers[1].id;
+  expect((await setup(page)).providers[1].streams).toEqual([{ id: '12345678-1234-4234-8234-123456789012', title: 'Found channel',
+    resource: { kind: 'broadcaster', identity: '3', intent: 'CHANNEL' }, availability: 'OFFLINE' }]);
+  // The unreadable store was replaced by one holding only the search's read.
+  const records = await page.evaluate(async () => {
+    const model = await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
+    const read = await new Promise<string>(resolve => {
+      const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+        const db = open.result, value = db.transaction('setup').objectStore('setup').get('provider-data');
+        value.onsuccess = () => { db.close(); resolve(value.result); };
+      };
+    });
+    const store = model.providerDataFromJson(read);
+    try { return model.providerDataRecords(store); } finally { store.free(); }
+  });
+  expect(records).toHaveLength(1);
+  const [record] = records;
+  expect(record).toMatchObject({ instance, resource: { kind: 'broadcaster', identity: '3', intent: { kind: 'channel' } },
+    title: { kind: 'present', value: 'Found channel' }, availability: { kind: 'present', value: 'offline' },
+    scheduledStartMs: { kind: 'neverRead' }, durationSeconds: { kind: 'neverRead' }, replayLengthSeconds: { kind: 'neverRead' } });
+  expect((record.title as { readAtMs: number }).readAtMs).toBeGreaterThanOrEqual(before);
 });

@@ -36,9 +36,13 @@ use crate::limits::{
     MAX_CATALOG_DURATION_SECONDS, MAX_MS, MAX_PROVIDER_DATA_RECORDS, MAX_SCHEDULED_START_MS,
     MAX_STREAM_TITLE,
 };
+use crate::link::abema::title_of as link_title_of;
 use crate::provider::check_text;
-use crate::resource::{Intent, PlaybackKind, Resource, playback_kind_of};
-use crate::stream::{Availability, ConfiguredStream, StreamField, StreamList, merge_read};
+use crate::resource::{Intent, PlaybackKind, Resource, Service, playback_kind_of};
+use crate::stream::{
+    Availability, ConfiguredStream, StreamField, StreamList, StreamReplayLength, merge_read,
+};
+use tachiai_core::{CatalogResourceKey, catalog_title_is_tachiai};
 
 pub const PROVIDER_DATA: DocumentType = DocumentType {
     format: "tachiai-provider-data",
@@ -896,6 +900,166 @@ pub fn stream_list_merge_provider_data(
         }
     }
     changed.then_some(list)
+}
+
+/// What a provider catalog's answer states of one entry, a listing's, a
+/// lookup's or a refresh's, for [`provider_data_listed`] and
+/// [`provider_data_refreshed`].
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderDataEntry {
+    /// The provider instance ID.
+    pub instance: String,
+    /// The instance's service, which tells Tachiai's own titles.
+    pub service: Service,
+    pub resource: Resource,
+    /// The entry's title: the provider's, or Tachiai's own for an item it
+    /// could not read (a link before metadata, an unavailable item).
+    pub title: String,
+    pub availability: Availability,
+    pub scheduled_start_ms: Option<i64>,
+    pub duration_seconds: Option<i64>,
+}
+
+impl ProviderDataEntry {
+    /// The provider's own title; `None` for one of Tachiai's
+    /// (`catalog_title_is_tachiai`), which the store never keeps.
+    fn provider_title(&self) -> Option<String> {
+        let resource = &self.resource;
+        let key = CatalogResourceKey {
+            provider: self.service.token().to_owned(),
+            kind: resource.kind.clone(),
+            identity: resource.identity.clone(),
+            intent: resource
+                .intent
+                .legacy_name()
+                .unwrap_or(resource.intent.token())
+                .to_owned(),
+        };
+        let own = catalog_title_is_tachiai(key, self.title.clone(), link_title_of(resource));
+        (!own).then(|| self.title.clone())
+    }
+
+    fn read(&self, read_at_ms: i64, unread: Vec<ProviderDataField>) -> ProviderDataRead {
+        ProviderDataRead {
+            instance: self.instance.clone(),
+            resource: self.resource.clone(),
+            read_at_ms,
+            title: self.provider_title(),
+            availability: (self.availability != Availability::Unknown).then_some(self.availability),
+            scheduled_start_ms: self.scheduled_start_ms,
+            duration_seconds: self.duration_seconds,
+            replay_length_seconds: None,
+            unread,
+        }
+    }
+}
+
+/// A listed entry as a read for [`provider_data_merge`] (#1995), from a
+/// listing or a lookup. Listings differ in what they read (ABEMA's search
+/// states no availability, a Twitch channel no length), so a listing reads
+/// only what it states:
+///
+/// - the title, as none when it is Tachiai's own;
+/// - availability unless `unknown`, and the scheduled start and listed
+///   length when present; one it does not state is unread;
+/// - never a real replay length.
+#[export]
+pub fn provider_data_listed(entry: ProviderDataEntry, read_at_ms: i64) -> ProviderDataRead {
+    let mut unread = Vec::new();
+    if entry.availability == Availability::Unknown {
+        unread.push(ProviderDataField::Availability);
+    }
+    if entry.scheduled_start_ms.is_none() {
+        unread.push(ProviderDataField::ScheduledStart);
+    }
+    if entry.duration_seconds.is_none() {
+        unread.push(ProviderDataField::Duration);
+    }
+    unread.push(ProviderDataField::ReplayLength);
+    entry.read(read_at_ms, unread)
+}
+
+/// A refreshed entry as a read for [`provider_data_merge`] (#1995). A
+/// refresh names the fields it did not read (`unread`, #1990) and reads
+/// every other, including as none (availability `unknown` is none). Its
+/// title is none when it is Tachiai's own, such as an unavailable Twitch
+/// item's, so the saved stream keeps the title the refresh saved. It never
+/// reads a real replay length.
+#[export]
+pub fn provider_data_refreshed(
+    entry: ProviderDataEntry,
+    unread: Vec<StreamField>,
+    read_at_ms: i64,
+) -> ProviderDataRead {
+    let mut fields: Vec<ProviderDataField> = unread
+        .iter()
+        .map(|field| match field {
+            StreamField::Availability => ProviderDataField::Availability,
+            StreamField::ScheduledStart => ProviderDataField::ScheduledStart,
+            StreamField::Duration => ProviderDataField::Duration,
+        })
+        .collect();
+    fields.push(ProviderDataField::ReplayLength);
+    entry.read(read_at_ms, fields)
+}
+
+/// Real replay lengths read from a provider as reads for
+/// [`provider_data_merge`] (#1995), one per length: each reads only the
+/// replay length.
+#[export]
+pub fn provider_data_replay_lengths(
+    instance: String,
+    lengths: Vec<StreamReplayLength>,
+    read_at_ms: i64,
+) -> Vec<ProviderDataRead> {
+    lengths
+        .into_iter()
+        .map(|length| ProviderDataRead {
+            instance: instance.clone(),
+            resource: length.resource,
+            read_at_ms,
+            title: None,
+            availability: None,
+            scheduled_start_ms: None,
+            duration_seconds: None,
+            replay_length_seconds: Some(length.seconds),
+            unread: FIELDS
+                .into_iter()
+                .filter(|name| *name != ProviderDataField::ReplayLength)
+                .collect(),
+        })
+        .collect()
+}
+
+/// A live channel's live status as a read for [`provider_data_merge`]
+/// (#1995): it reads only availability, `live` or `offline`, as a
+/// channel's listing and refresh state it.
+#[export]
+pub fn provider_data_live_status(
+    instance: String,
+    resource: Resource,
+    live: bool,
+    read_at_ms: i64,
+) -> ProviderDataRead {
+    ProviderDataRead {
+        instance,
+        resource,
+        read_at_ms,
+        title: None,
+        availability: Some(if live {
+            Availability::Live
+        } else {
+            Availability::Offline
+        }),
+        scheduled_start_ms: None,
+        duration_seconds: None,
+        replay_length_seconds: None,
+        unread: FIELDS
+            .into_iter()
+            .filter(|name| *name != ProviderDataField::Availability)
+            .collect(),
+    }
 }
 
 #[cfg(test)]

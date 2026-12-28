@@ -1,6 +1,9 @@
 package net.fstab.tachiai.feature.presentation
 
 import net.fstab.tachiai.core.PickerLiveStatus
+import net.fstab.tachiai.model.Availability
+import net.fstab.tachiai.model.ProviderDataField
+import net.fstab.tachiai.model.ProviderDataRead
 import net.fstab.tachiai.presentation.ConfiguredSource
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
@@ -153,5 +156,24 @@ class PickerLiveStatusesTest {
         statuses.visible(shown = true, watching = false); deliver()
         assertEquals(2, opened.size)
         assertEquals(PickerLiveStatus.LIVE, statuses.status(live))
+    }
+
+    // #1995: each fresh live or offline result is a live-status read for the provider-data store.
+    @Test fun freshResultsAreRecordedAsLiveStatusReads() {
+        val recorded = mutableListOf<Pair<String, List<ProviderDataRead>>>()
+        val recording = PickerLiveStatuses({ task -> task.run() }, { action -> queued += action }, { now },
+            record = { id, reads -> recorded += id to reads }) { Catalog().also { opened += it } }
+        recording.setup(sources); recording.visible(shown = true, watching = false)
+        assertTrue(recorded.isEmpty())
+        deliver()
+        assertEquals(setOf(instance), recorded.map { it.first }.toSet())
+        val reads = recorded.flatMap { it.second }
+        assertEquals(mapOf("101" to Availability.LIVE, "102" to Availability.OFFLINE, "alias" to Availability.OFFLINE),
+            reads.associate { it.resource.identity to it.availability })
+        assertTrue(reads.all { it.readAtMs == now && it.title == null && ProviderDataField.AVAILABILITY !in it.unread })
+        // A result already recorded is not recorded again.
+        recorded.clear()
+        recording.visible(shown = false, watching = false); recording.visible(shown = true, watching = false); deliver()
+        assertTrue(recorded.isEmpty())
     }
 }

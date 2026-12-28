@@ -5,6 +5,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.util.UUID
 import net.fstab.tachiai.core.FindStreamsField
+import net.fstab.tachiai.model.ProviderDataStore
 import net.fstab.tachiai.model.Service
 import net.fstab.tachiai.model.StreamField
 import net.fstab.tachiai.model.StreamList
@@ -14,6 +15,7 @@ import net.fstab.tachiai.model.migrateFromAndroidStreamList
 import net.fstab.tachiai.model.serviceFromToken
 import net.fstab.tachiai.model.streamListAdd
 import net.fstab.tachiai.model.streamListFromJson
+import net.fstab.tachiai.model.streamListMergeProviderData
 import net.fstab.tachiai.model.streamListMove
 import net.fstab.tachiai.model.streamListProblem
 import net.fstab.tachiai.model.streamListRecordReplayLengths
@@ -127,6 +129,21 @@ internal class ConfiguredSourceStore(
         if (updated != null) slot.write(updated)
         (updated ?: list).shown()
     }
+
+    // Saves the provider-data store's newer reads into the stored streams by
+    // the shared model's rule (#1995). Writes, and returns the streams, only
+    // when one changes; a list never stored stays unwritten.
+    fun mergeProviderData(data: ProviderDataStore): List<ConfiguredSource>? = locked {
+        val list = slot.read() ?: return@locked null
+        val updated = streamListMergeProviderData(list, data) ?: return@locked null
+        slot.write(updated)
+        updated.shown()
+    }
+
+    // The shown streams with the store's newer reads, by the same rule, for
+    // rows already on screen; null when none changes. Nothing is read or written.
+    fun withProviderData(shown: List<ConfiguredSource>, data: ProviderDataStore): List<ConfiguredSource>? =
+        streamListMergeProviderData(StreamList(instanceId, service, shown.map { it.model() }, 0u, emptyList()), data)?.shown()
 
     fun saveQuality(id: String, kind: NativeQualityKind, request: NativeQualityRequest,
         legacy: () -> List<ConfiguredSource> = { emptyList() }): List<ConfiguredSource> = mutate(legacy) { list ->

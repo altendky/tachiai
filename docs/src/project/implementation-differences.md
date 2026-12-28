@@ -661,6 +661,16 @@ store holds its 64 records with their largest evidence
 model cannot migrate still reads as empty: it stays until the next save writes
 the document, and the read after that deletes it.
 
+Android keeps the provider-data store
+([#1995](https://github.com/altendky/tachiai/issues/1995),
+[core data model](core-data-model.md#provider-data)) as one model document in
+its own encrypted slot, `model-provider-data`, under a file lock, as Manage
+streams and the picker read providers from separate processes. Each read is
+merged under that lock and the result saved into the instance's stream list
+before the lock is released. Manage streams observes the store through a flow
+and its rows on screen take the newer reads; the picker shows them from its
+next setup read. The iPhone and desktop do not keep the store yet.
+
 Android's saved account grants are the shared model's grant records as well:
 each Twitch catalog instance's in `model-twitch-grant-<instance>` and each
 ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from

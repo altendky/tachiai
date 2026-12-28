@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.Executor
+import net.fstab.tachiai.core.PickerLiveEntry
 import net.fstab.tachiai.core.PickerLiveEvent
 import net.fstab.tachiai.core.PickerLiveLookup
 import net.fstab.tachiai.core.PickerLiveRequest
@@ -16,9 +17,14 @@ import net.fstab.tachiai.core.pickerLiveStatusText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.twitchLiveBatches
 import net.fstab.tachiai.feature.connections.page
+import net.fstab.tachiai.model.ProviderDataRead
+import net.fstab.tachiai.model.providerDataLiveStatus
 import net.fstab.tachiai.presentation.ConfiguredSource
+import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.coreKey
+import net.fstab.tachiai.presentation.model
 import net.fstab.tachiai.presentation.pickerStreams
+import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.provider.catalog.CatalogResult
 import net.fstab.tachiai.provider.catalog.ProviderCatalog
@@ -36,11 +42,13 @@ internal fun pickerLiveStatusLabel(status: PickerLiveStatus): String = pickerLiv
 // core asks for. Main-thread state; each instance's check runs on the worker
 // through its own catalog, which is closed afterwards and reads only while
 // the picker is visible (canRead). The state is kept for this app session
-// and never saved.
+// and never saved; each fresh result also goes to record, on the worker, as a
+// read of the channel's live status for the provider-data store (#1995).
 internal class PickerLiveStatuses(
     private val worker: Executor,
     private val post: (() -> Unit) -> Unit,
     private val wallMs: () -> Long = System::currentTimeMillis,
+    private val record: (instanceId: String, reads: List<ProviderDataRead>) -> Unit = { _, _ -> },
     private val open: (instanceId: String) -> ProviderCatalog,
 ) {
     private var state by mutableStateOf<PickerLiveState?>(null) // Main-owned.
@@ -83,10 +91,26 @@ internal class PickerLiveStatuses(
         }
 
     private fun apply(vararg events: PickerLiveEvent) {
+        val previous = state?.entries.orEmpty()
         val applied = pickerLiveApply(state, events.toList())
         if (applied.state != state) state = applied.state
         canRead = pickerLiveVisible(applied.state)
+        recordResults(previous, applied.state.entries)
         applied.requests.forEach(::start)
+    }
+
+    // The live and offline results new in entries, as live-status reads.
+    private fun recordResults(previous: List<PickerLiveEntry>, entries: List<PickerLiveEntry>) {
+        val known = previous.toSet()
+        val fresh = entries.filter { (it.status == PickerLiveStatus.LIVE || it.status == PickerLiveStatus.OFFLINE) && it !in known }
+        for ((instanceId, found) in fresh.groupBy { it.instance }) {
+            val reads = runCatching { found.map { entry ->
+                val key = entry.resource
+                providerDataLiveStatus(instanceId, CatalogResource(ProviderId(key.provider), key.kind, key.identity,
+                    CatalogIntent.valueOf(key.intent)).model(), entry.status == PickerLiveStatus.LIVE, entry.atMs)
+            } }.getOrNull() ?: continue
+            try { worker.execute { runCatching { record(instanceId, reads) } } } catch (_: Throwable) { }
+        }
     }
 
     private fun start(request: PickerLiveRequest) {

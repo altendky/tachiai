@@ -45,6 +45,8 @@ private fun encryptedFamily(name: String): AbemaRenewalRecordFamily? {
             PrivateAuthorizationSlot.VIEWER_SELECTION, PrivateAuthorizationSlot.MODEL_VIEWER_SELECTION -> AbemaRenewalRecordFamily.LEGACY_SETUP
             PrivateAuthorizationSlot.PROVIDER_INSTANCES, PrivateAuthorizationSlot.MODEL_PROVIDER_REGISTRY -> AbemaRenewalRecordFamily.PROVIDER_REGISTRY
             PrivateAuthorizationSlot.STREAM_QUALITY -> AbemaRenewalRecordFamily.QUALITY
+            // Provider reads saved streams take their metadata from (#1995).
+            PrivateAuthorizationSlot.MODEL_PROVIDER_DATA -> AbemaRenewalRecordFamily.CONFIGURED_SOURCE
             PrivateAuthorizationSlot.PAIR_OFFSETS, PrivateAuthorizationSlot.MODEL_PAIR_OFFSETS -> AbemaRenewalRecordFamily.PAIR_OFFSET
             PrivateAuthorizationSlot.REPLAY_POSITIONS, PrivateAuthorizationSlot.MODEL_REPLAY_POSITIONS -> AbemaRenewalRecordFamily.REPLAY_POSITION
             PrivateAuthorizationSlot.PROVIDER_TEXT_TRANSLATION, PrivateAuthorizationSlot.MODEL_TEXT_SETTINGS,
@@ -80,7 +82,7 @@ internal fun abemaRenewalRecordFamily(key: String, selected: String): AbemaRenew
         "twitch-catalog-$it"
     }) return AbemaRenewalRecordFamily.TWITCH_FORGET_PENDING
     if (name in setOf("connection-profiles.lock", "source-setup.lock", "provider-setup.lock", "provider-instances.lock",
-            "stream-quality.lock", "pair-offsets.lock", "replay-positions.lock", "viewer-selection.lock", "provider-text-translation.lock", "failure-diagnostics.tsv.lock", "timing-failures.tsv.lock", "playback-health.tsv.lock") ||
+            "stream-quality.lock", "pair-offsets.lock", "replay-positions.lock", "viewer-selection.lock", "provider-text-translation.lock", "provider-data.lock", "failure-diagnostics.tsv.lock", "timing-failures.tsv.lock", "playback-health.tsv.lock") ||
         dynamic(name, "configured-provider-instance-", ".lock", ::configuredProviderInstanceBindingName) ||
         dynamic(name, "twitch-catalog-", ".lock") { "twitch-catalog-$it" }) return AbemaRenewalRecordFamily.COORDINATION_LOCK
     when (name) {

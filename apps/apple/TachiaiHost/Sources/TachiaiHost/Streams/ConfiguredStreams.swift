@@ -66,6 +66,27 @@ struct ConfiguredStreamStore: Sendable {
         }
     }
 
+    /// The stored streams with the provider-data store's newer reads, by the
+    /// shared model's rule (#1995), to save; nil when none changes, and for a
+    /// list never stored, which stays unwritten.
+    func withProviderData(_ stored: Data?, _ data: ProviderDataStore) throws -> StreamList? {
+        guard let stored else { return nil }
+        return streamListMergeProviderData(list: try Self.list(stored, instance: instance, service: service), store: data)
+    }
+
+    /// The shown streams with the store's newer reads by the same rule, for
+    /// rows already on screen; nil when none changes. Nothing is read or
+    /// written.
+    func withProviderData(_ shown: [FindStreamsStream], _ data: ProviderDataStore) -> [FindStreamsStream]? {
+        let streams = shown.map {
+            ConfiguredStream(
+                id: $0.id, $0.entry, $0.replayLengthSeconds, quality: QualityPreference(video: nil, audio: nil), extra: [])
+        }
+        return streamListMergeProviderData(
+            list: StreamList(instance: instance, provider: service, streams: streams, schemaMinor: 0, extra: []), store: data
+        )?.shown
+    }
+
     /// Saves what `change` makes of the list, with what else it gives.
     func update<Given: Sendable>(_ change: @Sendable (StreamList) throws -> (StreamList, Given)) async throws -> Given {
         try await records.update(.streamList(instance)) { [instance, service] stored in
@@ -112,6 +133,18 @@ extension StreamList {
                     scheduledStartMs: stream.scheduledStartMs, durationSeconds: stream.durationSeconds, broadcastTimes: nil),
                 replayLengthSeconds: stream.replayLengthSeconds)
         }
+    }
+}
+
+extension FindStreamsEntry {
+    /// The entry as the model's provider-data entry of `instance` (#1995);
+    /// the model decides what a listing or a refresh read of it. Nil for a
+    /// provider the model does not know.
+    func providerData(_ instance: String) -> ProviderDataEntry? {
+        guard let service = serviceFromToken(token: key.provider) else { return nil }
+        return ProviderDataEntry(
+            instance: instance, service: service, resource: Resource(key), title: title,
+            availability: Availability(availability), scheduledStartMs: scheduledStartMs, durationSeconds: durationSeconds)
     }
 }
 

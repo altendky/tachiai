@@ -46,11 +46,14 @@ public final class SharePages {
     private let translation: ProviderTextTranslation
     private let lengths = ReplayLengths()
     private let clock = AccountClock.device
+    /// What Tachiai last read from providers, in the app's records (#1995).
+    private let providerData: ProviderDataFile
 
     public init(records: RecordStore, routes: ProviderRoutes, abema: AbemaParts) {
         self.records = records
         self.routes = routes
         self.abema = abema
+        providerData = ProviderDataFile(records: records, wallMs: AccountClock.device.wallMs)
         translation = ProviderTextTranslation(records: records, engine: { BergamotEngine() })
     }
 
@@ -77,7 +80,8 @@ public final class SharePages {
         return ProviderPage(
             instance: instance, service: .abema, account: nil, records: records, lengths: lengths, routes: paths, clock: clock,
             attempt: parts.attempt, catalog: parts.catalog,
-            text: ProviderTextPage(translation: translation, instance: instance, service: .abema), sharing: item.entry)
+            text: ProviderTextPage(translation: translation, instance: instance, service: .abema), sharing: item.entry,
+            providerData: providerData)
     }
 
     private struct Unavailable: Error {}

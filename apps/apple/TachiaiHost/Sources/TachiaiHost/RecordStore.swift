@@ -33,6 +33,9 @@ public struct Record: Sendable {
     /// ABEMA's renewal plans: the core's ledger document, as Android's
     /// `AbemaRenewalJobLedger` file holds it (#1777).
     static let abemaRenewalJobs = Record("model-abema-renewal-jobs", limit: UInt32(abemaRenewalLedgerLimits().bytes))
+    /// What Tachiai last read from providers, with read times (#1995): a
+    /// cache of provider titles, availability and lengths; no credentials.
+    static let providerData = Record("model-provider-data", limit: documentByteLimits().providerData)
 
     /// One provider instance's configured streams.
     static func streamList(_ instance: String) -> Record {
@@ -132,6 +135,34 @@ public actor RecordStore {
     ) throws -> T {
         let lock = try lockChanges()
         defer { close(lock) }
+        return try updateLocked(record, replacing: replacing, change)
+    }
+
+    /// `update` of `first`, and then of `second` with what the first change
+    /// gave, holding the one lock from the first read to the second write,
+    /// so that no other change, in this process or another, comes between
+    /// them. `next` also gets the error when `second` cannot be read, and
+    /// should then give no content. A failure of the second leaves the first
+    /// written.
+    func update<T: Sendable, U: Sendable>(
+        _ first: Record, replacing: Bool = false,
+        _ change: @Sendable (Result<Data?, RecordError>) throws -> (Data?, T),
+        then second: Record, _ next: @Sendable (Result<Data?, RecordError>, T) throws -> (Data?, U)
+    ) throws -> U {
+        let lock = try lockChanges()
+        defer { close(lock) }
+        let given = try updateLocked(first, replacing: replacing, change)
+        let stored: Result<Data?, RecordError>
+        do throws(RecordError) { stored = .success(try read(second)) } catch { stored = .failure(error) }
+        let (content, result) = try next(stored, given)
+        if let content { try write(content, to: second, replacing: false) }
+        return result
+    }
+
+    private func updateLocked<T: Sendable>(
+        _ record: Record, replacing: Bool,
+        _ change: (Result<Data?, RecordError>) throws -> (Data?, T)
+    ) throws -> T {
         let stored: Result<Data?, RecordError>
         do throws(RecordError) { stored = .success(try read(record)) } catch {
             guard replacing else { throw error }

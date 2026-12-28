@@ -5,7 +5,9 @@ import TachiaiCore
 /// Whether the configured Twitch channels are live, for the streams screen
 /// (Android's `PickerLiveStatuses`). The core (`pickerLiveApply`) decides when
 /// to check; this runs the checks it asks for with each instance's account.
-/// The answers are kept while the app runs and never saved.
+/// The answers are kept while the app runs and never saved; each fresh result
+/// also goes to `record` as a read of the channel's live status for the
+/// provider-data store (#1995).
 @MainActor
 @Observable
 final class LiveStatuses {
@@ -13,10 +15,15 @@ final class LiveStatuses {
 
     @ObservationIgnored private let catalog: (String) -> TwitchCatalog
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
+    @ObservationIgnored private let record: (_ instance: String, _ reads: [ProviderDataRead]) -> Void
 
-    init(wallMs: @escaping @Sendable () -> Int64, catalog: @escaping (String) -> TwitchCatalog) {
+    init(
+        wallMs: @escaping @Sendable () -> Int64, record: @escaping (_ instance: String, _ reads: [ProviderDataRead]) -> Void = { _, _ in },
+        catalog: @escaping (String) -> TwitchCatalog
+    ) {
         self.catalog = catalog
         self.wallMs = wallMs
+        self.record = record
     }
 
     /// Nil when the stream shows its saved availability.
@@ -38,9 +45,23 @@ final class LiveStatuses {
     private var canRead: Bool { state.map { pickerLiveVisible(state: $0) } ?? false }
 
     private func apply(_ events: [PickerLiveEvent]) {
+        let previous = state?.entries ?? []
         let applied = pickerLiveApply(state: state, events: events)
         if applied.state != state { state = applied.state }
+        recordResults(previous, applied.state.entries)
         for request in applied.requests { Task { await check(request) } }
+    }
+
+    /// The live and offline results new in `entries`, as live-status reads.
+    private func recordResults(_ previous: [PickerLiveEntry], _ entries: [PickerLiveEntry]) {
+        let fresh = entries.filter { ($0.status == .live || $0.status == .offline) && !previous.contains($0) }
+        for (instance, found) in Dictionary(grouping: fresh, by: \.instance) {
+            record(
+                instance,
+                found.map {
+                    providerDataLiveStatus(instance: instance, resource: Resource($0.resource), live: $0.status == .live, readAtMs: $0.atMs)
+                })
+        }
     }
 
     /// One instance's check: its login names first, then its broadcasters. A

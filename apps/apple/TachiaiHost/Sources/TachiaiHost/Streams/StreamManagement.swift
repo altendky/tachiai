@@ -5,7 +5,9 @@ import TachiaiCore
 /// One provider instance's configured streams, its Add link dialog and its Find
 /// streams (`FindStreams.swift`). The core's session (`findStreamsNext`,
 /// Android's `StreamManagementController`) decides what waits, what an answer
-/// means and which message shows; this reads and writes for it.
+/// means and which message shows; this reads and writes for it. Every provider
+/// read also goes through the provider-data store (#1995), and rows on screen
+/// take the store's newer reads.
 @MainActor
 @Observable
 public final class StreamManagement {
@@ -54,6 +56,10 @@ public final class StreamManagement {
     @ObservationIgnored private(set) var catalog: any StreamCatalog
     @ObservationIgnored private let lengths: ReplayLengths
     @ObservationIgnored private let store: ConfiguredStreamStore
+    /// What Tachiai last read from providers (#1995); nil keeps no reads.
+    @ObservationIgnored private let providerData: ProviderDataFile?
+    /// The rows take the store's newer reads, until the page closes.
+    @ObservationIgnored private var observing = false
     /// Translates provider text for display (#643); nil shows it as supplied.
     @ObservationIgnored private let translation: ProviderTextTranslation?
     @ObservationIgnored private let wallMs: @Sendable () -> Int64
@@ -75,10 +81,12 @@ public final class StreamManagement {
     /// Nil for a service this version does not support.
     init?(
         instance: ProviderInstance, catalog: any StreamCatalog, lengths: ReplayLengths, records: RecordStore, failures: Failures,
-        wallMs: @escaping @Sendable () -> Int64, translation: ProviderTextTranslation? = nil
+        wallMs: @escaping @Sendable () -> Int64, translation: ProviderTextTranslation? = nil,
+        providerData: ProviderDataFile? = nil
     ) {
         guard let provider = serviceKey(instance.service) else { return nil }
         self.translation = translation
+        self.providerData = providerData
         self.catalog = catalog
         self.lengths = lengths
         self.failures = failures
@@ -193,7 +201,13 @@ public final class StreamManagement {
 
     // MARK: Actions
 
-    public func load() { apply(.load) }
+    public func load() {
+        if providerData != nil, !observing {
+            observing = true
+            observeProviderData()
+        }
+        apply(.load)
+    }
     /// No route of the provider works, so Retry has `find` look for one.
     func noRoute(_ find: @escaping () async -> (any StreamCatalog)?) {
         findRoute = find
@@ -235,12 +249,18 @@ public final class StreamManagement {
         guard let sharing, !session.loading, !session.saving else { return }
         self.sharing = nil
         let readable = session.streams != nil && !session.streamsUnreadable
-        sharing.shown(readable && apply(.preview(entry: sharing.entry)))
+        let shown = readable && apply(.preview(entry: sharing.entry))
+        if shown, providerData != nil {
+            let entry = sharing.entry
+            Task { await recordListed([entry]) }
+        }
+        sharing.shown(shown)
     }
 
     /// The page closed. An accepted write goes on.
     public func close() {
         sharing = nil
+        observing = false
         apply(.close)
         waiting?.cancel()
     }
@@ -282,6 +302,8 @@ public final class StreamManagement {
             }
         case .readStreams(let call):
             read(call, failed: .unreadable) { model in
+                // The store first: the streams read after it are never newer than it.
+                await model.providerData?.load()
                 do { return .streams(streams: try await model.store.read().shown) } catch {
                     if !Task.isCancelled { model.failures.report(.configuredSourcesRead, settings: error) }
                     throw error
@@ -292,16 +314,23 @@ public final class StreamManagement {
         case .lookup(let call, let input):
             read(call) { model in
                 let connected = model.session.capabilities?.refresh == .available
-                return .entry(entry: try await model.catalog.lookup(input, connected: connected))
+                let entry = try await model.catalog.lookup(input, connected: connected)
+                await model.recordListed([entry])
+                return .entry(entry: entry)
             }
         case .refresh(let call, let key):
             read(call) { model in
                 let refreshed = try await model.catalog.refresh(key)
+                await model.record(
+                    refreshed.entry.providerData(model.store.instance).map {
+                        [providerDataRefreshed(entry: $0, unread: refreshed.unread.map(StreamField.init), readAtMs: model.wallMs())]
+                    } ?? [])
                 return .refreshed(entry: refreshed.entry, unread: refreshed.unread)
             }
         case .browse(let call, let query, let cursor):
             read(call) { model in
                 let page = try await model.catalog.browse(query, cursor: cursor)
+                await model.recordListed(page.entries)
                 return .page(entries: page.entries, nextCursor: page.nextCursor, groups: page.groups, group: page.group)
             }
         case .cancel(let call): calls.removeValue(forKey: call)?.cancel()
@@ -359,7 +388,13 @@ public final class StreamManagement {
         lengthRead = Task {
             var answer: FindStreamsLengthAnswer
             do throws(CatalogRefusal) {
-                answer = .read(lengths: try await catalog.replayLengths(keys))
+                let found = try await catalog.replayLengths(keys)
+                await record(
+                    providerDataReplayLengths(
+                        instance: store.instance,
+                        lengths: found.map { StreamReplayLength(resource: Resource($0.key), seconds: $0.seconds) },
+                        readAtMs: wallMs()))
+                answer = .read(lengths: found)
             } catch { answer = .failed(failure: error.failure) }
             if Task.isCancelled { answer = .notSent }
             apply(.lengthsAnswered(run: run, answer: answer))
@@ -372,6 +407,39 @@ public final class StreamManagement {
             let saved = await storing { try await store.record(known) }
             apply(.lengthsStored(saved: saved?.shown))
         }
+    }
+
+    // MARK: The provider-data store
+
+    /// A provider read goes through the provider-data store's one merge
+    /// (#1995) before the session sees it, so a stream saved from the read is
+    /// never newer than the store; the store's newer reads are then saved into
+    /// this instance's streams. The store is a cache: a failed read or write of
+    /// it changes nothing shown and is not a catalog failure.
+    private func record(_ reads: [ProviderDataRead]) async {
+        await providerData?.merge(reads, into: store)
+    }
+
+    /// Another provider's entry, which only the link dialog may show, is not
+    /// this instance's.
+    private func recordListed(_ entries: [FindStreamsEntry]) async {
+        guard providerData != nil else { return }
+        let readAtMs = wallMs()
+        await record(
+            entries.filter { $0.key.provider == session.setup.provider }.compactMap { $0.providerData(store.instance) }
+                .map { providerDataListed(entry: $0, readAtMs: readAtMs) })
+    }
+
+    /// The store changed (#1995): rows on screen take its newer reads by the
+    /// shared model's rule, as the stored streams already have. Observed
+    /// again after each change, until the page closes.
+    private func observeProviderData() {
+        guard observing, let providerData else { return }
+        let data = withObservationTracking { providerData.state } onChange: { [weak self] in
+            Task { @MainActor in self?.observeProviderData() }
+        }
+        guard let streams = session.streams, let merged = store.withProviderData(streams, data) else { return }
+        apply(.streamsChanged(streams: merged))
     }
 
     /// Enables what waits for a refusal's stated time, when that comes.

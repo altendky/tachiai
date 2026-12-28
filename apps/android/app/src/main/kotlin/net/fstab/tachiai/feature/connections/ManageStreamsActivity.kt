@@ -375,7 +375,7 @@ class ManageStreamsActivity : ComponentActivity() {
                 catalogRoutes = parts.first.setup.routes
                 if (retry != null) { reading = false; retry.complete(parts.second); return@launch }
                 controller = StreamManagementController(parts.first, parts.second, parts.third, { emptyList() }, scope,
-                    diagnostics = diagnostics,
+                    diagnostics = diagnostics, providerData = providerDataFile(this@ManageStreamsActivity),
                     notice = when (parts.first.service) {
                     PrototypeService.ABEMA -> SettingsLine.AbemaCatalogHelp.render()
                     PrototypeService.TWITCH -> SettingsLine.TwitchCatalogHelp.render()

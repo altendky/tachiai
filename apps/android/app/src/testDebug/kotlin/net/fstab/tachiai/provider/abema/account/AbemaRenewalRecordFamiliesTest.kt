@@ -30,6 +30,7 @@ class AbemaRenewalRecordFamiliesTest {
             "provider-setup.enc" to LEGACY_SETUP, "provider-instances.enc" to PROVIDER_REGISTRY, "stream-quality.enc" to QUALITY,
             "replay-positions.enc" to REPLAY_POSITION, "replay-positions.lock" to COORDINATION_LOCK,
             "configured-provider-instance-$id.enc" to CONFIGURED_SOURCE, "abema-account-$other.enc" to ABEMA_ACCOUNT,
+            "model-provider-data.enc" to CONFIGURED_SOURCE, "provider-data.lock" to COORDINATION_LOCK,
             "twitch-provider-playback-authorization.enc" to TWITCH_AUTHORIZATION, "twitch-provider-smart-tv-authorization.enc" to TWITCH_AUTHORIZATION,
             "twitch-provider-smart-tv-local-authorization.enc" to TWITCH_AUTHORIZATION,
             "twitch-provider-instance-$id-local-authorization.enc" to TWITCH_AUTHORIZATION,

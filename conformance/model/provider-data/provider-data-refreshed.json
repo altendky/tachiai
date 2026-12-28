@@ -1,0 +1,186 @@
+{
+  "function": "provider_data_refreshed",
+  "description": "A refreshed entry as a read for provider_data_merge (#1995). A refresh names the fields it did not read (#1990) and reads every other, including as none (availability unknown is none). Its title is none when it is Tachiai's own, such as an unavailable Twitch item's. It never reads a real replay length.",
+  "cases": [
+    {
+      "name": "a refresh that read every field reads the missing ones as none",
+      "input": {
+        "entry": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "service": {
+            "kind": "twitch"
+          },
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "12345678",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "midnightsumo",
+          "availability": "offline",
+          "scheduledStartMs": null,
+          "durationSeconds": null
+        },
+        "unread": [],
+        "readAtMs": 1800000000000
+      },
+      "expected": {
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "resource": {
+          "kind": "broadcaster",
+          "identity": "12345678",
+          "intent": {
+            "kind": "channel"
+          }
+        },
+        "readAtMs": 1800000000000,
+        "title": "midnightsumo",
+        "availability": "offline",
+        "scheduledStartMs": null,
+        "durationSeconds": null,
+        "replayLengthSeconds": null,
+        "unread": [
+          "replayLength"
+        ]
+      }
+    },
+    {
+      "name": "the fields a refresh did not read stay unread",
+      "input": {
+        "entry": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "service": {
+            "kind": "abema"
+          },
+          "resource": {
+            "kind": "episode",
+            "identity": "90-1234_s1_p1",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "第1話",
+          "availability": "unknown",
+          "scheduledStartMs": null,
+          "durationSeconds": 1440
+        },
+        "unread": [
+          "availability",
+          "scheduledStart"
+        ],
+        "readAtMs": 1800000000000
+      },
+      "expected": {
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "resource": {
+          "kind": "episode",
+          "identity": "90-1234_s1_p1",
+          "intent": {
+            "kind": "video"
+          }
+        },
+        "readAtMs": 1800000000000,
+        "title": "第1話",
+        "availability": null,
+        "scheduledStartMs": null,
+        "durationSeconds": 1440,
+        "replayLengthSeconds": null,
+        "unread": [
+          "availability",
+          "scheduledStart",
+          "replayLength"
+        ]
+      }
+    },
+    {
+      "name": "an unknown availability read is none",
+      "input": {
+        "entry": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "service": {
+            "kind": "abema"
+          },
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/abc123",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "大相撲 十一月場所",
+          "availability": "unknown",
+          "scheduledStartMs": null,
+          "durationSeconds": 7200
+        },
+        "unread": [
+          "scheduledStart"
+        ],
+        "readAtMs": 1800000000000
+      },
+      "expected": {
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "resource": {
+          "kind": "slot",
+          "identity": "abema-sumo/abc123",
+          "intent": {
+            "kind": "broadcast"
+          }
+        },
+        "readAtMs": 1800000000000,
+        "title": "大相撲 十一月場所",
+        "availability": null,
+        "scheduledStartMs": null,
+        "durationSeconds": 7200,
+        "replayLengthSeconds": null,
+        "unread": [
+          "scheduledStart",
+          "replayLength"
+        ]
+      }
+    },
+    {
+      "name": "an unavailable Twitch channel's own title is read as none",
+      "input": {
+        "entry": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "service": {
+            "kind": "twitch"
+          },
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "12345678",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "Unavailable Twitch channel 12345678",
+          "availability": "unavailable",
+          "scheduledStartMs": null,
+          "durationSeconds": null
+        },
+        "unread": [],
+        "readAtMs": 1800000000000
+      },
+      "expected": {
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "resource": {
+          "kind": "broadcaster",
+          "identity": "12345678",
+          "intent": {
+            "kind": "channel"
+          }
+        },
+        "readAtMs": 1800000000000,
+        "title": null,
+        "availability": "unavailable",
+        "scheduledStartMs": null,
+        "durationSeconds": null,
+        "replayLengthSeconds": null,
+        "unread": [
+          "replayLength"
+        ]
+      }
+    }
+  ]
+}

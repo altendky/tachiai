@@ -13,8 +13,14 @@ import net.fstab.tachiai.core.collectionEpisodesFailure
 import net.fstab.tachiai.core.collectionEpisodesFailureText
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.feature.connections.page
+import net.fstab.tachiai.feature.connections.providerData
+import net.fstab.tachiai.model.ProviderDataRead
+import net.fstab.tachiai.model.StreamReplayLength
+import net.fstab.tachiai.model.providerDataListed
+import net.fstab.tachiai.model.providerDataReplayLengths
 import net.fstab.tachiai.presentation.ConfiguredSource
 import net.fstab.tachiai.presentation.coreKey
+import net.fstab.tachiai.presentation.model
 import net.fstab.tachiai.provider.catalog.*
 
 // One collection's episode list on the main picker (#550), newest first in the
@@ -52,6 +58,8 @@ internal fun collectionEpisodesFailureMessage(reason: CatalogFailure): String =
 
 // Main-thread state; catalog calls run on the worker. Each collection keeps its
 // own catalog, because adapters bind single-use continuations to one listing.
+// Each page and replay-length read also goes to record, on the worker, for the
+// provider-data store (#1995).
 internal class PickerCollectionEpisodes(
     private val worker: Executor,
     private val post: (() -> Unit) -> Unit,
@@ -61,6 +69,8 @@ internal class PickerCollectionEpisodes(
     // message to show instead of loading.
     private val accountReady: (ConfiguredSource, (String) -> Unit, (String?) -> Unit) -> Unit = { _, _, done -> done(null) },
     lengthCache: ReplayLengthCache = ReplayLengthCache.session,
+    private val record: (instanceId: String, reads: List<ProviderDataRead>) -> Unit = { _, _ -> },
+    private val wallMs: () -> Long = System::currentTimeMillis,
     private val open: (ConfiguredSource) -> ProviderCatalog,
 ) : CollectionEpisodes {
     private val states = mutableStateMapOf<String, CollectionEpisodesState>()
@@ -134,6 +144,10 @@ internal class PickerCollectionEpisodes(
             // A catalog captures its route when opened and can stay refused or
             // poisoned; after any failure the next load opens a fresh one.
             if (result is CatalogResult.Failure) catalogs.remove(key)?.let { runCatching { it.close() } }
+            if (result is CatalogResult.Value) recordReads(source.instanceId) {
+                result.value.entries.filter { it.resource.providerId == parent.providerId }
+                    .map { providerDataListed(it.providerData(source.instanceId), wallMs()) }
+            }
             post {
                 if (!latest()) return@post
                 val previous = states[key] ?: CollectionEpisodesState()
@@ -162,6 +176,11 @@ internal class PickerCollectionEpisodes(
         }
     }
 
+    // Worker thread. A failed read or write of the store changes nothing shown.
+    private fun recordReads(instanceId: String, reads: () -> List<ProviderDataRead>) {
+        runCatching { reads().takeIf { it.isNotEmpty() }?.let { record(instanceId, it) } }
+    }
+
     override fun shown(source: ConfiguredSource, visible: Boolean) {
         val key = key(source)
         if (visible) { shownKey = key; fetchLengths(key) }
@@ -183,6 +202,7 @@ internal class PickerCollectionEpisodes(
         if (wanted.isEmpty()) return
         val run = lengthsRun.incrementAndGet()
         val local = generation
+        val instanceId = key.substringBefore('|')
         val current = { lengthsRun.get() == run }
         worker.execute {
             val catalog = catalogs[key]
@@ -191,6 +211,10 @@ internal class PickerCollectionEpisodes(
                 if (!current()) null else catalog.replayLengths(wanted, current)
             } catch (_: Throwable) { CatalogResult.Failure(CatalogFailure.TEMPORARY) }
             finally { lengthsCatalog.compareAndSet(catalog, null) }
+            if (result is CatalogResult.Value) recordReads(instanceId) {
+                providerDataReplayLengths(instanceId, result.value.map { (resource, seconds) ->
+                    StreamReplayLength(resource.model(), seconds) }, wallMs())
+            }
             post {
                 if (local != generation) return@post
                 val next = lengths.finished(wanted, result, current())

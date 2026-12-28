@@ -1,6 +1,8 @@
 package net.fstab.tachiai.feature.presentation
 
 import java.util.UUID
+import net.fstab.tachiai.model.ProviderDataField
+import net.fstab.tachiai.model.ProviderDataRead
 import net.fstab.tachiai.presentation.ConfiguredSource
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
@@ -319,5 +321,29 @@ class PickerCollectionEpisodesTest {
         assertEquals(asked, catalog.lengthRequests.size)
         paced.close(); run()
         assertFalse(paced.state(sumo).loaded)
+    }
+
+    // #1995: each page and each length read goes to the provider-data store.
+    @Test fun pagesAndReplayLengthsAreRecordedForTheProviderDataStore() {
+        val recorded = mutableListOf<Pair<String, List<ProviderDataRead>>>()
+        val recording = PickerCollectionEpisodes({ task -> task.run() }, { action -> queued += action },
+            lengthCache = lengthCache, record = { id, reads -> recorded += id to reads }, wallMs = { 1_800_000_000_000L }) { source ->
+            Catalog().also { opened += source to it }
+        }
+        override = { broadcastPage("day15", "live") }
+        val sumo = collection("394-72")
+        recording.load(sumo, false); deliver()
+        val listed = recorded.single()
+        assertEquals(instance, listed.first)
+        assertEquals(listOf("sumo/day15", "sumo/live", "talk"), listed.second.map { it.resource.identity })
+        assertEquals(listOf("大相撲LIVE day15", "大相撲LIVE live", "Episode talk"), listed.second.map { it.title })
+        assertTrue(listed.second.all { it.readAtMs == 1_800_000_000_000L && ProviderDataField.REPLAY_LENGTH in it.unread })
+        recording.shown(sumo, true); deliver()
+        val lengths = recorded.last().second.single()
+        assertEquals("sumo/day15", lengths.resource.identity)
+        assertEquals(12240L, lengths.replayLengthSeconds)
+        assertEquals(listOf(ProviderDataField.TITLE, ProviderDataField.AVAILABILITY, ProviderDataField.SCHEDULED_START,
+            ProviderDataField.DURATION), lengths.unread)
+        recording.close()
     }
 }

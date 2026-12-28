@@ -4,6 +4,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import net.fstab.tachiai.model.Availability
+import net.fstab.tachiai.model.ProviderDataAvailability
+import net.fstab.tachiai.model.ProviderDataNumber
+import net.fstab.tachiai.model.ProviderDataTitle
+import net.fstab.tachiai.model.providerDataLiveStatus
+import net.fstab.tachiai.model.providerDataLookup
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.*
@@ -125,9 +131,10 @@ class StreamManagementControllerTest {
         ProviderId(instance.service.name.lowercase(java.util.Locale.ROOT)))
     private fun controller(scope: CoroutineScope, catalog: Catalog, memory: Memory,
         io: CoroutineDispatcher = Dispatchers.Unconfined, diagnostics: FailureReporter = FailureReporter.NONE,
-        clockMs: () -> Long = System::currentTimeMillis, lengthCache: ReplayLengthCache = ReplayLengthCache()) =
+        clockMs: () -> Long = System::currentTimeMillis, lengthCache: ReplayLengthCache = ReplayLengthCache(),
+        providerData: ProviderDataFile? = null) =
         StreamManagementController(catalog.instance, catalog, store(memory, catalog.instance), { emptyList() }, scope, io, diagnostics,
-            clockMs = clockMs, lengthCache = lengthCache)
+            clockMs = clockMs, lengthCache = lengthCache, providerData = providerData)
     private suspend fun idle(controller: StreamManagementController) = withTimeout(5_000) {
         controller.state.first { !it.loading && !it.saving && it.pageRequest == null }
     }
@@ -1197,5 +1204,84 @@ class StreamManagementControllerTest {
         assertEquals(listOf(12_240L, 10_800L), saved(memory, catalog).map { it.replayLengthSeconds })
         assertEquals(listOf(12_240L, 10_800L), controller.state.value.configured!!.map { it.shownEntry.durationSeconds })
         controller.close()
+    }
+
+    // The provider-data store (#1995): every read goes through its merge, the
+    // saved streams take its newer reads and rows on screen update in place.
+    // Its controllers observe the store until closed, so these tests wait on
+    // conditions rather than on every child coroutine.
+    private val readAt = 1_800_000_000_000L
+    private fun providerData() = ProviderDataFile(Memory()) { readAt }
+    private suspend fun until(condition: () -> Boolean) = withTimeout(5_000) { while (!condition()) delay(10) }
+
+    @Test fun listingsAndRefreshesGoThroughTheProviderDataStoreAndUpdateTheSavedStream() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH })
+        val memory = Memory()
+        val saved = store(memory, catalog.instance).add(catalog.offline, { emptyList() }).single()
+        val data = providerData()
+        catalog.items = listOf(catalog.offline.copy(title = "Renamed channel", availability = CatalogAvailability.LIVE), catalog.episode)
+        val controller = controller(this, catalog, memory, clockMs = { readAt }, providerData = data)
+        try {
+            controller.load(); idle(controller)
+            val record = checkNotNull(providerDataLookup(data.state.value, catalog.instance.id, catalog.offline.resource.model()))
+            assertEquals(ProviderDataTitle.Present("Renamed channel", readAt), record.title)
+            assertEquals(ProviderDataAvailability.Present(Availability.LIVE, readAt), record.availability)
+            // The listing states no start or length, so it did not read them.
+            assertEquals(ProviderDataNumber.NeverRead, record.scheduledStartMs)
+            assertEquals(ProviderDataNumber.NeverRead, record.durationSeconds)
+            val renamed = saved.copy(entry = saved.entry.copy(title = "Renamed channel", availability = CatalogAvailability.LIVE))
+            assertEquals(listOf(renamed), saved(memory, catalog))
+            until { controller.state.value.configured == listOf(renamed) }
+            // A refresh read every field, the missing start included.
+            catalog.refreshAccess = CatalogAccess.AVAILABLE
+            catalog.refreshReply = { resource -> CatalogResult.Value(CatalogEntry(resource, "Refreshed channel", CatalogAvailability.OFFLINE)) }
+            controller.load(); idle(controller)
+            controller.refresh(saved.id); idle(controller)
+            val refreshed = checkNotNull(providerDataLookup(data.state.value, catalog.instance.id, catalog.offline.resource.model()))
+            assertEquals(ProviderDataTitle.Present("Refreshed channel", readAt), refreshed.title)
+            assertEquals(ProviderDataNumber.Absent(readAt), refreshed.scheduledStartMs)
+            assertEquals("Refreshed channel", saved(memory, catalog).single().entry.title)
+            until { controller.state.value.configured!!.single().entry.title == "Refreshed channel" }
+        } finally { controller.close() }
+    }
+
+    @Test fun aReadElsewhereUpdatesTheRowsOnScreenInPlace() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH })
+        val memory = Memory()
+        store(memory, catalog.instance).add(catalog.offline, { emptyList() })
+        val data = providerData()
+        val controller = controller(this, catalog, memory, clockMs = { readAt }, providerData = data)
+        try {
+            controller.load(); idle(controller)
+            assertEquals(CatalogAvailability.OFFLINE, controller.state.value.configured!!.single().entry.availability)
+            val writes = memory.writes
+            // Another screen of this process reads the channel's live status.
+            data.merge(listOf(providerDataLiveStatus(catalog.instance.id, catalog.offline.resource.model(), true, readAt))) {}
+            until { controller.state.value.configured!!.single().entry.availability == CatalogAvailability.LIVE }
+            assertEquals("Offline channel", controller.state.value.configured!!.single().entry.title)
+            // Rows on screen change without reading or writing the saved streams.
+            assertEquals(writes, memory.writes)
+            // Another instance's record changes nothing here.
+            val other = defaultProviderInstances().single { it.service == PrototypeService.ABEMA }
+            data.merge(listOf(providerDataLiveStatus(other.id, catalog.offline.resource.model(), false, readAt))) {}
+            yield(); delay(50)
+            assertEquals(CatalogAvailability.LIVE, controller.state.value.configured!!.single().entry.availability)
+        } finally { controller.close() }
+    }
+
+    @Test fun replayLengthReadsGoThroughTheProviderDataStore() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.ABEMA })
+        val day15 = slot(catalog, "day15")
+        val memory = Memory()
+        store(memory, catalog.instance).add(day15, { emptyList() })
+        catalog.lengthReply = { resources -> CatalogResult.Value(resources.associateWith { 12_240L }) }
+        val data = providerData()
+        val controller = controller(this, catalog, memory, clockMs = { readAt }, providerData = data)
+        try {
+            controller.load(); idle(controller)
+            until { providerDataLookup(data.state.value, catalog.instance.id, day15.resource.model())?.replayLengthSeconds ==
+                ProviderDataNumber.Present(12_240L, readAt) }
+            until { saved(memory, catalog).map { it.replayLengthSeconds } == listOf(12_240L) }
+        } finally { controller.close() }
     }
 }

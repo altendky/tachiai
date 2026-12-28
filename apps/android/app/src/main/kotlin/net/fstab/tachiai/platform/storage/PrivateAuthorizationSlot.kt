@@ -30,6 +30,9 @@ internal enum class PrivateAuthorizationSlot(val bindingName: String, val limit:
     MODEL_ROUTE_INVENTORY("model-route-inventory", MODEL_DOCUMENT_LIMITS.routeInventory.toInt()),
     // The sign-in header's Translate checkbox (#1936); no page text or translations.
     MODEL_SIGN_IN_SETTINGS("model-sign-in-settings", MODEL_DOCUMENT_LIMITS.signInSettings.toInt()),
+    // What Tachiai last read from providers, with read times (#1995): a cache
+    // of provider titles, availability and lengths; no credentials.
+    MODEL_PROVIDER_DATA("model-provider-data", MODEL_DOCUMENT_LIMITS.providerData.toInt()),
 }
 
 internal fun twitchProviderInstanceBindingName(id: String): String {

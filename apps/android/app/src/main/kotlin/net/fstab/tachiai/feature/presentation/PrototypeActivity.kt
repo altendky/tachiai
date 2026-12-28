@@ -138,6 +138,8 @@ import net.fstab.tachiai.platform.diagnostics.PlaybackHealthRecord
 import net.fstab.tachiai.platform.diagnostics.PlaybackHealthJournal
 import java.util.concurrent.atomic.AtomicReferenceArray
 import net.fstab.tachiai.feature.connections.configuredSourceStore
+import net.fstab.tachiai.feature.connections.providerDataFile
+import net.fstab.tachiai.model.ProviderDataRead
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
 import net.fstab.tachiai.platform.media.NativeQualityRequest
@@ -379,7 +381,8 @@ open class PrototypeActivity : ComponentActivity() {
     private var episodeAccountPending: ((String?) -> Unit)? = null // Main-owned.
     private var episodeAccountRevision = 0L // Main-owned.
     private val pickerEpisodes by lazy {
-        PickerCollectionEpisodes(episodeWorker, { action -> handler.post(action) }, ::episodeAccountReady) { source ->
+        PickerCollectionEpisodes(episodeWorker, { action -> handler.post(action) }, ::episodeAccountReady,
+            record = ::recordProviderReads) { source ->
             net.fstab.tachiai.provider.abema.androidAbemaChannelCatalog(this, source.instanceId, emptyMap(),
                 canUse = { resumed.get() && !isFinishing && !isDestroyed })
         }
@@ -390,10 +393,18 @@ open class PrototypeActivity : ComponentActivity() {
     // playing), as on the web. Its reads stop while the picker is not visible.
     private val liveWorker = Executors.newSingleThreadExecutor()
     private val pickerLive: PickerLiveStatuses by lazy {
-        PickerLiveStatuses(liveWorker, { action -> handler.post(action) }) { instanceId ->
+        PickerLiveStatuses(liveWorker, { action -> handler.post(action) }, record = ::recordProviderReads) { instanceId ->
             androidTwitchProviderCatalog(this, instanceId,
                 canUse = { pickerLive.canRead && resumed.get() && !isFinishing && !isDestroyed })
         }
+    }
+    // The picker's provider reads (episode pages, replay lengths, live status)
+    // go through the provider-data store (#1995), and its newer reads into the
+    // instance's saved streams, which the picker shows from its next setup
+    // read. Worker thread; a failure changes nothing shown.
+    private fun recordProviderReads(instanceId: String, reads: List<ProviderDataRead>) {
+        val instance = providerInstances.firstOrNull { it.id == instanceId } ?: return
+        runCatching { providerDataFile(this).merge(reads) { configuredSourceStore(this, instance).mergeProviderData(it) } }
     }
     // Reports whether the picker is in front and whether Watch is active.
     private fun syncPickerLive(shown: Boolean) = pickerLive.visible(shown, startingPlayback || budget != null)

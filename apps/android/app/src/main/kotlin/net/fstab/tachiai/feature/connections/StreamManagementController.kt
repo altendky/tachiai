@@ -31,6 +31,13 @@ import net.fstab.tachiai.core.findStreamsNext
 import net.fstab.tachiai.core.findStreamsStart
 import net.fstab.tachiai.model.linkInput
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.model.ProviderDataRead
+import net.fstab.tachiai.model.ProviderDataStore
+import net.fstab.tachiai.model.StreamField
+import net.fstab.tachiai.model.StreamReplayLength
+import net.fstab.tachiai.model.providerDataListed
+import net.fstab.tachiai.model.providerDataRefreshed
+import net.fstab.tachiai.model.providerDataReplayLengths
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
@@ -122,7 +129,8 @@ private fun CatalogCapabilities.core() = FindStreamsCapabilities(browse.core(), 
 // Find streams for one provider instance: the shared core's session (#1555)
 // decides every listing, Back step, kept tab, rebuild, retry, replay-length
 // request and which actions wait; this controller reads and writes for it and
-// publishes its state.
+// publishes its state. Every provider read also goes through the provider-data
+// store (#1995), and rows on screen take the store's newer reads.
 internal class StreamManagementController(
     private val instance: ProviderInstance,
     @Volatile private var catalog: ProviderCatalog,
@@ -134,6 +142,7 @@ internal class StreamManagementController(
     private val notice: String? = null,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val lengthCache: ReplayLengthCache = ReplayLengthCache.session,
+    private val providerData: ProviderDataFile? = null,
 ) : AutoCloseable {
     // Each controller counts its privacy revisions and listing contexts above
     // every earlier controller's.
@@ -165,6 +174,7 @@ internal class StreamManagementController(
     private var findRoute: suspend () -> ProviderCatalog? = { null }
     @Volatile var pendingMutation: Job? = null
         private set
+    private var observing: Job? = null // stateLock
 
     private fun render(s: FindStreamsState) = StreamManagementState(instance,
         configured = if (s.streams != null) configured else null,
@@ -213,7 +223,11 @@ internal class StreamManagementController(
             }
             is FindStreamsEffect.ReadStreams -> read(effect.call, FailureStage.CONFIGURED_SOURCES_READ, FindStreamsAnswer.Unreadable) {
                 StreamManagementWrites.await(instance.id)
-                val read = withContext(io) { store.read(legacy) }
+                val read = withContext(io) {
+                    // The store first: the streams read after it are never newer than it.
+                    providerData?.let { runCatching { it.load() } }
+                    store.read(legacy)
+                }
                 FindStreamsAnswer.Streams(read.map { it.core() }) to { configured = read }
             }
             is FindStreamsEffect.ReadCapabilities -> read(effect.call) {
@@ -223,7 +237,7 @@ internal class StreamManagementController(
             is FindStreamsEffect.Browse -> read(effect.call) {
                 val query = effect.query.android().copy(cursor = effect.cursor)
                 when (val result = catalogCall { catalog.browse(query) }) {
-                    is CatalogResult.Value -> FindStreamsAnswer.Page(valid(result.value.entries).map { it.core() },
+                    is CatalogResult.Value -> FindStreamsAnswer.Page(valid(result.value.entries).also { recordListed(it) }.map { it.core() },
                         result.value.nextCursor, result.value.groups.map { FindStreamsGroup(it.id, it.title) }, result.value.group)
                     is CatalogResult.Failure -> result.answer()
                 } to {}
@@ -233,7 +247,8 @@ internal class StreamManagementController(
                 val listed = session.linkCall != effect.call
                 read(effect.call) {
                     when (val result = catalogCall { catalog.lookup(effect.input) }) {
-                        is CatalogResult.Value -> FindStreamsAnswer.Entry((if (listed) valid(listOf(result.value)).single() else result.value).core())
+                        is CatalogResult.Value -> FindStreamsAnswer.Entry((if (listed) valid(listOf(result.value)).single() else result.value)
+                            .also { recordListed(listOf(it)) }.core())
                         is CatalogResult.Failure -> result.answer()
                     } to {}
                 }
@@ -243,6 +258,9 @@ internal class StreamManagementController(
                 when (val result = catalogCall { catalog.refresh(resource) }) {
                     is CatalogResult.Value -> {
                         check(result.value.resource == resource)
+                        val entry = result.value
+                        record { listOf(providerDataRefreshed(entry.providerData(instance.id),
+                            entry.unread.map { StreamField.valueOf(it.name) }, clockMs())) }
                         FindStreamsAnswer.Refreshed(result.value.core(), result.value.unread)
                     }
                     is CatalogResult.Failure -> result.answer()
@@ -283,6 +301,37 @@ internal class StreamManagementController(
     // query or lookup runs; the session marks them and rebuilds.
     private suspend fun <T> catalogCall(action: () -> T): T = withContext(io) { catalogCalls.withLock { action() } }
 
+    // A provider read goes through the provider-data store's one merge
+    // (#1995) before the session sees it, so a stream saved from the read is
+    // never newer than the store; the store's newer reads are then saved into
+    // this instance's streams. The store is a cache: a failed read or write of
+    // it changes nothing shown and is not a catalog failure.
+    private suspend fun record(reads: () -> List<ProviderDataRead>) {
+        val data = providerData ?: return
+        withContext(io) {
+            try {
+                val list = reads()
+                if (list.isNotEmpty()) data.merge(list) { store.mergeProviderData(it) }
+            } catch (error: CancellationException) { throw error } catch (_: Exception) { }
+        }
+    }
+    // Another provider's entry, which only the link dialog may show, is not this instance's.
+    private suspend fun recordListed(entries: List<CatalogEntry>) {
+        record { entries.filter { it.resource.providerId == catalog.providerId }
+            .map { providerDataListed(it.providerData(instance.id), clockMs()) } }
+    }
+
+    // The store changed (#1995): rows on screen take its newer reads by the
+    // shared model's rule, as the stored streams already have.
+    private fun providerDataChanged(data: ProviderDataStore) {
+        synchronized(stateLock) {
+            if (closed || session.streams == null) return
+            val merged = store.withProviderData(configured ?: return, data) ?: return
+            configured = merged
+            apply(FindStreamsEvent.StreamsChanged(merged.map { it.core() }))
+        }
+    }
+
     // A read answers the session once: its result, a thrown error as a
     // temporary failure (or `thrown`) and a stopped read as cancelled.
     private fun read(call: Long, stage: FailureStage = FailureStage.CATALOG_LOAD,
@@ -311,6 +360,10 @@ internal class StreamManagementController(
                 result = withContext(io) { catalogCalls.withLock { if (current()) catalog.replayLengths(asked, current) else null } }
             } catch (_: CancellationException) {
             } catch (_: Exception) { result = CatalogResult.Failure(CatalogFailure.TEMPORARY) }
+            (result as? CatalogResult.Value)?.value?.let { lengths ->
+                record { providerDataReplayLengths(instance.id, lengths.map { (resource, seconds) ->
+                    StreamReplayLength(resource.model(), seconds) }, clockMs()) }
+            }
             apply(FindStreamsEvent.LengthsAnswered(run, when (result) {
                 null -> FindStreamsLengthAnswer.NotSent
                 is CatalogResult.Value -> FindStreamsLengthAnswer.Read(result.value.map { (resource, seconds) ->
@@ -367,7 +420,13 @@ internal class StreamManagementController(
         return if (update.accepted) synchronized(stateLock) { written } else null
     }
 
-    fun load() { apply(FindStreamsEvent.Load) }
+    fun load() {
+        val data = providerData
+        if (data != null) synchronized(stateLock) {
+            if (observing == null && !closed) observing = scope.launch { data.state.collect { providerDataChanged(it) } }
+        }
+        apply(FindStreamsEvent.Load)
+    }
     // No route of the provider worked, so Retry has [find] look for one.
     fun noRoute(find: suspend () -> ProviderCatalog?) { findRoute = find; apply(FindStreamsEvent.NoRoute) }
     fun all() { apply(FindStreamsEvent.SelectTab(DISCOVERY_ALL_TAB)) }
@@ -398,13 +457,14 @@ internal class StreamManagementController(
     // Public share entries are already normalized at the share boundary. This
     // only presents a preview; explicit Add remains the sole persistent action.
     fun preview(entry: CatalogEntry): Boolean = apply(FindStreamsEvent.Preview(entry.core())).accepted
+        .also { shown -> if (shown && providerData != null) scope.launch { recordListed(listOf(entry)) } }
     fun refresh(id: String) { apply(FindStreamsEvent.Refresh(id, clockMs())) }
     fun add(entry: CatalogEntry) { mutate(FindStreamsEvent.Add(entry.core())) }
     fun remove(id: String) { mutate(FindStreamsEvent.Remove(id)) }
     fun move(id: String, delta: Int) { mutate(FindStreamsEvent.Move(id, delta)) }
     fun reorder(ids: List<String>): Job? = mutate(FindStreamsEvent.Reorder(ids.toList()))
     override fun close() {
-        synchronized(stateLock) { if (closed) return; closed = true }
+        synchronized(stateLock) { if (closed) return; closed = true; observing?.cancel() }
         apply(FindStreamsEvent.Close)
         close(catalog)
         if (pendingMutation?.isCompleted != false) writes.cancel()

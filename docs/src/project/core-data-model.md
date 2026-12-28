@@ -688,8 +688,9 @@ Local. Android only (`A/feature/connections/ReplayPositionStore.kt`,
 Local, a cache of what Tachiai last read from providers
 ([#1995](https://github.com/altendky/tachiai/issues/1995), step 2 of
 [#1988](https://github.com/altendky/tachiai/issues/1988)). The model has the
-record, the merge, freshness, the bounds and the document; no platform uses it
-yet.
+record, the merge, freshness, the bounds and the document. Android keeps it in
+its `model-provider-data` slot and sends every provider read through the merge;
+the iPhone and desktop do not use it yet.
 
 ```json
 { "records": [ { "instance": "<UUID>", "resource": { "kind": "slot", "identity": "…", "intent": "broadcast" },
@@ -728,6 +729,15 @@ yet.
   the store before a saved stream. Two fields follow `merge_read`'s own
   rules: a title read as none keeps the saved title, as a saved stream always
   has one, and a saved replay length is kept unless the record has one.
+- **Reads** are built by the model too, so every platform reads the same
+  fields. `provider_data_listed`: a listing or lookup reads the title (as none
+  when it is Tachiai's own, `catalog_title_is_tachiai`), and availability
+  unless `unknown`, the start and the listed length only when it states them,
+  as listings differ in what they read. `provider_data_refreshed`: a refresh
+  reads every field but those it names unread (#1990), `unknown` availability
+  as none. `provider_data_replay_lengths` reads only replay lengths and
+  `provider_data_live_status` only a channel's availability, `live` or
+  `offline`. None reads a replay length but the replay-length reads.
 - The store crosses the bindings as an opaque handle (`ProviderDataStore`);
   a merge or prune returns a new one. As with replay positions, an absent or
   unreadable document, a newer major included, loads as empty
@@ -1300,7 +1310,7 @@ Vectors live in `packages/model/vectors/`, one file per suite:
 | `route-inventory` | limits, restore of older canonical forms |
 | `pair-offset-key`, `pair-offsets` | key bytes and orientation, BROADCAST as REPLAY, timelines |
 | `replay-position-key`, `replay-positions` | key bytes, MRU order, cap |
-| `provider-data` | the merge with read times, freshness windows at their boundaries, 30-day and recency eviction (the 5,000 cap in Rust tests), round trips, the saved-stream merge |
+| `provider-data` | the merge with read times, freshness windows at their boundaries, 30-day and recency eviction (the 5,000 cap in Rust tests), round trips, the saved-stream merge, the reads built from listings, refreshes, replay lengths and live status |
 | `twitch-grant`, `twitch-token-response`, `twitch-validate-response` | states, client mismatch, expiry rules, `3600.0`, `login: null` |
 | `abema-grant`, `abema-bearer` | replace and successor rules, JWT decoding |
 | `documents` | round trips, unknown fields and values preserved, version handling, size limits, duplicate keys |

@@ -31,6 +31,7 @@ pub mod limits;
 pub mod link;
 pub mod pair_offset;
 pub mod provider;
+pub mod provider_data;
 pub mod quality;
 pub mod replay_position;
 pub mod resource;

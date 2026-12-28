@@ -17,6 +17,7 @@
         "maxPairOffsetMs": 86400000,
         "maxReplayPositions": 200,
         "maxReplayPositionMs": 604800000,
+        "maxProviderDataRecords": 5000,
         "routeImportLimit": 8192,
         "maxLinkInput": 2048,
         "maxProviderName": 64,

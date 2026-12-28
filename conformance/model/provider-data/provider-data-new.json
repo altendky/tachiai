@@ -1,0 +1,12 @@
+{
+  "function": "provider_data_new",
+  "description": "An empty store.",
+  "view": "provider_data_records",
+  "cases": [
+    {
+      "name": "empty",
+      "input": {},
+      "expected": []
+    }
+  ]
+}

@@ -16,7 +16,8 @@
         "abemaGrant": 16384,
         "twitchGrant": 16384,
         "setupBundle": 1048576,
-        "signInSettings": 4096
+        "signInSettings": 4096,
+        "providerData": 8388608
       }
     }
   ]

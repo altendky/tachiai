@@ -1,0 +1,367 @@
+{
+  "function": "stream_list_merge_provider_data",
+  "description": "Merges the store's records into a list's saved streams by stream_merge_provider_data, by the list's instance and each stream's resource; null when no stream changes.",
+  "cases": [
+    {
+      "name": "streams with a record take its reads; others are unchanged",
+      "input": {
+        "list": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "provider": {
+            "kind": "abema"
+          },
+          "streams": [
+            {
+              "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+              "resource": {
+                "kind": "slot",
+                "identity": "abema-sumo/abc123",
+                "intent": {
+                  "kind": "broadcast"
+                }
+              },
+              "title": "大相撲 十一月場所",
+              "availability": "available",
+              "scheduledStartMs": 1700000000000,
+              "durationSeconds": 7200,
+              "replayLengthSeconds": 7100,
+              "quality": {
+                "video": {
+                  "codec": {
+                    "kind": "hevc"
+                  },
+                  "bitrateBps": null,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "audio": null
+              },
+              "extra": [
+                {
+                  "path": "",
+                  "name": "pinned",
+                  "json": "true"
+                }
+              ]
+            },
+            {
+              "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+              "resource": {
+                "kind": "episode",
+                "identity": "90-1234_s1_p1",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "Episode 1",
+              "availability": "available",
+              "scheduledStartMs": null,
+              "durationSeconds": 1500,
+              "replayLengthSeconds": null,
+              "quality": {
+                "video": null,
+                "audio": null
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "store": {
+          "$call": "provider_data_merge",
+          "input": {
+            "store": {
+              "$call": "provider_data_new",
+              "input": {}
+            },
+            "reads": [
+              {
+                "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+                "resource": {
+                  "kind": "slot",
+                  "identity": "abema-sumo/abc123",
+                  "intent": {
+                    "kind": "broadcast"
+                  }
+                },
+                "readAtMs": 1800000000000,
+                "title": "New title",
+                "availability": "expired",
+                "scheduledStartMs": null,
+                "durationSeconds": null,
+                "replayLengthSeconds": null,
+                "unread": [
+                  "scheduledStart",
+                  "duration",
+                  "replayLength"
+                ]
+              },
+              {
+                "instance": "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+                "resource": {
+                  "kind": "episode",
+                  "identity": "90-1234_s1_p1",
+                  "intent": {
+                    "kind": "video"
+                  }
+                },
+                "readAtMs": 1800000000000,
+                "title": "Other instance",
+                "availability": null,
+                "scheduledStartMs": null,
+                "durationSeconds": null,
+                "replayLengthSeconds": null,
+                "unread": [
+                  "availability",
+                  "scheduledStart",
+                  "duration",
+                  "replayLength"
+                ]
+              }
+            ],
+            "nowMs": 1800000000000
+          }
+        }
+      },
+      "expected": {
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "provider": {
+          "kind": "abema"
+        },
+        "streams": [
+          {
+            "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+            "resource": {
+              "kind": "slot",
+              "identity": "abema-sumo/abc123",
+              "intent": {
+                "kind": "broadcast"
+              }
+            },
+            "title": "New title",
+            "availability": "expired",
+            "scheduledStartMs": 1700000000000,
+            "durationSeconds": 7200,
+            "replayLengthSeconds": 7100,
+            "quality": {
+              "video": {
+                "codec": {
+                  "kind": "hevc"
+                },
+                "bitrateBps": null,
+                "width": 1920,
+                "height": 1080
+              },
+              "audio": null
+            },
+            "extra": [
+              {
+                "path": "",
+                "name": "pinned",
+                "json": "true"
+              }
+            ]
+          },
+          {
+            "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+            "resource": {
+              "kind": "episode",
+              "identity": "90-1234_s1_p1",
+              "intent": {
+                "kind": "video"
+              }
+            },
+            "title": "Episode 1",
+            "availability": "available",
+            "scheduledStartMs": null,
+            "durationSeconds": 1500,
+            "replayLengthSeconds": null,
+            "quality": {
+              "video": null,
+              "audio": null
+            },
+            "extra": []
+          }
+        ],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "no record for any stream changes nothing",
+      "input": {
+        "list": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "provider": {
+            "kind": "abema"
+          },
+          "streams": [
+            {
+              "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+              "resource": {
+                "kind": "slot",
+                "identity": "abema-sumo/abc123",
+                "intent": {
+                  "kind": "broadcast"
+                }
+              },
+              "title": "大相撲 十一月場所",
+              "availability": "available",
+              "scheduledStartMs": 1700000000000,
+              "durationSeconds": 7200,
+              "replayLengthSeconds": 7100,
+              "quality": {
+                "video": {
+                  "codec": {
+                    "kind": "hevc"
+                  },
+                  "bitrateBps": null,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "audio": null
+              },
+              "extra": [
+                {
+                  "path": "",
+                  "name": "pinned",
+                  "json": "true"
+                }
+              ]
+            },
+            {
+              "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+              "resource": {
+                "kind": "episode",
+                "identity": "90-1234_s1_p1",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "Episode 1",
+              "availability": "available",
+              "scheduledStartMs": null,
+              "durationSeconds": 1500,
+              "replayLengthSeconds": null,
+              "quality": {
+                "video": null,
+                "audio": null
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "store": {
+          "$call": "provider_data_new",
+          "input": {}
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a record matching the saved values changes nothing",
+      "input": {
+        "list": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "provider": {
+            "kind": "abema"
+          },
+          "streams": [
+            {
+              "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+              "resource": {
+                "kind": "slot",
+                "identity": "abema-sumo/abc123",
+                "intent": {
+                  "kind": "broadcast"
+                }
+              },
+              "title": "大相撲 十一月場所",
+              "availability": "available",
+              "scheduledStartMs": 1700000000000,
+              "durationSeconds": 7200,
+              "replayLengthSeconds": 7100,
+              "quality": {
+                "video": {
+                  "codec": {
+                    "kind": "hevc"
+                  },
+                  "bitrateBps": null,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "audio": null
+              },
+              "extra": [
+                {
+                  "path": "",
+                  "name": "pinned",
+                  "json": "true"
+                }
+              ]
+            },
+            {
+              "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+              "resource": {
+                "kind": "episode",
+                "identity": "90-1234_s1_p1",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "Episode 1",
+              "availability": "available",
+              "scheduledStartMs": null,
+              "durationSeconds": 1500,
+              "replayLengthSeconds": null,
+              "quality": {
+                "video": null,
+                "audio": null
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "store": {
+          "$call": "provider_data_merge",
+          "input": {
+            "store": {
+              "$call": "provider_data_new",
+              "input": {}
+            },
+            "reads": [
+              {
+                "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+                "resource": {
+                  "kind": "slot",
+                  "identity": "abema-sumo/abc123",
+                  "intent": {
+                    "kind": "broadcast"
+                  }
+                },
+                "readAtMs": 1800000000000,
+                "title": "大相撲 十一月場所",
+                "availability": "available",
+                "scheduledStartMs": null,
+                "durationSeconds": null,
+                "replayLengthSeconds": null,
+                "unread": [
+                  "scheduledStart",
+                  "duration",
+                  "replayLength"
+                ]
+              }
+            ],
+            "nowMs": 1800000000000
+          }
+        }
+      },
+      "expected": null
+    }
+  ]
+}

@@ -20,7 +20,8 @@
           "title": "midnightsumo",
           "availability": "offline",
           "scheduledStartMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null
         },
         "unread": [],
         "readAtMs": 1800000000000
@@ -63,7 +64,8 @@
           "title": "第1話",
           "availability": "unknown",
           "scheduledStartMs": null,
-          "durationSeconds": 1440
+          "durationSeconds": 1440,
+          "broadcastTimes": null
         },
         "unread": [
           "availability",
@@ -111,7 +113,8 @@
           "title": "大相撲 十一月場所",
           "availability": "unknown",
           "scheduledStartMs": null,
-          "durationSeconds": 7200
+          "durationSeconds": 7200,
+          "broadcastTimes": null
         },
         "unread": [
           "scheduledStart"
@@ -157,7 +160,8 @@
           "title": "Unavailable Twitch channel 12345678",
           "availability": "unavailable",
           "scheduledStartMs": null,
-          "durationSeconds": null
+          "durationSeconds": null,
+          "broadcastTimes": null
         },
         "unread": [],
         "readAtMs": 1800000000000

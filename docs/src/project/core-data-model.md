@@ -735,9 +735,14 @@ through the merge.
   fields. `provider_data_listed`: a listing or lookup reads the title (as none
   when it is Tachiai's own, `catalog_title_is_tachiai`), and availability
   unless `unknown`, the start and the listed length only when it states them,
-  as listings differ in what they read. `provider_data_refreshed`: a refresh
-  reads every field but those it names unread (#1990), `unknown` availability
-  as none. `provider_data_replay_lengths` reads only replay lengths and
+  as listings differ in what they read. A listed broadcast's start from its
+  broadcast times (`broadcastTimes`, which ABEMA's schedule states in place
+  of a start) is its start when it states none of its own, as Add saves it
+  (`catalog_scheduled_start`,
+  [#2028](https://github.com/altendky/tachiai/issues/2028)).
+  `provider_data_refreshed`: a refresh reads every field but those it names
+  unread (#1990), `unknown` availability as none.
+  `provider_data_replay_lengths` reads only replay lengths and
   `provider_data_live_status` only a channel's availability, `live` or
   `offline`. None reads a replay length but the replay-length reads.
 - The store crosses the bindings as an opaque handle (`ProviderDataStore`);

@@ -272,7 +272,8 @@ channel's
 [next-program line](prototype-ux.md#next-program-on-a-waiting-abema-channel--november-22-2026),
 and each listed page's rows show them
 ([broadcast times](prototype-ux.md#broadcast-times-in-abemas-program-lists--1754)).
-A configured row never keeps them. Channels absent from this
+A configured row keeps only the start, as its scheduled start
+([#2028](https://github.com/altendky/tachiai/issues/2028)). Channels absent from this
 legacy timetable, such as 大相撲チャンネル (`sumo`), have no answer
 ([#630](https://github.com/altendky/tachiai/issues/630)).
 

@@ -2505,7 +2505,7 @@ starting a competing device. The pane is the same on phone, tablet and TV.
 - **Boundaries.** In the pane, times appear only in this line. Channel
   **Browse programs** and the Schedule collection show each broadcast's times
   since [#1754](#broadcast-times-in-abemas-program-lists--1754); configured
-  rows still show none. See
+  rows show only the start, as their Scheduled date (#2028). See
   [ABEMA catalog access](abema-catalog-access.md#public-schedule-snapshot).
   Logs hold no title, identity or URL.
 
@@ -2541,9 +2541,12 @@ is also its accessibility text, changes.
   them when both are known and they span 1 second to a week. Others show no
   times, as before. The times are read against the clock when the row is
   shown.
-- **Boundaries.** The times are display only: Add saves no times with a
-  configured stream, configured rows show none and availability stays
-  unknown. Provider-wide Search, Episodes and series rows are unchanged.
+- **Boundaries.** Configured rows show no times and availability stays
+  unknown. Since [#2028](https://github.com/altendky/tachiai/issues/2028), a
+  slot's start is saved as its scheduled start, so its configured row shows
+  "· Scheduled" with its date and time, as a saved Twitch channel's does
+  ([configured sources](configured-catalog.md#scheduled-starts-of-configured-broadcasts--2028)).
+  Provider-wide Search, Episodes and series rows are unchanged.
 
 Rust unit tests and the shared conformance vectors cover the wording, the
 "Scheduled now" boundaries and the timetable and projection times; the

@@ -42,7 +42,9 @@ use crate::resource::{Intent, PlaybackKind, Resource, Service, playback_kind_of}
 use crate::stream::{
     Availability, ConfiguredStream, StreamField, StreamList, StreamReplayLength, merge_read,
 };
-use tachiai_core::{CatalogResourceKey, catalog_title_is_tachiai};
+use tachiai_core::{
+    CatalogBroadcastTimes, CatalogResourceKey, catalog_scheduled_start, catalog_title_is_tachiai,
+};
 
 pub const PROVIDER_DATA: DocumentType = DocumentType {
     format: "tachiai-provider-data",
@@ -919,9 +921,18 @@ pub struct ProviderDataEntry {
     pub availability: Availability,
     pub scheduled_start_ms: Option<i64>,
     pub duration_seconds: Option<i64>,
+    /// A listed broadcast's times, as the provider states them; their start
+    /// is read as the scheduled start when the entry has none of its own.
+    pub broadcast_times: Option<CatalogBroadcastTimes>,
 }
 
 impl ProviderDataEntry {
+    /// The scheduled start read: the entry's own, else its broadcast times'
+    /// start (`catalog_scheduled_start`, #2028), as Add saves it.
+    fn scheduled_start_ms(&self) -> Option<i64> {
+        catalog_scheduled_start(self.scheduled_start_ms, self.broadcast_times)
+    }
+
     /// The provider's own title; `None` for one of Tachiai's
     /// (`catalog_title_is_tachiai`), which the store never keeps.
     fn provider_title(&self) -> Option<String> {
@@ -947,7 +958,7 @@ impl ProviderDataEntry {
             read_at_ms,
             title: self.provider_title(),
             availability: (self.availability != Availability::Unknown).then_some(self.availability),
-            scheduled_start_ms: self.scheduled_start_ms,
+            scheduled_start_ms: self.scheduled_start_ms(),
             duration_seconds: self.duration_seconds,
             replay_length_seconds: None,
             unread,
@@ -962,7 +973,9 @@ impl ProviderDataEntry {
 ///
 /// - the title, as none when it is Tachiai's own;
 /// - availability unless `unknown`, and the scheduled start and listed
-///   length when present; one it does not state is unread;
+///   length when present; one it does not state is unread. A listed
+///   broadcast's start from its times is its scheduled start when it has
+///   none of its own, as on Add (#2028);
 /// - never a real replay length.
 #[export]
 pub fn provider_data_listed(entry: ProviderDataEntry, read_at_ms: i64) -> ProviderDataRead {
@@ -970,7 +983,7 @@ pub fn provider_data_listed(entry: ProviderDataEntry, read_at_ms: i64) -> Provid
     if entry.availability == Availability::Unknown {
         unread.push(ProviderDataField::Availability);
     }
-    if entry.scheduled_start_ms.is_none() {
+    if entry.scheduled_start_ms().is_none() {
         unread.push(ProviderDataField::ScheduledStart);
     }
     if entry.duration_seconds.is_none() {

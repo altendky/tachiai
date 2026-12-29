@@ -8,10 +8,11 @@ import type { Availability, ProviderDataEntry, StreamField } from '../../../buil
 // built when the store's merge runs, with the time of the read.
 
 // What a catalog answer states of one entry (Android's CatalogEntry.providerData).
-export interface ProviderEntry { resource: AppResource; title: string; availability?: AppAvailability; scheduledStartMs?: number; durationSeconds?: number }
+export interface ProviderEntry { resource: AppResource; title: string; availability?: AppAvailability; scheduledStartMs?: number; durationSeconds?: number;
+  broadcastTimes?: { startEpochMs: number; endEpochMs: number } }
 const entry = (instance: string, service: AppService, value: ProviderEntry): ProviderDataEntry => ({ instance, service: { kind: service },
   resource: modelResource(value.resource), title: value.title, availability: (value.availability ?? 'UNKNOWN').toLowerCase() as Availability,
-  scheduledStartMs: value.scheduledStartMs ?? null, durationSeconds: value.durationSeconds ?? null });
+  scheduledStartMs: value.scheduledStartMs ?? null, durationSeconds: value.durationSeconds ?? null, broadcastTimes: value.broadcastTimes ?? null });
 
 // A listing's or a lookup's entries.
 export const listedReads = (instance: string, service: AppService, entries: readonly ProviderEntry[], readAtMs = Date.now()): ProviderReads =>

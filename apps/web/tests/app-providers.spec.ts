@@ -732,6 +732,30 @@ test('Browse episodes shows real replay lengths; configured broadcasts save thei
   await expect(configured.locator('.configured-row', { hasText: 'Day 3' }).locator('small')).toContainText('1m');
 });
 
+test('a listed broadcast\'s start from its times is saved as its scheduled start, on Add and by a listing (#2028)', async ({ page }) => {
+  const slot = (id: string) => ({ kind: 'slot', identity: 'sumo/' + id, intent: 'BROADCAST' });
+  // Two days' slots, well after now, so no row reads "Scheduled now".
+  const start = Date.UTC(2030, 0, 15, 9), day = 86_400_000, span = 9_000_000;
+  await boot(page, [{ id: '12345678-1234-4234-8234-123456789012', title: 'Day 1', resource: slot('S1'), availability: 'UNKNOWN', durationSeconds: 9000 }]);
+  const find = section(page, 'Find streams'), configured = section(page, 'Configured streams');
+  const starts = async () => (await setup(page)).providers[1].streams.map(stream => [stream.title, stream.scheduledStartMs ?? null]);
+  expect(await starts()).toEqual([['Day 1', null]]);
+  await t(page, `t.pages = () => ({ entries: ['S1', 'S2'].map((id, index) => ({ resource: { kind: 'slot', identity: 'sumo/' + id, intent: 'BROADCAST' },
+    title: 'Day ' + (index + 1), availability: 'UNKNOWN', durationSeconds: 9000,
+    broadcastTimes: { startEpochMs: ${start} + index * ${day}, endEpochMs: ${start + span} + index * ${day} } })) })`);
+  await find.getByRole('tab', { name: 'Following' }).click();
+  await expect(rows(page)).toHaveText(['Day 1', 'Day 2']);
+  // The listing's read gives the saved broadcast its slot's start.
+  await expect.poll(starts).toEqual([['Day 1', start]]);
+  await expect(configured.locator('.configured-row', { hasText: 'Day 1' }).locator('small')).toContainText('Specific broadcast · Availability unknown · Scheduled ');
+  // Add saves the slot's start; the listed rows still show their times, not a scheduled start.
+  await find.getByRole('button', { name: 'Add Day 2', exact: true }).click();
+  await expect.poll(starts).toEqual([['Day 1', start], ['Day 2', start + day]]);
+  await expect(configured.locator('.configured-row', { hasText: 'Day 2' }).locator('small')).toContainText(' · Scheduled ');
+  await expect(find.locator('.catalog-row small')).toHaveCount(2);
+  for (const details of await find.locator('.catalog-row small').allTextContents()) expect(details).not.toContain('Scheduled');
+});
+
 test('Retry catalog after a Refresh that lost access reloads the listing instead of refreshing again, as Android\'s clearDiscovery', async ({ page }) => {
   await boot(page, [{ id: '12345678-1234-4234-8234-123456789013', title: 'Saved video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'UNKNOWN' }]);
   const configured = section(page, 'Configured streams'), find = section(page, 'Find streams');

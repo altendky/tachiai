@@ -170,6 +170,19 @@ final class AVFeedTransportTests: XCTestCase {
         try await wait("playing on") { both(\.playing) }
         XCTAssertTrue(atLive(.a) && !atLive(.b))
 
+        // Back to live moves the other alone. A stays where it was, held
+        // until B is at live, so it is checked right after Live: each moment
+        // A does not play, such as a paused step's, leaves it further behind
+        // its live point (#2010).
+        transport.catchUp(.b)
+        try await wait("Back to live") { !transport.busy }
+        log("live pair after Back to live")
+        try await wait("playing on") { both(\.playing) }
+        // Its live point may be a playlist reload or two old when it is sent
+        // there.
+        XCTAssertTrue(atLive(.a))
+        XCTAssertLessThan(abs(offset), 4_000)
+
         // A step holds a live feed back within its window.
         XCTAssertTrue(transport.pause())
         let apart = offset
@@ -179,16 +192,6 @@ final class AVFeedTransportTests: XCTestCase {
         XCTAssertEqual(Double(offset), Double(apart) - 1_000, accuracy: 50)
         XCTAssertTrue(transport.play { _ in false })
         try await wait("playing on") { both(\.playing) }
-
-        // Back to live moves the other alone.
-        transport.catchUp(.b)
-        try await wait("Back to live") { !transport.busy }
-        log("live pair after Back to live")
-        try await wait("playing on") { both(\.playing) }
-        // Its live point may be a playlist reload or two old when it is sent
-        // there.
-        XCTAssertTrue(atLive(.a))
-        XCTAssertLessThan(abs(offset), 4_000)
     }
 
     /// A step further back than the history there is: the feed is held while

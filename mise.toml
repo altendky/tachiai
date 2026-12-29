@@ -31,7 +31,7 @@ uv = "0.14.0"
 "github:jkcoxson/netmuxd" = { version = "0.4.4", bin = "netmuxd", asset_pattern = "netmuxd-x86_64-unknown-linux-gnu.tar.gz", os = ["linux/x64"] }
 # pymobiledevice3: turns on the phone's Wi-Fi connections, and opens the iOS 17+
 # tunnel over Wi-Fi (go-ios tunnels over USB only) for screenshots and launching.
-"pipx:pymobiledevice3" = { version = "11.80.0", os = ["linux/x64"] }
+"pipx:pymobiledevice3" = { version = "11.84.0", os = ["linux/x64"] }
 
 [tasks.docs]
 description = "Build the project documentation"

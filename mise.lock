@@ -1552,10 +1552,10 @@ specifiers = ["4.7.0"]
 uv = { path = ".mise/locks/pipx-pre-commit/4.7.0", digest = "sha256:d3b6ab6020734a179e44f0de6d12af323110b69f2c06f64c9e0527d3a56d1cc9" }
 
 [[tools."pipx:pymobiledevice3"]]
-version = "11.80.0"
+version = "11.84.0"
 backend = "pipx:pymobiledevice3"
-specifiers = ["11.80.0"]
-uv = { path = ".mise/locks/pipx-pymobiledevice3/11.80.0", digest = "sha256:041c2d788869870eebbce978b01abfa0fba66078c9a0e8cc6898832ac50f0c94" }
+specifiers = ["11.84.0"]
+uv = { path = ".mise/locks/pipx-pymobiledevice3/11.84.0", digest = "sha256:3cec912483f232d589ff07083c599cc8e2e5bc8389826f1395d0482445b584fc" }
 
 [[tools.python]]
 version = "3.14.11"

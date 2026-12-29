@@ -74,4 +74,4 @@ internal class ProviderDataFile(private val store: PrivateSecretStore, private v
 // a listing or a refresh read of it.
 internal fun CatalogEntry.providerData(instanceId: String) = ProviderDataEntry(instanceId,
     checkNotNull(serviceFromToken(resource.providerId.value)), resource.model(), title, availability.model(),
-    scheduledStartEpochMs, durationSeconds)
+    scheduledStartEpochMs, durationSeconds, broadcastTimes)

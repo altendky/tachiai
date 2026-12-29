@@ -13651,6 +13651,360 @@
     },
     {
       "expected": {
+        "accepted": true,
+        "effects": [
+          {
+            "kind": "write",
+            "lengthOf": {
+              "identity": "abema-sumo/slot1",
+              "intent": "BROADCAST",
+              "kind": "slot",
+              "provider": "abema"
+            },
+            "mutation": 1,
+            "write": {
+              "entry": {
+                "availability": "unknown",
+                "broadcastTimes": {
+                  "endEpochMs": 1800012600000,
+                  "startEpochMs": 1800003600000
+                },
+                "durationSeconds": 9000,
+                "key": {
+                  "identity": "abema-sumo/slot1",
+                  "intent": "BROADCAST",
+                  "kind": "slot",
+                  "provider": "abema"
+                },
+                "scheduledStartMs": 1800003600000,
+                "title": "Schedule broadcast"
+              },
+              "kind": "add"
+            }
+          }
+        ],
+        "state": {
+          "calls": 3,
+          "capabilities": {
+            "browse": "available",
+            "browseTitle": "All",
+            "children": [
+              {
+                "access": "available",
+                "headingPrefix": "Episodes from",
+                "intent": "COLLECTION",
+                "kind": "series"
+              }
+            ],
+            "collections": [
+              {
+                "access": "available",
+                "id": "my_list",
+                "title": "My List"
+              },
+              {
+                "access": "unsupported",
+                "id": "history",
+                "title": "History"
+              }
+            ],
+            "initialCollection": "my_list",
+            "lookup": "available",
+            "refresh": "available",
+            "search": "available"
+          },
+          "closed": false,
+          "contexts": 2,
+          "foreground": [],
+          "initialChosen": true,
+          "lastRefresh": null,
+          "lengths": {
+            "active": null,
+            "configured": [
+              {
+                "identity": "configured",
+                "intent": "BROADCAST",
+                "kind": "slot",
+                "provider": "abema"
+              }
+            ],
+            "listed": [],
+            "lookup": null,
+            "requests": [],
+            "run": 4,
+            "storeAgain": false,
+            "storing": false
+          },
+          "link": null,
+          "linkCall": null,
+          "linkRevision": 1,
+          "loading": false,
+          "mutation": 1,
+          "noRoute": false,
+          "notice": null,
+          "parents": [],
+          "privacy": 2,
+          "read": null,
+          "roots": [],
+          "saving": true,
+          "setup": {
+            "allTab": "@all",
+            "context": 1,
+            "instance": "00000000-0000-4000-8000-000000000001",
+            "maxStreams": 2,
+            "privacy": 1,
+            "provider": "abema"
+          },
+          "shown": {
+            "backLabel": null,
+            "entries": [
+              {
+                "availability": "available",
+                "broadcastTimes": null,
+                "durationSeconds": null,
+                "key": {
+                  "identity": "show",
+                  "intent": "COLLECTION",
+                  "kind": "series",
+                  "provider": "abema"
+                },
+                "scheduledStartMs": null,
+                "title": "Saved show"
+              },
+              {
+                "availability": "available",
+                "broadcastTimes": null,
+                "durationSeconds": null,
+                "key": {
+                  "identity": "video",
+                  "intent": "VIDEO",
+                  "kind": "program",
+                  "provider": "abema"
+                },
+                "scheduledStartMs": null,
+                "title": "Video"
+              }
+            ],
+            "failure": null,
+            "group": null,
+            "groups": [],
+            "heading": null,
+            "id": 2,
+            "lookup": null,
+            "nextCursor": "next",
+            "pageFailure": null,
+            "query": {
+              "collection": "my_list",
+              "group": null,
+              "newest": false,
+              "parent": null,
+              "search": null
+            },
+            "requested": null,
+            "title": null,
+            "truncated": false
+          },
+          "stale": [],
+          "streams": [
+            {
+              "entry": {
+                "availability": "available",
+                "broadcastTimes": null,
+                "durationSeconds": 7200,
+                "key": {
+                  "identity": "configured",
+                  "intent": "BROADCAST",
+                  "kind": "slot",
+                  "provider": "abema"
+                },
+                "scheduledStartMs": null,
+                "title": "Configured broadcast"
+              },
+              "id": "00000000-0000-4000-8000-000000000002",
+              "instance": "00000000-0000-4000-8000-000000000001",
+              "replayLengthSeconds": 5400
+            }
+          ],
+          "streamsUnreadable": false,
+          "tab": "my_list",
+          "writing": {
+            "link": null,
+            "mutation": 1,
+            "refresh": null
+          }
+        }
+      },
+      "input": {
+        "event": {
+          "entry": {
+            "availability": "unknown",
+            "broadcastTimes": {
+              "endEpochMs": 1800012600000,
+              "startEpochMs": 1800003600000
+            },
+            "durationSeconds": 9000,
+            "key": {
+              "identity": "abema-sumo/slot1",
+              "intent": "BROADCAST",
+              "kind": "slot",
+              "provider": "abema"
+            },
+            "scheduledStartMs": null,
+            "title": "Schedule broadcast"
+          },
+          "kind": "add"
+        },
+        "state": {
+          "calls": 3,
+          "capabilities": {
+            "browse": "available",
+            "browseTitle": "All",
+            "children": [
+              {
+                "access": "available",
+                "headingPrefix": "Episodes from",
+                "intent": "COLLECTION",
+                "kind": "series"
+              }
+            ],
+            "collections": [
+              {
+                "access": "available",
+                "id": "my_list",
+                "title": "My List"
+              },
+              {
+                "access": "unsupported",
+                "id": "history",
+                "title": "History"
+              }
+            ],
+            "initialCollection": "my_list",
+            "lookup": "available",
+            "refresh": "available",
+            "search": "available"
+          },
+          "closed": false,
+          "contexts": 2,
+          "foreground": [],
+          "initialChosen": true,
+          "lastRefresh": null,
+          "lengths": {
+            "active": null,
+            "configured": [
+              {
+                "identity": "configured",
+                "intent": "BROADCAST",
+                "kind": "slot",
+                "provider": "abema"
+              }
+            ],
+            "listed": [],
+            "lookup": null,
+            "requests": [],
+            "run": 4,
+            "storeAgain": false,
+            "storing": false
+          },
+          "link": null,
+          "linkCall": null,
+          "linkRevision": 1,
+          "loading": false,
+          "mutation": 0,
+          "noRoute": false,
+          "notice": null,
+          "parents": [],
+          "privacy": 2,
+          "read": null,
+          "roots": [],
+          "saving": false,
+          "setup": {
+            "allTab": "@all",
+            "context": 1,
+            "instance": "00000000-0000-4000-8000-000000000001",
+            "maxStreams": 2,
+            "privacy": 1,
+            "provider": "abema"
+          },
+          "shown": {
+            "backLabel": null,
+            "entries": [
+              {
+                "availability": "available",
+                "broadcastTimes": null,
+                "durationSeconds": null,
+                "key": {
+                  "identity": "show",
+                  "intent": "COLLECTION",
+                  "kind": "series",
+                  "provider": "abema"
+                },
+                "scheduledStartMs": null,
+                "title": "Saved show"
+              },
+              {
+                "availability": "available",
+                "broadcastTimes": null,
+                "durationSeconds": null,
+                "key": {
+                  "identity": "video",
+                  "intent": "VIDEO",
+                  "kind": "program",
+                  "provider": "abema"
+                },
+                "scheduledStartMs": null,
+                "title": "Video"
+              }
+            ],
+            "failure": null,
+            "group": null,
+            "groups": [],
+            "heading": null,
+            "id": 2,
+            "lookup": null,
+            "nextCursor": "next",
+            "pageFailure": null,
+            "query": {
+              "collection": "my_list",
+              "group": null,
+              "newest": false,
+              "parent": null,
+              "search": null
+            },
+            "requested": null,
+            "title": null,
+            "truncated": false
+          },
+          "stale": [],
+          "streams": [
+            {
+              "entry": {
+                "availability": "available",
+                "broadcastTimes": null,
+                "durationSeconds": 7200,
+                "key": {
+                  "identity": "configured",
+                  "intent": "BROADCAST",
+                  "kind": "slot",
+                  "provider": "abema"
+                },
+                "scheduledStartMs": null,
+                "title": "Configured broadcast"
+              },
+              "id": "00000000-0000-4000-8000-000000000002",
+              "instance": "00000000-0000-4000-8000-000000000001",
+              "replayLengthSeconds": 5400
+            }
+          ],
+          "streamsUnreadable": false,
+          "tab": "my_list",
+          "writing": null
+        }
+      },
+      "name": "adding a schedule slot saves its start as its scheduled start (#2028)"
+    },
+    {
+      "expected": {
         "accepted": false,
         "effects": [],
         "state": {

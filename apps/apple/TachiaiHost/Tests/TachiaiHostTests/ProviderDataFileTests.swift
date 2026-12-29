@@ -135,4 +135,18 @@ final class ProviderDataFileTests: XCTestCase {
         XCTAssertNil(never)
         XCTAssertEqual(providerDataRecords(store: data.state).count, 2)
     }
+
+    /// A schedule slot's listed times reach the model, whose rule reads their
+    /// start as the scheduled start (#2028).
+    func testAScheduleSlotsStartReachesItsSavedStream() async throws {
+        let saved = try await streams.write(.add(entry: day15)).shown
+        let start = clock.clock.wallMs() + 3_600_000
+        var listing = day15
+        listing.broadcastTimes = CatalogBroadcastTimes(startEpochMs: start, endEpochMs: start + 17_100_000)
+        await file().merge([listed(listing)], into: streams)
+        var expected = saved
+        expected[0].entry.scheduledStartMs = start
+        let merged = try await streams.read().shown
+        XCTAssertEqual(merged, expected)
+    }
 }

@@ -144,7 +144,8 @@ extension FindStreamsEntry {
         guard let service = serviceFromToken(token: key.provider) else { return nil }
         return ProviderDataEntry(
             instance: instance, service: service, resource: Resource(key), title: title,
-            availability: Availability(availability), scheduledStartMs: scheduledStartMs, durationSeconds: durationSeconds)
+            availability: Availability(availability), scheduledStartMs: scheduledStartMs, durationSeconds: durationSeconds,
+            broadcastTimes: broadcastTimes)
     }
 }
 

@@ -49,8 +49,9 @@ internal data class CatalogEntry(
     // Display length only (#608), from provider metadata already fetched;
     // never used for playback, alignment or seeking. Unknown stays null.
     val durationSeconds: Long? = null,
-    // A listed broadcast's scheduled times, for its row only (#1754); never
-    // saved with a configured stream.
+    // A listed broadcast's scheduled times, for its row (#1754). A configured
+    // stream saves only their start, as its scheduled start, by the core's
+    // rule (#2028).
     val broadcastTimes: CatalogBroadcastTimes? = null,
     // The fields a refresh did not read, which saving keeps (#1990).
     val unread: List<FindStreamsField> = emptyList(),

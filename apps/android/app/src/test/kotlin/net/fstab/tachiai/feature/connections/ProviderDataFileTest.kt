@@ -1,5 +1,6 @@
 package net.fstab.tachiai.feature.connections
 
+import net.fstab.tachiai.core.CatalogBroadcastTimes
 import net.fstab.tachiai.model.Intent
 import net.fstab.tachiai.model.ProviderDataTitle
 import net.fstab.tachiai.model.RecordException
@@ -111,5 +112,16 @@ class ProviderDataFileTest {
         val empty = Memory()
         assertNull(ConfiguredSourceStore(empty, instance.id, provider).mergeProviderData(data.state.value))
         assertEquals(0, empty.writes)
+    }
+
+    // A schedule slot's listed times reach the model, whose rule reads their
+    // start as the scheduled start (#2028).
+    @Test fun aScheduleSlotsStartReachesItsSavedStream() {
+        val store = ConfiguredSourceStore(Memory(), instance.id, provider)
+        val saved = store.add(day15) { emptyList() }.single()
+        val start = now + 3_600_000
+        val listing = day15.copy(broadcastTimes = CatalogBroadcastTimes(start, start + 17_100_000))
+        val merged = file(Memory()).merge(listOf(listed(listing))) { store.mergeProviderData(it) }
+        assertEquals(listOf(saved.copy(entry = saved.entry.copy(scheduledStartEpochMs = start))), merged)
     }
 }

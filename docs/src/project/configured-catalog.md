@@ -204,6 +204,32 @@ in place of the span:
 The length is display metadata only, as whole seconds; it is never used for
 playback, alignment or seeking, and no manifest, URL or token is saved.
 
+### Scheduled starts of configured broadcasts — #2028
+
+A listing that states a broadcast's times, such as ABEMA's Schedule and a
+channel's **Browse programs**
+([#1754](prototype-ux.md#broadcast-times-in-abemas-program-lists--1754)),
+gives the broadcast no scheduled start of its own. Since
+[#2028](https://github.com/altendky/tachiai/issues/2028) (user decision,
+2026-12-28) its start is the broadcast's scheduled start, so a saved ABEMA
+broadcast's Configured streams row shows "· Scheduled" with its date and
+time, as a saved Twitch channel's does. For example, "Specific broadcast ·
+Availability unknown · 2h 32m" becomes "Specific broadcast · Availability
+unknown · Scheduled Dec 28, 2026, 9:00 PM · 2h 32m".
+
+- **One rule.** The shared core's `catalog_scheduled_start`: an entry's own
+  scheduled start, else the start of its broadcast times when they span
+  forward. The Find streams session applies it to the entry Add saves, and
+  the provider-data store's listed read (`provider_data_listed`) to every
+  listed entry, so Android, iPhone and iPad and desktop only pass the times
+  through.
+- **Saved earlier.** A broadcast saved before this gains its start the next
+  time a listing that states its times reads it, through the provider-data
+  store ([core data model](core-data-model.md#provider-data)).
+- **Boundaries.** Only the start is saved, never the end. Refresh metadata
+  never reads an ABEMA slot's scheduled start, so it keeps the saved one.
+  Find streams rows still show the times, not a scheduled start.
+
 ### Explicit metadata refresh
 
 [Issue #124](https://github.com/altendky/tachiai/issues/124) adds **Refresh metadata**

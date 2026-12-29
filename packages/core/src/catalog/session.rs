@@ -58,8 +58,22 @@ pub struct FindStreamsEntry {
     pub scheduled_start_ms: Option<i64>,
     /// Display length; a known real replay length replaces a listed span.
     pub duration_seconds: Option<i64>,
-    /// A listed broadcast's times, for its row only (#1754).
+    /// A listed broadcast's times, for its row (#1754); a saved stream keeps
+    /// only their start, as its scheduled start ([`catalog_scheduled_start`]).
     pub broadcast_times: Option<CatalogBroadcastTimes>,
+}
+
+/// An entry's scheduled start, which a saved stream and the provider-data
+/// store keep (#2028): its own, else the start of its broadcast times, as
+/// ABEMA's schedule states a slot's start only as its times. Times that do
+/// not span forward give none, as its details line leaves them out.
+pub fn catalog_scheduled_start(
+    scheduled_start_ms: Option<i64>,
+    broadcast_times: Option<CatalogBroadcastTimes>,
+) -> Option<i64> {
+    scheduled_start_ms.or(broadcast_times
+        .filter(|times| times.start_epoch_ms < times.end_epoch_ms)
+        .map(|times| times.start_epoch_ms))
 }
 
 /// A field of a stream's metadata that a refresh can leave unread (#1990);
@@ -1687,10 +1701,11 @@ impl Session {
 
     /// Starts a write unless another is saving or the session may not
     /// change; `browse`: it saves the running read's refresh, `link`: the
-    /// link dialog it adds from.
+    /// link dialog it adds from. An added or refreshed entry is saved with
+    /// its [`catalog_scheduled_start`].
     fn mutate(
         &mut self,
-        write: FindStreamsWrite,
+        mut write: FindStreamsWrite,
         refresh: Option<String>,
         browse: bool,
         link: Option<i64>,
@@ -1717,6 +1732,12 @@ impl Session {
         {
             dialog.saving = true;
             dialog.notice = None;
+        }
+        if let FindStreamsWrite::Add { entry } | FindStreamsWrite::Refresh { entry, .. } =
+            &mut write
+        {
+            entry.scheduled_start_ms =
+                catalog_scheduled_start(entry.scheduled_start_ms, entry.broadcast_times);
         }
         let length_of = match &write {
             FindStreamsWrite::Add { entry } | FindStreamsWrite::Refresh { entry, .. }

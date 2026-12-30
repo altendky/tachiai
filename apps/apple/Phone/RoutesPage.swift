@@ -23,6 +23,8 @@ struct RoutesPage: View {
     /// The route whose deletion is asked about.
     @State private var deleting: RoutesModel.Row?
     @State private var asking = false
+    /// TV: the page's help is shown.
+    @State private var helping = false
     /// TV: the service whose help its Set up button shows.
     @State private var setupHelp: RouteSetupService?
     /// TV: what has the remote's focus, and what had it last, which takes it
@@ -55,11 +57,24 @@ struct RoutesPage: View {
                         .disabled(true)
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) { SettingsHelp(title: title, text: model.help) }
+            ToolbarItem(placement: .topBarTrailing) {
+                #if os(tvOS)
+                // Its dialog is the page's: with it in the top bar, Down did
+                // not leave the bar.
+                IconButton(icon: "info.circle", label: .infoAbout(title: title)) { helping = true }
+                #else
+                SettingsHelp(title: title, text: model.help)
+                #endif
+            }
         }
         // Only the step in front speaks.
         .announces(previews == (model.draft != nil) ? model.message : nil)
         #if os(tvOS)
+        .alert(title, isPresented: $helping) {
+            Button(settingsText(line: .close).render()) {}
+        } message: {
+            Text(model.help)
+        }
         .alert(
             setupHelp.map { text($0 == .proton ? .protonSetup : .windscribeSetup) } ?? "",
             isPresented: Binding(get: { setupHelp != nil }, set: { if !$0 { setupHelp = nil } }), presenting: setupHelp
@@ -84,7 +99,12 @@ struct RoutesPage: View {
         // Focus starts on the page's first control, as Android TV's starts on
         // its first, Back, which tvOS does not show; the preview's on the
         // route's name. Back from the preview, it returns to what had it.
-        .task { if lastFocus == nil { focus = previews ? .name : .proton } else { restoreFocus() } }
+        .task {
+            guard lastFocus != nil else { return focus = previews ? .name : .proton }
+            // Once tvOS has moved the focus onto the page.
+            try? await Task.sleep(for: .milliseconds(300))
+            restoreFocus()
+        }
         #else
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { chosen in
             switch chosen {

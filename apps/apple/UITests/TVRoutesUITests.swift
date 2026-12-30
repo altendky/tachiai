@@ -119,6 +119,7 @@ final class TVRoutesUITests: XCTestCase {
         // Menu leaves the keyboard: Return there starts a new line.
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
+        print("ENTRY \(configuration.filter(\.isNewline).count) \(configuration.count): \(entry.identifier)")
         XCTAssertTrue(preview.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         capture(app, "Routes, manual entry")
         reach(preview, in: app)

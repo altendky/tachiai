@@ -63,40 +63,53 @@ struct HiddenEntry: UIViewRepresentable {
         #endif
 
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
+            #if os(tvOS)
+            // tvOS's keyboard shows the text on a screen of its own and makes
+            // the changes there: the line break goes the same way (#2039).
+            returns += 1
+            insertText("\n")
+            note()
+            #else
             replaceSelection(with: "\n")
+            #endif
             return false
         }
 
         // Typing, dictation and dropped text come this way.
         func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
             #if os(tvOS)
-            // tvOS's keyboard shows the text on a screen of its own: a change
-            // without a line break is left to it, so that what it shows and
-            // the field stay alike (#2039).
-            if !string.contains(where: \.isNewline) {
-                let now = ((text ?? "") as NSString).replacingCharacters(in: range, with: string)
-                return now.replacingOccurrences(of: Self.lineBreak, with: "\n").utf8.count <= limit
-            }
-            #endif
+            // Left to tvOS's keyboard, so that what it shows and the field
+            // stay alike.
+            if string.contains(where: \.isNewline) { breaks += 1 }
+            let now = ((text ?? "") as NSString).replacingCharacters(in: range, with: string)
+            return now.replacingOccurrences(of: Self.lineBreak, with: "\n").utf8.count <= limit
+            #else
             replace(range, with: string)
             return false
+            #endif
         }
 
         #if os(tvOS)
+        private var returns = 0
+        private var breaks = 0
+
         /// The keyboard changed the text.
-        @objc func edited() { changed(lines) }
+        @objc func edited() {
+            note()
+            changed(lines)
+        }
+
+        /// TEMPORARY (#2039): what the UI test reads of how line breaks
+        /// arrive; counts only.
+        private func note() {
+            let now = text ?? ""
+            accessibilityIdentifier =
+                "entry r=\(returns) b=\(breaks) n=\(now.filter(\.isNewline).count) s=\(now.components(separatedBy: Self.lineBreak).count - 1) c=\(now.count)"
+        }
         #endif
 
         private func replaceSelection(with string: String) {
-            #if os(tvOS)
-            // tvOS's keyboard may leave the field without a selection: the
-            // text goes at its end.
-            guard let selected = selectedTextRange else {
-                return replace(NSRange(location: ((text ?? "") as NSString).length, length: 0), with: string)
-            }
-            #else
             guard let selected = selectedTextRange else { return }
-            #endif
             replace(
                 NSRange(
                     location: offset(from: beginningOfDocument, to: selected.start),

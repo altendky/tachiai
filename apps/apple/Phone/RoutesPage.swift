@@ -23,8 +23,6 @@ struct RoutesPage: View {
     /// The route whose deletion is asked about.
     @State private var deleting: RoutesModel.Row?
     @State private var asking = false
-    /// TV: the page's help is shown.
-    @State private var helping = false
     /// TV: the service whose help its Set up button shows.
     @State private var setupHelp: RouteSetupService?
     /// TV: what has the remote's focus, and what had it last, which takes it
@@ -57,24 +55,11 @@ struct RoutesPage: View {
                         .disabled(true)
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                #if os(tvOS)
-                // Its dialog is the page's: with it in the top bar, Down did
-                // not leave the bar.
-                IconButton(icon: "info.circle", label: .infoAbout(title: title)) { helping = true }
-                #else
-                SettingsHelp(title: title, text: model.help)
-                #endif
-            }
+            ToolbarItem(placement: .topBarTrailing) { SettingsHelp(title: title, text: model.help) }
         }
         // Only the step in front speaks.
         .announces(previews == (model.draft != nil) ? model.message : nil)
         #if os(tvOS)
-        .alert(title, isPresented: $helping) {
-            Button(settingsText(line: .close).render()) {}
-        } message: {
-            Text(model.help)
-        }
         .alert(
             setupHelp.map { text($0 == .proton ? .protonSetup : .windscribeSetup) } ?? "",
             isPresented: Binding(get: { setupHelp != nil }, set: { if !$0 { setupHelp = nil } }), presenting: setupHelp
@@ -84,17 +69,22 @@ struct RoutesPage: View {
             Text(text(service == .proton ? .protonSetupHelp : .windscribeSetupHelp))
         }
         // Cancel has the focus first, as Android TV's dialog gives it to its
-        // first button.
-        .televisionAlert(
-            text(.deleteRouteQuestion), message: deleting.map { text(.deleteRouteDetail(name: $0.name)) } ?? "",
-            isPresented: asking && deleting != nil,
-            actions: [
-                TelevisionAlertAction(title: settingsText(line: .cancel).render(), cancel: true) { asking = false },
-                TelevisionAlertAction(title: settingsText(line: .delete).render()) {
-                    asking = false
-                    if let deleting { model.delete(deleting.id) }
-                },
-            ])
+        // first button. Its host is there only while it is asked.
+        .overlay {
+            if asking, let deleting {
+                Color.clear
+                    .televisionAlert(
+                        text(.deleteRouteQuestion), message: text(.deleteRouteDetail(name: deleting.name)), isPresented: true,
+                        actions: [
+                            TelevisionAlertAction(title: settingsText(line: .cancel).render(), cancel: true) { asking = false },
+                            TelevisionAlertAction(title: settingsText(line: .delete).render()) {
+                                asking = false
+                                model.delete(deleting.id)
+                            },
+                        ])
+                    .allowsHitTesting(false)
+            }
+        }
         .onChange(of: focus) { _, now in if let now { lastFocus = now } }
         // Focus starts on the page's first control, as Android TV's starts on
         // its first, Back, which tvOS does not show; the preview's on the
@@ -119,9 +109,19 @@ struct RoutesPage: View {
             Text(text(.deleteRouteDetail(name: row.name)))
         }
         #endif
-        .onChange(of: model.draft == nil) {
+        .onChange(of: model.draft == nil) { _, closed in
             entry = ""
             editing = false
+            #if os(tvOS)
+            // Back from the preview, or saved: once the page is in front
+            // again, the focus returns to what had it.
+            if closed, !previews {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    restoreFocus()
+                }
+            }
+            #endif
         }
         // A file opened in another app comes before what is asked here.
         .onChange(of: model.busy) { _, busy in

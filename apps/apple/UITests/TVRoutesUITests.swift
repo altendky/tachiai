@@ -65,6 +65,13 @@ final class TVRoutesUITests: XCTestCase {
         app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | ")
     }
 
+    /// What reports the focus, for a failure's message.
+    @MainActor
+    private func everyFocused(_ app: XCUIApplication) -> String {
+        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).allElementsBoundByIndex
+            .map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" }.joined(separator: " | ")
+    }
+
     /// A line of the page that holds `text`.
     @MainActor
     private func line(_ text: String, _ app: XCUIApplication) -> XCUIElement {
@@ -116,39 +123,23 @@ final class TVRoutesUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         app.typeText(configuration)
         capture(app, "Routes, keyboard")
-        // Menu leaves the keyboard: Return there starts a new line.
+        // Menu leaves the keyboard.
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
-        print("ENTRY \(configuration.filter(\.isNewline).count) \(configuration.count): \(entry.identifier)")
         XCTAssertTrue(preview.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         capture(app, "Routes, manual entry")
         reach(preview, in: app)
         XCUIRemote.shared.press(.select)
     }
 
-    /// A WireGuard configuration of several lines, with made-up keys.
-    private static var wireGuard: String {
-        func key(_ byte: UInt8) -> String { Data(repeating: byte, count: 32).base64EncodedString() }
-        return """
-            [Interface]
-            PrivateKey = \(key(1))
-            Address = 10.64.0.2/32
-            DNS = 10.64.0.1
-
-            [Peer]
-            PublicKey = \(key(9))
-            AllowedIPs = 0.0.0.0/0
-            Endpoint = 192.0.2.1:51820
-            """
-    }
-
     /// Focus starts on Set up Proton, which shows how to get the file on
     /// another device, as Set up Windscribe does; there is no Import file.
-    /// A WireGuard configuration typed with its line breaks is read whole,
-    /// named and saved; Back from a preview discards it and gives the focus
-    /// to Paste / enter manually; deleting asks first, with Cancel focused.
-    /// Every control is reached with the remote, and Menu returns to Routes
-    /// on the streams screen.
+    /// A configuration typed on the keyboard is previewed; Back from the
+    /// preview discards it and gives the focus to Paste / enter manually, as
+    /// saving it does; deleting asks first, with Cancel focused. Every control
+    /// is reached with the remote, and Menu returns to Routes on the streams
+    /// screen. tvOS's keyboard has no Return, and a typed line break never
+    /// reaches the field, so a WireGuard file cannot be typed here.
     @MainActor
     func testAddingARouteWithTheRemote() {
         let app = XCUIApplication()
@@ -167,8 +158,13 @@ final class TVRoutesUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Import file (fallback)"].exists)
         capture(app, "Routes")
 
-        // The page's own help, above.
-        reach(app.buttons["Info about Routes"], in: app)
+        // The page's own help, above, and back down.
+        let routesHelp = app.buttons["Info about Routes"]
+        reach(routesHelp, in: app)
+        XCUIRemote.shared.press(.down)
+        sleep(1)
+        print("TOPBAR down: \(everyFocused(app))")
+        XCTAssertFalse(routesHelp.hasFocus, everyFocused(app))
 
         let paste = "choose Paste / enter manually"
         help(proton, "Proton setup", says: ["On another device", "select iOS and", paste], app)
@@ -180,37 +176,16 @@ final class TVRoutesUITests: XCTestCase {
 
         // Down from the row's far end reaches Paste / enter manually.
         XCUIRemote.shared.press(.down)
-        XCTAssertTrue(hasFocus(app.buttons["Paste / enter manually"], app, timeout: 5))
-
-        // One line, then Back from the preview, which discards it and stays
-        // on Routes.
         let manual = app.buttons["Paste / enter manually"]
-        enter("socks5://192.0.2.2:1080", app)
-        let socks = line("Endpoint: 192.0.2.2:1080", app)
-        XCTAssertTrue(socks.waitForExistence(timeout: 10), lines(app))
-        capture(app, "Routes, one line")
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(socks.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(hasFocus(manual, app, timeout: 10))
+        XCTAssertTrue(hasFocus(manual, app, timeout: 5))
 
-        // A line break typed into a proxy address is kept, so the address is
-        // refused, not read as another.
-        enter("socks5://192.0.2.2:1\n081", app)
-        let refused = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH 'Use ' OR label CONTAINS 'Nothing was saved' OR label CONTAINS 'unsupported'")
-        ).firstMatch
-        let joined = line("Endpoint: 192.0.2.2:1081", app)
-        for _ in 0..<20 where !refused.exists && !joined.exists { usleep(500_000) }
-        capture(app, "Routes, a line break")
-        XCTAssertTrue(refused.exists, lines(app))
-        if joined.exists { XCUIRemote.shared.press(.menu) }
-        XCTAssertTrue(hasFocus(manual, app, timeout: 10))
-
-        // Typed with its line breaks, as pasted from another device.
-        enter(Self.wireGuard, app)
-        XCTAssertTrue(line("Endpoint: 192.0.2.1:51820", app).waitForExistence(timeout: 10), lines(app))
-        XCTAssertTrue(line("Private keys and credentials: hidden", app).exists)
-        XCTAssertFalse(line(Data(repeating: 1, count: 32).base64EncodedString(), app).exists)
+        // Back from the preview discards it, stays on Routes and gives the
+        // focus to Paste / enter manually.
+        let address = "socks5://viewer:secret@192.0.2.2:1080"
+        enter(address, app)
+        let endpoint = line("Endpoint: 192.0.2.2:1080", app)
+        XCTAssertTrue(endpoint.waitForExistence(timeout: 10), lines(app))
+        XCTAssertFalse(line("secret", app).exists)
         let name = app.textFields["Route name"]
         XCTAssertTrue(hasFocus(name, app, timeout: 10))
         let save = app.buttons["Save route"]
@@ -218,6 +193,13 @@ final class TVRoutesUITests: XCTestCase {
         capture(app, "Routes, preview")
         reach(app.buttons["Info about Saving a route"], in: app)
         reach(app.buttons["Discard import"], in: app)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(endpoint.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(hasFocus(manual, app, timeout: 10), everyFocused(app))
+
+        // Named and saved.
+        enter(address, app)
+        XCTAssertTrue(endpoint.waitForExistence(timeout: 10), lines(app))
         reach(name, in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
@@ -227,8 +209,8 @@ final class TVRoutesUITests: XCTestCase {
         reach(save, in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.staticTexts["Connection saved locally. It is not connected or tested."].waitForExistence(timeout: 10))
-        XCTAssertTrue(line("Tokyo · WireGuard", app).waitForExistence(timeout: 10))
-        XCTAssertTrue(hasFocus(manual, app, timeout: 10))
+        XCTAssertTrue(line("Tokyo · SOCKS5 proxy", app).waitForExistence(timeout: 10))
+        XCTAssertTrue(hasFocus(manual, app, timeout: 10), everyFocused(app))
         capture(app, "Routes, saved")
 
         // Deleting asks first, with Cancel focused, which keeps the route.
@@ -241,8 +223,8 @@ final class TVRoutesUITests: XCTestCase {
         capture(app, "Routes, delete")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(question.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(hasFocus(delete, app, timeout: 10))
-        XCTAssertTrue(line("Tokyo · WireGuard", app).exists)
+        XCTAssertTrue(hasFocus(delete, app, timeout: 10), everyFocused(app))
+        XCTAssertTrue(line("Tokyo · SOCKS5 proxy", app).exists)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(question.waitForExistence(timeout: 10))
         reach(question.buttons["Delete"], in: app)
@@ -250,10 +232,34 @@ final class TVRoutesUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Local connection deleted."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["No saved routes."].waitForExistence(timeout: 10))
         // The focus goes back to the page's first control.
-        XCTAssertTrue(hasFocus(proton, app, timeout: 10))
+        XCTAssertTrue(hasFocus(proton, app, timeout: 10), everyFocused(app))
 
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(hasFocus(routes, app, timeout: 10))
+    }
+}
+#endif
+
+#if os(tvOS)
+/// TEMPORARY (#2039): whether Down leaves the Providers page's top bar.
+final class TVTopBarProbeUITests: XCTestCase {
+    @MainActor
+    func testDownFromTheProvidersTopBar() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-accounts", "none"]
+        app.launch()
+        let providers = app.buttons["Providers"]
+        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        XCUIRemote.shared.press(.right)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["Provider actions: Twitch"].waitForExistence(timeout: 10))
+        for _ in 0..<6 { XCUIRemote.shared.press(.up) }
+        let focused = { app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).allElementsBoundByIndex
+            .map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" }.joined(separator: " | ") }
+        print("PROBE up: \(focused())")
+        XCUIRemote.shared.press(.down)
+        sleep(1)
+        print("PROBE down: \(focused())")
     }
 }
 #endif

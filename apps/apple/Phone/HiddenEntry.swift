@@ -88,7 +88,15 @@ struct HiddenEntry: UIViewRepresentable {
         #endif
 
         private func replaceSelection(with string: String) {
+            #if os(tvOS)
+            // tvOS's keyboard may leave the field without a selection: the
+            // text goes at its end.
+            guard let selected = selectedTextRange else {
+                return replace(NSRange(location: ((text ?? "") as NSString).length, length: 0), with: string)
+            }
+            #else
             guard let selected = selectedTextRange else { return }
+            #endif
             replace(
                 NSRange(
                     location: offset(from: beginningOfDocument, to: selected.start),

@@ -56,7 +56,7 @@ struct StreamsScreen: View {
     private static let providers: ProviderPages = {
         #if DEBUG
         if Viewing.testAccounts != nil || Viewing.test != nil {
-            return withAbemaSignIn(.test(helper: .bundled, pages: abemaPages()))
+            return onDevice(withAbemaSignIn(.test(helper: .bundled, pages: abemaPages())))
         }
         #endif
         let pages = ProviderPages(
@@ -65,13 +65,16 @@ struct StreamsScreen: View {
                 helper: .bundled, pages: abemaPages(), connection: AbemaConnection(),
                 directory: .cachesDirectory.appending(path: "abema")),
             background: .phone)
+        if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
+        return onDevice(withAbemaSignIn(pages))
+    }()
+    /// On Apple TV the Routes page uses its words (#2039), also in UI tests.
+    private static func onDevice(_ pages: ProviderPages) -> ProviderPages {
         #if os(tvOS)
         pages.routes.platform = .appleTv
-        #else
-        if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
         #endif
-        return withAbemaSignIn(pages)
-    }()
+        return pages
+    }
     /// ABEMA's sign-in needs iOS 18.4 for its extension; before that it is
     /// not offered (#1777). Apple TV has no web view for it (#2039).
     private static func withAbemaSignIn(_ pages: ProviderPages) -> ProviderPages {

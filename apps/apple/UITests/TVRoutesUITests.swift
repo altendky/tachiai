@@ -58,6 +58,13 @@ final class TVRoutesUITests: XCTestCase {
         add(attachment)
     }
 
+    /// The page's lines, for a failure's message: the test's configurations
+    /// are made up.
+    @MainActor
+    private func lines(_ app: XCUIApplication) -> String {
+        app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | ")
+    }
+
     /// A line of the page that holds `text`.
     @MainActor
     private func line(_ text: String, _ app: XCUIApplication) -> XCUIElement {
@@ -174,9 +181,33 @@ final class TVRoutesUITests: XCTestCase {
         XCUIRemote.shared.press(.down)
         XCTAssertTrue(hasFocus(app.buttons["Paste / enter manually"], app, timeout: 5))
 
+        // One line, then Back from the preview, which discards it and stays
+        // on Routes.
+        let manual = app.buttons["Paste / enter manually"]
+        enter("socks5://192.0.2.2:1080", app)
+        let socks = line("Endpoint: 192.0.2.2:1080", app)
+        XCTAssertTrue(socks.waitForExistence(timeout: 10), lines(app))
+        capture(app, "Routes, one line")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(socks.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(hasFocus(manual, app, timeout: 10))
+
+        // A line break typed into a proxy address is kept, so the address is
+        // refused, not read as another.
+        enter("socks5://192.0.2.2:1\n081", app)
+        let refused = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH 'Use ' OR label CONTAINS 'Nothing was saved' OR label CONTAINS 'unsupported'")
+        ).firstMatch
+        let joined = line("Endpoint: 192.0.2.2:1081", app)
+        for _ in 0..<20 where !refused.exists && !joined.exists { usleep(500_000) }
+        capture(app, "Routes, a line break")
+        XCTAssertTrue(refused.exists, lines(app))
+        if joined.exists { XCUIRemote.shared.press(.menu) }
+        XCTAssertTrue(hasFocus(manual, app, timeout: 10))
+
         // Typed with its line breaks, as pasted from another device.
         enter(Self.wireGuard, app)
-        XCTAssertTrue(line("Endpoint: 192.0.2.1:51820", app).waitForExistence(timeout: 10))
+        XCTAssertTrue(line("Endpoint: 192.0.2.1:51820", app).waitForExistence(timeout: 10), lines(app))
         XCTAssertTrue(line("Private keys and credentials: hidden", app).exists)
         XCTAssertFalse(line(Data(repeating: 1, count: 32).base64EncodedString(), app).exists)
         let name = app.textFields["Route name"]
@@ -196,17 +227,8 @@ final class TVRoutesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.staticTexts["Connection saved locally. It is not connected or tested."].waitForExistence(timeout: 10))
         XCTAssertTrue(line("Tokyo · WireGuard", app).waitForExistence(timeout: 10))
-        let manual = app.buttons["Paste / enter manually"]
         XCTAssertTrue(hasFocus(manual, app, timeout: 10))
         capture(app, "Routes, saved")
-
-        // Back from a preview discards it and stays on Routes.
-        enter("socks5://192.0.2.2:1080", app)
-        XCTAssertTrue(line("Endpoint: 192.0.2.2:1080", app).waitForExistence(timeout: 10))
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(line("Endpoint: 192.0.2.2:1080", app).waitForNonExistence(timeout: 10))
-        XCTAssertTrue(hasFocus(manual, app, timeout: 10))
-        XCTAssertTrue(line("Tokyo · WireGuard", app).exists)
 
         // Deleting asks first, with Cancel focused, which keeps the route.
         let delete = app.buttons["Delete Tokyo"]

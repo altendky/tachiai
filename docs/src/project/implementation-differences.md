@@ -1019,9 +1019,9 @@ are the core's for `RouteTextPlatform::AppleTv`, which the app sets on tvOS
 where the iPhone app sets `Iphone` or `Ipad`. Without a browser, Set up Proton
 and Set up Windscribe show the same SwiftUI alert as their ⓘ, where Android
 opens the page with an intent and the iPhone with `openURL`. The focus follows
-Android TV's `tvFocusGroup` with SwiftUI's focus system: `.defaultFocus` starts
-it on Set up Proton, or on the route's name in the preview, since tvOS shows no
-Back for it to start on; each row is a `.focusSection()`, so the remote reaches
+Android TV's `tvFocusGroup` with SwiftUI's focus system: the page gives it to
+Set up Proton when it appears, or to the route's name in the preview, since
+tvOS shows no Back for it to start on; each row is a `.focusSection()`, so the remote reaches
 it from above or below; and the page keeps the control that last had the
 focus, giving it back when the preview closes or a change that disabled the
 controls ends, or to Set up Proton when that control has gone, as Android's

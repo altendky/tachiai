@@ -80,13 +80,11 @@ struct RoutesPage: View {
                     if let deleting { model.delete(deleting.id) }
                 },
             ])
+        .onChange(of: focus) { _, now in if let now { lastFocus = now } }
         // Focus starts on the page's first control, as Android TV's starts on
         // its first, Back, which tvOS does not show; the preview's on the
-        // route's name.
-        .defaultFocus($focus, previews ? .name : .proton)
-        .onChange(of: focus) { _, now in if let now { lastFocus = now } }
-        // Back from the preview, focus returns to what had it.
-        .task { restoreFocus() }
+        // route's name. Back from the preview, it returns to what had it.
+        .task { if lastFocus == nil { focus = previews ? .name : .proton } else { restoreFocus() } }
         #else
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { chosen in
             switch chosen {

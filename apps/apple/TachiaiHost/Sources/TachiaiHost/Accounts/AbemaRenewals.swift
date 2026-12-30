@@ -525,7 +525,9 @@ public final class AbemaRenewals {
     /// page's grant must decode, name an identity the profile confirms with a
     /// registered email over the instance's route, belong to the saved
     /// account and expire later; then it replaces the saved grant, unless
-    /// the grant or epoch changed first.
+    /// the grant or epoch changed first. A grant with a TV sign-in's device
+    /// session renews with it instead (the core's `abemaRenewalMethod`,
+    /// #1989), with no page, so a TV without WebKit renews too.
     private func operation(_ entry: AbemaRenewalEntry, _ renewal: AbemaRenewal, deadline: Int64) async -> AbemaRenewalResult {
         let record = renewal.record
         let instance = entry.id
@@ -548,6 +550,9 @@ public final class AbemaRenewals {
         do {
             await Task.yield()
             guard current() else { return stopped() }
+            if abemaRenewalMethod(deviceSession: record.device != nil) == .deviceSession {
+                return try await device(entry, renewal, deadline: deadline, current: current, stopped: stopped)
+            }
             let delivered = await deliver(instance, current: current)
             guard current() else { return stopped() }
             guard let candidate = delivered else { return verdict(.delivered(present: false)) ?? .temporaryFailure }
@@ -581,6 +586,108 @@ public final class AbemaRenewals {
             let result = verdict(.failed(failure: failure)) ?? .temporaryFailure
             return result == .storageFailure || current() ? result : stopped()
         }
+    }
+
+    /// A device session's renewal (#1989; Android's
+    /// `AbemaDeviceRenewalOperation`): one POST of the device ID with the
+    /// session cookie and no bearer over the instance's route. ABEMA may
+    /// replace the cookie with each renewal, so a renewed bearer and the
+    /// newest cookie are saved as soon as ABEMA answers, before the account
+    /// checks; only ABEMA refusing the renewed bearer for the account undoes
+    /// the write (the core's `abemaDeviceRenewalUndone`). An inconclusive
+    /// check, a failed request or a cancellation keeps it. The device ID,
+    /// cookie and bearer are never logged; only the answer's name is.
+    private func device(
+        _ entry: AbemaRenewalEntry, _ renewal: AbemaRenewal, deadline: Int64, current: @escaping () -> Bool,
+        stopped: @escaping () -> AbemaRenewalResult
+    ) async throws -> AbemaRenewalResult {
+        let record = renewal.record
+        let instance = entry.id
+        func verdict(_ step: AbemaRenewalCandidateStep) -> AbemaRenewalResult? { abemaRenewalCandidateVerdict(step: step) }
+        func ended(_ result: String) {
+            log(AbemaAccountLog.renewal("DEVICE_RESULT", [DiagnosticField(key: .result, value: .name(value: result))]))
+        }
+        guard let session = record.device, let body = try? revealAbemaDeviceRenewalBody(deviceId: session.deviceId) else {
+            return .temporaryFailure
+        }
+        let remaining = min(limits.requestMs, deadline - clock.monotonicMs())
+        guard remaining > 0 else { return stopped() }
+        let reply: AbemaDeviceReply
+        do {
+            reply = try await exchange.post(
+                instance, url: abemaDeviceRenewalUrl(), body: body, bearer: nil, cookie: session.cookie, timeoutMs: remaining)
+        } catch {
+            if !renewal.aborted, !Task.isCancelled { renewal.transport = true }
+            throw AbemaFeedAccountFailed(failure: renewal.aborted || Task.isCancelled ? .cancelled : .temporary)
+        }
+        guard current() else { return stopped() }
+        let answeredWall = clock.wallMs()
+        let answer = abemaDeviceRenewalAnswer(
+            status: reply.status, body: reply.body, userId: record.userId, deviceId: session.deviceId, nowMs: answeredWall)
+        // The newest session cookie after this answer: the saved one unless it set another.
+        let newest =
+            answer == .renewed
+            ? revealAbemaDeviceSessionCookie(answer: .renewal, setCookie: reply.cookies, previous: session.cookie) : nil
+        let outcome = abemaDeviceRenewalSession(renewal: answer, sessionKept: newest != nil)
+        ended("\(outcome)")
+        if abemaDeviceRenewalRetryable(renewal: outcome) { renewal.transport = true }
+        if let refused = verdict(.deviceAnswer(renewal: outcome)) { return refused }
+        guard let newest, let answered = reply.body,
+            let bearer = try? revealAbemaDeviceRenewalBearer(
+                body: answered, userId: record.userId, deviceId: session.deviceId, nowMs: answeredWall),
+            let expiresAtMs = try? abemaBearerExpiryMs(bearer: bearer, userId: record.userId, nowMs: answeredWall)
+        else { return verdict(.decoded(consistent: false)) ?? .interactionRequired }
+        let candidate = AbemaCandidate(userId: record.userId, bearer: bearer, expiresAtMs: expiresAtMs)
+        func eligible() -> Bool { current() && clock.wallMs() < candidate.expiresAtMs }
+        let stillEligible = eligible()
+        let extends = stillEligible && candidate.expiresAtMs > record.expiresAtMs
+        if let refused = verdict(.adoption(sameUser: true, eligible: stillEligible, extends: extends)) { return refused }
+        // Saved at once: a cancellation before this write saves nothing.
+        let saved: (saved: AbemaSavedAccount, replaced: Data?)?
+        do {
+            saved = try await store(instance).replace(
+                candidate, device: AbemaDeviceSessionValues(deviceId: session.deviceId, cookie: newest),
+                acceptedAtMs: clock.wallMs(), gate: renewal.gate, expected: record)
+        } catch {
+            throw AbemaFeedAccountFailed(failure: .storageFailed)
+        }
+        guard let saved else { throw AbemaFeedAccountFailed(failure: .cancelled) }
+        // The account checks on the saved renewal. One that ends it undoes the
+        // write only when ABEMA refused the bearer for the account.
+        func ends(_ step: AbemaRenewalCandidateStep) async -> AbemaRenewalResult? {
+            guard let result = verdict(step) else { return nil }
+            if abemaDeviceRenewalUndone(step: step) {
+                // A failed restoration is a storage failure.
+                do { _ = try await store(instance).restore(saved.replaced, over: saved.saved) } catch { return .storageFailure }
+            } else {
+                kept(entry, renewal, saved.saved)
+            }
+            return result
+        }
+        do {
+            let profile = try await self.profile(instance, candidate, renewal, deadline: deadline, eligible: eligible)
+            let profileCheck = abemaAccountProfileCheck(profile: profile, userId: candidate.userId, guestId: nil)
+            if let result = await ends(.profile(check: profileCheck)) { return result }
+            let email = try await self.email(instance, candidate, renewal, deadline: deadline, eligible: eligible)
+            if let result = await ends(.email(check: abemaAccountEmailCheck(registration: email))) { return result }
+        } catch {
+            kept(entry, renewal, saved.saved)
+            throw error
+        }
+        guard eligible() else {
+            kept(entry, renewal, saved.saved)
+            return stopped()
+        }
+        adoptRenewed(entry, from: record, to: saved.saved)
+        return .success
+    }
+
+    /// A device renewal saved, then ended without verifying it: the saved
+    /// grant stays, unverified, and is planned for; no screen adopts it.
+    private func kept(_ entry: AbemaRenewalEntry, _ renewal: AbemaRenewal, _ saved: AbemaSavedAccount) {
+        guard entry.epoch == renewal.epoch, entry.record == renewal.record else { return }
+        entry.record = saved
+        schedule(entry)
     }
 
     /// The grant ABEMA's own email request carries on the instance's account

@@ -79,6 +79,47 @@ struct AbemaGuests: Sendable {
     }
 }
 
+extension AbemaGuests {
+    /// A TV sign-in's device link (#1989; Android's isolated runtime's
+    /// `PREPARE_ACCOUNT_LINK`): a fresh guest on ABEMA's page, which ends
+    /// with it, asks for ABEMA's device challenge, and ABEMA's own models
+    /// build its request bodies, each checked by the core. Nil when the page
+    /// or the route failed; only the page's closed result is logged.
+    func deviceLink() async -> AbemaPreparedDeviceLink? {
+        let scope = AbemaMetadataScope(
+            operation: .prepareAccountLink, episodeId: nil, series: nil, slot: nil, search: nil, replay: nil, accountBound: false)
+        guard let policy = abemaMetadataCsp(scope: scope).flatMap({ abemaInjectedScriptsCsp(policy: $0) }),
+            let admission = abemaMetadataAdmissionStart(scope: scope)
+        else { return nil }
+        let deadline = clock.monotonicMs() + Int64(abemaRequestLimits().metadataRunMs)
+        return try? await routes.through(instance, for: abemaMetadataRoutePurpose(operation: .prepareAccountLink)) { path in
+            let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+            let page = try await pages.open(
+                AbemaPageContents(
+                    address: abemaMetadataRuntime().pageUrl, policy: policy,
+                    scripts: helper.scripts(try await code.code(through: path)),
+                    start: helper.start(nonce: nonce, operation: "PREPARE_ACCOUNT_LINK"), name: "__tachiaiGuest_\(nonce)"),
+                through: path)
+            let run = AbemaRun(page: page, scope: scope, read: nil, admission: admission, clock: clock, deadline: deadline)
+            var link: AbemaPreparedDeviceLink?
+            do {
+                link = try await withTaskCancellationHandler {
+                    try await run.signIn()
+                    return try await run.deviceLink()
+                } onCancel: {
+                    Task { await page.close() }
+                }
+            } catch {
+                if !Task.isCancelled {
+                    log(diagnosticEventLine(tag: .abemaGuestRuntime, event: await run.result(of: error), fields: []))
+                }
+            }
+            await page.close()
+            return link
+        }
+    }
+}
+
 extension AbemaMetadataOperation {
     /// Its name on the page, and what the core calls its refusals.
     fileprivate var names: (page: String, read: AbemaMetadataRead)? {
@@ -113,16 +154,19 @@ actor AbemaRun {
 
     private let page: AbemaPageReader
     private let scope: AbemaMetadataScope
-    private let read: AbemaMetadataRead
+    /// The list it reads; nil for a TV sign-in's device link.
+    private let read: AbemaMetadataRead?
     private var admission: AbemaMetadataAdmissionState
     private let clock: AccountClock
     /// How the page ended the read, as the core names it.
     private var refused: String?
     /// The broadcast whose replay length is read next.
     private var nextSlot = 0
+    /// The guest the page signed in, once it has.
+    private var guest: (user: String, token: String)?
 
     init(
-        page: any AbemaPage, scope: AbemaMetadataScope, read: AbemaMetadataRead, admission: AbemaMetadataAdmissionState,
+        page: any AbemaPage, scope: AbemaMetadataScope, read: AbemaMetadataRead?, admission: AbemaMetadataAdmissionState,
         clock: AccountClock, deadline: Int64
     ) {
         self.page = AbemaPageReader(page: page, clock: clock, deadline: deadline)
@@ -146,6 +190,7 @@ actor AbemaRun {
                 let user = try revealAbemaGuestValue(body: body, field: .userId)
                 let token = try revealAbemaGuestValue(body: body, field: .accessToken)
                 guard try await page.call(.bind(user: user, token: token)) == "true" else { throw await refusal() }
+                guest = (user, token)
                 return
             default: throw await refusal()
             }
@@ -207,6 +252,7 @@ actor AbemaRun {
             let category = abemaMetadataRefusal(operation: scope.operation, failure: status.failure)
         else { return Unusable() }
         refused = category
+        guard let read else { return Unusable() }
         let failure = abemaMetadataCategoryFailure(read: read, category: category)
         return CatalogRefusal(
             failure: failure, retryAtMs: failure == .rateLimited ? catalogRetryAtMs(retryAtMs: nil, nowWallMs: clock.wallMs()) : nil)
@@ -218,6 +264,35 @@ actor AbemaRun {
         if let refused { return refused }
         let failure = error is AbemaPageReader.Late ? "TIMEOUT" : error is AbemaPageEnded ? "RUNTIME" : "RESPONSE"
         return abemaMetadataRefusal(operation: scope.operation, failure: failure) ?? ""
+    }
+
+    // MARK: A TV sign-in's device link
+
+    /// The guest's device challenge (#1989; Android's coordinator for
+    /// `PREPARE_ACCOUNT_LINK`): the guest's own profile must name it; the
+    /// page builds the device-authorization body with ABEMA's model, which
+    /// the core checks before the page sends it; the core reads the
+    /// challenge, and checks the token request body the page builds for it.
+    func deviceLink() async throws -> AbemaPreparedDeviceLink {
+        guard let guest else { throw Unusable() }
+        let named = try await get(.profile(userId: guest.user)) { try abemaGuestProfileUserId(body: $0) }
+        guard named == guest.user else { throw Unusable() }
+        guard let body = try await page.call(.challengeBody(clientId: guest.user)) else { throw await refusal() }
+        guard abemaChallengeBodyValid(body: body, clientId: guest.user) else { throw Unusable() }
+        try admit(abemaRequestUrl(request: .deviceAuthorization), method: "POST")
+        guard let challenge = try await text(.challenge, maximum: Int(abemaAccountBytes().responseBytes)) else { throw Unusable() }
+        let deviceCode = try revealAbemaDeviceChallengeValue(body: challenge, field: .deviceCode)
+        let expiresIn = try abemaDeviceChallengeExpiresIn(body: challenge)
+        guard let tokenBody = try await page.call(.tokenBody(deviceCode: deviceCode, expiresIn: expiresIn)) else {
+            throw await refusal()
+        }
+        guard abemaTokenBodyValid(body: tokenBody, clientId: guest.user, deviceCode: deviceCode) else { throw Unusable() }
+        let link = AbemaPreparedDeviceLink(
+            guestId: guest.user, guestBearer: guest.token, tokenBody: tokenBody,
+            userCode: try revealAbemaDeviceChallengeValue(body: challenge, field: .userCode),
+            verificationUri: try revealAbemaDeviceChallengeValue(body: challenge, field: .verificationUri), expiresIn: expiresIn)
+        try await complete()
+        return link
     }
 
     // MARK: Replay lengths

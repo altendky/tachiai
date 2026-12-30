@@ -48,15 +48,20 @@ public final class ProviderTextPage {
 
     /// The Source language's status while no switch of the instance is on.
     public var languageStatus: String? {
-        on || translation.frameText(instance) ? nil : text(.translationOff)
+        on || frameText ? nil : text(.translationOff)
     }
 
     public var saveFailure: String? { translation.saveFailed ? text(.saveFailed) : nil }
 
     public func set(_ on: Bool) { translation.setProviderText(on, instance: instance, existing: existing) }
 
-    /// Translate text in video's default for this provider is on (#664).
-    public var frameText: Bool { translation.frameText(instance) }
+    /// Text in video is offered: only with a text recognizer, which the
+    /// Apple TV library lacks for now (#2052).
+    public var frameTextOffered: Bool { TachiaiCore.frameTextOffered(recognizerSupported: textRecognizerSupported()) }
+
+    /// Translate text in video's default for this provider is on (#664),
+    /// where it is offered.
+    public var frameText: Bool { frameTextOffered && translation.frameText(instance) }
 
     /// Its status line, from the shared translator's availability.
     public var frameTextStatus: String {
@@ -73,7 +78,7 @@ public final class ProviderTextPage {
     }
 
     /// While either switch is on with a fixed language, its model is
-    /// fetched.
+    /// fetched; never the recognizer's where Text in video is not offered.
     public func prepare() {
         if on || frameText { translation.prepare(language) }
         // The text recognizer's models too, so the first chips need not wait.

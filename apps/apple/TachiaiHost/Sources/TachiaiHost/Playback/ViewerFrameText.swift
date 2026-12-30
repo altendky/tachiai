@@ -11,9 +11,12 @@ extension ViewerModel {
     var frameTextMain: FeedSide? { frameTextMainFeed(selected: sides, primary: primary) }
 
     /// A feed's Translate text in video inputs; nil without the text
-    /// settings or a stream.
+    /// settings or a stream, and where Text in video is not offered (Apple
+    /// TV for now, #2052), so that there is no item and nothing is read.
     func frameTextFeed(_ side: FeedSide) -> FrameTextFeed? {
-        guard let translation = watch.translation, let stream = watch.streams[side], stream.textSource != nil else {
+        guard frameTextOffered(recognizerSupported: textRecognizerSupported()), let translation = watch.translation,
+              let stream = watch.streams[side], stream.textSource != nil
+        else {
             return nil
         }
         // Every feed's pictures can be read (`AVFrameTextVideo`); a FairPlay

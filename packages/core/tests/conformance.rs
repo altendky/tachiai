@@ -489,6 +489,7 @@ functions! {
     frame_text_requests_done(state, text, translated);
     frame_text_requests_cancelled(state, text);
     frame_text_chips(held, translations);
+    frame_text_offered(recognizer_supported);
     frame_text_choice(feed, override_on, surface_readable);
     frame_text_toggle(feed, override_on);
     frame_text_chip_style();

@@ -165,7 +165,9 @@ Apple TV app shows the iPhone's, without what tvOS lacks:
 - in the viewer, no scrub bar, volume or balance slider, and no touch on the
   feeds; ⋯ More is SwiftUI's menu;
 - the reorder handle's Move earlier and Move later are a menu, as on Android
-  TV.
+  TV;
+- no Text in video section or viewer item, since tvOS has no text recognizer
+  yet (UX-055, [#2052](https://github.com/altendky/tachiai/issues/2052)).
 
 Set up Proton and Set up Windscribe are still shown. Twitch's sign-in is
 Android TV's: its QR code and code, without Open Twitch activation, and Cancel

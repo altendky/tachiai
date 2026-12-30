@@ -753,6 +753,30 @@ closing the section ends it. The challenge, code, link, grant, device ID and
 cookie are never logged; only the saved account keeps the grant, device ID and
 cookie, in protected storage.
 
+The Apple host has the same sign-in for Apple TV
+([#2039](https://github.com/altendky/tachiai/issues/2039)), without a screen
+yet: `AbemaAccountModel.connectDevice` starts it and publishes its progress and
+activation (`deviceSignIn`) for one. The iPhone keeps ABEMA's email page only.
+tvOS has no WebKit, so `AbemaGuests.deviceLink` runs the same
+`PREPARE_ACCOUNT_LINK` operation of `metadata-runtime.js` on its own page in
+the core's QuickJS, over the instance's route: a fresh guest reads its own
+profile, which must name it; ABEMA's model builds the device-authorization
+body, which `abema_challenge_body_valid` checks before the page sends it; the
+core reads the challenge; and ABEMA's model builds the token request body,
+which `abema_token_body_valid` checks. The page then ends. Each request is
+admitted by `abema_metadata_admit` before the page may send it.
+`requestAbemaDeviceSignIn` (`AbemaDeviceSignIn.swift`) then follows the core's
+`abema_device_sign_in_apply` in the app's process, as Android's does: it polls
+with `RoutedAbemaAccount.post` on the instance's route, checks the approved
+answer with `abema_device_sign_in_grant_check` and the account with the email
+sign-in's checks, and the model saves it with its device session
+(`abema_grant_replace_device`). Foundation joins an answer's repeated
+`Set-Cookie` headers into one value; the core's `abema_set_cookie_headers`
+splits it at each comma that starts another cookie before the core reads the
+cookie. Leaving the account section's screen pauses the sign-in and stops the
+poll in flight. The QR code's link check (`abema_verification_uri_valid`)
+belongs to the screen that is still to come.
+
 ## Renewal with a TV's device session
 
 A saved grant with a device session (a TV's QR sign-in,
@@ -789,6 +813,15 @@ the saved `user_session` cookie and no bearer. The shared core reads the answer
   route failure (`abema_device_renewal_retryable`).
 - **Refused:** a temporary failure. The foreground loop retries it like any
   temporary failure; the job's ledger does not.
+
+The Apple host's `AbemaRenewals`
+([#2039](https://github.com/altendky/tachiai/issues/2039)) picks the device
+path by the same `abema_renewal_method` and follows the same steps with
+`RoutedAbemaAccount.post`, within the browser renewal's triggers, deadline and
+gates. It needs no page, so Apple TV renews without WebKit; a grant without a
+device session keeps the iPhone's hidden account page. A renewal kept without
+its checks stays saved and is planned for, and the account section shows it
+once it reads the account again.
 
 Whether a renewal invalidates the previous cookie and how long a cookie lasts
 are not yet measured. The boundary is in

@@ -465,8 +465,12 @@ native request (`POST https://abema.tv/api/auth/accessToken` with its saved
 `abema_renewal_method`. It runs in the ordinary process, without the browser
 process or the hold job, and keeps the browser renewal's triggers, schedule,
 gates and results; the renewed grant and newest cookie are saved before the
-account checks. Only the Android TV's QR sign-in saves such a grant. Other
-implementations have no device session and keep their browser renewal
+account checks. Only a TV's QR sign-in saves such a grant. The Apple host
+([#2039](https://github.com/altendky/tachiai/issues/2039)) picks the same way
+in `AbemaRenewals` and makes the same request in the app's process with no
+page, so Apple TV, which has no WebKit, renews too; a grant without a device
+session keeps the iPhone's hidden account page. Other implementations have no
+device session and keep their browser renewal
 ([details](abema-metadata-runtime.md#renewal-with-a-tvs-device-session)).
 
 Android TV's ABEMA sign-in by QR code
@@ -478,8 +482,15 @@ uses. The ordinary process then polls ABEMA's device token through the saved
 route on its own thread, runs the email sign-in's account checks and saves the
 account with its `user_session` cookie as a device session. The shared core
 decides each step (`abema_device_sign_in_apply`) and what an approved answer
-must hold (`abema_device_sign_in_grant_check`). No other implementation has a
-TV sign-in yet
+must hold (`abema_device_sign_in_grant_check`). The Apple host has the same
+sign-in without a screen yet
+([#2039](https://github.com/altendky/tachiai/issues/2039)): it prepares the
+guest and challenge with the same `PREPARE_ACCOUNT_LINK` operation of
+`metadata-runtime.js` in the core's QuickJS page in its own process, since
+tvOS has no WebKit and the app has no isolated process, then polls, checks and
+saves in that process on the instance's route. Foundation joins an answer's
+`Set-Cookie` headers, which the core's `abema_set_cookie_headers` splits again.
+No other implementation has a TV sign-in yet
 ([details](abema-metadata-runtime.md#tv-sign-in-by-qr-code)).
 
 Android playback and the ABEMA guest and approval WebViews run in separate

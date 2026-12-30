@@ -1073,6 +1073,7 @@ functions! {
     abema_device_sign_in_grant_check(body, set_cookie, guest_id, guest_bearer, now_ms);
     reveal_abema_device_grant_device_id(body, guest_id, now_ms) -> Result;
     reveal_abema_device_session_cookie(answer, set_cookie, previous);
+    abema_set_cookie_headers(joined);
     abema_device_renewal_url();
     reveal_abema_device_renewal_body(device_id) -> Result;
     abema_device_renewal_answer(status, body, user_id, device_id, now_ms);

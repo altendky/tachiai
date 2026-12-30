@@ -285,6 +285,45 @@ pub fn reveal_abema_device_session_cookie(
         )
 }
 
+/// RFC 7230's `tchar`: the characters of a cookie's name.
+fn token_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)
+}
+
+/// Whether `rest` begins another cookie: optional spaces, then a name of
+/// token characters and `=`.
+fn starts_cookie(rest: &str) -> bool {
+    let rest = rest.trim_start_matches([' ', '\t']);
+    let name = rest.bytes().take_while(|byte| token_byte(*byte)).count();
+    name > 0 && rest.as_bytes().get(name) == Some(&b'=')
+}
+
+/// An answer's `Set-Cookie` headers from the one value a host's HTTP client
+/// joins them into with commas (Apple's `HTTPURLResponse`), for
+/// [`reveal_abema_device_session_cookie`] and
+/// [`abema_device_sign_in_grant_check`]: split at each comma that begins
+/// another cookie (optional spaces, then a name of RFC 7230 token characters
+/// and `=`), so the comma of an `Expires` date stays in its header. Each
+/// header is trimmed of spaces and tabs, and an empty one is dropped.
+#[export]
+pub fn abema_set_cookie_headers(joined: String) -> Vec<String> {
+    let mut headers = Vec::new();
+    let mut start = 0;
+    for (at, _) in joined.match_indices(',') {
+        if starts_cookie(&joined[at + 1..]) {
+            headers.push(&joined[start..at]);
+            start = at + 1;
+        }
+    }
+    headers.push(&joined[start..]);
+    headers
+        .into_iter()
+        .map(|header| header.trim_matches([' ', '\t']))
+        .filter(|header| !header.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// The renewal request's URL.
 #[export]
 pub fn abema_device_renewal_url() -> String {

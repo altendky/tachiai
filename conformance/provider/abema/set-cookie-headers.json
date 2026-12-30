@@ -1,0 +1,80 @@
+{
+  "function": "abema_set_cookie_headers",
+  "description": "An answer's Set-Cookie headers from the one value a host's HTTP client joins them into with commas, as Apple's HTTPURLResponse does (#2039): split only where a comma begins another cookie, so an Expires date's comma stays.",
+  "cases": [
+    {
+      "name": "one cookie with an Expires date",
+      "input": {
+        "joined": "user_session=CANARY-cookie-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+      },
+      "expected": [
+        "user_session=CANARY-cookie-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+      ]
+    },
+    {
+      "name": "two cookies, each with an Expires date",
+      "input": {
+        "joined": "other=CANARY-value; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT, user_session=CANARY-cookie-1; Path=/; Expires=Thu, 02 Jan 2031 00:00:00 GMT; HttpOnly"
+      },
+      "expected": [
+        "other=CANARY-value; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT",
+        "user_session=CANARY-cookie-1; Path=/; Expires=Thu, 02 Jan 2031 00:00:00 GMT; HttpOnly"
+      ]
+    },
+    {
+      "name": "cookies joined without a space",
+      "input": {
+        "joined": "a=1; Path=/,user_session=CANARY-cookie-1; Path=/"
+      },
+      "expected": [
+        "a=1; Path=/",
+        "user_session=CANARY-cookie-1; Path=/"
+      ]
+    },
+    {
+      "name": "an emptied cookie",
+      "input": {
+        "joined": "user_session=; Path=/; Max-Age=0, b=2"
+      },
+      "expected": [
+        "user_session=; Path=/; Max-Age=0",
+        "b=2"
+      ]
+    },
+    {
+      "name": "an Expires date in the older form",
+      "input": {
+        "joined": "user_session=CANARY-cookie-1; Expires=Wednesday, 01-Jan-31 00:00:00 GMT; Path=/"
+      },
+      "expected": [
+        "user_session=CANARY-cookie-1; Expires=Wednesday, 01-Jan-31 00:00:00 GMT; Path=/"
+      ]
+    },
+    {
+      "name": "a comma not followed by a cookie name and equals sign stays",
+      "input": {
+        "joined": "a=1; Comment=x, y; Path=/, b=2"
+      },
+      "expected": [
+        "a=1; Comment=x, y; Path=/",
+        "b=2"
+      ]
+    },
+    {
+      "name": "empty pieces are dropped",
+      "input": {
+        "joined": " , a=1"
+      },
+      "expected": [
+        "a=1"
+      ]
+    },
+    {
+      "name": "nothing",
+      "input": {
+        "joined": ""
+      },
+      "expected": []
+    }
+  ]
+}

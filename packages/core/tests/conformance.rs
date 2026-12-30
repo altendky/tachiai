@@ -994,6 +994,7 @@ functions! {
     twitch_account_preparation_step(state, failure);
     twitch_activation_qr();
     twitch_sign_in_shows_activation(progress);
+    twitch_activation_offers_open(television);
     twitch_account_shows_failure(state);
     twitch_account_status(route_usable, state);
     twitch_account_status_text(status);
@@ -1023,7 +1024,7 @@ functions! {
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);
     abema_device_sign_in_progress_text(progress);
-    abema_account_device_help_text(status, progress, device);
+    abema_account_device_help_text(status, progress, device, web_view);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_attempted(attempted, same_pair, previous_deadline_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
@@ -1065,8 +1066,8 @@ functions! {
     reveal_abema_device_token_value(body, field) -> Result;
     abema_device_poll(status, refusal);
     abema_device_sign_in_apply(state, events);
-    abema_sign_in_methods(television);
-    abema_sign_in_choices(main_line, television);
+    abema_sign_in_methods(television, web_view);
+    abema_sign_in_choices(main_line, television, web_view);
     abema_device_sign_in_account_progress(progress);
     abema_device_sign_in_shows_activation(progress);
     abema_device_grant_check(body, guest_id, guest_bearer, now_ms);

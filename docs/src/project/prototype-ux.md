@@ -263,6 +263,22 @@ A mounted dialog outside the scrolling content remains only when a returned
 grant actually enables manual Finish connection. Status changes do not insert
 or remove settings rows. Section help uses info icons.
 
+On TVs the account section signs in by ABEMA's QR code
+([#1989](https://github.com/altendky/tachiai/issues/1989), UX-052): the main
+button is **Sign in with QR code**, with **Connect by email** beside it on
+Android TV, and the menu signs in again with each. A sign-in shows the
+instruction, a QR code of ABEMA's verification link, the code, the core's
+progress line and Cancel below the status, and scrolls them into view. The
+status holds the remote's focus until Cancel shows, Cancel then takes it, and
+Back cancels. Nothing opens the link on the TV. Apple TV
+([#2039](https://github.com/altendky/tachiai/issues/2039)) has no web view for
+ABEMA's email page, so it offers **Sign in with QR code** and **Sign in again
+with QR code** only: no Connect by email, Sign in again by email or Open
+account, and no main button while connected. Its help leaves the email
+sign-in out. An Apple TV Simulator UI test covers the section, its menu, a
+sign-in's QR code, code and focus, Cancel and Back, with a made-up code and no
+request to ABEMA.
+
 Search uses a trailing icon inside the field and the keyboard Search action;
 both submit the same provider-wide query and respect loading and storage guards.
 Find streams groups use a horizontally scrolling tab row, with account/access

@@ -203,6 +203,15 @@ pub fn twitch_sign_in_shows_activation(progress: Option<TwitchSignInProgress>) -
     }
 }
 
+/// Whether the activation offers Open Twitch activation, which opens its link
+/// in a browser on this device (Android's `TwitchCatalogConnectionScreen`):
+/// phones and tablets do; a TV shows only the QR code and the code, which are
+/// approved on another device.
+#[export]
+pub fn twitch_activation_offers_open(television: bool) -> bool {
+    !television
+}
+
 /// A QR code's error correction level.
 #[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -482,15 +482,20 @@ uses. The ordinary process then polls ABEMA's device token through the saved
 route on its own thread, runs the email sign-in's account checks and saves the
 account with its `user_session` cookie as a device session. The shared core
 decides each step (`abema_device_sign_in_apply`) and what an approved answer
-must hold (`abema_device_sign_in_grant_check`). The Apple host has the same
-sign-in without a screen yet
-([#2039](https://github.com/altendky/tachiai/issues/2039)): it prepares the
+must hold (`abema_device_sign_in_grant_check`). Apple TV has the same
+sign-in ([#2039](https://github.com/altendky/tachiai/issues/2039)): it prepares the
 guest and challenge with the same `PREPARE_ACCOUNT_LINK` operation of
 `metadata-runtime.js` in the core's QuickJS page in its own process, since
 tvOS has no WebKit and the app has no isolated process, then polls, checks and
 saves in that process on the instance's route. Foundation joins an answer's
 `Set-Cookie` headers, which the core's `reveal_abema_set_cookie_headers`
-splits again.
+splits again. Its account section draws the QR code with CoreImage's QR
+generator, where Android uses ZXing, with the core's error correction and quiet
+zone (`twitch_activation_qr`), and holds the remote's focus with SwiftUI's
+`@FocusState` and a focusable status, where Android uses focus requesters; Back
+cancels through `onExitCommand`, where Android has `BackHandler`. Its UI test
+runs the sign-in with a made-up challenge and a poll that never answers, set in
+the Debug-only `ProviderPages.test`.
 No other implementation has a TV sign-in yet
 ([details](abema-metadata-runtime.md#tv-sign-in-by-qr-code)).
 
@@ -1018,7 +1023,19 @@ Its reorder handle's Move earlier and Move later are tvOS's menu, without the
 drag, and the viewer's ⋯ More is SwiftUI's menu where the iPhone uses UIKit's
 button, so the viewer is not told while it is open. Its Info.plist allows HTTP
 to the device itself, for the gateway, as the iPhone's does. These are the
-first screens; their TV versions follow.
+first screens; their TV versions follow. Twitch's sign-in leaves out Open
+Twitch activation by the core's `twitch_activation_offers_open`, as Android TV
+does, and moves the remote's focus to Cancel once the code shows with
+SwiftUI's `@FocusState`, where Android requests it with a `FocusRequester`.
+Its actions are a `focusSection()`, so that Down from the heading's ⓘ reaches
+them, where tvOS's focus engine would follow the column of ⓘ buttons past them.
+The QR code is CoreImage's, where Android draws ZXing's, with the core's
+quiet zone and error correction (`twitch_activation_qr`). On Apple TV it is as
+large as half the screen's height (540 of 1080 points), for Twitch's sign-in
+and ABEMA's alike: Android TV caps its 320 dp at half its screen's height
+(`screenHeightDp`), and that half, 270 of a 1080p TV's 540 dp, is the smaller.
+Apple TV's points are not Android's dp, so the half is taken from the screen's
+bounds instead of a fixed size; iPhone and iPad keep 320 points.
 
 The Apple TV streams screen follows Android TV's picker with SwiftUI's focus
 system in place of Compose's focus requesters and `tvFocusGroup`. Focus starts

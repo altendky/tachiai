@@ -1,6 +1,6 @@
 {
   "function": "abema_sign_in_choices",
-  "description": "The ABEMA account section's sign-in actions (#1989), from abema_account_controls' main line: a TV's main button signs in with the QR code and Connect by email follows, and its menu signs in again with each; a phone or tablet keeps Connect by email and Sign in again. Cancel and Open account stay.",
+  "description": "The ABEMA account section's sign-in actions (#1989), from abema_account_controls' main line: a TV's main button signs in with the QR code and Connect by email follows, and its menu signs in again with each; a phone or tablet keeps Connect by email and Sign in again. Cancel and Open account stay. Without a web view for ABEMA's email page (Apple TV, #2039) there are no email items: the QR code alone, Sign in again with QR code, and no main button while connected.",
   "cases": [
     {
       "name": "a TV, connecting",
@@ -8,7 +8,8 @@
         "mainLine": {
           "kind": "connectByEmail"
         },
-        "television": true
+        "television": true,
+        "webView": true
       },
       "expected": {
         "again": [
@@ -29,6 +30,7 @@
           "kind": "signInWithQrCode"
         },
         "mainMethod": "deviceQr",
+        "mainShown": true,
         "more": [
           {
             "line": {
@@ -45,7 +47,8 @@
         "mainLine": {
           "kind": "openAccount"
         },
-        "television": true
+        "television": true,
+        "webView": true
       },
       "expected": {
         "again": [
@@ -66,6 +69,7 @@
           "kind": "openAccount"
         },
         "mainMethod": "email",
+        "mainShown": true,
         "more": []
       }
     },
@@ -75,7 +79,8 @@
         "mainLine": {
           "kind": "cancel"
         },
-        "television": true
+        "television": true,
+        "webView": true
       },
       "expected": {
         "again": [
@@ -96,6 +101,7 @@
           "kind": "cancel"
         },
         "mainMethod": null,
+        "mainShown": true,
         "more": []
       }
     },
@@ -105,7 +111,8 @@
         "mainLine": {
           "kind": "connectByEmail"
         },
-        "television": false
+        "television": false,
+        "webView": true
       },
       "expected": {
         "again": [
@@ -120,6 +127,7 @@
           "kind": "connectByEmail"
         },
         "mainMethod": "email",
+        "mainShown": true,
         "more": []
       }
     },
@@ -129,7 +137,8 @@
         "mainLine": {
           "kind": "openAccount"
         },
-        "television": false
+        "television": false,
+        "webView": true
       },
       "expected": {
         "again": [
@@ -144,6 +153,7 @@
           "kind": "openAccount"
         },
         "mainMethod": "email",
+        "mainShown": true,
         "more": []
       }
     },
@@ -153,7 +163,8 @@
         "mainLine": {
           "kind": "cancel"
         },
-        "television": false
+        "television": false,
+        "webView": true
       },
       "expected": {
         "again": [
@@ -168,6 +179,104 @@
           "kind": "cancel"
         },
         "mainMethod": null,
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "a TV without a web view, connecting",
+      "input": {
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "television": true,
+        "webView": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          }
+        ],
+        "mainLine": {
+          "kind": "signInWithQrCode"
+        },
+        "mainMethod": "deviceQr",
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "a TV without a web view, connected",
+      "input": {
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "television": true,
+        "webView": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          }
+        ],
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainMethod": null,
+        "mainShown": false,
+        "more": []
+      }
+    },
+    {
+      "name": "a TV without a web view, pending",
+      "input": {
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "television": true,
+        "webView": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          }
+        ],
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainMethod": null,
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "no way to sign in, connecting",
+      "input": {
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "television": false,
+        "webView": false
+      },
+      "expected": {
+        "again": [],
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainMethod": null,
+        "mainShown": false,
         "more": []
       }
     }

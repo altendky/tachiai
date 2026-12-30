@@ -48,6 +48,11 @@ struct ProviderInstancePage: View {
             .onChange(of: page.account?.activation) { before, now in
                 if before == nil, now != nil { withAnimation { scroll.scrollTo(TwitchAccountSection.activation) } }
             }
+            // As is ABEMA's TV sign-in's QR code and code (Android's
+            // `AbemaDeviceSignInPanel`).
+            .onChange(of: page.abemaAccount?.deviceSignIn?.activation != nil) { before, now in
+                if !before, now { withAnimation { scroll.scrollTo(AbemaAccountSection.activation) } }
+            }
         }
         .overlay(alignment: .top) { if let streams = page.streams { StreamsProgress(streams: streams, saving: streams.saving || page.saving) } }
         .safeAreaInset(edge: .bottom) {
@@ -143,13 +148,19 @@ struct ProviderInstancePage: View {
 }
 
 /// The account's status and actions, and a sign-in's code (Android's
-/// `TwitchCatalogConnectionScreen`).
+/// `TwitchCatalogConnectionScreen`). A TV shows the QR code and the code
+/// without Open Twitch activation, and the remote's focus moves to Cancel
+/// once they show, as on Android TV.
 private struct TwitchAccountSection: View {
     static let activation = "activation"
 
     let page: ProviderPage
     let account: TwitchAccountModel
     @Environment(\.openURL) private var openURL
+    @Environment(\.television) private var television
+    #if os(tvOS)
+    @FocusState private var cancelFocused: Bool
+    #endif
 
     var body: some View {
         let controls = account.controls
@@ -158,15 +169,29 @@ private struct TwitchAccountSection: View {
             SettingsSection(
                 title: settingsText(line: .twitchAccount).render(), help: settingsText(line: .twitchAccountHelp).render())
             Text(account.status)
-            HStack(spacing: 8) {
-                ActionButton(title: settingsText(line: account.saved ? .reconnectTwitch : .connectTwitch).render()) { page.connect() }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    ActionButton(title: settingsText(line: account.saved ? .reconnectTwitch : .connectTwitch).render()) {
+                        page.connect()
+                    }
                     .disabled(!enabled || !controls.connect)
-                action(.validateAccount, enabled && controls.validate) { page.validate() }
+                    action(.validateAccount, enabled && controls.validate) { page.validate() }
+                }
+                HStack(spacing: 8) {
+                    action(.forgetAccount, enabled && controls.forget) { page.forget() }
+                    action(.cancel, enabled && controls.cancel) { page.cancel() }
+                        #if os(tvOS)
+                        .focused($cancelFocused)
+                        #endif
+                }
             }
-            HStack(spacing: 8) {
-                action(.forgetAccount, enabled && controls.forget) { page.forget() }
-                action(.cancel, enabled && controls.cancel) { page.cancel() }
-            }
+            #if os(tvOS)
+            // The remote's Down from the heading's ⓘ, at the far right,
+            // reaches the actions below it on the left; tvOS's focus engine
+            // otherwise follows the column of ⓘ buttons past them.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
+            #endif
             if let activation = account.activation {
                 VStack(alignment: .leading, spacing: 4) {
                     ActivationQR(link: activation.link)
@@ -174,11 +199,13 @@ private struct TwitchAccountSection: View {
                         #if !os(tvOS)
                         .textSelection(.enabled)
                         #endif
-                    ActionButton(title: settingsText(line: .openTwitchActivation).render()) {
-                        guard let url = URL(string: activation.link) else { return account.browserUnavailable() }
-                        openURL(url) { opened in if !opened { account.browserUnavailable() } }
+                    if twitchActivationOffersOpen(television: television) {
+                        ActionButton(title: settingsText(line: .openTwitchActivation).render()) {
+                            guard let url = URL(string: activation.link) else { return account.browserUnavailable() }
+                            openURL(url) { opened in if !opened { account.browserUnavailable() } }
+                        }
+                        .disabled(!enabled)
                     }
-                    .disabled(!enabled)
                 }
                 .id(Self.activation)
             }
@@ -186,6 +213,13 @@ private struct TwitchAccountSection: View {
             if let message = account.message { Text(message) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(tvOS)
+        // Connect, which had the focus, is disabled: Cancel, the sign-in's
+        // remaining action, takes it once the code shows.
+        .onChange(of: account.activation != nil) { before, now in
+            if !before, now { Task { cancelFocused = true } }
+        }
+        #endif
     }
 
     private func action(_ line: SettingsLine, _ enabled: Bool, _ act: @escaping () -> Void) -> some View {

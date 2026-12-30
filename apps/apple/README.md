@@ -17,12 +17,13 @@ the common Tachiai UX.
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
 | `Phone/` | The iPhone and iPad app's screens, used the same way. The Share extension compiles them too, except those its target lists as exceptions; a new screen that uses `UIApplication` needs to be added there |
 | `Share/`, `Share-Info.plist` | The iPhone and iPad app's [Share extension](#share-extension) |
-| `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in the iPhone and iPad app and the host's tests |
+| `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in both apps and the host's tests |
+| `routebridge-tvos/` | A Go module that pins SagerNet's gomobile fork for the route bridge's Apple TV slices (see [Building on a Mac](#building-on-a-mac)) |
 | `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens |
 | `Phone.entitlements` | The App Group of the iPhone and iPad app and its Share extension, which CI's device build signs ad hoc |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, routes, what the screens show, and playback, with their unit tests |
 | `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`, with the synthetic captions `frame-text-*.jpg` for the [text recognizer speed check](#text-recognizer-speed-check); no other app contains any |
-| `build/routebridge/apple` (generated) | `Routebridge.xcframework`, the Go route bridge for iPhone and iPad, and the notices of what it links |
+| `build/routebridge/apple` (generated) | `Routebridge.xcframework`, the Go route bridge for iPhone, iPad and Apple TV, and the notices of what it links |
 | `build/core/apple/TachiaiCore` (generated) | A Swift package with the core's bindings as the module `TachiaiCore`, the Rust library they match, and the conformance vectors' texts for the host's tests |
 
 The core's `Text` is its own type. In the apps a plain `Text` is SwiftUI's, by
@@ -30,8 +31,8 @@ a module-wide alias, and the core's is `TachiaiCore.Text`.
 
 ## Building on a Mac
 
-Build the Rust library and its Swift bindings first, and for the iPhone and iPad
-app the Go route bridge; Xcode runs neither Cargo nor Go:
+Build the Rust library and its Swift bindings first, and the Go route bridge;
+Xcode runs neither Cargo nor Go:
 
 ```sh
 mise run core-apple          # or: bash scripts/build-core-apple.sh [rust-target ...]
@@ -41,7 +42,17 @@ mise run routebridge-apple   # or: bash scripts/build-apple-routebridge.sh
 The first writes the `TachiaiCore` package and `build/core/apple/licenses/`, which
 `Tachiai.xcodeproj` references. Run it again
 after any core change; UniFFI checks that the library and bindings
-match. Run the second again after a change in `apps/android/routebridge`. Then open `Tachiai.xcodeproj` and run a scheme on a Simulator. A
+match. Run the second again after a change in `apps/android/routebridge` or
+`routebridge-tvos/`. It builds one `Routebridge.xcframework` with an iPhone
+and an Apple TV device slice and their arm64 Simulator slices. The iPhone's
+are built with stock gomobile, at the version the bridge's `go.mod` pins. Stock
+gomobile cannot build for tvOS
+([golang/go#63190](https://github.com/golang/go/issues/63190)), so the Apple
+TV's are built with [SagerNet's fork](https://github.com/sagernet/gomobile),
+pinned with its checksums in `routebridge-tvos/go.mod` and `go.sum`
+([#2039](https://github.com/altendky/tachiai/issues/2039)). That module
+requires the same bridge, whose dependencies resolve to the same versions;
+only the packaging differs. Then open `Tachiai.xcodeproj` and run a scheme on a Simulator. A
 scheme's tests are its UI tests and `TachiaiHost`'s unit tests (the
 `TachiaiHostTests` target).
 
@@ -49,7 +60,8 @@ Each app bundles the notices of the Rust dependencies its slices link, the
 standard library's and Tachiai's own licenses as `tachiai-core-licenses/`, the
 path the Android app ships them under. The iPhone and iPad app lists them under
 Open-source licenses, with the route bridge's Go dependencies' notices in
-`routebridge-licenses/`; the Apple TV app does not present them yet.
+`routebridge-licenses/`, which the Apple TV app bundles too but does not
+present yet.
 
 The project file is maintained by hand. XcodeGen generated it once; it is not a
 build dependency.
@@ -614,8 +626,8 @@ ios ostrace --follow --level=default --subsystem=net.fstab.tachiai |
 
 ## Continuous integration
 
-The `apple-device` job in `.github/workflows/ci.yml` builds the Simulator and
-device slices of its platform, runs the unit and UI tests on an iPhone or Apple TV
+The `apple-device` job in `.github/workflows/ci.yml` builds the core's Simulator
+and device slices of its platform and the route bridge, runs the unit and UI tests on an iPhone or Apple TV
 Simulator and compiles an unsigned device build, checking that
 the app bundles the notices unchanged. Nothing is
 signed with a certificate or installed on hardware. The iPhone build is

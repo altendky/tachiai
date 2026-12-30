@@ -977,6 +977,25 @@ or at the next launch, where Android reads a content URI and has no copy. An
 import's preview is one more page of the system's navigation, so its Back and
 edge swipe discard it and stay on Routes, as Android's system Back does.
 
+The Apple TV app links the same Go route bridge
+([#2039](https://github.com/altendky/tachiai/issues/2039)), in the same
+`Routebridge.xcframework`, and TachiaiHost's route tests run it on the Apple TV
+Simulator. Only its packaging differs. Stock gomobile has no tvOS targets
+([golang/go#63190](https://github.com/golang/go/issues/63190)), so its slices
+are bound with [SagerNet's gomobile fork](https://github.com/sagernet/gomobile)
+(v0.1.13, commit `9f03b8f25789099c5c8abef4a02085da783ba923`), which adds the
+`tvos` and `tvossimulator` targets to `gomobile bind`. The fork is pinned with
+its checksums in its own module, `apps/apple/routebridge-tvos`, which keeps it
+out of the bridge's `go.mod`; the iPhone and iPad slices stay on stock
+gomobile. That module requires the bridge, and its dependencies, wireguard-go
+and gVisor included, resolve to the versions the bridge's `go.mod` pins. The
+Go runtime is the same toolchain, built with `GOOS=ios` against the Apple TV
+SDK, and the generated Objective-C interface is the same; the generated Go
+imports the fork's `bind/seq` instead of `golang.org/x/mobile`'s. The user
+approved the fork, for the Apple TV slices only, on 2026-12-28
+([#1979](https://github.com/altendky/tachiai/issues/1979)). The Apple TV app
+has no Routes page yet; this records the build, not a TV UX.
+
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the
 core's route engine from Watch until playback ends, where Android's startup

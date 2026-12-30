@@ -48,6 +48,11 @@ struct ProviderInstancePage: View {
             .onChange(of: page.account?.activation) { before, now in
                 if before == nil, now != nil { withAnimation { scroll.scrollTo(TwitchAccountSection.activation) } }
             }
+            // As is ABEMA's TV sign-in's QR code and code (Android's
+            // `AbemaDeviceSignInPanel`).
+            .onChange(of: page.abemaAccount?.deviceSignIn?.activation != nil) { before, now in
+                if !before, now { withAnimation { scroll.scrollTo(AbemaAccountSection.activation) } }
+            }
         }
         .overlay(alignment: .top) { if let streams = page.streams { StreamsProgress(streams: streams, saving: streams.saving || page.saving) } }
         .safeAreaInset(edge: .bottom) {

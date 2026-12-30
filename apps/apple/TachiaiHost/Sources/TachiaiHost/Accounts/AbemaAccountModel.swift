@@ -175,6 +175,10 @@ public final class AbemaAccountModel {
         ).render()
     }
 
+    /// A TV sign-in is under way: from Sign in with QR code until it saved
+    /// the account or ended.
+    public var deviceSigningIn: Bool { device != nil }
+
     /// The Finish connection dialog's line.
     public var detail: String { abemaAccountDetailText(status: status, progress: shownProgress).render() }
 

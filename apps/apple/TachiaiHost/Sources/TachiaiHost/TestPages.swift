@@ -7,8 +7,10 @@ extension ProviderPages {
     /// For UI tests: records and keys that end with the launch, and answers
     /// made here in place of the providers', which approve a Twitch sign-in at
     /// its second poll. ABEMA's `pages` are real, with code and answers made
-    /// here: nothing they ask leaves them. Provider text is translated by a
-    /// stand-in that marks what it translated, with no model to fetch.
+    /// here: nothing they ask leaves them. ABEMA's TV sign-in shows a made-up
+    /// code and waits for approval until it is cancelled. Provider text is
+    /// translated by a stand-in that marks what it translated, with no model
+    /// to fetch.
     public static func test(helper: AbemaHelper, pages: any AbemaPages) -> ProviderPages {
         let twitch = TestTwitch()
         let directory = FileManager.default.temporaryDirectory.appending(path: "test-\(UUID().uuidString)")
@@ -24,6 +26,7 @@ extension ProviderPages {
             translation: ProviderTextTranslation(records: records, engine: { TestTranslation() }, locale: { "en-US" }))
         // ABEMA's sign-in page opens with nothing in it: the rules refuse it.
         made.abemaSignInStart = URL(string: "about:blank")
+        made.abemaDeviceStandIn = (links: { TestAbemaDevice.link }, exchange: TestAbemaDevice())
         made.translation.signInRecognizer = { TestSignInRecognizer() }
         return made
     }
@@ -56,6 +59,25 @@ private struct TestTranslation: TextTranslationEngine {
     func supports(source: String, target: String, enabled: Bool) async -> Bool? { target == "en" }
     func prepare(source: String, target: String, enabled: Bool) async throws {}
     func translate(_ text: String, source: String, target: String) async throws -> String { "Translated: \(text)" }
+}
+
+/// ABEMA's TV sign-in (#1989): a made-up challenge, whose approval never
+/// comes. Each poll waits until the sign-in ends; nothing else is answered.
+private struct TestAbemaDevice: AbemaAccountExchange {
+    static let link = AbemaPreparedDeviceLink(
+        guestId: "test-guest", guestBearer: "test-access", tokenBody: "{}", userCode: "TESTCODE",
+        verificationUri: "https://abema.tv/account/transfer?code=TESTCODE", expiresIn: 900)
+
+    func get(_ instance: String, url: String, bearer: String, timeoutMs: Int64) async throws -> AbemaAccountReply {
+        throw AbemaAccountUnanswered()
+    }
+
+    func post(
+        _ instance: String, url: String, body: String, bearer: String?, cookie: String?, timeoutMs: Int64
+    ) async throws -> AbemaDeviceReply {
+        try await Task.sleep(for: .seconds(3600))
+        throw AbemaAccountUnanswered()
+    }
 }
 
 /// Starts no route.

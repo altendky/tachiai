@@ -1088,7 +1088,8 @@ their heading, the title and its ⓘ or Edit provider name, as the content's
 first row, which scrolls away with it as Android's header item does; a
 notice's heading stays above its text, which scrolls on its own. The heading's
 ⓘ or Edit provider name has the focus when the page opens, through
-`defaultFocus`, where Android TV's focus starts on its Back. As on Android TV, a disabled control cannot take the focus, and Back
+`defaultFocus`, where Android TV's focus starts on its Back; Edit provider
+name, which comes once the saved name is read, takes it then, once. As on Android TV, a disabled control cannot take the focus, and Back
 from a page gives the focus back to what opened it, here by tvOS's navigation
 stack where Android keeps the Providers screen's composition.
 

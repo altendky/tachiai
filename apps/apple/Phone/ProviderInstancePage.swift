@@ -18,8 +18,10 @@ struct ProviderInstancePage: View {
     /// The name's dialog is open.
     @State private var editingName = false
     #if os(tvOS)
-    /// The page opens with its name's button focused (UX-054).
+    /// The page opens with its name's button focused (UX-054). The button
+    /// comes once the saved name is read, and takes the focus then, once.
     @FocusState private var nameFocused: Bool
+    @State private var nameOffered = false
     #endif
 
     init(page: ProviderPage, step: Int, importing: @escaping () -> Void, close: @escaping () -> Void) {
@@ -40,6 +42,11 @@ struct ProviderInstancePage: View {
             .coordinateSpace(name: ListingPlace.screen)
             #if os(tvOS)
             .defaultFocus($nameFocused, true)
+            .onChange(of: ProviderNameButton.offered(page), initial: true) { _, now in
+                guard now, !nameOffered else { return }
+                nameOffered = true
+                nameFocused = true
+            }
             #endif
             .scrollDismissesKeyboard(.interactively)
             .background {

@@ -1,11 +1,12 @@
 {
   "function": "abema_sign_in_methods",
-  "description": "The ways a device offers to sign in to ABEMA, in order (#1989): TVs show the QR code first and ABEMA's email page after it; phones and tablets ABEMA's email page.",
+  "description": "The ways a device offers to sign in to ABEMA, in order (#1989): TVs show the QR code first and ABEMA's email page after it; phones and tablets ABEMA's email page. The email page needs a web view: Apple TV, which has none, shows the QR code alone (#2039).",
   "cases": [
     {
       "name": "a TV",
       "input": {
-        "television": true
+        "television": true,
+        "webView": true
       },
       "expected": [
         "deviceQr",
@@ -15,10 +16,21 @@
     {
       "name": "a phone or tablet",
       "input": {
-        "television": false
+        "television": false,
+        "webView": true
       },
       "expected": [
         "email"
+      ]
+    },
+    {
+      "name": "a TV without a web view (Apple TV)",
+      "input": {
+        "television": true,
+        "webView": false
+      },
+      "expected": [
+        "deviceQr"
       ]
     }
   ]

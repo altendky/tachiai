@@ -167,10 +167,17 @@ public final class AbemaAccountModel {
     public var help: String { abemaAccountHelpText(status: status, progress: shownProgress).render() }
 
     /// The help on a device that offers ABEMA's QR code sign-in (#1989), with
-    /// a TV sign-in's progress line.
+    /// a TV sign-in's progress line. Without ABEMA's email sign-in here
+    /// (Apple TV, #2039) it describes the QR code sign-in alone.
     public var deviceHelp: String {
-        abemaAccountDeviceHelpText(status: status, progress: shownProgress, device: deviceSignIn?.progress).render()
+        abemaAccountDeviceHelpText(
+            status: status, progress: shownProgress, device: deviceSignIn?.progress, webView: available
+        ).render()
     }
+
+    /// A TV sign-in is under way: from Sign in with QR code until it saved
+    /// the account or ended.
+    public var deviceSigningIn: Bool { device != nil }
 
     /// The Finish connection dialog's line.
     public var detail: String { abemaAccountDetailText(status: status, progress: shownProgress).render() }

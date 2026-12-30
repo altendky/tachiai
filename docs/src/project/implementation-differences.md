@@ -482,15 +482,20 @@ uses. The ordinary process then polls ABEMA's device token through the saved
 route on its own thread, runs the email sign-in's account checks and saves the
 account with its `user_session` cookie as a device session. The shared core
 decides each step (`abema_device_sign_in_apply`) and what an approved answer
-must hold (`abema_device_sign_in_grant_check`). The Apple host has the same
-sign-in without a screen yet
-([#2039](https://github.com/altendky/tachiai/issues/2039)): it prepares the
+must hold (`abema_device_sign_in_grant_check`). Apple TV has the same
+sign-in ([#2039](https://github.com/altendky/tachiai/issues/2039)): it prepares the
 guest and challenge with the same `PREPARE_ACCOUNT_LINK` operation of
 `metadata-runtime.js` in the core's QuickJS page in its own process, since
 tvOS has no WebKit and the app has no isolated process, then polls, checks and
 saves in that process on the instance's route. Foundation joins an answer's
 `Set-Cookie` headers, which the core's `reveal_abema_set_cookie_headers`
-splits again.
+splits again. Its account section draws the QR code with CoreImage's QR
+generator, where Android uses ZXing, with the core's error correction and quiet
+zone (`twitch_activation_qr`), and holds the remote's focus with SwiftUI's
+`@FocusState` and a focusable status, where Android uses focus requesters; Back
+cancels through `onExitCommand`, where Android has `BackHandler`. Its UI test
+runs the sign-in with a made-up challenge and a poll that never answers, set in
+the Debug-only `ProviderPages.test`.
 No other implementation has a TV sign-in yet
 ([details](abema-metadata-runtime.md#tv-sign-in-by-qr-code)).
 

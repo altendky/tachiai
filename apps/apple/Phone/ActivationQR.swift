@@ -3,17 +3,27 @@ import SwiftUI
 import TachiaiCore
 
 /// A sign-in's activation link as a QR code, for approving on another device
-/// (Android's `TwitchActivationQr`). It is drawn here and kept nowhere.
+/// (Android's `DeviceActivationQr`): Twitch's activation, or ABEMA's TV
+/// sign-in with its own lines. It is drawn here and kept nowhere.
 struct ActivationQR: View {
     private let modules: CGImage?
+    private let label: SettingsLine
+    private let help: SettingsLine
+    private let unavailable: SettingsLine
 
-    init(link: String) {
+    init(
+        link: String, label: SettingsLine = .twitchActivationQr, help: SettingsLine = .twitchActivationQrHelp,
+        unavailable: SettingsLine = .twitchActivationQrUnavailable
+    ) {
         modules = Self.modules(link)
+        self.label = label
+        self.help = help
+        self.unavailable = unavailable
     }
 
     var body: some View {
         if let modules {
-            Text(settingsText(line: .twitchActivationQrHelp).render())
+            Text(settingsText(line: help).render())
             Image(decorative: modules, scale: 1)
                 .interpolation(.none)
                 .resizable()
@@ -23,10 +33,10 @@ struct ActivationQR: View {
                 .frame(maxWidth: 320)
                 .frame(maxWidth: .infinity)
                 .accessibilityElement()
-                .accessibilityLabel(settingsText(line: .twitchActivationQr).render())
+                .accessibilityLabel(settingsText(line: label).render())
                 .accessibilityAddTraits(.isImage)
         } else {
-            Text(settingsText(line: .twitchActivationQrUnavailable).render())
+            Text(settingsText(line: unavailable).render())
         }
     }
 

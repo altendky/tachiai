@@ -531,15 +531,20 @@ pub enum AbemaSignInMethod {
 
 /// The ways to sign in to ABEMA a device offers, in the order shown (#1989):
 /// TVs offer the QR code first, as ABEMA's TV apps do, and ABEMA's email page
-/// after it; phones and tablets offer ABEMA's email page. More of the code
-/// options ABEMA's TV apps offer may follow.
+/// after it; phones and tablets offer ABEMA's email page. The email page
+/// needs a `web_view` to open in: Apple TV has none, so it offers the QR
+/// code alone (#2039). More of the code options ABEMA's TV apps offer may
+/// follow.
 #[export]
-pub fn abema_sign_in_methods(television: bool) -> Vec<AbemaSignInMethod> {
+pub fn abema_sign_in_methods(television: bool, web_view: bool) -> Vec<AbemaSignInMethod> {
+    let mut methods = Vec::new();
     if television {
-        vec![AbemaSignInMethod::DeviceQr, AbemaSignInMethod::Email]
-    } else {
-        vec![AbemaSignInMethod::Email]
+        methods.push(AbemaSignInMethod::DeviceQr);
     }
+    if web_view {
+        methods.push(AbemaSignInMethod::Email);
+    }
+    methods
 }
 
 /// What the account section's own progress shows for a TV sign-in's
@@ -581,10 +586,14 @@ pub struct AbemaSignInChoice {
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AbemaSignInChoices {
+    /// The main button is shown. Without a web view there is no Open
+    /// account, which opens ABEMA's email page, and no main button while
+    /// connected.
+    pub main_shown: bool,
     /// The main button's line.
     pub main_line: SettingsLine,
     /// The sign-in the main button starts: `None` while it is a pending
-    /// sign-in's Cancel. Open account opens ABEMA's email page.
+    /// sign-in's Cancel or not shown. Open account opens ABEMA's email page.
     pub main_method: Option<AbemaSignInMethod>,
     /// The other ways to sign in, as buttons after the main one in this
     /// order, enabled as it is; none unless the main button signs in.
@@ -594,16 +603,22 @@ pub struct AbemaSignInChoices {
 }
 
 /// The account section's sign-in actions, given the main button's line
-/// from `abema_account_controls`, on a TV or not
-/// ([`abema_sign_in_methods`]). While the main button connects, it starts
-/// the first method, and the others follow it as buttons: a TV's main button
-/// signs in with the QR code and Connect by email follows. Cancel and Open
-/// account stay. A device with one method keeps Sign in again; a TV's menu
-/// signs in again with each method in order.
+/// from `abema_account_controls`, on a TV or not, with a web view for
+/// ABEMA's email page or not ([`abema_sign_in_methods`]). While the main
+/// button connects, it starts the first method, and the others follow it as
+/// buttons: a TV's main button signs in with the QR code and Connect by
+/// email follows. Cancel stays, and Open account where the email page can
+/// open; without it, a connected account has no main button. A device with
+/// the email page alone keeps Sign in again; otherwise the menu signs in
+/// again with each method in order.
 #[export]
-pub fn abema_sign_in_choices(main_line: SettingsLine, television: bool) -> AbemaSignInChoices {
+pub fn abema_sign_in_choices(
+    main_line: SettingsLine,
+    television: bool,
+    web_view: bool,
+) -> AbemaSignInChoices {
     use SettingsLine as L;
-    let methods = abema_sign_in_methods(television);
+    let methods = abema_sign_in_methods(television, web_view);
     let connect = |method: AbemaSignInMethod| AbemaSignInChoice {
         method,
         line: match method {
@@ -616,33 +631,31 @@ pub fn abema_sign_in_choices(main_line: SettingsLine, television: bool) -> Abema
         .map(|&method| AbemaSignInChoice {
             method,
             line: match method {
-                _ if methods.len() == 1 => L::SignInAgain,
+                AbemaSignInMethod::Email if methods.len() == 1 => L::SignInAgain,
                 AbemaSignInMethod::DeviceQr => L::SignInAgainWithQrCode,
                 AbemaSignInMethod::Email => L::SignInAgainByEmail,
             },
         })
         .collect();
-    match main_line {
-        L::ConnectByEmail => {
-            let first = connect(methods[0]);
-            AbemaSignInChoices {
-                main_line: first.line,
-                main_method: Some(first.method),
-                more: methods[1..].iter().map(|&method| connect(method)).collect(),
-                again,
+    // The main button: shown or not, with the method it starts.
+    let (main_shown, main_line, main_method, more) = match main_line {
+        L::ConnectByEmail => match methods.split_first() {
+            Some((&first, rest)) => {
+                let first = connect(first);
+                let more = rest.iter().map(|&method| connect(method)).collect();
+                (true, first.line, Some(first.method), more)
             }
-        }
-        L::Cancel => AbemaSignInChoices {
-            main_line,
-            main_method: None,
-            more: Vec::new(),
-            again,
+            None => (false, main_line, None, Vec::new()),
         },
-        _ => AbemaSignInChoices {
-            main_line,
-            main_method: Some(AbemaSignInMethod::Email),
-            more: Vec::new(),
-            again,
-        },
+        L::Cancel => (true, main_line, None, Vec::new()),
+        _ if web_view => (true, main_line, Some(AbemaSignInMethod::Email), Vec::new()),
+        _ => (false, main_line, None, Vec::new()),
+    };
+    AbemaSignInChoices {
+        main_shown,
+        main_line,
+        main_method,
+        more,
+        again,
     }
 }

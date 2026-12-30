@@ -143,7 +143,10 @@ final class TachiaiUITests: XCTestCase {
         let closes = NSPredicate(format: "label CONTAINS %@", "Restart closes Tachiai; open it again to return to the main menu.")
         XCTAssertTrue(dialog.staticTexts.matching(closes).firstMatch.exists)
         capture(app, "Recovery, dialog")
-        XCTAssertTrue(reach(dialog.buttons["Ignore"].firstMatch, in: app))
+        // Ignore has the focus first and comes before Restart, as on Android TV.
+        let ignore = dialog.buttons["Ignore"].firstMatch
+        XCTAssertTrue(ignore.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        XCTAssertLessThan(ignore.frame.minX, dialog.buttons["Restart"].firstMatch.frame.minX)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
 
@@ -153,6 +156,7 @@ final class TachiaiUITests: XCTestCase {
         XCTAssertTrue(reach(app.buttons["Recovery options"], in: app))
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(dialog.waitForExistence(timeout: 5))
+        XCTAssertTrue(ignore.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         XCTAssertTrue(reach(dialog.buttons["Restart"].firstMatch, in: app))
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 30))

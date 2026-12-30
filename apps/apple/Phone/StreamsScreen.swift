@@ -266,6 +266,8 @@ struct StreamsScreen: View {
             isPresented: Binding(get: { confirmingStop && checking != nil }, set: { confirmingStop = $0 })
         ) {
             Button(pickerText(line: .keepWatching).render(), role: .cancel) {}
+                // Focused first, as on Android TV.
+                .keyboardShortcut(.defaultAction)
             Button(pickerText(line: .stop).render()) { stopStarting() }
         } message: {
             Text(pickerText(line: .stopPlaybackDetail).render())
@@ -327,6 +329,11 @@ struct StreamsScreen: View {
             isPresented: Binding(get: { front && recovery.asking }, set: { _ in })
         ) {
             Button(pickerText(line: .ignore).render(), role: .cancel) { recovery.ignore() }
+                #if os(tvOS)
+                // Focused first, as Android TV's dialog focuses its first
+                // button, Ignore.
+                .keyboardShortcut(.defaultAction)
+                #endif
             Button(settingsText(line: .restart).render()) { restart() }
         } message: {
             Text(recovery.explanation)

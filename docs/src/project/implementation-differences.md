@@ -1021,8 +1021,10 @@ to the device itself, for the gateway, as the iPhone's does. These are the
 first screens; their TV versions follow. Twitch's sign-in leaves out Open
 Twitch activation by the core's `twitch_activation_offers_open`, as Android TV
 does, and moves the remote's focus to Cancel once the code shows with
-SwiftUI's `@FocusState`, where Android requests it with a `FocusRequester`;
-the QR code is CoreImage's, where Android draws ZXing's, with the core's
+SwiftUI's `@FocusState`, where Android requests it with a `FocusRequester`.
+Its actions are a `focusSection()`, so that Down from the heading's ⓘ reaches
+them, where tvOS's focus engine would follow the column of ⓘ buttons past them.
+The QR code is CoreImage's, where Android draws ZXing's, with the core's
 quiet zone and error correction (`twitch_activation_qr`).
 
 A provider's requests there use the route its instance names. `RouteClaim`

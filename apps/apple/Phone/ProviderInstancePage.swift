@@ -164,18 +164,29 @@ private struct TwitchAccountSection: View {
             SettingsSection(
                 title: settingsText(line: .twitchAccount).render(), help: settingsText(line: .twitchAccountHelp).render())
             Text(account.status)
-            HStack(spacing: 8) {
-                ActionButton(title: settingsText(line: account.saved ? .reconnectTwitch : .connectTwitch).render()) { page.connect() }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    ActionButton(title: settingsText(line: account.saved ? .reconnectTwitch : .connectTwitch).render()) {
+                        page.connect()
+                    }
                     .disabled(!enabled || !controls.connect)
-                action(.validateAccount, enabled && controls.validate) { page.validate() }
+                    action(.validateAccount, enabled && controls.validate) { page.validate() }
+                }
+                HStack(spacing: 8) {
+                    action(.forgetAccount, enabled && controls.forget) { page.forget() }
+                    action(.cancel, enabled && controls.cancel) { page.cancel() }
+                        #if os(tvOS)
+                        .focused($cancelFocused)
+                        #endif
+                }
             }
-            HStack(spacing: 8) {
-                action(.forgetAccount, enabled && controls.forget) { page.forget() }
-                action(.cancel, enabled && controls.cancel) { page.cancel() }
-                    #if os(tvOS)
-                    .focused($cancelFocused)
-                    #endif
-            }
+            #if os(tvOS)
+            // The remote's Down from the heading's ⓘ, at the far right,
+            // reaches the actions below it on the left; tvOS's focus engine
+            // otherwise follows the column of ⓘ buttons past them.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
+            #endif
             if let activation = account.activation {
                 VStack(alignment: .leading, spacing: 4) {
                     ActivationQR(link: activation.link)

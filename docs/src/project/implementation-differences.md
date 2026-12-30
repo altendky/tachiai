@@ -1030,7 +1030,12 @@ SwiftUI's `@FocusState`, where Android requests it with a `FocusRequester`.
 Its actions are a `focusSection()`, so that Down from the heading's ⓘ reaches
 them, where tvOS's focus engine would follow the column of ⓘ buttons past them.
 The QR code is CoreImage's, where Android draws ZXing's, with the core's
-quiet zone and error correction (`twitch_activation_qr`).
+quiet zone and error correction (`twitch_activation_qr`). On Apple TV it is as
+large as half the screen's height (540 of 1080 points), for Twitch's sign-in
+and ABEMA's alike: Android TV caps its 320 dp at half its screen's height
+(`screenHeightDp`), and that half, 270 of a 1080p TV's 540 dp, is the smaller.
+Apple TV's points are not Android's dp, so the half is taken from the screen's
+bounds instead of a fixed size; iPhone and iPad keep 320 points.
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

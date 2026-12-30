@@ -99,7 +99,10 @@ final class TVTwitchAccountUITests: XCTestCase {
         _ = connect(connectButton, app)
         let help = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Scan with another device'")).firstMatch
         XCTAssertTrue(help.exists)
-        XCTAssertTrue(app.descendants(matching: .any)["Twitch activation QR code"].exists)
+        let qr = app.descendants(matching: .any)["Twitch activation QR code"]
+        XCTAssertTrue(qr.exists)
+        // Half the screen's height, as on Android TV.
+        XCTAssertEqual(qr.frame.height, app.frame.height / 2, accuracy: 2)
         XCTAssertFalse(app.buttons["Open Twitch activation"].exists)
         // The help, the QR code and the code, in that order.
         let code = app.staticTexts[Self.code]

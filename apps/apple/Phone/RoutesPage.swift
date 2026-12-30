@@ -81,7 +81,17 @@ struct RoutesPage: View {
                     .televisionAlert(
                         text(.deleteRouteQuestion), message: text(.deleteRouteDetail(name: deleting.name)), isPresented: true,
                         actions: [
-                            TelevisionAlertAction(title: settingsText(line: .cancel).render(), cancel: true) { asking = false },
+                            TelevisionAlertAction(title: settingsText(line: .cancel).render(), cancel: true) {
+                                asking = false
+                                // tvOS gives the focus to the page's first
+                                // control as the dialog goes; it returns to
+                                // Delete, as on Android TV.
+                                let back = RoutesFocus.delete(deleting.id)
+                                Task {
+                                    try? await Task.sleep(for: .milliseconds(300))
+                                    focus = back
+                                }
+                            },
                             TelevisionAlertAction(title: settingsText(line: .delete).render()) {
                                 asking = false
                                 model.delete(deleting.id)

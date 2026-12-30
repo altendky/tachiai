@@ -1031,7 +1031,9 @@ it to Set up Proton when that control has gone, as Android's `focusRestorer`
 and the group's re-entry do. Previewing a configuration hands the focus to
 Paste / enter manually, which opened the entry. Delete route? is UIKit's alert
 with Cancel as its preferred action, as Android TV's dialog focuses its first
-button; its host view is there only while it is asked. The hidden entry field
+button; its host view is there only while it is asked, and since tvOS gives
+the focus to the page's first control as it goes, Cancel gives it back to
+Delete. The hidden entry field
 leaves a change without a line break to tvOS's keyboard, which shows the text
 on a screen of its own, and reads the result from `editingChanged`; a change
 with one goes through the same stand-in for line breaks as on iPhone. In the

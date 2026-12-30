@@ -6,13 +6,15 @@ final class TachiaiUITests: XCTestCase {
     private static let picker = "Choose at least one configured stream before opening the viewer."
 
     /// Moves the focus to `element` with the remote's arrows, each press
-    /// toward it from the button that has the focus.
+    /// toward it from what has the focus.
     @MainActor
     private func reach(_ element: XCUIElement, in app: XCUIApplication, presses: Int = 15) -> Bool {
         for _ in 0..<presses {
             if element.wait(for: \.hasFocus, toEqual: true, timeout: 1) { return true }
-            let focused = app.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-            guard focused.exists else { return false }
+            // The smallest: what holds the focused control may say it has it too.
+            let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true"))
+                .allElementsBoundByIndex.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+            guard let focused else { return false }
             let (from, to) = (focused.frame, element.frame)
             let (dx, dy) = (to.midX - from.midX, to.midY - from.midY)
             XCUIRemote.shared.press(abs(dy) > from.height / 2 ? (dy > 0 ? .down : .up) : (dx > 0 ? .right : .left))
@@ -47,13 +49,13 @@ final class TachiaiUITests: XCTestCase {
 
         // Up reaches ⋯, whose menu has no Screen sharing, as on Android TV.
         XCUIRemote.shared.press(.up)
-        let more = app.buttons["More options"]
+        let more = app.descendants(matching: .any)["More options"].firstMatch
         XCTAssertTrue(more.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         XCUIRemote.shared.press(.select)
-        let licenses = app.buttons["Open-source licenses"]
+        let licenses = app.descendants(matching: .any)["Open-source licenses"].firstMatch
         XCTAssertTrue(licenses.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Screen sharing"].exists)
-        XCTAssertFalse(app.buttons["Developer tools"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["Screen sharing"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["Developer tools"].exists)
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(licenses.waitForNonExistence(timeout: 5))
 
@@ -140,7 +142,7 @@ final class TachiaiUITests: XCTestCase {
         let closes = NSPredicate(format: "label CONTAINS %@", "Restart closes Tachiai; open it again to return to the main menu.")
         XCTAssertTrue(dialog.staticTexts.matching(closes).firstMatch.exists)
         capture(app, "Recovery, dialog")
-        XCTAssertTrue(reach(dialog.buttons["Ignore"], in: app))
+        XCTAssertTrue(reach(dialog.buttons["Ignore"].firstMatch, in: app))
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
 
@@ -150,7 +152,7 @@ final class TachiaiUITests: XCTestCase {
         XCTAssertTrue(reach(app.buttons["Recovery options"], in: app))
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(dialog.waitForExistence(timeout: 5))
-        XCTAssertTrue(reach(dialog.buttons["Restart"], in: app))
+        XCTAssertTrue(reach(dialog.buttons["Restart"].firstMatch, in: app))
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 30))
 

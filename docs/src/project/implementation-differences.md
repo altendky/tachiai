@@ -1014,9 +1014,12 @@ on Routes through `.defaultFocus`; Android's further choices, Providers and
 then the first assignment, are not needed because the Apple apps always offer
 Routes. The screen keeps the control that last had the focus and gives it back
 when a page closes, where Android's `focusRestorer` does that; after the
-viewer it starts on Routes again, as Android's new focus group does. The
-heading row is a `.focusSection()`, so Up from the actions reaches its ⋯ at
-the row's other end. The Episodes page takes the focus to Back when it opens,
+viewer it starts on Routes again, as Android's new focus group does. tvOS
+moves the focus only to controls in line with it, where Compose searches the
+whole direction, so the heading row, the actions and each stream's and
+episode's row are `.focusSection()`s: Up from the actions reaches ⋯ at the
+row's other end, and Down from Routes reaches the first stream. The Episodes
+page takes the focus to Back when it opens,
 gives it to the series' Episodes button when it closes, and moves it from the
 button below the episodes to the last episode's A when that button goes, as
 Android TV does. The remote's Menu reaches the screen through `onExitCommand`,

@@ -446,7 +446,9 @@ struct StreamsScreen: View {
             .tvFocus($focus, .more)
         }
         #if os(tvOS)
-        // Up from the actions reaches ⋯ at the row's other end.
+        // tvOS moves the focus only to what is in line with it; as sections,
+        // the rows are reached from anywhere above or below, as on Android
+        // TV: Up from the actions reaches ⋯ at the row's other end.
         .focusSection()
         #endif
     }
@@ -469,6 +471,9 @@ struct StreamsScreen: View {
             .disabled(!picker.watch)
             .tvFocus($focus, .watch)
         }
+        #if os(tvOS)
+        .focusSection()
+        #endif
     }
 }
 
@@ -556,6 +561,11 @@ private struct StreamRow: View {
                     .frame(minHeight: 48)
                     .padding(.horizontal, 8)
                     .tvFocus(focus, .episodes(stream.id))
+                    #if os(tvOS)
+                    // Android TV's text button: the label alone, in the
+                    // primary colour.
+                    .buttonStyle(.borderless)
+                    #endif
             }
         }
         .padding(.leading, 24)
@@ -601,6 +611,9 @@ struct PickerRow<Content: View>: View {
         .padding(.leading, 12)
         .padding(.vertical, 4)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
+        #if os(tvOS)
+        .focusSection()
+        #endif
     }
 }
 

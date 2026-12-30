@@ -136,7 +136,21 @@ final class RoutesModelTests: XCTestCase {
         }
     }
 
-    func testNothingShownNamesASecret() async {
+    func testTheAppleTVPageSaysToPasteFromAnotherDevice() async {
+        page.platform = .appleTv
+        page.enter(TestRoute.openVPN)
+        await settle()
+        XCTAssertEqual(page.message, Self.unsupported("OpenVPN", on: "Apple TV"))
+        XCTAssertTrue(page.text(.protonSetupHelp).contains("select iOS and"))
+        for line in [RouteSettingsLine.protonSetupHelp, .windscribeSetupHelp] {
+            let help = page.text(line)
+            XCTAssertTrue(help.contains("1. On another device"), help)
+            XCTAssertTrue(help.contains("choose Paste / enter manually"), help)
+            XCTAssertFalse(help.contains("Import file") || help.contains("Open/Share"), help)
+        }
+        XCTAssertEqual(page.text(.enterManually), text(.enterManually))
+    }
+
         page.opened()
         for (configuration, secret) in [
             (TestRoute.wireGuard(), TestRoute.key(1)), (TestRoute.socks5, "canary-secret"), (TestRoute.http, "canary-secret"),

@@ -124,7 +124,7 @@ pub fn route_import_failure_text(
 }
 
 /// The message for a refused import of a kind this app does not run, where
-/// `platform` has one of its own (#1660); otherwise the refusal's is
+/// `platform` has one of its own (#1660, #2039); otherwise the refusal's is
 /// [`route_import_failure_text`]'s. It says so whatever else is wrong with the
 /// configuration, which is only recognized and not parsed.
 #[export]
@@ -138,6 +138,7 @@ pub fn route_import_kind_refusal_text(
         RouteTextPlatform::Shared => return None,
         RouteTextPlatform::Iphone => "iPhone",
         RouteTextPlatform::Ipad => "iPad",
+        RouteTextPlatform::AppleTv => "Apple TV",
     };
     let kind = recognize(&bytes).ok()?;
     (!offered.contains(&kind.kind())).then(|| {

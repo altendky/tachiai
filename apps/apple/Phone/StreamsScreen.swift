@@ -65,7 +65,11 @@ struct StreamsScreen: View {
                 helper: .bundled, pages: abemaPages(), connection: AbemaConnection(),
                 directory: .cachesDirectory.appending(path: "abema")),
             background: .phone)
+        #if os(tvOS)
+        pages.routes.platform = .appleTv
+        #else
         if UIDevice.current.userInterfaceIdiom == .pad { pages.routes.platform = .ipad }
+        #endif
         return withAbemaSignIn(pages)
     }()
     /// ABEMA's sign-in needs iOS 18.4 for its extension; before that it is

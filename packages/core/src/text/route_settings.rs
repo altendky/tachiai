@@ -78,6 +78,10 @@ pub enum RouteTextPlatform {
     Iphone,
     /// The same app on an iPad.
     Ipad,
+    /// The Apple TV app, which has no browser or file picker: its Proton and
+    /// Windscribe help says to download the file on another device and paste
+    /// it into manual entry (#2039).
+    AppleTv,
 }
 
 /// The line's English on `platform`: its own where it has one, otherwise
@@ -89,8 +93,48 @@ pub fn route_settings_platform_text(line: RouteSettingsLine, platform: RouteText
             RouteSettingsLine::ProtonSetupHelp,
             RouteTextPlatform::Iphone | RouteTextPlatform::Ipad,
         ) => Text::from(proton_setup_help("iOS")),
+        // Proton offers no Apple TV option; its iOS configuration is the
+        // same WireGuard file the Apple TV app takes.
+        (RouteSettingsLine::ProtonSetupHelp, RouteTextPlatform::AppleTv) => {
+            Text::from(television_proton_setup_help())
+        }
+        (RouteSettingsLine::WindscribeSetupHelp, RouteTextPlatform::AppleTv) => {
+            Text::from(television_windscribe_setup_help())
+        }
         _ => route_settings_text(line),
     }
+}
+
+/// The Apple TV help's last steps: an iPhone's keyboard can type into the
+/// TV's field, and paste there.
+const TELEVISION_PASTE: &str = "4. Here, choose Paste / enter manually, select the field, and \
+    paste the text with your iPhone’s keyboard, which it offers while the field is open.\n\
+    5. Preview and save here.";
+
+fn television_proton_setup_help() -> String {
+    format!(
+        "1. On another device, such as your iPhone, sign in on Proton’s site in a browser.\n\
+         2. Downloads → WireGuard configuration: select iOS and your desired server, then \
+         Create and Download.\n\
+         3. Open the downloaded file there and copy all of its text.\n\
+         {TELEVISION_PASTE}\n\n\
+         An export is a one-server profile, not access to the app’s automatic server selection."
+    )
+}
+
+fn television_windscribe_setup_help() -> String {
+    format!(
+        "Paid Windscribe account required: Pro includes all locations; Build-A-Plan includes \
+         your paid locations.\n\n\
+         1. On another device, such as your iPhone, sign in on Windscribe’s site in a browser.\n\
+         2. My Account → Config Generator → WireGuard: choose a location, a port (443 if \
+         unsure), and a new key pair for this Apple TV.\n\
+         3. Download Config, then open the downloaded file there and copy all of its text.\n\
+         {TELEVISION_PASTE}\n\n\
+         Choose WireGuard. Password-based OpenVPN exports and IKEv2 are unsupported. This \
+         imports one configuration; it does not control Windscribe’s app or automatic server \
+         selection."
+    )
 }
 
 /// `option` is the one to choose on Proton's page under "Select platform".

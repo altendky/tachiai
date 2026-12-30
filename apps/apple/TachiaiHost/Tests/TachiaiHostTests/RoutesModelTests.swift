@@ -151,6 +151,7 @@ final class RoutesModelTests: XCTestCase {
         XCTAssertEqual(page.text(.enterManually), text(.enterManually))
     }
 
+    func testNothingShownNamesASecret() async {
         page.opened()
         for (configuration, secret) in [
             (TestRoute.wireGuard(), TestRoute.key(1)), (TestRoute.socks5, "canary-secret"), (TestRoute.http, "canary-secret"),

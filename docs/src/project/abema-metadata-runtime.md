@@ -719,8 +719,10 @@ logout, so whether ABEMA keeps a device or session entry is unknown.
 On Android TV the ABEMA account section signs in by ABEMA's QR code first and
 ABEMA's email page second ([#1989](https://github.com/altendky/tachiai/issues/1989); UX-052 in the
 [UX variation register](ux-variations.md)). Phones and tablets keep the email
-page only. The shared core's `abema_sign_in_methods` and
-`abema_sign_in_choices` pick the buttons and menu items.
+page only. Apple TV has no web view for the email page, so it signs in by QR
+code alone ([#2039](https://github.com/altendky/tachiai/issues/2039)). The
+shared core's `abema_sign_in_methods` and `abema_sign_in_choices` pick the
+buttons and menu items from whether the device is a TV and has a web view.
 
 **Sign in with QR code** asks the isolated runtime, over the same-UID bootstrap
 service (`AbemaAccountBootstrapIpc`'s `DEVICE_LINK` operation), for a fresh
@@ -754,9 +756,11 @@ cookie are never logged; only the saved account keeps the grant, device ID and
 cookie, in protected storage.
 
 The Apple host has the same sign-in for Apple TV
-([#2039](https://github.com/altendky/tachiai/issues/2039)), without a screen
-yet: `AbemaAccountModel.connectDevice` starts it and publishes its progress and
-activation (`deviceSignIn`) for one. The iPhone keeps ABEMA's email page only.
+([#2039](https://github.com/altendky/tachiai/issues/2039)):
+`AbemaAccountModel.connectDevice` starts it and publishes its progress and
+activation (`deviceSignIn`) for the provider page's ABEMA account section
+(`AbemaAccountSection.swift`), which shows them as Android TV's does. The
+iPhone keeps ABEMA's email page only.
 tvOS has no WebKit, so `AbemaGuests.deviceLink` runs the same
 `PREPARE_ACCOUNT_LINK` operation of `metadata-runtime.js` on its own page in
 the core's QuickJS, over the instance's route: a fresh guest reads its own
@@ -774,8 +778,9 @@ sign-in's checks, and the model saves it with its device session
 `Set-Cookie` headers into one value; the core's `reveal_abema_set_cookie_headers`
 splits it at each comma that starts another cookie before the core reads the
 cookie. Leaving the account section's screen pauses the sign-in and stops the
-poll in flight. The QR code's link check (`abema_verification_uri_valid`)
-belongs to the screen that is still to come.
+poll in flight. The section draws the QR code with CoreImage only for a link
+that `abema_verification_uri_valid` accepts; otherwise it says the QR code is
+unavailable and shows the code alone.
 
 ## Renewal with a TV's device session
 

@@ -89,20 +89,32 @@ const ABEMA_ACCOUNT_HELP: &str = "Connect your existing account using ABEMA’s 
      Sign in again clears only ABEMA’s sign-in browser session. Saved accounts, routes and streams are retained until a new connection completes.\n\n\
      Check connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes, other provider instances and browser login are retained.\n\n";
 
+/// The section's help without ABEMA's email page (Apple TV, which has no web
+/// view, #2039): Sign in again with QR code, Check connection and Forget.
+const ABEMA_ACCOUNT_QR_ONLY_HELP: &str = "ABEMA uses this provider’s selected connection.\n\n\
+     Sign in again with QR code shows a new code. Saved accounts, routes and streams are retained until a new connection completes.\n\n\
+     Check connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes and other provider instances are retained.\n\n";
+
 /// The account section's help on a device that offers ABEMA's QR code
 /// sign-in (`abema_sign_in_methods`, #1989): how it works, then the email
-/// sign-in's help and the status. The progress line is the TV sign-in's
+/// sign-in's help, or with no `web_view` for ABEMA's email page only the
+/// other actions', and the status. The progress line is the TV sign-in's
 /// while one runs (`device`), else the section's.
 #[export]
 pub fn abema_account_device_help_text(
     status: AbemaAccountStatus,
     progress: AbemaAccountProgress,
     device: Option<AbemaDeviceSignInProgress>,
+    web_view: bool,
 ) -> Text {
     Text::from(
         "Sign in with QR code shows a QR code and a code. Scan it with your phone and approve the sign-in in the ABEMA app. Tachiai checks the account and keeps its sign-in on this device. Tachiai never asks for your password.\n\n",
     )
-    .push(ABEMA_ACCOUNT_HELP)
+    .push(if web_view {
+        ABEMA_ACCOUNT_HELP
+    } else {
+        ABEMA_ACCOUNT_QR_ONLY_HELP
+    })
     .append(abema_account_status_text(status))
     .push("\n")
     .append(match device {

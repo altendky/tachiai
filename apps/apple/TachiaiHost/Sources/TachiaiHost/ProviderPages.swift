@@ -28,6 +28,9 @@ public final class ProviderPages {
     var abemaSignInStart: URL? {
         didSet { abemaRenewals.start = abemaSignInStart }
     }
+    /// A TV sign-in's challenge and ABEMA's account answers in place of
+    /// ABEMA's (UI tests).
+    var abemaDeviceStandIn: (links: @Sendable () async -> AbemaPreparedDeviceLink?, exchange: any AbemaAccountExchange)?
     /// The saved ABEMA accounts' automatic renewal, while the app runs.
     public let abemaRenewals: AbemaRenewals
     private var renewalsStarted = false
@@ -156,11 +159,12 @@ public final class ProviderPages {
         let catalog: (ListingsAccess) -> any StreamCatalog
         if service == .abema {
             account = nil
+            let standIn = abemaDeviceStandIn
             abemaAccount = AbemaAccountModel(
                 instance: instance, store: AbemaGrantStore(instance: instance, records: records),
-                exchange: RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) }, clock: clock,
-                available: abemaSignIn, signInStart: abemaSignInStart, renewals: abemaRenewals,
-                deviceLinks: abema.deviceLinks(instance, paths, clock))
+                exchange: standIn?.exchange ?? RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) },
+                clock: clock, available: abemaSignIn, signInStart: abemaSignInStart, renewals: abemaRenewals,
+                deviceLinks: standIn?.links ?? abema.deviceLinks(instance, paths, clock))
             let parts = abema.page(
                 instance, paths, records: records, clock: clock,
                 renew: { [renewals = abemaRenewals] in await renewals.renewsExpired($0) })

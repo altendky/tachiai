@@ -1010,9 +1010,29 @@ Go runtime is the same toolchain, built with `GOOS=ios` against the Apple TV
 SDK, and the generated Objective-C interface is the same; the generated Go
 imports the fork's `bind/seq` instead of `golang.org/x/mobile`'s. The user
 approved the fork, for the Apple TV slices only, on 2026-12-28
-([#1979](https://github.com/altendky/tachiai/issues/1979)). The Apple TV app
-shows the iPhone's Routes page until it has its own; this records the build,
-not a TV UX.
+([#1979](https://github.com/altendky/tachiai/issues/1979)). This records the
+build, not a TV UX.
+
+The Apple TV Routes page is the iPhone's `RoutesPage` with tvOS's gates
+([#2039](https://github.com/altendky/tachiai/issues/2039), UX-053). Its words
+are the core's for `RouteTextPlatform::AppleTv`, which the app sets on tvOS
+where the iPhone app sets `Iphone` or `Ipad`. Without a browser, Set up Proton
+and Set up Windscribe show the same SwiftUI alert as their ⓘ, where Android
+opens the page with an intent and the iPhone with `openURL`. The focus follows
+Android TV's `tvFocusGroup` with SwiftUI's focus system: `.defaultFocus` starts
+it on Set up Proton, or on the route's name in the preview, since tvOS shows no
+Back for it to start on; each row is a `.focusSection()`, so the remote reaches
+it from above or below; and the page keeps the control that last had the
+focus, giving it back when the preview closes or a change that disabled the
+controls ends, or to Set up Proton when that control has gone, as Android's
+`focusRestorer` and the group's re-entry do. Previewing a configuration hands
+the focus to Paste / enter manually, which opened the entry. Delete route? is
+UIKit's alert with Cancel as its preferred action, as Android TV's dialog
+focuses its first button. The hidden entry field leaves a change without a
+line break to tvOS's keyboard, which shows the text on a screen of its own, and
+reads the result from `editingChanged`; a change with one, such as Return,
+which starts a new line, goes through the same stand-in for line breaks as on
+iPhone.
 
 The Apple TV app compiles the iPhone app's screens for tvOS
 ([#2039](https://github.com/altendky/tachiai/issues/2039)), with the same

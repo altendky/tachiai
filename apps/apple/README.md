@@ -160,8 +160,7 @@ Apple TV app shows the iPhone's, without what tvOS lacks:
 
 - the ABEMA account section signs in by QR code only, as Android TV's does
   without its email items, which need WebKit (UX-052);
-- no Import file on the Routes page, since tvOS has no file picker, and no
-  Copy in the viewer's Status panel;
+- no Copy in the viewer's Status panel;
 - in the viewer, no scrub bar, volume or balance slider, and no touch on the
   feeds; ⋯ More is SwiftUI's menu;
 - the reorder handle's Move earlier and Move later are a menu, as on Android
@@ -183,6 +182,14 @@ menu has Open-source licenses only, and Restart in "Playback recovery
 required" closes the app, as on iPhone (UX-037). The app's
 Info.plist allows HTTP to the device itself, for the gateway, as the
 iPhone's does.
+
+The Routes page is Android TV's, without Import file, since tvOS has no file
+picker or browser (UX-053). Set up Proton and Set up Windscribe show their
+help, which says to download the file on another device and paste it into
+Paste / enter manually with an iPhone's keyboard. Focus starts on Set up
+Proton, and on the route's name in the preview; Back from the preview gives it
+to Paste / enter manually, and a deleted route's to Set up Proton. Delete
+route? has Cancel focused first.
 
 ## Twitch accounts
 

@@ -108,13 +108,15 @@ final class AbemaDeviceSignInTests: XCTestCase {
         AbemaGrantStore(instance: instance, records: RecordStore(directory: directory, keys: keys))
     }
 
+    /// `available`: ABEMA's email sign-in can run here (not on Apple TV).
     private func open(
         _ exchange: FakeAbemaDevice,
-        prepare: @escaping @Sendable () async -> AbemaPreparedDeviceLink? = { AbemaDeviceSignInTests.link }
+        prepare: @escaping @Sendable () async -> AbemaPreparedDeviceLink? = { AbemaDeviceSignInTests.link },
+        available: Bool = true
     ) async -> AbemaAccountModel {
         let model = AbemaAccountModel(
-            instance: instance, store: store, exchange: exchange, route: { _ in .system }, clock: clock.clock, available: true,
-            deviceLinks: prepare)
+            instance: instance, store: store, exchange: exchange, route: { _ in .system }, clock: clock.clock,
+            available: available, deviceLinks: prepare)
         self.model = model
         model.log = { [weak self] in self?.lines.append($0) }
         model.enter(checks: true)
@@ -312,6 +314,33 @@ final class AbemaDeviceSignInTests: XCTestCase {
         XCTAssertNil(saved)
         XCTAssertNil(model.deviceSignIn)
         XCTAssertEqual(model.compact, compact(.missing))
+    }
+
+    /// Apple TV has no web view for ABEMA's email sign-in (#2039): the help
+    /// describes the QR code sign-in alone, with its progress, and the
+    /// section knows while one is under way.
+    func testWithoutTheEmailSignInTheHelpIsTheQRCodesAlone() async throws {
+        let exchange = FakeAbemaDevice()
+        await exchange.set(pending: [], granted: Self.granted())
+        await exchange.hold(true)
+        let model = await open(exchange, available: false)
+        XCTAssertEqual(
+            model.deviceHelp,
+            abemaAccountDeviceHelpText(status: .missing, progress: .idle, device: nil, webView: false).render())
+        XCTAssertFalse(model.deviceHelp.contains("email"))
+        XCTAssertFalse(model.deviceSigningIn)
+        model.connectDevice()
+        XCTAssertTrue(model.deviceSigningIn)
+        await eventually { await exchange.posts.count == 1 }
+        XCTAssertTrue(model.deviceSigningIn)
+        XCTAssertTrue(model.deviceHelp.hasSuffix(abemaDeviceSignInProgressText(progress: .waiting).render()))
+        XCTAssertFalse(model.deviceHelp.contains("email"))
+        model.cancel()
+        XCTAssertFalse(model.deviceSigningIn)
+        await exchange.hold(false)
+        try await Task.sleep(for: .milliseconds(50))
+        let saved = try await store.read()
+        XCTAssertNil(saved)
     }
 
     func testAnEmailSignInReplacesTheDeviceSignIn() async throws {

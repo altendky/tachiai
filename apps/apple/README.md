@@ -158,8 +158,8 @@ controls and focus ([UX-030](../../docs/src/project/ux-variations.md)).
 Android TV's screens are its specification. Until each has its TV version, the
 Apple TV app shows the iPhone's, without what tvOS lacks:
 
-- no ABEMA account section, whose email sign-in and renewal pages need WebKit;
-  ABEMA's QR code sign-in will have its own;
+- the ABEMA account section signs in by QR code only, as Android TV's does
+  without its email items, which need WebKit (UX-052);
 - no Import file on the Routes page, since tvOS has no file picker, and no
   Copy in the viewer's Status panel;
 - in the viewer, no scrub bar, volume or balance slider, and no touch on the
@@ -171,8 +171,8 @@ Set up Proton and Set up Windscribe are still shown. Twitch's sign-in is
 Android TV's: its QR code and code, without Open Twitch activation, and Cancel
 takes the focus once they show.
 The `television` environment value (Android's `LocalTelevision`), true only on
-Apple TV, is for the views that follow the core's TV rules, such as Twitch's
-sign-in.
+Apple TV, is for the views that follow the core's TV rules, such as the ABEMA
+account section's and Twitch's sign-in.
 The app's
 Info.plist allows HTTP to the device itself, for the gateway, as the
 iPhone's does.

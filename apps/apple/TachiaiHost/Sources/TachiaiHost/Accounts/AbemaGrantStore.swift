@@ -17,6 +17,9 @@ struct AbemaSavedAccount: Sendable, Equatable, Redacted {
     let acceptedAtMs: Int64
     /// Each accepted replacement takes the next one.
     let generation: Int64
+    /// A TV sign-in's device session (#1989), with which it renews; nil for
+    /// an account signed in on ABEMA's page.
+    var device: AbemaDeviceSessionValues? = nil
 
     /// Its public times, for the core's session.
     var times: AbemaAccountGrantTimes { AbemaAccountGrantTimes(acceptedWallMs: acceptedAtMs, expiresWallMs: expiresAtMs) }
@@ -54,11 +57,14 @@ struct AbemaGrantStore: Sendable {
     }
 
     /// Saves `grant`, accepted at `acceptedAtMs`, in place of the record,
-    /// unless `gate` closed by the time it is written, or (a renewal) the
-    /// saved account is no longer `expected`: then nothing is written and the
-    /// result is nil. Also returns what it replaced, for `restore`.
+    /// with its `device` session (a TV sign-in and its renewals, #1989) or
+    /// without one, unless `gate` closed by the time it is written, or (a
+    /// renewal) the saved account is no longer `expected`: then nothing is
+    /// written and the result is nil. Also returns what it replaced, for
+    /// `restore`.
     func replace(
-        _ grant: AbemaCandidate, acceptedAtMs: Int64, gate: AbemaCommitGate, expected: AbemaSavedAccount? = nil
+        _ grant: AbemaCandidate, device: AbemaDeviceSessionValues? = nil, acceptedAtMs: Int64, gate: AbemaCommitGate,
+        expected: AbemaSavedAccount? = nil
     ) async throws(AbemaGrantStoreError) -> (saved: AbemaSavedAccount, replaced: Data?)? {
         let instance = instance
         do {
@@ -72,7 +78,14 @@ struct AbemaGrantStore: Sendable {
                     guard let readable, (try? Self.account(readable)) == expected else { return (nil, nil) }
                 }
                 let base = try readable ?? abemaGrantEmpty(instance: instance)
-                let next = try abemaGrantReplace(grant: base, userId: grant.userId, bearer: grant.bearer, nowMs: acceptedAtMs)
+                let next =
+                    if let device {
+                        try abemaGrantReplaceDevice(
+                            grant: base, userId: grant.userId, bearer: grant.bearer, deviceId: device.deviceId,
+                            cookie: device.cookie, nowMs: acceptedAtMs)
+                    } else {
+                        try abemaGrantReplace(grant: base, userId: grant.userId, bearer: grant.bearer, nowMs: acceptedAtMs)
+                    }
                 guard let saved = try Self.account(next) else { throw AbemaGrantStoreError() }
                 return (try abemaGrantToStorageBytes(grant: next), (saved: saved, replaced: previous))
             }
@@ -121,7 +134,15 @@ struct AbemaGrantStore: Sendable {
         guard let userId = revealAbemaUserId(grant: grant), let bearer = revealAbemaBearer(grant: grant),
             let expiresAtMs = info.expiresAtMs, let acceptedAtMs = info.acceptedAtMs, let generation = info.generation
         else { throw AbemaGrantStoreError() }
+        var device: AbemaDeviceSessionValues?
+        if info.deviceSession {
+            guard let deviceId = revealAbemaDeviceId(grant: grant), let cookie = revealAbemaDeviceCookie(grant: grant) else {
+                throw AbemaGrantStoreError()
+            }
+            device = AbemaDeviceSessionValues(deviceId: deviceId, cookie: cookie)
+        }
         return AbemaSavedAccount(
-            userId: userId, bearer: bearer, expiresAtMs: expiresAtMs, acceptedAtMs: acceptedAtMs, generation: generation)
+            userId: userId, bearer: bearer, expiresAtMs: expiresAtMs, acceptedAtMs: acceptedAtMs, generation: generation,
+            device: device)
     }
 }

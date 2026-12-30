@@ -994,6 +994,7 @@ functions! {
     twitch_account_preparation_step(state, failure);
     twitch_activation_qr();
     twitch_sign_in_shows_activation(progress);
+    twitch_activation_offers_open(television);
     twitch_account_shows_failure(state);
     twitch_account_status(route_usable, state);
     twitch_account_status_text(status);

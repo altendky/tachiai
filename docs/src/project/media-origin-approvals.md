@@ -215,7 +215,10 @@ transport repeats `POST https://abema.tv/api/auth/oauth/device/token` with the
 guest's bearer at the shared core's pace and makes the email sign-in's profile
 and email-registration reads. The approved answer's `Set-Cookie` headers stay in
 memory until its `user_session` cookie is saved with the account. Nothing opens
-the verification link on the TV. See
+the verification link on the TV. The Apple host's sign-in
+([#2039](https://github.com/altendky/tachiai/issues/2039)) makes the same
+requests: the same operation runs on its QuickJS page, and its account
+requests use the instance's route. See
 [the TV sign-in](abema-metadata-runtime.md#tv-sign-in-by-qr-code).
 
 ### ABEMA device session renewal

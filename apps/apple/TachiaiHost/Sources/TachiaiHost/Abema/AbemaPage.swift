@@ -81,6 +81,12 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
     /// A feed's saved account, or `GUEST`, for a page started without it
     /// (#1777, Android's deferred account).
     case account(String)
+    /// A TV sign-in's device link (#1989, `PREPARE_ACCOUNT_LINK`): the
+    /// device-authorization request body ABEMA's model builds for the guest,
+    /// its request, then the token request body for the challenge.
+    case challengeBody(clientId: String)
+    case challenge
+    case tokenBody(deviceCode: String, expiresIn: Int64)
 
     public var function: String {
         switch self {
@@ -116,6 +122,9 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
         case .context: "context"
         case .modernChannels: "modernChannels"
         case .account: "account"
+        case .challengeBody: "challengeBody"
+        case .challenge: "challenge"
+        case .tokenBody: "tokenBody"
         }
     }
 
@@ -136,7 +145,9 @@ public enum AbemaPageStep: Equatable, Sendable, Redacted {
             [phase.map { $0 as any Sendable } ?? NSNull(), failure] + (startAt.map { [$0] } ?? [])
         case .channels(let url, let maximum), .modernChannels(let url, let maximum): [url, maximum]
         case .channelSource(let text), .license(let text), .begin(let text), .account(let text), .context(let text): [text]
-        case .ready, .take, .linear: []
+        case .ready, .take, .linear, .challenge: []
+        case .challengeBody(let clientId): [clientId]
+        case .tokenBody(let deviceCode, let expiresIn): [deviceCode, expiresIn]
         case .region(let url, let maximum), .regionCheck(let url, let maximum), .slot(let url, let maximum): [url, maximum]
         case .slotSource(let playlists, let chase, let expiresAtMs, let timeline):
             [playlists, chase, expiresAtMs, timeline.map { $0 as any Sendable } ?? NSNull()]

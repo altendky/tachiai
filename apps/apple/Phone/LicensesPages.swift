@@ -151,15 +151,20 @@ private struct NoticeText: UIViewRepresentable {
 #if os(tvOS)
 /// Android TV's notice text: the page's only stop for the remote's focus,
 /// which it has when the page opens, and Down and Up scroll it by most of
-/// what it shows. Focused, it shows tvOS's highlight, where Android TV draws
-/// its outline.
+/// what it shows. Focused, it has Android TV's outline, which tvOS's
+/// highlight lifts: the highlight alone barely shows on so large an area.
 private struct RemoteNotice: View {
     let text: String
     @State private var shown = Shown()
+    @FocusState private var focused: Bool
 
     var body: some View {
         NoticeText(text: text) { shown.view = $0 }
             .focusable()
+            .focused($focused)
+            .overlay {
+                if focused { RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.text, lineWidth: 3) }
+            }
             .hoverEffect(.highlight)
             // Room for the highlight to lift into.
             .padding(16)

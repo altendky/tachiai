@@ -129,9 +129,12 @@ extension View {
 #if os(tvOS)
 /// An Apple TV page's heading (Android's `SettingsPageHeader`, without its
 /// Back, UX-054): its title and its actions, such as ⓘ, as the first row of
-/// the page's content (`headedPage`).
+/// the page's content (`headedPage`). Its actions take `first`, which the
+/// page gives the focus when it opens (Android TV's first control after its
+/// Back).
 struct TelevisionHeading<Actions: View>: View {
     let title: String
+    var first: FocusState<Bool>.Binding?
     @ViewBuilder var actions: Actions
 
     var body: some View {
@@ -142,7 +145,7 @@ struct TelevisionHeading<Actions: View>: View {
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            actions
+            if let first { actions.focused(first) } else { actions }
         }
         .frame(minHeight: 48)
         .padding(.bottom, 12)

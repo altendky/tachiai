@@ -17,6 +17,10 @@ struct ProviderInstancePage: View {
     @State private var height: CGFloat = 0
     /// The name's dialog is open.
     @State private var editingName = false
+    #if os(tvOS)
+    /// The page opens with its name's button focused (UX-054).
+    @FocusState private var nameFocused: Bool
+    #endif
 
     init(page: ProviderPage, step: Int, importing: @escaping () -> Void, close: @escaping () -> Void) {
         self.page = page
@@ -34,6 +38,9 @@ struct ProviderInstancePage: View {
                     .modifier(ListingPlace(places: places, height: height))
             }
             .coordinateSpace(name: ListingPlace.screen)
+            #if os(tvOS)
+            .defaultFocus($nameFocused, true)
+            #endif
             .scrollDismissesKeyboard(.interactively)
             .background {
                 GeometryReader { area in
@@ -106,7 +113,7 @@ struct ProviderInstancePage: View {
     private var sections: some View {
         VStack(alignment: .leading, spacing: 8) {
             #if os(tvOS)
-            TelevisionHeading(title: title) { ProviderNameButton(page: page, editing: $editingName) }
+            TelevisionHeading(title: title, first: $nameFocused) { ProviderNameButton(page: page, editing: $editingName) }
             #endif
             if !page.shared { details }
             if let message = page.message {

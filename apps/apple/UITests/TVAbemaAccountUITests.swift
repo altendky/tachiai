@@ -104,12 +104,14 @@ final class TVAbemaAccountUITests: XCTestCase {
         reach(signIn, in: app)
         reach(actions, in: app)
         XCUIRemote.shared.press(.select)
-        let again = app.buttons["Sign in again with QR code"]
+        // tvOS's menu items read as cells' elements, not buttons.
+        let items = app.descendants(matching: .any)
+        let again = items["Sign in again with QR code"]
         XCTAssertTrue(again.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Check connection"].exists)
-        XCTAssertTrue(app.buttons["Forget account…"].exists)
-        XCTAssertFalse(app.buttons["Sign in again by email"].exists)
-        XCTAssertFalse(app.buttons["Sign in again"].exists)
+        XCTAssertTrue(items["Check connection"].exists)
+        XCTAssertTrue(items["Forget account…"].exists)
+        XCTAssertFalse(items["Sign in again by email"].exists)
+        XCTAssertFalse(items["Sign in again"].exists)
         capture(app, "ABEMA account actions")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(again.waitForNonExistence(timeout: 10))

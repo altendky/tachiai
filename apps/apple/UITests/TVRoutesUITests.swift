@@ -219,7 +219,9 @@ final class TVRoutesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         let question = app.alerts["Delete route?"]
         XCTAssertTrue(question.waitForExistence(timeout: 10))
-        XCTAssertTrue(hasFocus(question.buttons["Cancel"], app, timeout: 5))
+        // tvOS reports each of its buttons twice.
+        let cancel = question.buttons.matching(NSPredicate(format: "label == 'Cancel' AND hasFocus == true")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), everyFocused(app))
         capture(app, "Routes, delete")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(question.waitForNonExistence(timeout: 10))
@@ -227,7 +229,7 @@ final class TVRoutesUITests: XCTestCase {
         XCTAssertTrue(line("Tokyo · SOCKS5 proxy", app).exists)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(question.waitForExistence(timeout: 10))
-        reach(question.buttons["Delete"], in: app)
+        reach(question.buttons["Delete"].firstMatch, in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.staticTexts["Local connection deleted."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["No saved routes."].waitForExistence(timeout: 10))

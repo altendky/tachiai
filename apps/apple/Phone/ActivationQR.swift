@@ -10,6 +10,7 @@ struct ActivationQR: View {
     private let label: SettingsLine
     private let help: SettingsLine
     private let unavailable: SettingsLine
+    @Environment(\.television) private var television
 
     init(
         link: String, label: SettingsLine = .twitchActivationQr, help: SettingsLine = .twitchActivationQrHelp,
@@ -30,7 +31,7 @@ struct ActivationQR: View {
                 .aspectRatio(1, contentMode: .fit)
                 // The quiet zone, in modules.
                 .modifier(QuietZone(modules: modules.width))
-                .frame(maxWidth: 320)
+                .frame(maxWidth: largest)
                 .frame(maxWidth: .infinity)
                 .accessibilityElement()
                 .accessibilityLabel(settingsText(line: label).render())
@@ -38,6 +39,14 @@ struct ActivationQR: View {
         } else {
             Text(settingsText(line: unavailable).render())
         }
+    }
+
+    /// The code's largest size: 320 points, as Android's 320 dp, or on a TV
+    /// half the screen's height. Android TV caps its 320 dp at half the
+    /// screen's height, which is less on every TV (270 of a 1080p TV's
+    /// 540 dp), so its code is half the screen's height too.
+    private var largest: CGFloat {
+        television ? UIScreen.main.bounds.height / 2 : 320
     }
 
     private static func modules(_ link: String) -> CGImage? {

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.TwitchAccountOperation
 import net.fstab.tachiai.core.twitchAccountControls
+import net.fstab.tachiai.core.twitchActivationOffersOpen
 import net.fstab.tachiai.core.twitchSignInProgressText
 import net.fstab.tachiai.core.twitchSignInShowsActivation
 import net.fstab.tachiai.provider.twitch.catalog.*
@@ -85,7 +86,8 @@ internal fun TwitchCatalogConnectionScreen(state: TwitchCatalogConnectionState, 
                 Column(Modifier.bringIntoViewRequester(panelInView), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TwitchActivationQr(it, maxSize = maxQrSize, modifier = Modifier.bringIntoViewRequester(qrInView))
                     SelectionContainer { Text(SettingsLine.ActivationCode(it.userCode).render(), Modifier.bringIntoViewRequester(codeInView)) }
-                    if (!LocalTelevision.current) {
+                    // The shared core's rule: a TV has no Open activation.
+                    if (twitchActivationOffersOpen(LocalTelevision.current)) {
                         Button(onBrowser, enabled = enabled) { Text(SettingsLine.OpenTwitchActivation.render()) }
                     }
                 }

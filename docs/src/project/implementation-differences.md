@@ -1023,7 +1023,19 @@ Its reorder handle's Move earlier and Move later are tvOS's menu, without the
 drag, and the viewer's ⋯ More is SwiftUI's menu where the iPhone uses UIKit's
 button, so the viewer is not told while it is open. Its Info.plist allows HTTP
 to the device itself, for the gateway, as the iPhone's does. These are the
-first screens; their TV versions follow.
+first screens; their TV versions follow. Twitch's sign-in leaves out Open
+Twitch activation by the core's `twitch_activation_offers_open`, as Android TV
+does, and moves the remote's focus to Cancel once the code shows with
+SwiftUI's `@FocusState`, where Android requests it with a `FocusRequester`.
+Its actions are a `focusSection()`, so that Down from the heading's ⓘ reaches
+them, where tvOS's focus engine would follow the column of ⓘ buttons past them.
+The QR code is CoreImage's, where Android draws ZXing's, with the core's
+quiet zone and error correction (`twitch_activation_qr`). On Apple TV it is as
+large as half the screen's height (540 of 1080 points), for Twitch's sign-in
+and ABEMA's alike: Android TV caps its 320 dp at half its screen's height
+(`screenHeightDp`), and that half, 270 of a 1080p TV's 540 dp, is the smaller.
+Apple TV's points are not Android's dp, so the half is taken from the screen's
+bounds instead of a fixed size; iPhone and iPad keep 320 points.
 
 The Apple TV streams screen follows Android TV's picker with SwiftUI's focus
 system in place of Compose's focus requesters and `tvFocusGroup`. Focus starts

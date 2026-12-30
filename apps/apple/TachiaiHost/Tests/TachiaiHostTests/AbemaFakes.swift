@@ -111,6 +111,10 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
         private let abema: FakeAbema
         private var checks = 0
         private var bound = false
+        /// The guest's own profile was read, then the device challenge (a
+        /// TV sign-in's device link).
+        private var profiled = false
+        private var challenged: String?
         private var replies: [Held] = []
         private var failure: String?
         private var ended = false
@@ -143,7 +147,9 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
             case .fetch(let url, _, _, let item, let bearer):
                 guard bound, bearer == url.hasPrefix("https://api.p-c3-e.abema-tv.com/") else { return nil }
                 switch await abema.ask(url) {
-                case .body(let body): return hold(.text(body))
+                case .body(let body):
+                    if url == abemaRequestUrl(request: .profile(userId: FakeAbema.user)) { profiled = true }
+                    return hold(.text(body))
                 case .held: return hold(.pending)
                 case .refused(let reason):
                     if item { return hold(.failed) }
@@ -169,6 +175,23 @@ actor FakeAbema: AbemaCodeSource, AbemaPages, AbemaConnecting {
                 await abema.select(playback)
                 return #"{"uri":"\#(FakeAbema.manifest(slot, token))"}"#
             case .complete: return bound ? "true" : "false"
+            case .challengeBody(let clientId):
+                guard profiled, challenged == nil, clientId == FakeAbema.user else { return nil }
+                challenged = #"{"client_id":"\#(clientId)"}"#
+                return challenged
+            case .challenge:
+                guard challenged != nil, let url = abemaRequestUrl(request: .deviceAuthorization) else { return nil }
+                switch await abema.ask(url) {
+                case .body(let body): return hold(.text(body))
+                case .held: return hold(.pending)
+                case .refused(let reason):
+                    failure = "CHALLENGE_" + reason
+                    return hold(.pending)
+                }
+            case .tokenBody(let deviceCode, let expiresIn):
+                guard challenged != nil, (1...3600).contains(expiresIn) else { return nil }
+                return #"{"client_id":"\#(FakeAbema.user)","device_code":"\#(deviceCode)","#
+                    + #""grant_type":"urn:ietf:params:oauth:grant-type:device_code","device_type":3}"#
             case .next, .locale, .token, .mediaToken, .program, .programSource, .metadata, .refuse, .channels, .channelSource,
                 .license, .ready, .begin, .take, .region, .regionCheck, .slot, .linear, .slotSource, .context, .modernChannels, .account:
                 return nil

@@ -32,13 +32,28 @@ private final class AbemaPendingSignIn {
     }
 }
 
+/// A TV sign-in by ABEMA's QR code (#1989), from its start until it saved
+/// the account or ended.
+@MainActor
+private final class AbemaPendingDevice {
+    var task: Task<Void, Never>?
+    var progress: AbemaDeviceSignInProgress?
+    var activation: AbemaDeviceActivation?
+    /// What its save may still write.
+    var gate: AbemaCommitGate?
+    var ended = false
+    /// Its account was saved: it does not end unsaved.
+    var stored = false
+}
+
 /// The ABEMA account section of a provider's page (Android's
 /// `AbemaAccountConnectionController`, as desktop ports it in
 /// `abema-account.ts`): the saved account's status, Connect by email or Open
 /// account, Sign in again, Check connection, Forget account and a sign-in's
 /// Cancel and Finish connection. The rules are the shared core's. An expired
 /// account is renewed (`AbemaRenewals`) before the section's first check, and
-/// a renewed account replaces the one shown (#1777).
+/// a renewed account replaces the one shown (#1777). A TV also signs in by
+/// ABEMA's QR code (`connectDevice`, #1989).
 @MainActor
 @Observable
 public final class AbemaAccountModel {
@@ -47,6 +62,9 @@ public final class AbemaAccountModel {
     public let available: Bool
     /// ABEMA's sign-in page while it is open: it covers the app.
     public private(set) var signIn: AbemaSignIn?
+    /// The TV sign-in's display while it runs, and how the last one ended
+    /// until another starts; nil when there was none.
+    public private(set) var deviceSignIn: AbemaDeviceSignInView?
 
     private var session = abemaAccountSessionStart()
     private var progress = AbemaAccountProgress.reading
@@ -66,6 +84,8 @@ public final class AbemaAccountModel {
     private var captured = false
     /// Changes when the saved grant expires.
     private var expiries = 0
+    /// The TV sign-in in progress.
+    private var device: AbemaPendingDevice?
 
     /// Called when an action the page waits for ended.
     @ObservationIgnored var finished: (() -> Void)?
@@ -79,6 +99,9 @@ public final class AbemaAccountModel {
     /// The sign-in page's first page, in place of ABEMA's (UI tests).
     @ObservationIgnored private let signInStart: URL?
     @ObservationIgnored private let renewals: AbemaRenewals?
+    /// Prepares a TV sign-in's challenge on ABEMA's page; nil where none can.
+    @ObservationIgnored private let deviceLinks: (@Sendable () async -> AbemaPreparedDeviceLink?)?
+    @ObservationIgnored private let deviceForeground: AbemaDeviceForeground
     @ObservationIgnored private var watching: UUID?
     @ObservationIgnored private let limits = abemaAccountLimits()
     /// Every action and Cancel takes a new run; work of an older one is
@@ -98,7 +121,8 @@ public final class AbemaAccountModel {
     init(
         instance: String, store: AbemaGrantStore, exchange: any AbemaAccountExchange,
         route: @escaping @Sendable (String) async -> AbemaSignInRoute?, clock: AccountClock, available: Bool,
-        signInStart: URL? = nil, renewals: AbemaRenewals? = nil
+        signInStart: URL? = nil, renewals: AbemaRenewals? = nil,
+        deviceLinks: (@Sendable () async -> AbemaPreparedDeviceLink?)? = nil
     ) {
         self.signInStart = signInStart
         self.instance = instance
@@ -108,6 +132,8 @@ public final class AbemaAccountModel {
         self.clock = clock
         self.available = available
         self.renewals = renewals
+        self.deviceLinks = deviceLinks
+        deviceForeground = AbemaDeviceForeground(shown: false)
         watching = renewals?.watch(instance) { [weak self] previous, saved in self?.renewed(previous, saved) }
     }
 
@@ -124,21 +150,35 @@ public final class AbemaAccountModel {
 
     private var shownBusy: Bool { busy || forgetting }
 
-    /// The one-line status.
-    public var compact: String {
-        abemaAccountCompactText(compact: abemaAccountCompact(status: status, progress: progress, busy: shownBusy, ready: loaded))
-            .render()
+    /// The section's progress: a TV sign-in's own while it runs (the core's
+    /// mapping, as Android publishes it).
+    private var shownProgress: AbemaAccountProgress {
+        guard device != nil, progress == .idle else { return progress }
+        return deviceSignIn?.progress.map { abemaDeviceSignInAccountProgress(progress: $0) } ?? .preparing
     }
 
-    public var help: String { abemaAccountHelpText(status: status, progress: progress).render() }
+    /// The one-line status.
+    public var compact: String {
+        abemaAccountCompactText(
+            compact: abemaAccountCompact(status: status, progress: shownProgress, busy: shownBusy, ready: loaded)
+        ).render()
+    }
+
+    public var help: String { abemaAccountHelpText(status: status, progress: shownProgress).render() }
+
+    /// The help on a device that offers ABEMA's QR code sign-in (#1989), with
+    /// a TV sign-in's progress line.
+    public var deviceHelp: String {
+        abemaAccountDeviceHelpText(status: status, progress: shownProgress, device: deviceSignIn?.progress).render()
+    }
 
     /// The Finish connection dialog's line.
-    public var detail: String { abemaAccountDetailText(status: status, progress: progress).render() }
+    public var detail: String { abemaAccountDetailText(status: status, progress: shownProgress).render() }
 
     /// `enabled`: the page accepts input.
     public func controls(enabled: Bool) -> AbemaAccountControls {
         abemaAccountControls(
-            status: status, progress: progress, busy: shownBusy, ready: loaded, enabled: enabled, pending: flow && foreground,
+            status: status, progress: shownProgress, busy: shownBusy, ready: loaded, enabled: enabled, pending: flow && foreground,
             pendingElapsedMs: pendingElapsedMs)
     }
 
@@ -151,7 +191,7 @@ public final class AbemaAccountModel {
     }
 
     /// A sign-in or Forget the page must wait for.
-    var holds: Bool { busy || forgetting || pending != nil }
+    var holds: Bool { busy || forgetting || pending != nil || device != nil }
 
     // MARK: The page
 
@@ -198,7 +238,7 @@ public final class AbemaAccountModel {
     /// is read again. A sign-in or Forget goes on.
     func reset() {
         acting = false
-        guard pending == nil, !forgetting else { return }
+        guard pending == nil, device == nil, !forgetting else { return }
         run += 1
         work?.cancel()
         if loaded {
@@ -213,6 +253,7 @@ public final class AbemaAccountModel {
         run += 1
         work?.cancel()
         if let pending { end(pending) }
+        stopDevice()
         flow = false
         closed = true
         expiry?.cancel()
@@ -266,6 +307,7 @@ public final class AbemaAccountModel {
         epoch += 1
         work?.cancel()
         if let pending { end(pending) }
+        stopDevice()
         setFlow(false)
         renewals?.forgetting(instance)
         forgetting = true
@@ -416,6 +458,8 @@ public final class AbemaAccountModel {
     private func opening(fresh: Bool) async {
         await loading?.value
         guard let run = begin(.preparing, .signIn) else { return settleAction() }
+        // It replaces a TV sign-in, as it replaces a waiting email sign-in.
+        stopDevice()
         setFlow(true)
         let deadline = clock.monotonicMs() + limits.signInMs
         let opened = await route(instance)
@@ -631,8 +675,133 @@ public final class AbemaAccountModel {
         let run = run
         work?.cancel()
         if let pending { end(pending) }
+        stopDevice()
         setFlow(false)
         idle(run)
+    }
+
+    // MARK: A TV sign-in
+
+    /// Sign in with QR code (#1989; Android's `connectDevice`): ABEMA's page
+    /// prepares a fresh guest's challenge, the user approves it in ABEMA's
+    /// phone app, and the account passes the email sign-in's checks and is
+    /// saved with its device session. The core's sign-in decides each step
+    /// (`requestAbemaDeviceSignIn`). It replaces a waiting email sign-in.
+    /// Leaving the screen pauses it; Cancel, Forget, another sign-in and
+    /// closing end it.
+    public func connectDevice() {
+        acting = true
+        guard device == nil, let deviceLinks, case .start = abemaAccountActionStart(activity: activity, action: .deviceLink)
+        else { return settleAction() }
+        // It replaces a waiting email sign-in (Android's `connectDevice`).
+        if let pending { end(pending) }
+        let link = AbemaPendingDevice()
+        device = link
+        deviceSignIn = AbemaDeviceSignInView(progress: nil, activation: nil)
+        progress = .idle
+        setFlow(true)
+        let epoch = epoch
+        link.task = Task { await runDevice(link, deviceLinks, epoch) }
+    }
+
+    private func runDevice(
+        _ link: AbemaPendingDevice, _ prepare: @escaping @Sendable () async -> AbemaPreparedDeviceLink?, _ epoch: Int
+    ) async {
+        let result = await requestAbemaDeviceSignIn(
+            prepare: prepare, exchange: exchange, instance: instance, foreground: deviceForeground, clock: clock, log: log,
+            onProgress: { [weak self] in self?.showDevice(link, progress: $0) },
+            onActivation: { [weak self] in self?.showDevice(link, activation: $0) })
+        switch result {
+        case .approved(let grant, let deviceSession): await acceptDevice(link, grant, deviceSession, epoch)
+        case .failed(let failure): endDevice(link, failure)
+        }
+    }
+
+    /// The core's progress and the activation while it shows it.
+    private func showDevice(
+        _ link: AbemaPendingDevice, progress: AbemaDeviceSignInProgress? = nil, activation: AbemaDeviceActivation? = nil
+    ) {
+        guard device === link else { return }
+        if let progress { link.progress = progress }
+        if let activation { link.activation = activation }
+        deviceSignIn = AbemaDeviceSignInView(
+            progress: link.progress,
+            activation: abemaDeviceSignInShowsActivation(progress: link.progress) ? link.activation : nil)
+    }
+
+    /// Saves an approved TV sign-in's account with its device session, as a
+    /// verified email sign-in's is saved: while the sign-in is current and on
+    /// screen, and put back as it was when the core refuses it afterwards.
+    private func acceptDevice(
+        _ link: AbemaPendingDevice, _ grant: AbemaCandidate, _ deviceSession: AbemaDeviceSessionValues, _ epoch: Int
+    ) async {
+        func current() -> Bool { device === link && !link.ended && foreground && self.epoch == epoch }
+        guard current() else { return endDevice(link, .cancelled) }
+        // A clock set back before the latest time the saved account was
+        // found usable saves nothing.
+        let saving = clock.wallMs()
+        guard
+            abemaAccountWallUsable(
+                acceptedWallMs: saving, expiresWallMs: grant.expiresAtMs, lastWallMs: session.lastWallMs, nowWallMs: saving)
+        else { return endDevice(link, .storageFailed) }
+        let (prior, priorValidated) = (record, session.validated)
+        let gate = AbemaCommitGate()
+        link.gate = gate
+        let saved: (saved: AbemaSavedAccount, replaced: Data?)?
+        do { saved = try await store.replace(grant, device: deviceSession, acceptedAtMs: saving, gate: gate) } catch {
+            return endDevice(link, .storageFailed)
+        }
+        guard let saved else { return endDevice(link, .cancelled) }
+        // Saved: Forget since then keeps nothing.
+        guard self.epoch == epoch else { return endDevice(link, .cancelled) }
+        Task { [renewals, instance] in await renewals?.changed(instance) }
+        if step(.replaced(grant: saved.saved.times, nowWallMs: clock.wallMs(), admitted: current())) {
+            adopt(saved.saved)
+            watchExpiry()
+            log(AbemaAccountLog.signIn(AbemaSignInStep.grantStored.rawValue))
+            link.stored = true
+            return endDevice(link, nil)
+        }
+        // Refused (Cancel or the background interrupted it, or the clock was
+        // set back): the earlier account is put back.
+        let restored = try? await store.restore(saved.replaced, over: saved.saved)
+        Task { [renewals, instance] in await renewals?.changed(instance) }
+        if let prior, restored == prior, foreground, self.epoch == epoch, record == prior {
+            let at = clock.wallMs()
+            let consistent =
+                (try? abemaBearerExpiryMs(bearer: prior.bearer, userId: prior.userId, nowMs: at)) == prior.expiresAtMs
+            step(.adopted(grant: prior.times, nowWallMs: at, validated: priorValidated, admitted: consistent))
+        }
+        endDevice(link, .storageFailed)
+    }
+
+    /// The TV sign-in ended: saved, failed, or cancelled while still
+    /// current. One that Cancel, Forget, another sign-in or closing removed
+    /// shows nothing. One that saved nothing is noted in a Debug build.
+    private func endDevice(_ link: AbemaPendingDevice, _ failure: AbemaAccountFailure?) {
+        guard !link.ended else { return }
+        link.ended = true
+        link.gate?.close()
+        #if DEBUG
+        if !link.stored { log(AbemaAccountLog.endedUnsaved()) }
+        #endif
+        guard device === link else { return }
+        device = nil
+        deviceSignIn = AbemaDeviceSignInView(
+            progress: link.stored ? .succeeded : .failed(failure: failure ?? .cancelled), activation: nil)
+        if !link.stored { failed(failure ?? .cancelled) }
+        setFlow(false)
+        if !busy, !forgetting { progress = .idle }
+        settleAction()
+    }
+
+    /// Ends the TV sign-in at once: it saves and shows nothing.
+    private func stopDevice() {
+        guard let link = device else { return }
+        device = nil
+        deviceSignIn = nil
+        link.gate?.close()
+        link.task?.cancel()
     }
 
     // MARK: The foreground
@@ -646,6 +815,7 @@ public final class AbemaAccountModel {
     private func applyForeground() {
         guard !closed else { return }
         let now = abemaAccountInForeground(appShown: shown, signInShown: signIn != nil)
+        deviceForeground.set(now)
         guard now != foreground else { return updateReveal() }
         foreground = now
         if !now, busy, pending == nil {
@@ -678,7 +848,7 @@ public final class AbemaAccountModel {
 
     private var activity: AbemaAccountActivity {
         AbemaAccountActivity(
-            closed: closed, foreground: foreground, busy: busy, forgetting: forgetting, deviceLink: false,
+            closed: closed, foreground: foreground, busy: busy, forgetting: forgetting, deviceLink: device != nil,
             signIn: pending != nil, signInRenewal: false, renewal: false)
     }
 
@@ -711,7 +881,7 @@ public final class AbemaAccountModel {
     /// The action the page waits for has ended: the page reads its streams
     /// again.
     private func settleAction() {
-        guard acting, foreground, !busy, !forgetting, progress == .idle, pending == nil else { return }
+        guard acting, foreground, !busy, !forgetting, progress == .idle, pending == nil, device == nil else { return }
         acting = false
         finished?()
     }

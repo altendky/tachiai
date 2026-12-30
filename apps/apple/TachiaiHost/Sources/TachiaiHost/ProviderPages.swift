@@ -159,7 +159,8 @@ public final class ProviderPages {
             abemaAccount = AbemaAccountModel(
                 instance: instance, store: AbemaGrantStore(instance: instance, records: records),
                 exchange: RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) }, clock: clock,
-                available: abemaSignIn, signInStart: abemaSignInStart, renewals: abemaRenewals)
+                available: abemaSignIn, signInStart: abemaSignInStart, renewals: abemaRenewals,
+                deviceLinks: abema.deviceLinks(instance, paths, clock))
             let parts = abema.page(
                 instance, paths, records: records, clock: clock,
                 renew: { [renewals = abemaRenewals] in await renewals.renewsExpired($0) })
@@ -211,6 +212,17 @@ public struct AbemaParts: Sendable {
             guests: { [helper, code, pages] instance in
                 AbemaGuests(instance: instance, routes: routes, helper: helper, code: code, pages: pages, clock: clock)
             })
+    }
+
+    /// A TV sign-in's challenge for the instance (#1989), prepared on
+    /// ABEMA's page over `paths` by a fresh guest.
+    func deviceLinks(
+        _ instance: String, _ paths: ProviderRoutes, _ clock: AccountClock
+    ) -> @Sendable () async -> AbemaPreparedDeviceLink? {
+        { [helper, code, pages] in
+            await AbemaGuests(instance: instance, routes: paths, helper: helper, code: code, pages: pages, clock: clock)
+                .deviceLink()
+        }
     }
 
     /// What an instance's page tries its routes with, and what its lists read
@@ -607,6 +619,8 @@ public final class ProviderPage {
     }
     /// ABEMA's Sign in again.
     public func signInAgain() { actAbema { $0.connect(fresh: true) } }
+    /// ABEMA's Sign in with QR code (#1989), which a TV offers.
+    public func connectDevice() { actAbema { $0.connectDevice() } }
     /// ABEMA's Finish connection.
     public func finishSignIn() { actAbema { $0.finish() } }
 

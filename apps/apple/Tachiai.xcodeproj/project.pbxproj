@@ -39,6 +39,9 @@
 		1841B0B1C2D3E4F506172815 /* metadata-runtime.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */; };
 		1841B0B1C2D3E4F506172816 /* metadata-runtime-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */; };
 		1841B0B1C2D3E4F506172817 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */; };
+		2039A0B1C2D3E4F506172801 /* metadata-runtime.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A720 /* metadata-runtime.js */; };
+		2039A0B1C2D3E4F506172802 /* metadata-runtime-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */; };
+		2039A0B1C2D3E4F506172803 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -123,6 +126,18 @@
 			);
 			target = 1841B0B1C2D3E4F506172804 /* Tachiai-iOS-Share */;
 		};
+		2039A0B1C2D3E4F506172804 /* Exceptions for "Phone" folder in "Tachiai-tvOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AbemaRenewalPage.swift,
+				AbemaSignInScreen.swift,
+				Assets.xcassets,
+				FrameTextSpeedScreen.swift,
+				PairStartTrialScreen.swift,
+				SignInPageTranslation.swift,
+			);
+			target = 1E121AE806D256DA5D096993 /* Tachiai-tvOS */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -140,6 +155,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				1841B0B1C2D3E4F506172807 /* Exceptions for "Phone" folder in "Tachiai-iOS-Share" target */,
+				2039A0B1C2D3E4F506172804 /* Exceptions for "Phone" folder in "Tachiai-tvOS" target */,
 			);
 			path = Phone;
 			sourceTree = "<group>";
@@ -282,6 +298,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				C22650AEF625CD09B84F6178 /* Sources */,
+				5B0D9E7A41C62F83D7A1E094 /* Phone */,
 				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 			);
 			name = "Tachiai-tvOS";
@@ -485,6 +502,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				D66C2900D2E110F64F53D3E9 /* tachiai-core-licenses in Resources */,
+				2039A0B1C2D3E4F506172801 /* metadata-runtime.js in Resources */,
+				2039A0B1C2D3E4F506172802 /* metadata-runtime-initialize.js in Resources */,
+				2039A0B1C2D3E4F506172803 /* native-bootstrap.js in Resources */,
 				7A1C5E0940D3B82F96E4B009 /* routebridge-licenses in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -685,6 +705,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				INFOPLIST_FILE = "TV-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -766,6 +787,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				INFOPLIST_FILE = "TV-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

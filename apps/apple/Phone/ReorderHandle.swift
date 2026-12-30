@@ -5,7 +5,8 @@ import TachiaiHost
 /// The handle at the start of a row (Android's). Dragging it moves the row;
 /// tapping it opens Move earlier and Move later. They are in a popover, because
 /// the system's menu opens as soon as its button is touched, which leaves
-/// nothing to drag.
+/// nothing to drag. On Apple TV, which has no drag, they are the system's
+/// menu, as on Android TV.
 struct ReorderHandle: View {
     enum Drag {
         case began
@@ -32,6 +33,24 @@ struct ReorderHandle: View {
 
     private var usable: Bool { enabled && !dragging }
 
+    #if os(tvOS)
+    var body: some View {
+        Menu {
+            Button(settingsText(line: .moveEarlier).render()) { move(-1) }
+                .disabled(index == 0)
+                .accessibilityLabel(settingsText(line: earlier ?? .moveEarlier).render())
+            Button(settingsText(line: .moveLater).render()) { move(1) }
+                .disabled(index == count - 1)
+                .accessibilityLabel(settingsText(line: later ?? .moveLater).render())
+        } label: {
+            IconLabel(icon: "line.3.horizontal")
+        }
+        .menuOrder(.fixed)
+        .disabled(!usable)
+        .accessibilityLabel(label)
+        .accessibilityValue(settingsText(line: .listPosition(index: Int64(index), count: Int64(count))).render())
+    }
+    #else
     var body: some View {
         IconLabel(icon: "line.3.horizontal")
             .disabled(!usable)
@@ -49,7 +68,9 @@ struct ReorderHandle: View {
             }
             .onChange(of: usable) { if !usable { choosing = false } }
     }
+    #endif
 
+    #if !os(tvOS)
     private func choice(_ line: SettingsLine, _ spoken: SettingsLine?, _ delta: Int, possible: Bool) -> some View {
         Button {
             choosing = false
@@ -84,8 +105,10 @@ struct ReorderHandle: View {
 
         static func dismantleUIView(_ button: HandleButton, coordinator: ()) { button.stop() }
     }
+    #endif
 }
 
+#if !os(tvOS)
 private final class HandleButton: UIButton, UIGestureRecognizerDelegate {
     /// Android's: near an end of the page, the page scrolls.
     private static let edge: CGFloat = 64
@@ -188,3 +211,4 @@ private final class HandleButton: UIButton, UIGestureRecognizerDelegate {
         handle.drag(.moved(finger - start))
     }
 }
+#endif

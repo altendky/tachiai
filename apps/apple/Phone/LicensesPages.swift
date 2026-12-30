@@ -23,7 +23,9 @@ struct LicensesPage: View {
                     .padding(.top, 8)
                 // Selectable text: the page opens no links.
                 Text(licensesText(line: .sourceCodeAt(url: source.url)).render())
+                    #if !os(tvOS)
                     .textSelection(.enabled)
+                    #endif
                 SectionHeading(line: .thirdPartyNotices)
                     .padding(.top, 8)
                 switch groups {
@@ -106,7 +108,9 @@ private struct NoticeText: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
+        #if !os(tvOS)
         view.isEditable = false
+        #endif
         view.font = UIFontMetrics(forTextStyle: .caption1)
             .scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular))
         view.adjustsFontForContentSizeCategory = true

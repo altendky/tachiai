@@ -25,13 +25,15 @@ struct TachiaiApp: App {
             #else
             StreamsScreen()
             #endif
+            #elseif DEBUG
+            StreamsScreen().preferredColorScheme(Self.testAppearance)
             #else
-            SeedScreen()
+            StreamsScreen()
             #endif
         }
     }
 
-    #if os(iOS) && DEBUG
+    #if DEBUG
     /// The appearance a UI test asks for with `-test-appearance`; otherwise
     /// the system's. `xcodebuild` ignores XCUIDevice's own setting.
     private static var testAppearance: ColorScheme? {
@@ -43,18 +45,3 @@ struct TachiaiApp: App {
     }
     #endif
 }
-
-#if !os(iOS)
-/// The Apple TV app's only screen: values computed by the Rust core and model
-/// libraries, showing that both loaded and passed their binding checks.
-private struct SeedScreen: View {
-    var body: some View {
-        VStack {
-            Text("Tachiai")
-                .font(.largeTitle)
-            Text("Core \(catalogLimits().maxResults), model \(utf16Length(value: "Tachiai"))")
-                .accessibilityIdentifier("core-status")
-        }
-    }
-}
-#endif

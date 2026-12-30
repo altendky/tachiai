@@ -8,14 +8,16 @@ UX and iOS's own controls
 screen, the Routes page, the Providers page, a Twitch and an ABEMA provider's
 page with its Provider text settings, the viewer and the Open-source licenses
 pages. Of ABEMA's streams, episodes
-and live channels can be watched; broadcasts can only be found and added. The Apple TV
-app has no product screens: its single screen is a build and loading check, not
-the common Tachiai UX.
+and live channels can be watched; broadcasts can only be found and added. The
+[Apple TV app](#apple-tv) opens on the same streams screen and shares those
+screens, without what tvOS lacks, until each gets Android TV's version
+([#2039](https://github.com/altendky/tachiai/issues/2039)).
 
 | Part | Contents |
 | --- | --- |
 | `Sources/`, `UITests/` | Both apps' and their UI tests' sources. The project uses these folders as they are, so adding a file needs no project edit |
-| `Phone/` | The iPhone and iPad app's screens, used the same way. The Share extension compiles them too, except those its target lists as exceptions; a new screen that uses `UIApplication` needs to be added there |
+| `Phone/` | The iPhone and iPad app's screens, used the same way. The Share extension and the Apple TV app compile them too, except those each target lists as exceptions. A new screen that uses `UIApplication` needs to be added to the Share extension's, and one that tvOS cannot build, such as a web view, to the Apple TV app's or behind `#if` |
+| `TV-Info.plist` | What the Apple TV app's generated Info.plist cannot say in a build setting |
 | `Share/`, `Share-Info.plist` | The iPhone and iPad app's [Share extension](#share-extension) |
 | `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in both apps and the host's tests |
 | `routebridge-tvos/` | A Go module that pins SagerNet's gomobile fork for the route bridge's Apple TV slices (see [Building on a Mac](#building-on-a-mac)) |
@@ -60,8 +62,8 @@ Each app bundles the notices of the Rust dependencies its slices link, the
 standard library's and Tachiai's own licenses as `tachiai-core-licenses/`, the
 path the Android app ships them under. The iPhone and iPad app lists them under
 Open-source licenses, with the route bridge's Go dependencies' notices in
-`routebridge-licenses/`, which the Apple TV app bundles too but does not
-present yet.
+`routebridge-licenses/`. The Apple TV app bundles both and shares those
+pages.
 
 The project file is maintained by hand. XcodeGen generated it once; it is not a
 build dependency.
@@ -147,6 +149,30 @@ TachiaiShare END action=DONE peak=74
 The first line is `outcome=NONE reason=NOT_MOVED` (or `NO_APP_GROUP`) while
 the records are not in the group. `peak` is the process's peak resident memory
 in MB: iOS ends a Share extension at about 120 MB.
+
+## Apple TV
+
+`Tachiai-tvOS` ([#2039](https://github.com/altendky/tachiai/issues/2039))
+opens on the streams screen and compiles `Phone/`'s screens, with tvOS's own
+controls and focus ([UX-030](../../docs/src/project/ux-variations.md)).
+Android TV's screens are its specification. Until each has its TV version, the
+Apple TV app shows the iPhone's, without what tvOS lacks:
+
+- no ABEMA account section, whose email sign-in and renewal pages need WebKit;
+  ABEMA's QR code sign-in will have its own;
+- no Import file on the Routes page, since tvOS has no file picker, and no
+  Copy in the viewer's Status panel;
+- in the viewer, no scrub bar, volume or balance slider, and no touch on the
+  feeds; ⋯ More is SwiftUI's menu;
+- the reorder handle's Move earlier and Move later are a menu, as on Android
+  TV.
+
+Set up Proton, Set up Windscribe and Open Twitch activation are still shown.
+The `television` environment value (Android's `LocalTelevision`), true only on
+Apple TV, is for the views that follow the core's TV rules; none reads it yet.
+The app's
+Info.plist allows HTTP to the device itself, for the gateway, as the
+iPhone's does.
 
 ## Twitch accounts
 

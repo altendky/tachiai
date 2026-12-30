@@ -53,9 +53,11 @@ struct HiddenEntry: UIViewRepresentable {
                 .replacingOccurrences(of: "\n", with: lineBreak)
         }
 
+        #if !os(tvOS)
         override func paste(_ sender: Any?) {
             if let pasted = UIPasteboard.general.string { replaceSelection(with: pasted) }
         }
+        #endif
 
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
             replaceSelection(with: "\n")

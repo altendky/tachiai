@@ -69,6 +69,26 @@ struct PlayerPicture: UIViewRepresentable {
 struct MoreButton: View {
     let model: ViewerModel
 
+    #if os(tvOS)
+    /// On Apple TV, SwiftUI's menu for now (#2039), which does not say when
+    /// it is open.
+    var body: some View {
+        Menu {
+            ForEach(Array(model.controls.menu.enumerated()), id: \.offset) { _, item in
+                Button {
+                    model.choose(item.action)
+                } label: {
+                    if item.checked == true { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+                }
+                .disabled(!item.enabled)
+            }
+        } label: {
+            Text("⋯")
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel(viewerText(line: .more).render())
+    }
+    #else
     var body: some View {
         Button("⋯") {}
             .accessibilityHidden(true)
@@ -122,16 +142,20 @@ struct MoreButton: View {
             opened?(false)
         }
     }
+    #endif
 }
 
 /// Which way the iPhone is held. As on Android, the viewer opens in landscape
 /// and ⋯ More turns it; other screens follow the phone. An iPad window keeps
-/// its shape, and the viewer takes the layout asked for instead.
+/// its shape, and the viewer takes the layout asked for instead, as does a TV.
 @MainActor
 enum Orientation {
     /// The display's pixels, held upright.
     static var display: CGSize { UIScreen.main.nativeBounds.size }
 
+    #if os(tvOS)
+    static let turns = false
+    #else
     static let turns = UIDevice.current.userInterfaceIdiom == .phone
     private static let screens: UIInterfaceOrientationMask = turns ? .allButUpsideDown : .all
     fileprivate static var allowed = screens
@@ -158,8 +182,10 @@ enum Orientation {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { @Sendable _ in }
         }
     }
+    #endif
 }
 
+#if os(iOS)
 /// The status bar's time and icons are light while the viewer is open, over
 /// its black, as Android's viewer paints the system bars black with light
 /// icons (#1956); other screens keep the system's. SwiftUI gives a view no say
@@ -212,6 +238,7 @@ final class PhoneDelegate: NSObject, UIApplicationDelegate {
         Orientation.allowed
     }
 }
+#endif
 
 /// The app's audio session, held while a feed may play.
 @MainActor

@@ -49,12 +49,14 @@ struct RoutesPage: View {
         }
         // Only the step in front speaks.
         .announces(previews == (model.draft != nil) ? model.message : nil)
+        #if !os(tvOS)
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { chosen in
             switch chosen {
             case .success(let file): model.open(file)
             case .failure: model.unreadable()
             }
         }
+        #endif
         .alert(text(.deleteRouteQuestion), isPresented: $asking, presenting: deleting) { row in
             Button(settingsText(line: .delete).render(), role: .destructive) { model.delete(row.id) }
             Button(settingsText(line: .cancel).render(), role: .cancel) {}
@@ -80,8 +82,11 @@ struct RoutesPage: View {
         SettingsSection(title: settingsText(line: .addRoute).render())
         setup(.proton, .setUpProton, .protonSetup, .protonSetupHelp)
         setup(.windscribe, .setUpWindscribe, .windscribeSetup, .windscribeSetupHelp)
+        // tvOS has no file picker (#2039).
+        #if !os(tvOS)
         ActionButton(title: text(.importFile), wide: true) { choosing = true }
             .disabled(model.busy)
+        #endif
         TextAction(title: text(editing ? .closeManualEntry : .enterManually)) {
             editing.toggle()
             entry = ""
@@ -127,7 +132,9 @@ struct RoutesPage: View {
         }
         Text(draft.details)
         TextField(text(.routeName), text: $name)
+            #if !os(tvOS)
             .textFieldStyle(.roundedBorder)
+            #endif
             .submitLabel(.done)
         Text(text(.notConnected))
             .font(.caption)

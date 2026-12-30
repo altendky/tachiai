@@ -34,13 +34,15 @@ struct StreamsScreen: View {
         return withAbemaSignIn(pages)
     }()
     /// ABEMA's sign-in needs iOS 18.4 for its extension; before that it is
-    /// not offered (#1777).
+    /// not offered (#1777). Apple TV has no web view for it (#2039).
     private static func withAbemaSignIn(_ pages: ProviderPages) -> ProviderPages {
+        #if canImport(WebKit)
         if #available(iOS 18.4, *) {
             pages.abemaSignIn = true
             pages.abemaRenewals.pages = { AbemaRenewalPage.open($0) }
         }
         pages.clearAbemaSignIn = { await AbemaSignInBrowser.clear($0) }
+        #endif
         return pages
     }
     /// In the App Group, which the records are moved to first (#1841).

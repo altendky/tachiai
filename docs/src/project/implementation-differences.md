@@ -1006,7 +1006,19 @@ SDK, and the generated Objective-C interface is the same; the generated Go
 imports the fork's `bind/seq` instead of `golang.org/x/mobile`'s. The user
 approved the fork, for the Apple TV slices only, on 2026-12-28
 ([#1979](https://github.com/altendky/tachiai/issues/1979)). The Apple TV app
-has no Routes page yet; this records the build, not a TV UX.
+shows the iPhone's Routes page until it has its own; this records the build,
+not a TV UX.
+
+The Apple TV app compiles the iPhone app's screens for tvOS
+([#2039](https://github.com/altendky/tachiai/issues/2039)), with the same
+TachiaiHost models, records, routes and gateway, and ABEMA's pages in the
+core's QuickJS page. It leaves out what needs WebKit, the file picker, the
+pasteboard, sliders, drags, orientation and the viewer's status-bar window.
+Its reorder handle's Move earlier and Move later are tvOS's menu, without the
+drag, and the viewer's ⋯ More is SwiftUI's menu where the iPhone uses UIKit's
+button, so the viewer is not told while it is open. Its Info.plist allows HTTP
+to the device itself, for the gateway, as the iPhone's does. These are the
+first screens; their TV versions follow.
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

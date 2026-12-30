@@ -57,7 +57,9 @@ private struct ProviderNameSheet: View {
                     settingsText(line: .name).render(), text: Binding(get: { naming.draft }, set: { naming.change($0) }),
                     prompt: Text(naming.defaultName ?? "")
                 )
+                #if !os(tvOS)
                 .textFieldStyle(.roundedBorder)
+                #endif
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .onSubmit { dismiss() }

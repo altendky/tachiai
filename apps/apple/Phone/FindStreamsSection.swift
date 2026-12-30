@@ -40,7 +40,9 @@ struct FindStreamsSection: View {
     private var search: some View {
         HStack(spacing: 0) {
             TextField(settingsText(line: .searchStreams).render(), text: $streams.searched)
+                #if !os(tvOS)
                 .textFieldStyle(.roundedBorder)
+                #endif
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)

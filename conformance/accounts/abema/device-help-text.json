@@ -1,13 +1,14 @@
 {
   "function": "abema_account_device_help_text",
-  "description": "The ABEMA account section's help on a TV (#1989; AbemaAccountConnectionScreen): how the QR code sign-in works, then the email sign-in's help, the status, and the TV sign-in's progress while one runs, else the section's.",
+  "description": "The ABEMA account section's help on a TV (#1989; AbemaAccountConnectionScreen): how the QR code sign-in works, then the email sign-in's help, or without a web view for ABEMA's email page (Apple TV, #2039) only the other actions' help, the status, and the TV sign-in's progress while one runs, else the section's.",
   "cases": [
     {
       "name": "missing, idle, no sign-in",
       "input": {
         "status": "missing",
         "progress": "idle",
-        "device": null
+        "device": null,
+        "webView": true
       },
       "expected": {
         "parts": [
@@ -23,7 +24,8 @@
       "input": {
         "status": "connected",
         "progress": "idle",
-        "device": null
+        "device": null,
+        "webView": true
       },
       "expected": {
         "parts": [
@@ -39,7 +41,8 @@
       "input": {
         "status": "unverified",
         "progress": "checking",
-        "device": null
+        "device": null,
+        "webView": true
       },
       "expected": {
         "parts": [
@@ -57,7 +60,8 @@
         "progress": "waitingApproval",
         "device": {
           "kind": "waiting"
-        }
+        },
+        "webView": true
       },
       "expected": {
         "parts": [
@@ -76,13 +80,50 @@
         "device": {
           "kind": "failed",
           "failure": "timeLimitReached"
-        }
+        },
+        "webView": true
       },
       "expected": {
         "parts": [
           {
             "kind": "literal",
             "text": "Sign in with QR code shows a QR code and a code. Scan it with your phone and approve the sign-in in the ABEMA app. Tachiai checks the account and keeps its sign-in on this device. Tachiai never asks for your password.\n\nConnect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.\n\nABEMA uses this provider’s selected connection. If Account management already shows your email, return to Tachiai. Otherwise choose Switch account → Email address and sign in. Tachiai verifies the account when you return.\n\nOpen account uses the same provider-controlled browser and verifies the account when you return.\n\nSign in again clears only ABEMA’s sign-in browser session. Saved accounts, routes and streams are retained until a new connection completes.\n\nCheck connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes, other provider instances and browser login are retained.\n\nABEMA could not be reached or the action was cancelled.\nThe code expired before approval. Sign in again for a new code."
+          }
+        ]
+      }
+    },
+    {
+      "name": "without a web view: connected, idle, no sign-in",
+      "input": {
+        "status": "connected",
+        "progress": "idle",
+        "device": null,
+        "webView": false
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in with QR code shows a QR code and a code. Scan it with your phone and approve the sign-in in the ABEMA app. Tachiai checks the account and keeps its sign-in on this device. Tachiai never asks for your password.\n\nABEMA uses this provider’s selected connection.\n\nSign in again with QR code shows a new code. Saved accounts, routes and streams are retained until a new connection completes.\n\nCheck connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes and other provider instances are retained.\n\nABEMA account validated for this instance.\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "without a web view: missing, a TV sign-in waiting",
+      "input": {
+        "status": "missing",
+        "progress": "waitingApproval",
+        "device": {
+          "kind": "waiting"
+        },
+        "webView": false
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in with QR code shows a QR code and a code. Scan it with your phone and approve the sign-in in the ABEMA app. Tachiai checks the account and keeps its sign-in on this device. Tachiai never asks for your password.\n\nABEMA uses this provider’s selected connection.\n\nSign in again with QR code shows a new code. Saved accounts, routes and streams are retained until a new connection completes.\n\nCheck connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes and other provider instances are retained.\n\nNo ABEMA account is connected.\nWaiting for approval in the ABEMA app."
           }
         ]
       }

@@ -69,9 +69,10 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
     var confirmingForget by remember { mutableStateOf(false) }
     LaunchedEffect(enabled, ready) { if (!enabled || !ready) { menuOpen = false; confirmingForget = false } }
     // A TV offers ABEMA's QR code first and its email page second (#1989,
-    // the shared core's choices); phones and tablets the email page.
+    // the shared core's choices); phones and tablets the email page. Android
+    // always has a web view for the email page.
     val television = LocalTelevision.current && onConnectDevice != null
-    val choices = abemaSignInChoices(controls.mainLine, television)
+    val choices = abemaSignInChoices(controls.mainLine, television, true)
     // Starting a QR sign-in disables the control that had remote focus (the
     // menu, or the main button until Cancel shows), and the page rebuilds its
     // content when an account action starts. So, from the sign-in's own state
@@ -90,7 +91,7 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
         withFrameNanos { }
         runCatching { if (showPending) mainFocus.requestFocus() else statusFocus.requestFocus() }
     }
-    val help = (if (television) abemaAccountDeviceHelpText(state.status.core(), state.progress.core(), state.device?.progress)
+    val help = (if (television) abemaAccountDeviceHelpText(state.status.core(), state.progress.core(), state.device?.progress, true)
         else abemaAccountHelpText(state.status.core(), state.progress.core())).render()
     val actions: @Composable RowScope.() -> Unit = {
         Box {

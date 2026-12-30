@@ -492,7 +492,10 @@ user decided that a TV may keep that cookie, within these limits:
   ABEMA refused the renewed bearer for the account restores the previous
   record (`abema_device_renewal_undone`); an inconclusive check keeps it.
 - **No browser.** A grant with a device session renews without the approval
-  browser or its process; a grant without one keeps the browser renewal.
+  browser or its process; a grant without one keeps the browser renewal. The
+  Apple host keeps the same limits
+  ([#2039](https://github.com/altendky/tachiai/issues/2039)): its requests send
+  no cookie but this one and keep none.
 
 ## Sign-in page translation — 2026-12-21
 

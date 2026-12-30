@@ -8,12 +8,14 @@ import XCTest
 final class TVAbemaAccountUITests: XCTestCase {
     private static let picker = "Choose at least one configured stream before opening the viewer."
 
-    /// The element that has the remote's focus.
+    /// The element that has the remote's focus: the smallest that reports
+    /// it, since the views around it may report it too.
     @MainActor
-    private func focused(_ app: XCUIApplication) -> XCUIElement {
+    private func focused(_ app: XCUIApplication) -> XCUIElement? {
         let button = app.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch
         if button.exists { return button }
-        return app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        return app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).allElementsBoundByIndex
+            .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
     /// Moves the focus to `element` with the remote's arrows, each press
@@ -24,8 +26,7 @@ final class TVAbemaAccountUITests: XCTestCase {
     ) {
         for _ in 0..<presses {
             if element.wait(for: \.hasFocus, toEqual: true, timeout: 1) { return }
-            let from = focused(app)
-            guard from.exists else { break }
+            guard let from = focused(app), from.exists else { break }
             let (start, end) = (from.frame, element.frame)
             let (dx, dy) = (end.midX - start.midX, end.midY - start.midY)
             XCUIRemote.shared.press(abs(dy) > start.height / 2 ? (dy > 0 ? .down : .up) : (dx > 0 ? .right : .left))
@@ -88,7 +89,9 @@ final class TVAbemaAccountUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not connected"].exists)
         capture(app, "ABEMA account")
 
+        // The menu is above the main button, at the heading's end.
         let actions = app.buttons["ABEMA account actions"]
+        reach(signIn, in: app)
         reach(actions, in: app)
         XCUIRemote.shared.press(.select)
         let again = app.buttons["Sign in again with QR code"]

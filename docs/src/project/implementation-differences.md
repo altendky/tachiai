@@ -1021,18 +1021,25 @@ and Set up Windscribe show the same SwiftUI alert as their ⓘ, where Android
 opens the page with an intent and the iPhone with `openURL`. The focus follows
 Android TV's `tvFocusGroup` with SwiftUI's focus system: the page gives it to
 Set up Proton when it appears, or to the route's name in the preview, since
-tvOS shows no Back for it to start on; each row is a `.focusSection()`, so the remote reaches
-it from above or below; and the page keeps the control that last had the
-focus, giving it back when the preview closes or a change that disabled the
-controls ends, or to Set up Proton when that control has gone, as Android's
-`focusRestorer` and the group's re-entry do. Previewing a configuration hands
-the focus to Paste / enter manually, which opened the entry. Delete route? is
-UIKit's alert with Cancel as its preferred action, as Android TV's dialog
-focuses its first button. The hidden entry field leaves a change without a
-line break to tvOS's keyboard, which shows the text on a screen of its own, and
-reads the result from `editingChanged`; a change with one, such as Return,
-which starts a new line, goes through the same stand-in for line breaks as on
-iPhone.
+tvOS shows no Back for it to start on. The page's content and each of its rows
+are `.focusSection()`s, so the remote reaches a row from above or below, and
+Down from the top bar's ⓘ enters the page past the lines above its first
+control, which it did not otherwise. The page keeps the control that last had
+the focus and gives it back when the preview closes, once tvOS has brought the
+page to the front, or when a change that disabled the controls ends, or gives
+it to Set up Proton when that control has gone, as Android's `focusRestorer`
+and the group's re-entry do. Previewing a configuration hands the focus to
+Paste / enter manually, which opened the entry. Delete route? is UIKit's alert
+with Cancel as its preferred action, as Android TV's dialog focuses its first
+button; its host view is there only while it is asked. The hidden entry field
+leaves a change without a line break to tvOS's keyboard, which shows the text
+on a screen of its own, and reads the result from `editingChanged`; a change
+with one goes through the same stand-in for line breaks as on iPhone. In the
+Apple TV Simulator a line break typed on the keyboard never reaches the field:
+tvOS's keyboard has no Return, and the UI test's typed line breaks are dropped
+before the field sees them, so a WireGuard file cannot be typed there. Whether
+an iPhone's keyboard delivers a pasted file's line breaks is not known; the
+Simulator has no such keyboard.
 
 The Apple TV app compiles the iPhone app's screens for tvOS
 ([#2039](https://github.com/altendky/tachiai/issues/2039)), with the same

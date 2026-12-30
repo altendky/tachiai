@@ -189,7 +189,9 @@ help, which says to download the file on another device and paste it into
 Paste / enter manually with an iPhone's keyboard. Focus starts on Set up
 Proton, and on the route's name in the preview; Back from the preview gives it
 to Paste / enter manually, and a deleted route's to Set up Proton. Delete
-route? has Cancel focused first.
+route? has Cancel focused first. In the Simulator a line break typed on the
+keyboard never reaches manual entry; whether an iPhone's keyboard pastes a
+WireGuard file with its line breaks is not known yet.
 
 ## Twitch accounts
 

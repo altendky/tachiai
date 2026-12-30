@@ -1018,7 +1018,12 @@ Its reorder handle's Move earlier and Move later are tvOS's menu, without the
 drag, and the viewer's ⋯ More is SwiftUI's menu where the iPhone uses UIKit's
 button, so the viewer is not told while it is open. Its Info.plist allows HTTP
 to the device itself, for the gateway, as the iPhone's does. These are the
-first screens; their TV versions follow.
+first screens; their TV versions follow. Twitch's sign-in leaves out Open
+Twitch activation by the core's `twitch_activation_offers_open`, as Android TV
+does, and moves the remote's focus to Cancel once the code shows with
+SwiftUI's `@FocusState`, where Android requests it with a `FocusRequester`;
+the QR code is CoreImage's, where Android draws ZXing's, with the core's
+quiet zone and error correction (`twitch_activation_qr`).
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

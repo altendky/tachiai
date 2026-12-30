@@ -167,9 +167,12 @@ Apple TV app shows the iPhone's, without what tvOS lacks:
 - the reorder handle's Move earlier and Move later are a menu, as on Android
   TV.
 
-Set up Proton, Set up Windscribe and Open Twitch activation are still shown.
+Set up Proton and Set up Windscribe are still shown. Twitch's sign-in is
+Android TV's: its QR code and code, without Open Twitch activation, and Cancel
+takes the focus once they show.
 The `television` environment value (Android's `LocalTelevision`), true only on
-Apple TV, is for the views that follow the core's TV rules; none reads it yet.
+Apple TV, is for the views that follow the core's TV rules, such as Twitch's
+sign-in.
 The app's
 Info.plist allows HTTP to the device itself, for the gateway, as the
 iPhone's does.

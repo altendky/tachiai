@@ -59,6 +59,11 @@ struct EpisodesPage: View {
             if let footer = episodes.footer {
                 ActionButton(title: footer) { picker.more(of: stream) }
                     .tvFocus(focus, .footer)
+                    #if os(tvOS)
+                    // Reached from the A/B buttons at the other side.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .focusSection()
+                    #endif
             }
         }
     }
@@ -78,5 +83,8 @@ struct EpisodesPage: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        #if os(tvOS)
+        .focusSection()
+        #endif
     }
 }

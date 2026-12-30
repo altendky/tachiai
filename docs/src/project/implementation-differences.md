@@ -1017,8 +1017,12 @@ when a page closes, where Android's `focusRestorer` does that; after the
 viewer it starts on Routes again, as Android's new focus group does. tvOS
 moves the focus only to controls in line with it, where Compose searches the
 whole direction, so the heading row, the actions and each stream's and
-episode's row are `.focusSection()`s: Up from the actions reaches ⋯ at the
-row's other end, and Down from Routes reaches the first stream. The Episodes
+episode's row, the recovery line and the Episodes page's heading, tabs and
+button below the episodes are `.focusSection()`s: Up from the actions reaches
+⋯ at the row's other end, and Down from Routes reaches the first stream. When
+the control with the focus goes, `.defaultFocus` gives it to Routes, or to
+Back on an Episodes page that just opened, or to the series' Episodes button
+once the page closed. The Episodes
 page takes the focus to Back when it opens,
 gives it to the series' Episodes button when it closes, and moves it from the
 button below the episodes to the last episode's A when that button goes, as

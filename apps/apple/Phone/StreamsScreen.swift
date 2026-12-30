@@ -110,6 +110,10 @@ struct StreamsScreen: View {
     /// TV: the series whose Episodes page closed, whose Episodes button takes
     /// the focus back.
     @State private var closedEpisodes: String?
+    /// TV: where the focus goes when what had it goes away: Routes, or Back
+    /// on a series' Episodes page that just opened, or the series' Episodes
+    /// button once that page closed.
+    @State private var entry = PickerFocus.routes
     /// TV: Back while Watch still checks the connections asks "Stop playback?".
     @State private var confirmingStop = false
 
@@ -219,6 +223,7 @@ struct StreamsScreen: View {
         browsing = nil
         // Back from the viewer, focus starts where it does for a new screen.
         lastFocus = nil
+        entry = .routes
         viewer = viewing.viewer(
             memory: Self.providers.records, recovery: Self.providers.picker.recovery, translation: Self.providers.translation
         ) { line in
@@ -331,8 +336,15 @@ struct StreamsScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         #if os(tvOS)
         // Focus starts on Routes, which is always offered, as on Android TV.
-        .defaultFocus($focus, .routes)
-        .onChange(of: focus) { _, now in if let now { lastFocus = now } }
+        .defaultFocus($focus, entry)
+        .onChange(of: focus) { _, now in
+            guard let now else { return }
+            lastFocus = now
+            if now == entry { entry = .routes }
+        }
+        .onChange(of: browsing?.id) { _, open in
+            if let open { entry = .back } else if let closedEpisodes { entry = .episodes(closedEpisodes) }
+        }
         // Back from a page, focus returns to where it was.
         .task { if let lastFocus { focus = lastFocus } }
         .onExitCommand(perform: exitCommand)
@@ -393,6 +405,9 @@ struct StreamsScreen: View {
                         ActionButton(title: pickerText(line: .recoveryOptions).render()) { recovery.ask() }
                             .tvFocus($focus, .recoveryOptions)
                     }
+                    #if os(tvOS)
+                    .focusSection()
+                    #endif
                 } else {
                     Text(blocked)
                 }

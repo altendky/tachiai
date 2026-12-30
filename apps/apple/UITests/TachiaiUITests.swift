@@ -48,9 +48,10 @@ final class TachiaiUITests: XCTestCase {
         capture(app, "Streams")
 
         // Up reaches ⋯, whose menu has no Screen sharing, as on Android TV.
+        // tvOS reports the focus on a control inside the one named More
+        // options, so the menu's opening shows that ⋯ had it.
+        XCTAssertTrue(app.descendants(matching: .any)["More options"].firstMatch.exists)
         XCUIRemote.shared.press(.up)
-        let more = app.descendants(matching: .any)["More options"].firstMatch
-        XCTAssertTrue(more.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         XCUIRemote.shared.press(.select)
         let licenses = app.descendants(matching: .any)["Open-source licenses"].firstMatch
         XCTAssertTrue(licenses.waitForExistence(timeout: 5))

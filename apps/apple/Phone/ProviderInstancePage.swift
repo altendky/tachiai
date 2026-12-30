@@ -15,6 +15,8 @@ struct ProviderInstancePage: View {
 
     @State private var places: ListingPlaces
     @State private var height: CGFloat = 0
+    /// The name's dialog is open.
+    @State private var editingName = false
 
     init(page: ProviderPage, step: Int, importing: @escaping () -> Void, close: @escaping () -> Void) {
         self.page = page
@@ -60,7 +62,7 @@ struct ProviderInstancePage: View {
                 NoticeBar(streams: streams, text: notice)
             }
         }
-        .page(title)
+        .headedPage(title)
         // An accepted change holds the page until it is saved.
         .navigationBarBackButtonHidden(page.holds)
         .toolbar {
@@ -78,7 +80,7 @@ struct ProviderInstancePage: View {
                 }
             }
         }
-        .modifier(ProviderNameEditing(page: page, front: step == page.streams?.steps ?? 0, leave: leave))
+        .modifier(ProviderNameEditing(page: page, front: step == page.streams?.steps ?? 0, editing: $editingName, leave: leave))
     }
 
     private var title: String {
@@ -103,6 +105,9 @@ struct ProviderInstancePage: View {
 
     private var sections: some View {
         VStack(alignment: .leading, spacing: 8) {
+            #if os(tvOS)
+            TelevisionHeading(title: title) { ProviderNameButton(page: page, editing: $editingName) }
+            #endif
             if !page.shared { details }
             if let message = page.message {
                 Text(message)

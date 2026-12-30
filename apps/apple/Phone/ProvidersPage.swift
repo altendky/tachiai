@@ -26,9 +26,14 @@ struct ProvidersPage: View {
 
     private var actions: Bool { list.actions && drag == nil }
 
+    private var help: some View { SettingsHelp(title: title, text: settingsText(line: .providersHelp).render()) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                #if os(tvOS)
+                TelevisionHeading(title: title) { help }
+                #endif
                 if let message = list.message { Text(message) }
                 if let rows = list.rows {
                     if rows.isEmpty { Text(settingsText(line: .noProviders).render()).padding(.vertical, 12) }
@@ -55,14 +60,14 @@ struct ProvidersPage: View {
         // A drag ends if the list changes or can no longer be changed.
         .onChange(of: list.rows) { drag = nil }
         .onChange(of: list.actions) { if !list.actions { drag = nil } }
-        .page(title)
+        .headedPage(title)
         // An accepted change holds the page until it is saved.
         .navigationBarBackButtonHidden(list.changing)
+        #if !os(tvOS)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                SettingsHelp(title: title, text: settingsText(line: .providersHelp).render())
-            }
+            ToolbarItem(placement: .topBarTrailing) { help }
         }
+        #endif
         .alert(
             settingsText(line: .deleteProvider(name: deleting?.primary ?? "")).render(), isPresented: $asking, presenting: deleting
         ) { row in

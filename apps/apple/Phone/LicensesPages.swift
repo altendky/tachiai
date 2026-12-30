@@ -14,6 +14,9 @@ struct LicensesPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
+                #if os(tvOS)
+                TelevisionHeading(title: licensesText(line: .title).render())
+                #endif
                 SectionHeading(line: .tachiai)
                 Text(licensesText(line: .tachiaiLicensed).render())
                 ForEach(source.own, id: \.self) { path in
@@ -43,7 +46,7 @@ struct LicensesPage: View {
             }
             .padding(16)
         }
-        .page(licensesText(line: .title).render())
+        .headedPage(licensesText(line: .title).render())
         .task {
             // Kept while a notice is open above this page.
             guard groups == nil else { return }
@@ -87,21 +90,35 @@ struct NoticePage: View {
 
     var body: some View {
         Group {
-            switch text {
-            case nil: Color.clear
-            case .failure:
-                Text(licensesText(line: .noticeUnreadable).render())
-                    .padding(16)
             #if os(tvOS)
-            case .success(let text): RemoteNotice(text: text)
-            #else
-            case .success(let text): NoticeText(text: text)
-            #endif
+            VStack(alignment: .leading, spacing: 0) {
+                // Above the text, which scrolls on its own.
+                TelevisionHeading(title: label)
+                    .padding([.horizontal, .top], 16)
+                notice
             }
+            #else
+            notice
+            #endif
         }
-        .page(label)
+        .headedPage(label)
         .task {
             do { text = .success(try await notices.text(of: path)) } catch { text = .failure(error) }
+        }
+    }
+
+    @ViewBuilder
+    private var notice: some View {
+        switch text {
+        case nil: Color.clear
+        case .failure:
+            Text(licensesText(line: .noticeUnreadable).render())
+                .padding(16)
+        #if os(tvOS)
+        case .success(let text): RemoteNotice(text: text)
+        #else
+        case .success(let text): NoticeText(text: text)
+        #endif
         }
     }
 }
@@ -134,7 +151,8 @@ private struct NoticeText: UIViewRepresentable {
 #if os(tvOS)
 /// Android TV's notice text: the page's only stop for the remote's focus,
 /// which it has when the page opens, and Down and Up scroll it by most of
-/// what it shows.
+/// what it shows. Focused, it shows tvOS's highlight, where Android TV draws
+/// its outline.
 private struct RemoteNotice: View {
     let text: String
     @State private var shown = Shown()
@@ -142,6 +160,9 @@ private struct RemoteNotice: View {
     var body: some View {
         NoticeText(text: text) { shown.view = $0 }
             .focusable()
+            .hoverEffect(.highlight)
+            // Room for the highlight to lift into.
+            .padding(16)
             .onMoveCommand { direction in
                 switch direction {
                 case .down: shown.scroll(by: 0.8)

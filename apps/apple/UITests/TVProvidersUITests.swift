@@ -98,9 +98,10 @@ final class TVProvidersUITests: XCTestCase {
         XCTAssertTrue(item.waitForNonExistence(timeout: 5))
     }
 
-    /// The providers move earlier and later with their handle's menu, each
-    /// row's ⋯ offers Delete…, the buttons below the rows are reached, and
-    /// Menu returns with Providers focused.
+    /// The page opens on its first control, its heading's ⓘ, with no
+    /// on-screen Back (UX-054). The providers move earlier and later with
+    /// their handle's menu, each row's ⋯ offers Delete…, the buttons below
+    /// the rows are reached, and Menu returns with Providers focused.
     @MainActor
     func testTheProvidersPageWithTheRemote() {
         let app = XCUIApplication()
@@ -108,6 +109,8 @@ final class TVProvidersUITests: XCTestCase {
         app.launch()
         openProviders(app)
         capture(app, "Providers")
+        XCTAssertTrue(hasFocus(app.buttons["Info about Providers"], app, timeout: 5))
+        XCTAssertFalse(app.buttons["Back"].exists)
 
         let handles = "Reorder provider: "
         let before = order(app, handles)
@@ -139,12 +142,14 @@ final class TVProvidersUITests: XCTestCase {
         XCTAssertTrue(hasFocus(app.buttons["Providers"], app, timeout: 10))
     }
 
-    /// Every control of the Twitch provider's page is reached with the
-    /// remote, top to bottom: its name, its routes, Provider text, Source
-    /// language, Text in video, the configured streams, which move with their
-    /// handle's menu, and Find streams' tabs and search, which the focus
-    /// passes without opening the keyboard. Menu returns to the row that
-    /// opened the page.
+    /// The Twitch provider's page opens on its first control, its name's
+    /// button, and every control is reached with the remote, top to bottom:
+    /// its routes, Provider text, Source language, the account, the
+    /// configured streams, which move with their handle's menu, and Find
+    /// streams' tabs and search, which the focus passes without opening the
+    /// keyboard. Apple TV has no Text in video yet (UX-055). The heading
+    /// scrolls away with the page, and the notice bar leaves the focused
+    /// search field in view. Menu returns to the row that opened the page.
     @MainActor
     func testAProviderPageWithTheRemote() {
         let replay = URL(filePath: #filePath).deletingLastPathComponent()
@@ -159,6 +164,9 @@ final class TVProvidersUITests: XCTestCase {
         let first = app.buttons["Reorder Sumo day 1"]
         XCTAssertTrue(first.waitForExistence(timeout: 30))
         capture(app, "Twitch")
+        XCTAssertTrue(hasFocus(app.buttons["Edit provider name"], app, timeout: 5))
+        XCTAssertFalse(app.staticTexts["Text in video"].exists)
+        XCTAssertFalse(toggle("Translate text in video", app).exists)
 
         let controls: [XCUIElement] = [
             app.buttons["Edit provider name"],
@@ -169,8 +177,7 @@ final class TVProvidersUITests: XCTestCase {
             app.buttons["Info about Provider text"],
             toggle("Translate provider text", app),
             app.buttons["source-language"].firstMatch,
-            app.buttons["Info about Text in video"],
-            toggle("Translate text in video", app),
+            app.buttons["Connect Twitch"],
             app.buttons["Add link"],
             app.buttons["Info about Configured streams"],
             first,
@@ -186,6 +193,9 @@ final class TVProvidersUITests: XCTestCase {
             if control.isEnabled { reach(control, in: app) }
         }
         capture(app, "Twitch, configured streams")
+        // The heading has scrolled away, rather than staying over the page.
+        let titles = app.staticTexts.matching(NSPredicate(format: "label == 'Twitch'")).allElementsBoundByIndex
+        XCTAssertFalse(titles.contains { $0.isHittable && $0.frame.maxY > 0 })
 
         let streams = "Reorder Sumo day "
         let before = order(app, streams)
@@ -216,6 +226,9 @@ final class TVProvidersUITests: XCTestCase {
             XCTAssertTrue(hasFocus(search, app, timeout: 5))
             XCTAssertFalse(app.keyboards.firstMatch.exists)
             capture(app, "Twitch, search")
+            let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Catalog account access is required'"))
+                .firstMatch
+            if notice.exists { XCTAssertLessThanOrEqual(search.frame.maxY, notice.frame.minY) }
         }
 
         XCUIRemote.shared.press(.menu)

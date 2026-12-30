@@ -1081,7 +1081,12 @@ platter when focused, where Android draws its outline. A notice's text is one fo
 whose Down and Up, through `onMoveCommand`, scroll the `UITextView` by 80% of
 its height, as Android's `onPreviewKeyEvent` does; it has the focus when the
 page opens because it is the page's only focusable view, where Android asks
-for it. As on Android TV, a disabled control cannot take the focus, and Back
+for it, and shows tvOS's highlight hover effect where Android draws its
+outline. These pages hide tvOS's navigation bar, which would stay over the
+scrolling content, and draw their heading, the title and its ⓘ or Edit
+provider name, as the content's first row, which scrolls away with it as
+Android's header item does; a notice's heading stays above its text, which
+scrolls on its own. As on Android TV, a disabled control cannot take the focus, and Back
 from a page gives the focus back to what opened it, here by tvOS's navigation
 stack where Android keeps the Providers screen's composition.
 

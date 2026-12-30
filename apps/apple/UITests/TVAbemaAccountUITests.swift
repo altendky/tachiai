@@ -18,6 +18,15 @@ final class TVAbemaAccountUITests: XCTestCase {
             .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
+    /// Whether `element` has the focus, or holds what has it: a menu's
+    /// focus may be reported on a part of it.
+    @MainActor
+    private func holdsFocus(_ element: XCUIElement, _ app: XCUIApplication) -> Bool {
+        if element.wait(for: \.hasFocus, toEqual: true, timeout: 1) { return true }
+        guard let now = focused(app), now.exists else { return false }
+        return element.frame.contains(CGPoint(x: now.frame.midX, y: now.frame.midY))
+    }
+
     /// Moves the focus to `element` with the remote's arrows, each press
     /// toward it from what has the focus.
     @MainActor
@@ -25,13 +34,14 @@ final class TVAbemaAccountUITests: XCTestCase {
         _ element: XCUIElement, in app: XCUIApplication, presses: Int = 20, file: StaticString = #filePath, line: UInt = #line
     ) {
         for _ in 0..<presses {
-            if element.wait(for: \.hasFocus, toEqual: true, timeout: 1) { return }
+            if holdsFocus(element, app) { return }
             guard let from = focused(app), from.exists else { break }
             let (start, end) = (from.frame, element.frame)
             let (dx, dy) = (end.midX - start.midX, end.midY - start.midY)
             XCUIRemote.shared.press(abs(dy) > start.height / 2 ? (dy > 0 ? .down : .up) : (dx > 0 ? .right : .left))
         }
-        XCTAssertTrue(element.wait(for: \.hasFocus, toEqual: true, timeout: 1), file: file, line: line)
+        let shown = focused(app).map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" } ?? "nothing"
+        XCTAssertTrue(holdsFocus(element, app), "focus on \(shown), not \(element.frame)", file: file, line: line)
     }
 
     @MainActor

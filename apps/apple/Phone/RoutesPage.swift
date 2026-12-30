@@ -43,6 +43,11 @@ struct RoutesPage: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(tvOS)
+            // Down from the top bar's ⓘ enters the page, past the lines above
+            // its first control.
+            .focusSection()
+            #endif
         }
         .page(title)
         // Android's Back button is disabled meanwhile.

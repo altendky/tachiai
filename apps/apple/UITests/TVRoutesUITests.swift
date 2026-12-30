@@ -163,7 +163,6 @@ final class TVRoutesUITests: XCTestCase {
         reach(routesHelp, in: app)
         XCUIRemote.shared.press(.down)
         sleep(1)
-        print("TOPBAR down: \(everyFocused(app))")
         XCTAssertFalse(routesHelp.hasFocus, everyFocused(app))
 
         let paste = "choose Paste / enter manually"
@@ -203,7 +202,8 @@ final class TVRoutesUITests: XCTestCase {
         reach(name, in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
-        app.typeText("Tokyo\n")
+        app.typeText("Tokyo")
+        XCUIRemote.shared.press(.menu)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         reach(save, in: app)
@@ -236,30 +236,6 @@ final class TVRoutesUITests: XCTestCase {
 
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(hasFocus(routes, app, timeout: 10))
-    }
-}
-#endif
-
-#if os(tvOS)
-/// TEMPORARY (#2039): whether Down leaves the Providers page's top bar.
-final class TVTopBarProbeUITests: XCTestCase {
-    @MainActor
-    func testDownFromTheProvidersTopBar() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-test-accounts", "none"]
-        app.launch()
-        let providers = app.buttons["Providers"]
-        XCTAssertTrue(providers.wait(for: \.isEnabled, toEqual: true, timeout: 30))
-        XCUIRemote.shared.press(.right)
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.buttons["Provider actions: Twitch"].waitForExistence(timeout: 10))
-        for _ in 0..<6 { XCUIRemote.shared.press(.up) }
-        let focused = { app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).allElementsBoundByIndex
-            .map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" }.joined(separator: " | ") }
-        print("PROBE up: \(focused())")
-        XCUIRemote.shared.press(.down)
-        sleep(1)
-        print("PROBE down: \(focused())")
     }
 }
 #endif

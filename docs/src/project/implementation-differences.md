@@ -1065,6 +1065,34 @@ first, as Android TV's dialogs give it to their first button; SwiftUI's alert
 cannot choose that on tvOS, which has no keyboard shortcuts. The iPhone keeps
 SwiftUI's alert.
 
+The Apple TV Providers page, a provider's page with its Manage streams and
+Find streams, and the open-source licence pages follow Android TV's with the
+same focus system ([#2039](https://github.com/altendky/tachiai/issues/2039)).
+Each section's heading row, each provider, route, configured stream and listed
+stream row, Add route, the buttons below the providers, the search row, a
+listing's heading, the page-end Retry and the notice bar are
+`.focusSection()`s, so the remote reaches each of them from above or below
+where Compose's `tvFocusGroup` searches the whole direction; the tab rows were
+already. On tvOS a button's label keeps tvOS's own colours for its platter,
+focused or not, in place of the app's text colours, which tvOS would otherwise
+leave unreadable on a focused platter. Find streams' and the Episodes page's
+tabs are plain buttons, their own text and underline, which tvOS lifts onto its
+platter when focused, where Android draws its outline. A notice's text is one focusable view
+whose Down and Up, through `onMoveCommand`, scroll the `UITextView` by 80% of
+its height, as Android's `onPreviewKeyEvent` does; it has the focus when the
+page opens because it is the page's only focusable view, where Android asks
+for it. Focused, it draws Android's outline itself, under tvOS's highlight
+hover effect, which alone barely shows on so large a view. These pages hide
+tvOS's navigation bar, which would stay over the scrolling content, and draw
+their heading, the title and its ⓘ or Edit provider name, as the content's
+first row, which scrolls away with it as Android's header item does; a
+notice's heading stays above its text, which scrolls on its own. The heading's
+ⓘ or Edit provider name has the focus when the page opens, through
+`defaultFocus`, where Android TV's focus starts on its Back; Edit provider
+name, which comes once the saved name is read, takes it then, once. As on Android TV, a disabled control cannot take the focus, and Back
+from a page gives the focus back to what opened it, here by tvOS's navigation
+stack where Android keeps the Providers screen's composition.
+
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the
 core's route engine from Watch until playback ends, where Android's startup

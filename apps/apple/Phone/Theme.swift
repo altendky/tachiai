@@ -41,7 +41,7 @@ struct ActionButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .foregroundStyle(enabled ? Palette.onPrimary : Palette.muted)
+                .labelColor(enabled ? Palette.onPrimary : Palette.muted)
                 .frame(maxWidth: wide ? .infinity : nil)
         }
         .buttonStyle(.borderedProminent)
@@ -89,6 +89,21 @@ extension View {
             .background(Palette.background)
     }
 
+    /// A page whose heading, on Apple TV, is the first row of its content
+    /// (`TelevisionHeading`) and scrolls away with it, as Android TV's does:
+    /// tvOS's navigation bar would stay over the content. Elsewhere it is
+    /// `page`.
+    @ViewBuilder
+    func headedPage(_ title: String) -> some View {
+        #if os(tvOS)
+        screen()
+            .navigationTitle(title)
+            .toolbar(.hidden, for: .navigationBar)
+        #else
+        page(title)
+        #endif
+    }
+
     /// A page reached from another: its title beside the system's Back, on two
     /// lines when long.
     func page(_ title: String) -> some View {
@@ -110,3 +125,37 @@ extension View {
             }
     }
 }
+
+#if os(tvOS)
+/// An Apple TV page's heading (Android's `SettingsPageHeader`, without its
+/// Back, UX-054): its title and its actions, such as ⓘ, as the first row of
+/// the page's content (`headedPage`). Its actions take `first`, which the
+/// page gives the focus when it opens (Android TV's first control after its
+/// Back).
+struct TelevisionHeading<Actions: View>: View {
+    let title: String
+    var first: FocusState<Bool>.Binding?
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(Palette.primary)
+                .lineLimit(2)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let first { actions.focused(first) } else { actions }
+        }
+        .frame(minHeight: 48)
+        .padding(.bottom, 12)
+        .televisionRow()
+    }
+}
+
+extension TelevisionHeading where Actions == EmptyView {
+    init(title: String) {
+        self.init(title: title) { EmptyView() }
+    }
+}
+#endif

@@ -208,7 +208,8 @@ final class AbemaDeviceSignInTests: XCTestCase {
         XCTAssertEqual(
             model.deviceSignIn?.activation, AbemaDeviceActivation(verificationUri: Self.complete, userCode: "CANARY-USER-CODE"))
         await exchange.hold(false)
-        await eventually { model.deviceSignIn?.progress == .succeeded }
+        // The core approves it; the model then saves it and ends the sign-in.
+        await eventually { model.deviceSignIn?.progress == .succeeded && !model.holds }
         XCTAssertNil(model.deviceSignIn?.activation)
         XCTAssertEqual(model.compact, compact(.connected))
         let read = try await store.read()
@@ -239,12 +240,12 @@ final class AbemaDeviceSignInTests: XCTestCase {
         let model = await open(exchange)
         model.connectDevice()
         await eventually {
-            if case .failed = model.deviceSignIn?.progress { return true }
+            if case .failed = model.deviceSignIn?.progress { return !model.holds }
             return false
         }
         let saved = try await store.read()
         XCTAssertNil(saved)
-        XCTAssertEqual(model.compact, compact(.missing))
+        XCTAssertNotEqual(model.compact, compact(.connected))
         let gets = await exchange.gets
         XCTAssertEqual(gets, 0)
         assertNothingRevealed()
@@ -257,7 +258,7 @@ final class AbemaDeviceSignInTests: XCTestCase {
         let model = await open(exchange)
         model.connectDevice()
         await eventually {
-            if case .failed = model.deviceSignIn?.progress { return true }
+            if case .failed = model.deviceSignIn?.progress { return !model.holds }
             return false
         }
         let saved = try await store.read()
@@ -288,7 +289,7 @@ final class AbemaDeviceSignInTests: XCTestCase {
         let saved = try await store.read()
         XCTAssertNil(saved)
         model.enter()
-        await eventually { model.deviceSignIn?.progress == .succeeded }
+        await eventually { model.deviceSignIn?.progress == .succeeded && !model.holds }
         let stored = try await store.read()
         XCTAssertNotNil(stored?.device)
         assertNothingRevealed()

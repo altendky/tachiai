@@ -32,6 +32,27 @@ extension ProviderPages {
     }
 }
 
+extension ProviderPages {
+    /// For UI tests (`-test-streams`): configured streams for the default
+    /// providers, as if added in Providers: an ABEMA series, whose episodes
+    /// come from the made-up answers, and two Twitch videos.
+    public func addTestStreams() async {
+        let instances = providerRegistryUncommittedDefault().instances
+        func add(_ service: Service, _ key: CatalogResourceKey, _ title: String) async {
+            guard let instance = instances.first(where: { $0.service == service }) else { return }
+            _ = try? await ConfiguredStreamStore(instance, records: records).write(.add(entry: FindStreamsEntry(
+                key: key, title: title, availability: .available, scheduledStartMs: nil, durationSeconds: nil,
+                broadcastTimes: nil)))
+        }
+        let series = CatalogResourceKey(provider: "abema", kind: "series", identity: "test-1", intent: "COLLECTION")
+        await add(.abema, series, "Test series")
+        for day in 1...2 {
+            let video = CatalogResourceKey(provider: "twitch", kind: "video", identity: "230000000\(day)", intent: "VIDEO")
+            await add(.twitch, video, "Sumo day \(day)")
+        }
+    }
+}
+
 /// Reads one line of Japanese on any sign-in page, as if the page showed it,
 /// so its translation is drawn over the blank page without a model to fetch.
 private struct TestSignInRecognizer: FrameTextRecognizing {

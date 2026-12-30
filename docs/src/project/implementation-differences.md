@@ -1030,7 +1030,11 @@ Android TV does. The remote's Menu reaches the screen through `onExitCommand`,
 where Android has `BackHandler` and the Activity's Back callback: while Watch
 still checks the connections the core's `viewer_back_action` asks "Stop
 playback?", then Menu closes the Episodes page, and otherwise tvOS leaves the
-app.
+app. On Apple TV "Playback recovery required" and "Stop playback?" are UIKit's
+alert with its preferred action, so Ignore and Keep watching have the focus
+first, as Android TV's dialogs give it to their first button; SwiftUI's alert
+cannot choose that on tvOS, which has no keyboard shortcuts. The iPhone keeps
+SwiftUI's alert.
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

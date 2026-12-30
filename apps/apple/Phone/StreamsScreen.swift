@@ -260,18 +260,20 @@ struct StreamsScreen: View {
         }
         .tint(Palette.primary)
         #if os(tvOS)
-        // It goes once the check has ended, as on Android.
-        .alert(
-            pickerText(line: .stopPlayback).render(),
-            isPresented: Binding(get: { confirmingStop && checking != nil }, set: { confirmingStop = $0 })
-        ) {
-            Button(pickerText(line: .keepWatching).render(), role: .cancel) {}
-                // Focused first, as on Android TV.
-                .keyboardShortcut(.defaultAction)
-            Button(pickerText(line: .stop).render()) { stopStarting() }
-        } message: {
-            Text(pickerText(line: .stopPlaybackDetail).render())
-        }
+        // It goes once the check has ended, as on Android. Keep watching has
+        // the focus first, as on Android TV.
+        .televisionAlert(
+            pickerText(line: .stopPlayback).render(), message: pickerText(line: .stopPlaybackDetail).render(),
+            isPresented: confirmingStop && checking != nil,
+            actions: [
+                TelevisionAlertAction(title: pickerText(line: .keepWatching).render(), cancel: true) {
+                    confirmingStop = false
+                },
+                TelevisionAlertAction(title: pickerText(line: .stop).render()) {
+                    confirmingStop = false
+                    stopStarting()
+                },
+            ])
         #endif
         // The session decides which listings Back returns to.
         .onChange(of: provider?.streams?.steps ?? 0) { _, steps in
@@ -324,20 +326,27 @@ struct StreamsScreen: View {
             if picker.recoveryOptions { ScrollView { content(picker) } } else { content(picker) }
         }
         .screen()
+        #if os(tvOS)
+        // Ignore has the focus first, as Android TV's dialog gives it to its
+        // first button.
+        .televisionAlert(
+            pickerText(line: .recoveryRequired).render(), message: recovery.explanation,
+            isPresented: front && recovery.asking,
+            actions: [
+                TelevisionAlertAction(title: pickerText(line: .ignore).render(), cancel: true) { recovery.ignore() },
+                TelevisionAlertAction(title: settingsText(line: .restart).render()) { restart() },
+            ])
+        #else
         .alert(
             pickerText(line: .recoveryRequired).render(),
             isPresented: Binding(get: { front && recovery.asking }, set: { _ in })
         ) {
             Button(pickerText(line: .ignore).render(), role: .cancel) { recovery.ignore() }
-                #if os(tvOS)
-                // Focused first, as Android TV's dialog focuses its first
-                // button, Ignore.
-                .keyboardShortcut(.defaultAction)
-                #endif
             Button(settingsText(line: .restart).render()) { restart() }
         } message: {
             Text(recovery.explanation)
         }
+        #endif
         .navigationTitle(pickerText(line: .tachiai).render())
         // The screen's own heading row takes the bar's place.
         .toolbar(.hidden, for: .navigationBar)
@@ -658,3 +667,60 @@ private struct FeedButton: View {
         .accessibilityAddTraits(feed.selected ? .isSelected : [])
     }
 }
+
+#if os(tvOS)
+/// A button of a TV's alert.
+struct TelevisionAlertAction {
+    let title: String
+    /// Menu chooses it.
+    var cancel = false
+    let action: @MainActor () -> Void
+}
+
+extension View {
+    /// tvOS's alert, with its first action focused first, as Android TV's
+    /// dialogs do. SwiftUI's alert cannot choose the focused button on tvOS,
+    /// which has no keyboard shortcuts; UIKit's preferred action does.
+    func televisionAlert(
+        _ title: String, message: String, isPresented: Bool, actions: [TelevisionAlertAction]
+    ) -> some View {
+        background(TelevisionAlert(title: title, message: message, isPresented: isPresented, actions: actions))
+    }
+}
+
+private struct TelevisionAlert: UIViewControllerRepresentable {
+    let title: String
+    let message: String
+    let isPresented: Bool
+    let actions: [TelevisionAlertAction]
+
+    @MainActor
+    final class Coordinator {
+        var alert: UIAlertController?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
+
+    func updateUIViewController(_ host: UIViewController, context: Context) {
+        let coordinator = context.coordinator
+        if isPresented, coordinator.alert == nil {
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            for item in actions {
+                alert.addAction(UIAlertAction(title: item.title, style: item.cancel ? .cancel : .default) { _ in
+                    coordinator.alert = nil
+                    item.action()
+                })
+            }
+            alert.preferredAction = alert.actions.first
+            coordinator.alert = alert
+            // Once the host is in the window.
+            Task { @MainActor in if coordinator.alert === alert { host.present(alert, animated: true) } }
+        } else if !isPresented, let alert = coordinator.alert {
+            coordinator.alert = nil
+            alert.dismiss(animated: true)
+        }
+    }
+}
+#endif

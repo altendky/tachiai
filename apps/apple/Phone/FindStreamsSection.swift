@@ -111,9 +111,19 @@ struct FindStreamsTabs: View {
                         Button { select(tab.id) } label: { FindStreamsTab(tab: tab, selected: tab.id == selected) }
                             .accessibilityValue(tab.access)
                             .accessibilityAddTraits(tab.id == selected ? .isSelected : [])
+                            #if os(tvOS)
+                            // The tab's own text and underline, without tvOS's
+                            // platter in the app's tint over them.
+                            .buttonStyle(.borderless)
+                            #endif
                     }
                 }
             }
+            #if os(tvOS)
+            // One group, reached from anywhere above or below, as Android TV's
+            // tab row is.
+            .focusSection()
+            #endif
             .onChange(of: selected, initial: true) { _, now in
                 if let now { withAnimation { scroll.scrollTo(now) } }
             }

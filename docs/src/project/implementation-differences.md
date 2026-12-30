@@ -1025,6 +1025,34 @@ button, so the viewer is not told while it is open. Its Info.plist allows HTTP
 to the device itself, for the gateway, as the iPhone's does. These are the
 first screens; their TV versions follow.
 
+The Apple TV streams screen follows Android TV's picker with SwiftUI's focus
+system in place of Compose's focus requesters and `tvFocusGroup`. Focus starts
+on Routes through `.defaultFocus`; Android's further choices, Providers and
+then the first assignment, are not needed because the Apple apps always offer
+Routes. The screen keeps the control that last had the focus and gives it back
+when a page closes, where Android's `focusRestorer` does that; after the
+viewer it starts on Routes again, as Android's new focus group does. tvOS
+moves the focus only to controls in line with it, where Compose searches the
+whole direction, so the heading row, the actions and each stream's and
+episode's row, the recovery line and the Episodes page's heading, tabs and
+button below the episodes are `.focusSection()`s: Up from the actions reaches
+⋯ at the row's other end, and Down from Routes reaches the first stream. When
+the control with the focus goes, `.defaultFocus` gives it to Routes, or to
+Back on an Episodes page that just opened, or to the series' Episodes button
+once the page closed. The Episodes
+page takes the focus to Back when it opens,
+gives it to the series' Episodes button when it closes, and moves it from the
+button below the episodes to the last episode's A when that button goes, as
+Android TV does. The remote's Menu reaches the screen through `onExitCommand`,
+where Android has `BackHandler` and the Activity's Back callback: while Watch
+still checks the connections the core's `viewer_back_action` asks "Stop
+playback?", then Menu closes the Episodes page, and otherwise tvOS leaves the
+app. On Apple TV "Playback recovery required" and "Stop playback?" are UIKit's
+alert with its preferred action, so Ignore and Keep watching have the focus
+first, as Android TV's dialogs give it to their first button; SwiftUI's alert
+cannot choose that on tvOS, which has no keyboard shortcuts. The iPhone keeps
+SwiftUI's alert.
+
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the
 core's route engine from Watch until playback ends, where Android's startup

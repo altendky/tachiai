@@ -22,17 +22,22 @@ final class TVTwitchAccountUITests: XCTestCase {
     }
 
     /// Moves the focus to `element` with the remote's arrows, each press
-    /// toward it from what has the focus.
+    /// toward it from what has the focus: up or down first, and sideways when
+    /// that moved nothing, as from a button at the row's far end.
     @MainActor
     private func reach(
         _ element: XCUIElement, in app: XCUIApplication, presses: Int = 20, file: StaticString = #filePath, line: UInt = #line
     ) {
+        var stuck: CGRect?
         for _ in 0..<presses {
             if element.wait(for: \.hasFocus, toEqual: true, timeout: 1) { return }
             guard let from = focused(app), from.exists else { break }
             let (start, end) = (from.frame, element.frame)
             let (dx, dy) = (end.midX - start.midX, end.midY - start.midY)
-            XCUIRemote.shared.press(abs(dy) > start.height / 2 ? (dy > 0 ? .down : .up) : (dx > 0 ? .right : .left))
+            let sideways = abs(dx) > start.width / 2
+            let vertical = abs(dy) > start.height / 2 && !(sideways && stuck == start)
+            stuck = vertical ? start : nil
+            XCUIRemote.shared.press(vertical ? (dy > 0 ? .down : .up) : (dx > 0 ? .right : .left))
         }
         let shown = focused(app).map { "\($0.elementType.rawValue) \($0.label) \($0.frame)" } ?? "nothing"
         XCTAssertTrue(

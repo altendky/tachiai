@@ -1,5 +1,5 @@
 {
-  "function": "abema_set_cookie_headers",
+  "function": "reveal_abema_set_cookie_headers",
   "description": "An answer's Set-Cookie headers from the one value a host's HTTP client joins them into with commas, as Apple's HTTPURLResponse does (#2039): split only where a comma begins another cookie, so an Expires date's comma stays.",
   "cases": [
     {

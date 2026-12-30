@@ -771,7 +771,7 @@ with `RoutedAbemaAccount.post` on the instance's route, checks the approved
 answer with `abema_device_sign_in_grant_check` and the account with the email
 sign-in's checks, and the model saves it with its device session
 (`abema_grant_replace_device`). Foundation joins an answer's repeated
-`Set-Cookie` headers into one value; the core's `abema_set_cookie_headers`
+`Set-Cookie` headers into one value; the core's `reveal_abema_set_cookie_headers`
 splits it at each comma that starts another cookie before the core reads the
 cookie. Leaving the account section's screen pauses the sign-in and stops the
 poll in flight. The QR code's link check (`abema_verification_uri_valid`)

@@ -489,7 +489,8 @@ guest and challenge with the same `PREPARE_ACCOUNT_LINK` operation of
 `metadata-runtime.js` in the core's QuickJS page in its own process, since
 tvOS has no WebKit and the app has no isolated process, then polls, checks and
 saves in that process on the instance's route. Foundation joins an answer's
-`Set-Cookie` headers, which the core's `abema_set_cookie_headers` splits again.
+`Set-Cookie` headers, which the core's `reveal_abema_set_cookie_headers`
+splits again.
 No other implementation has a TV sign-in yet
 ([details](abema-metadata-runtime.md#tv-sign-in-by-qr-code)).
 

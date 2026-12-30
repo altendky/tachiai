@@ -99,7 +99,7 @@ struct RoutedAbemaAccount: AbemaAccountExchange {
                 let status = Int32(answer.response.statusCode)
                 // The client joins repeated headers into one; the core splits them.
                 let cookies =
-                    answer.response.value(forHTTPHeaderField: "Set-Cookie").map { abemaSetCookieHeaders(joined: $0) } ?? []
+                    answer.response.value(forHTTPHeaderField: "Set-Cookie").map { revealAbemaSetCookieHeaders(joined: $0) } ?? []
                 let json = abemaAccountContentType(value: answer.response.value(forHTTPHeaderField: "Content-Type"))
                 let text = json ? answer.body.flatMap { String(data: $0, encoding: .utf8) } : nil
                 return AbemaDeviceReply(status: status, body: text, cookies: cookies)

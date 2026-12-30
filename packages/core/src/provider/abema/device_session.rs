@@ -306,7 +306,7 @@ fn starts_cookie(rest: &str) -> bool {
 /// and `=`), so the comma of an `Expires` date stays in its header. Each
 /// header is trimmed of spaces and tabs, and an empty one is dropped.
 #[export]
-pub fn abema_set_cookie_headers(joined: String) -> Vec<String> {
+pub fn reveal_abema_set_cookie_headers(joined: String) -> Vec<String> {
     let mut headers = Vec::new();
     let mut start = 0;
     for (at, _) in joined.match_indices(',') {

@@ -149,7 +149,8 @@ final class AbemaDeviceSignInTests: XCTestCase {
         let parts = abema.parts
         let prepare = parts.deviceLinks(
             providerRegistryUncommittedDefault().instances[0].id, .test(records), clock.clock)
-        let link = try XCTUnwrap(await prepare())
+        let prepared = await prepare()
+        let link = try XCTUnwrap(prepared)
         XCTAssertEqual(link.guestId, FakeAbema.user)
         XCTAssertEqual(link.guestBearer, canaryToken)
         XCTAssertEqual(link.userCode, "CANARY-USER-CODE")
@@ -210,7 +211,8 @@ final class AbemaDeviceSignInTests: XCTestCase {
         await eventually { model.deviceSignIn?.progress == .succeeded }
         XCTAssertNil(model.deviceSignIn?.activation)
         XCTAssertEqual(model.compact, compact(.connected))
-        let saved = try XCTUnwrap(try await store.read())
+        let read = try await store.read()
+        let saved = try XCTUnwrap(read)
         XCTAssertEqual(saved.userId, "user_1-A")
         XCTAssertEqual(saved.expiresAtMs, 2_000_000_000_000)
         XCTAssertEqual(saved.device, AbemaDeviceSessionValues(deviceId: "device-1", cookie: "user_session=CANARY-cookie-1"))
@@ -402,7 +404,8 @@ final class AbemaDeviceRenewalTests: XCTestCase {
         let refused = await renewals.viewer([instance]) { _ in }
         XCTAssertNil(refused)
         XCTAssertEqual(opened, 0)
-        let saved = try XCTUnwrap(try await store.read())
+        let read = try await store.read()
+        let saved = try XCTUnwrap(read)
         XCTAssertEqual(saved.bearer, bearer)
         XCTAssertEqual(saved.device, AbemaDeviceSessionValues(deviceId: "device-1", cookie: "user_session=CANARY-cookie-2"))
         XCTAssertTrue(renewals.succeeds(saved, first, of: instance))

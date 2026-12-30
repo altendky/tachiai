@@ -39,10 +39,12 @@ struct ProvidersPage: View {
                         ActionButton(title: addition.title) { list.add(addition) }
                             .disabled(!addition.enabled || drag != nil)
                             .padding(.top, 12)
+                            .televisionRow()
                     }
                     ActionButton(title: settingsText(line: .routesImportSetup).render(), action: routes)
                         .disabled(!actions)
                         .padding(.top, 12)
+                        .televisionRow()
                 } else if list.message == nil {
                     Text(settingsText(line: .readingProviderSetup).render())
                 }
@@ -86,6 +88,7 @@ struct ProvidersPage: View {
                 }
             }
             .frame(minHeight: 72)
+            .televisionRow()
             .background(dragged ? Palette.surface : .clear)
             Divider()
         }

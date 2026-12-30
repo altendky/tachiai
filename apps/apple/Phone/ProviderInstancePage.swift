@@ -246,6 +246,7 @@ private struct ConfiguredStreamsSection: View {
                 }
             }
             .frame(minHeight: 72)
+            .televisionRow()
             .background {
                 Rectangle()
                     .fill(dragged ? Palette.surface : .clear)
@@ -413,12 +414,13 @@ private struct NoticeBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let retry = streams.retryLabel {
                 Button(retry) { streams.retry() }
-                    .foregroundStyle(streams.canRetry ? Palette.primary : Palette.muted)
+                    .labelColor(streams.canRetry ? Palette.primary : Palette.muted)
                     .frame(minHeight: 48)
                     .disabled(!streams.canRetry)
             }
             if streams.canDismissNotice { IconButton(icon: "xmark", label: .dismissStreamNotice) { streams.dismissNotice() } }
         }
+        .televisionRow()
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))

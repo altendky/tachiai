@@ -41,7 +41,7 @@ struct ActionButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .foregroundStyle(enabled ? Palette.onPrimary : Palette.muted)
+                .labelColor(enabled ? Palette.onPrimary : Palette.muted)
                 .frame(maxWidth: wide ? .infinity : nil)
         }
         .buttonStyle(.borderedProminent)

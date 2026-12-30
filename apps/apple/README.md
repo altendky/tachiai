@@ -183,6 +183,12 @@ required" closes the app, as on iPhone (UX-037). The app's
 Info.plist allows HTTP to the device itself, for the gateway, as the
 iPhone's does.
 
+The Providers page, a provider's page with Manage streams and Find streams,
+and the open-source licences follow Android TV's focus: every row and section
+heading can be reached from above or below, Find streams' tabs are one row the
+focus moves along, Down from them reaches Search streams without opening the
+keyboard, and a notice's text takes the focus and scrolls with Down and Up.
+
 ## Twitch accounts
 
 `TachiaiHost/Sources/TachiaiHost/Accounts/` signs in, keeps accounts and gives

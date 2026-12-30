@@ -92,7 +92,11 @@ struct NoticePage: View {
             case .failure:
                 Text(licensesText(line: .noticeUnreadable).render())
                     .padding(16)
+            #if os(tvOS)
+            case .success(let text): RemoteNotice(text: text)
+            #else
             case .success(let text): NoticeText(text: text)
+            #endif
             }
         }
         .page(label)
@@ -105,9 +109,12 @@ struct NoticePage: View {
 /// A long text whose parts can be selected, which SwiftUI's Text cannot do.
 private struct NoticeText: UIViewRepresentable {
     let text: String
+    /// Given the view once it is made.
+    var made: (UITextView) -> Void = { _ in }
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
+        made(view)
         #if !os(tvOS)
         view.isEditable = false
         #endif
@@ -123,3 +130,38 @@ private struct NoticeText: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {}
 }
+
+#if os(tvOS)
+/// Android TV's notice text: the page's only stop for the remote's focus,
+/// which it has when the page opens, and Down and Up scroll it by most of
+/// what it shows.
+private struct RemoteNotice: View {
+    let text: String
+    @State private var shown = Shown()
+
+    var body: some View {
+        NoticeText(text: text) { shown.view = $0 }
+            .focusable()
+            .onMoveCommand { direction in
+                switch direction {
+                case .down: shown.scroll(by: 0.8)
+                case .up: shown.scroll(by: -0.8)
+                default: break
+                }
+            }
+    }
+
+    private final class Shown {
+        weak var view: UITextView?
+
+        /// Scrolls by `share` of the text's height, within the text.
+        func scroll(by share: CGFloat) {
+            guard let view else { return }
+            let first = -view.adjustedContentInset.top
+            let last = max(first, view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom)
+            let next = min(max(view.contentOffset.y + view.bounds.height * share, first), last)
+            if next != view.contentOffset.y { view.setContentOffset(CGPoint(x: view.contentOffset.x, y: next), animated: true) }
+        }
+    }
+}
+#endif

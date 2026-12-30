@@ -26,6 +26,29 @@ extension View {
         }
     }
 
+    /// On Apple TV, one row the remote's focus reaches from anywhere above or
+    /// below: tvOS moves the focus only to what is in line with it, where
+    /// Android TV searches the whole direction. Elsewhere it changes nothing.
+    @ViewBuilder
+    func televisionRow() -> some View {
+        #if os(tvOS)
+        frame(maxWidth: .infinity, alignment: .leading).focusSection()
+        #else
+        self
+        #endif
+    }
+
+    /// A button label's colour, except on Apple TV, where tvOS colours the
+    /// label for its platter, focused or not, so that it stays readable.
+    @ViewBuilder
+    func labelColor(_ color: Color) -> some View {
+        #if os(tvOS)
+        self
+        #else
+        foregroundStyle(color)
+        #endif
+    }
+
     /// Keeps a field's text within the core's limit, in UTF-16 units.
     func limited(_ text: Binding<String>, to units: Int) -> some View {
         onChange(of: text.wrappedValue) { _, now in
@@ -60,6 +83,7 @@ struct SettingsSection<Action: View>: View {
                 action
                 if let help { SettingsHelp(title: title, text: help) }
             }
+            .televisionRow()
         }
     }
 }
@@ -99,7 +123,7 @@ struct TextAction: View {
                 if let icon { Image(systemName: icon) }
                 Text(title)
             }
-            .foregroundStyle(enabled ? Palette.primary : Palette.muted)
+            .labelColor(enabled ? Palette.primary : Palette.muted)
             .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
@@ -133,7 +157,7 @@ struct IconLabel: View {
 
     var body: some View {
         Image(systemName: icon)
-            .foregroundStyle(tint)
+            .labelColor(tint)
             .opacity(enabled ? 1 : 0.38)
             .frame(width: 48, height: 48)
             .contentShape(Rectangle())

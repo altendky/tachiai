@@ -52,6 +52,7 @@ struct FindStreamsSection: View {
             IconButton(icon: "magnifyingglass", label: .searchStreams) { streams.search(streams.searched) }
                 .disabled(!streams.canSearch(streams.searched))
         }
+        .televisionRow()
     }
 
     @ViewBuilder
@@ -65,6 +66,7 @@ struct FindStreamsSection: View {
                     .font(.title3)
                     .accessibilityAddTraits(.isHeader)
             }
+            .televisionRow()
         }
     }
 
@@ -87,6 +89,7 @@ struct FindStreamsSection: View {
                 if end.retry {
                     TextAction(line: .retryCatalog) { streams.retryPage() }
                         .disabled(!streams.canRetryPage)
+                        .televisionRow()
                 }
             }
             .padding(.top, 8)
@@ -113,8 +116,9 @@ struct FindStreamsTabs: View {
                             .accessibilityAddTraits(tab.id == selected ? .isSelected : [])
                             #if os(tvOS)
                             // The tab's own text and underline, without tvOS's
-                            // platter in the app's tint over them.
-                            .buttonStyle(.borderless)
+                            // platter in the app's tint over them; focused,
+                            // tvOS lifts it onto its own platter.
+                            .buttonStyle(.plain)
                             #endif
                     }
                 }
@@ -180,6 +184,7 @@ private struct ListedRow: View {
                 .disabled(!row.canAdd)
             }
             .frame(minHeight: 72)
+            .televisionRow()
             Divider()
         }
     }

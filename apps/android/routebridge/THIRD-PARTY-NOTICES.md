@@ -11,7 +11,10 @@ versions and integrity hashes are in `go.mod` and `go.sum`.
 - Go runtime and golang.org/x/mobile, x/crypto, x/net, x/sys, x/time, x/exp,
   The Go Authors: BSD-3-Clause, `licenses/GO-BSD-3-Clause.txt`.
   The SOCKS5 backend imports the pinned x/net/proxy client; it adds no module
-  or separate cryptographic implementation.
+  or separate cryptographic implementation. The Apple TV slices take the
+  bindings' support packages from SagerNet's gomobile fork instead of
+  x/mobile, under the same license from The Go Authors; it is pinned in
+  `apps/apple/routebridge-tvos/go.mod` and `go.sum`.
 - github.com/google/btree, Google: Apache-2.0,
   `licenses/BTREE-Apache-2.0.txt`.
 

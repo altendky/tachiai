@@ -1,11 +1,11 @@
 name: Build the Apple app for devices
-description: Build the Rust core (and on iPhone the route bridge) with their caches, build the unsigned device app, and on iPhone upload it as tachiai-ios-unsigned-<commit> unless told not to
+description: Build the Rust core and the route bridge with their caches, build the unsigned device app, and on iPhone upload it as tachiai-ios-unsigned-<commit> unless told not to
 
 # Shared by CI's Apple / Device tests jobs and the on-demand Build workflow.
 # The calling job checks out the repository on a macOS runner first.
 inputs:
   device:
-    description: phone or tv; the phone also builds the route bridge and the unsigned .ipa
+    description: phone or tv; the phone also builds the unsigned .ipa
     required: true
   scheme:
     description: The Xcode scheme
@@ -54,7 +54,7 @@ runs:
 
     - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5
       with:
-        install_args: ${{ inputs.device == 'phone' && 'uv go' || 'uv' }}
+        install_args: uv go
         cache: true
 
     # The Simulator slice the tests run on, when built, and the device slice.
@@ -79,23 +79,24 @@ runs:
         path: build/core/apple
         key: ${{ steps.core.outputs.cache-primary-key }}
 
+    # One XCFramework with the iPhone and Apple TV slices, which both builds
+    # link (#2039).
     - name: Restore the route bridge
-      if: inputs.device == 'phone'
       id: routebridge
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
           build/routebridge/apple
           !build/routebridge/apple/tools
-        key: apple-routebridge-${{ steps.xcode.outputs.build }}-${{ hashFiles('apps/android/routebridge/**', 'scripts/build-apple-routebridge.sh', 'mise.toml') }}
+        key: apple-routebridge-${{ steps.xcode.outputs.build }}-${{ hashFiles('apps/android/routebridge/**', 'apps/apple/routebridge-tvos/**', 'scripts/build-apple-routebridge.sh', 'mise.toml') }}
 
     - name: Build the route bridge
-      if: inputs.device == 'phone' && steps.routebridge.outputs.cache-hit != 'true'
+      if: steps.routebridge.outputs.cache-hit != 'true'
       shell: bash -e {0}
       run: bash scripts/build-apple-routebridge.sh
 
     - name: Save the route bridge
-      if: inputs.device == 'phone' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.routebridge.outputs.cache-hit != 'true'
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.routebridge.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |

@@ -1,4 +1,4 @@
-#if os(iOS)
+#if canImport(Routebridge) && canImport(WebKit)
 import Foundation
 import Network
 import TachiaiCore

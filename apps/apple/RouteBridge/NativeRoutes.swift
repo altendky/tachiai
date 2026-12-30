@@ -1,4 +1,4 @@
-#if os(iOS)
+#if canImport(Routebridge)
 import Foundation
 @preconcurrency import Routebridge
 import TachiaiCore

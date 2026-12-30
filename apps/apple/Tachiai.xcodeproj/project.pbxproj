@@ -20,8 +20,10 @@
 		7A1C5E0940D3B82F96E4A723 /* metadata-runtime-initialize.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A722 /* metadata-runtime-initialize.js */; };
 		7A1C5E0940D3B82F96E4A725 /* native-bootstrap.js in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4A724 /* native-bootstrap.js */; };
 		7A1C5E0940D3B82F96E4B003 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; };
-		7A1C5E0940D3B82F96E4B004 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; platformFilter = ios; };
+		7A1C5E0940D3B82F96E4B004 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; };
 		7A1C5E0940D3B82F96E4B005 /* routebridge-licenses in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */; };
+		7A1C5E0940D3B82F96E4B008 /* Routebridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B001 /* Routebridge.xcframework */; };
+		7A1C5E0940D3B82F96E4B009 /* routebridge-licenses in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C5E0940D3B82F96E4B002 /* routebridge-licenses */; };
 		1637A0B1C2D3E4F506172801 /* replay.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172802 /* replay.mp4 */; };
 		1637A0B1C2D3E4F506172803 /* live.m3u8 in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172804 /* live.m3u8 */; };
 		1637A0B1C2D3E4F506172805 /* live.mpegts in Resources */ = {isa = PBXBuildFile; fileRef = 1637A0B1C2D3E4F506172806 /* live.mpegts */; };
@@ -177,6 +179,7 @@
 			files = (
 				1ECE4C5353B1F0486994AFE9 /* TachiaiCore in Frameworks */,
 				9F9A62675D5AE1CDC4BB96EB /* TachiaiHost in Frameworks */,
+				7A1C5E0940D3B82F96E4B008 /* Routebridge.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -279,6 +282,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				C22650AEF625CD09B84F6178 /* Sources */,
+				7A1C5E0940D3B82F96E4B007 /* RouteBridge */,
 			);
 			name = "Tachiai-tvOS";
 			packageProductDependencies = (
@@ -481,6 +485,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D66C2900D2E110F64F53D3E9 /* tachiai-core-licenses in Resources */,
+				7A1C5E0940D3B82F96E4B009 /* routebridge-licenses in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

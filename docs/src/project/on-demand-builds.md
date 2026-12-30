@@ -12,7 +12,9 @@ on their own ([#1806](https://github.com/altendky/tachiai/issues/1806)), for
 iterating on Swift, which cannot be built or tested on Linux; see
 [testing iPhone changes](#testing-iphone-changes). Its `ipad-tests` target runs
 the same tests on an iPad Simulator, which CI does not
-([#1956](https://github.com/altendky/tachiai/issues/1956)).
+([#1956](https://github.com/altendky/tachiai/issues/1956)), and its `tv-tests`
+target runs CI's Apple TV tests on their own
+([#2039](https://github.com/altendky/tachiai/issues/2039)).
 
 An on-demand build or test run is for checking a change before full CI only.
 It does not affect merging: full CI and the merge queue still decide what
@@ -25,6 +27,7 @@ merges.
 | `iphone` | The unsigned iPhone device build | `tachiai-ios-unsigned-<commit>` | `Tachiai-iOS-unsigned.ipa` | 7 days |
 | `iphone-tests` | CI's **Apple / Device tests (phone)** job: the Simulator build, the unit and UI tests on an iPhone Simulator, and the unsigned iPhone device build | `tachiai-ios-unsigned-<commit>`; on failure also `apple-device-test-output-phone-<commit>` | `Tachiai-iOS-unsigned.ipa`; the tests' `.xcresult` bundle | 7 days |
 | `ipad-tests` | The same Simulator build and unit and UI tests on an iPad Simulator (iPad Pro 11-inch), and the unsigned device build, which it does not upload | `apple-device-test-output-ipad-<commit>`, whether the tests pass or fail | The tests' `.xcresult` bundle, with the UI tests' screenshots | 7 days |
+| `tv-tests` | CI's **Apple / Device tests (tv)** job: the Apple TV Simulator build, the unit and UI tests on an Apple TV Simulator (Apple TV 4K, 3rd generation, at 1080p), and the device build, which is not packaged | On failure, `apple-device-test-output-tv-<commit>` | The tests' `.xcresult` bundle | 7 days |
 | `android` | The debug app for phones and TVs, signed with the shared development certificate and checked against it | `tachiai-prerelease-<commit>` | `tachiai.apk` | 30 days |
 
 `<commit>` is the full hash of the commit the run built: the branch's head when
@@ -32,7 +35,7 @@ the run was requested. The artifacts are named and built as CI's own: the build
 steps are composite actions under [`.github/actions/`](../../../.github/actions/)
 that CI's jobs also use, so the two cannot drift. Each target builds only its
 prerequisites; the iPhone build, for example, builds the core's device slice
-but not its Simulator slice. Apart from `iphone-tests` and `ipad-tests`, no test jobs run,
+but not its Simulator slice. Apart from `iphone-tests`, `ipad-tests` and `tv-tests`, no test jobs run,
 though the build scripts' own checks do (the route library script also runs
 its Go tests). `iphone-tests` uses the same build and test actions as CI's
 iPhone test job; it uploads the unsigned iPhone build before the tests start,
@@ -41,8 +44,8 @@ so naming `iphone` with it adds nothing. `ipad-tests` leaves that upload to
 The runs restore
 the build caches CI saves on `main` and do not save them.
 
-Apple TV, desktop (Linux, macOS and Windows) and web targets are not offered
-yet; they can follow the same pattern when needed.
+An installable Apple TV build, and desktop (Linux, macOS and Windows) and web
+targets, are not offered yet; they can follow the same pattern when needed.
 
 The iPhone build is re-signed and installed with your own Apple ID as described
 in [the Apple app's README](../../../apps/apple/README.md#continuous-integration).

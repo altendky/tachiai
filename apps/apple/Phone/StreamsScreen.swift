@@ -15,6 +15,41 @@ enum Page: Hashable {
     case notice(path: String, label: String)
 }
 
+/// What has a TV's focus on the streams screen (Android's focus requesters
+/// in `PrototypeSourcePicker`).
+enum PickerFocus: Hashable {
+    case more, routes, providers, watch, recoveryOptions
+    /// A stream's Episodes button, by the stream's id.
+    case episodes(String)
+    /// A stream's button for a feed: the stream's id and the feed's letter.
+    case assignment(String, String)
+    /// The Episodes page's Back.
+    case back
+    /// An episode's button for a feed.
+    case episode(CatalogResourceKey, String)
+    /// The button below the episodes.
+    case footer
+}
+
+extension View {
+    /// On a TV, ties this control's focus to `focus`; elsewhere focus stays
+    /// the system's own.
+    func tvFocus(_ focus: FocusState<PickerFocus?>.Binding, _ value: PickerFocus) -> some View {
+        modifier(TelevisionFocus(focus: focus, value: value))
+    }
+}
+
+private struct TelevisionFocus: ViewModifier {
+    @Environment(\.television) private var television
+    let focus: FocusState<PickerFocus?>.Binding
+    let value: PickerFocus
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if television { content.focused(focus, equals: value) } else { content }
+    }
+}
+
 /// The streams screen (Android's `PrototypeSourcePicker`), the pages opened
 /// from it, and the viewer in its place while playing.
 struct StreamsScreen: View {
@@ -54,6 +89,7 @@ struct StreamsScreen: View {
     private static let routes = ProviderRoutes(records: records, owner: engines, failures: Failures(Viewing.journals))
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.television) private var television
     /// The app is on screen, and the accounts know it.
     @State private var foreground = false
     @State private var pages: [Page] = []
@@ -67,6 +103,15 @@ struct StreamsScreen: View {
     @State private var browsing: PickerState.Stream?
     /// What playback returned with, or what that is doing.
     @State private var returned: String?
+    /// TV: what has the focus here, and what had it last, which takes it back
+    /// when a page closes (Android's focus restorer).
+    @FocusState private var focus: PickerFocus?
+    @State private var lastFocus: PickerFocus?
+    /// TV: the series whose Episodes page closed, whose Episodes button takes
+    /// the focus back.
+    @State private var closedEpisodes: String?
+    /// TV: Back while Watch still checks the connections asks "Stop playback?".
+    @State private var confirmingStop = false
 
     private var routes: RoutesModel { Self.providers.routes }
 
@@ -107,6 +152,13 @@ struct StreamsScreen: View {
         // A route's configuration, opened or shared in another app.
         .onOpenURL { if $0.isFileURL { importRoute($0) } }
         .task {
+            #if DEBUG
+            // Streams a UI test asks for, in the records that end with the launch.
+            if Viewing.testAccounts != nil, UserDefaults.standard.bool(forKey: "test-streams") {
+                await Self.providers.addTestStreams()
+                await Self.providers.picker.refresh()
+            }
+            #endif
             await Self.providers.routes.launched()
             await Self.providers.startAbemaRenewals()
         }
@@ -133,6 +185,7 @@ struct StreamsScreen: View {
     /// has none that works.
     private func watch(_ viewing: Viewing) {
         guard checking == nil else { return }
+        confirmingStop = false
         guard let routes = viewing.routes else { return open(viewing) }
         returned = playbackNoticeText(notice: .checkingConnections).render()
         checking = Task {
@@ -164,6 +217,8 @@ struct StreamsScreen: View {
     private func open(_ viewing: Viewing) {
         returned = nil
         browsing = nil
+        // Back from the viewer, focus starts where it does for a new screen.
+        lastFocus = nil
         viewer = viewing.viewer(
             memory: Self.providers.records, recovery: Self.providers.picker.recovery, translation: Self.providers.translation
         ) { line in
@@ -199,6 +254,18 @@ struct StreamsScreen: View {
                 }
         }
         .tint(Palette.primary)
+        #if os(tvOS)
+        // It goes once the check has ended, as on Android.
+        .alert(
+            pickerText(line: .stopPlayback).render(),
+            isPresented: Binding(get: { confirmingStop && checking != nil }, set: { confirmingStop = $0 })
+        ) {
+            Button(pickerText(line: .keepWatching).render(), role: .cancel) {}
+            Button(pickerText(line: .stop).render()) { stopStarting() }
+        } message: {
+            Text(pickerText(line: .stopPlaybackDetail).render())
+        }
+        #endif
         // The session decides which listings Back returns to.
         .onChange(of: provider?.streams?.steps ?? 0) { _, steps in
             guard let first = pages.firstIndex(of: .provider(step: 0)) else { return }
@@ -262,12 +329,45 @@ struct StreamsScreen: View {
         .navigationTitle(pickerText(line: .tachiai).render())
         // The screen's own heading row takes the bar's place.
         .toolbar(.hidden, for: .navigationBar)
+        #if os(tvOS)
+        // Focus starts on Routes, which is always offered, as on Android TV.
+        .defaultFocus($focus, .routes)
+        .onChange(of: focus) { _, now in if let now { lastFocus = now } }
+        // Back from a page, focus returns to where it was.
+        .task { if let lastFocus { focus = lastFocus } }
+        .onExitCommand(perform: exitCommand)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// What Back does here, as on Android TV: while Watch still checks the
+    /// connections it asks "Stop playback?"; then it closes the Episodes page;
+    /// otherwise it leaves the app, as tvOS does.
+    private var exitCommand: (() -> Void)? {
+        let action = viewerBackAction(viewerHandled: false, viewerOpen: false, viewerShown: false, starting: checking != nil)
+        if action == .confirmStop { return { confirmingStop = true } }
+        if browsing != nil { return { closeEpisodes() } }
+        return nil
+    }
+    #endif
+
+    /// Abandons Watch's check of the connections, as leaving the app does.
+    private func stopStarting() {
+        guard let checking else { return }
+        checking.cancel()
+        self.checking = nil
+        returned = playbackStoppedText(notice: .stopped, cleanupFailed: false)?.render()
+    }
+
+    private func closeEpisodes() {
+        closedEpisodes = browsing?.id
+        browsing = nil
     }
 
     private var recovery: PlaybackRecovery { Self.providers.picker.recovery }
 
-    /// Ends the app, which iOS does not let start itself again (UX-037). What
-    /// did not stop ends with it.
+    /// Ends the app, which iOS and tvOS do not let start itself again
+    /// (UX-037). What did not stop ends with it.
     private func restart() {
         guard recovery.restart() else { return }
         Task {
@@ -291,6 +391,7 @@ struct StreamsScreen: View {
                             .font(.caption)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         ActionButton(title: pickerText(line: .recoveryOptions).render()) { recovery.ask() }
+                            .tvFocus($focus, .recoveryOptions)
                     }
                 } else {
                     Text(blocked)
@@ -298,8 +399,8 @@ struct StreamsScreen: View {
             }
             if let browsing, let episodes = Self.providers.picker.episodes(of: browsing) {
                 EpisodesPage(
-                    picker: Self.providers.picker, stream: browsing, episodes: episodes, scrolls: !picker.recoveryOptions
-                ) { self.browsing = nil }
+                    picker: Self.providers.picker, stream: browsing, episodes: episodes, focus: $focus,
+                    scrolls: !picker.recoveryOptions, back: closeEpisodes)
             } else if picker.recoveryOptions {
                 streams(of: picker)
             } else {
@@ -313,10 +414,17 @@ struct StreamsScreen: View {
     private func streams(of picker: PickerState) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(picker.providers) { provider in
-                ProviderStreams(provider: provider, browse: { browsing = $0 }) { stream, side, checked in
+                ProviderStreams(provider: provider, focus: $focus, browse: { browsing = $0 }) { stream, side, checked in
                     Self.providers.picker.assign(stream, to: side, checked: checked)
                 }
             }
+        }
+        // TV: Back from a series' episodes returns the focus to its Episodes
+        // button.
+        .task {
+            guard let closed = closedEpisodes else { return }
+            closedEpisodes = nil
+            if television { focus = .episodes(closed) }
         }
     }
 
@@ -335,14 +443,21 @@ struct StreamsScreen: View {
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(pickerText(line: .moreOptions).render())
+            .tvFocus($focus, .more)
         }
+        #if os(tvOS)
+        // Up from the actions reaches ⋯ at the row's other end.
+        .focusSection()
+        #endif
     }
 
     private func actions(_ picker: PickerState) -> some View {
         HStack(spacing: 8) {
             ActionButton(title: settingsText(line: .routes).render()) { pages.append(.routes) }
+                .tvFocus($focus, .routes)
             ActionButton(title: settingsText(line: .providers).render()) { pages.append(.providers) }
                 .disabled(!picker.setupReady)
+                .tvFocus($focus, .providers)
             Spacer(minLength: 0)
             ActionButton(title: pickerText(line: .watch).render()) {
                 if let chosen = picker.chosen {
@@ -352,6 +467,7 @@ struct StreamsScreen: View {
                 }
             }
             .disabled(!picker.watch)
+            .tvFocus($focus, .watch)
         }
     }
 }
@@ -359,7 +475,9 @@ struct StreamsScreen: View {
 /// A provider instance's heading row and its configured streams, or the line
 /// that says there are none.
 private struct ProviderStreams: View {
+    @Environment(\.television) private var television
     let provider: PickerState.Provider
+    let focus: FocusState<PickerFocus?>.Binding
     let browse: (PickerState.Stream) -> Void
     let assign: (PickerState.Stream, FeedSide, Bool) -> Void
 
@@ -377,11 +495,16 @@ private struct ProviderStreams: View {
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                // Above each feed's column of choices; marked once a feed has
-                // one of the instance's streams.
+                // Above each feed's column of choices: on a TV its heading
+                // (Android TV's Feed A/B columns), elsewhere marked once a
+                // feed has one of the instance's streams.
                 ForEach(provider.feeds) { feed in
                     ZStack {
-                        if feed.selected {
+                        if television {
+                            Text(pickerText(line: .feedSlot(feed: feed.id)).render())
+                                .font(.callout)
+                                .lineLimit(1)
+                        } else if feed.selected {
                             Text(pickerText(line: .feedSelectedMark).render())
                                 .font(.caption2)
                                 .foregroundStyle(Palette.outline)
@@ -389,7 +512,7 @@ private struct ProviderStreams: View {
                                 .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.outline) }
                         }
                     }
-                    .frame(width: 48, height: 48)
+                    .frame(width: television ? televisionFeedColumn : 48, height: 48)
                     .accessibilityElement()
                     .accessibilityLabel(feed.label)
                 }
@@ -401,7 +524,7 @@ private struct ProviderStreams: View {
                     .padding(.leading, 24)
             }
             ForEach(provider.streams) { stream in
-                StreamRow(stream: stream, browse: { browse(stream) }) { assign(stream, $0, $1) }
+                StreamRow(stream: stream, focus: focus, browse: { browse(stream) }) { assign(stream, $0, $1) }
             }
         }
     }
@@ -411,11 +534,12 @@ private struct ProviderStreams: View {
 /// is a series.
 private struct StreamRow: View {
     let stream: PickerState.Stream
+    let focus: FocusState<PickerFocus?>.Binding
     let browse: () -> Void
     let assign: (FeedSide, Bool) -> Void
 
     var body: some View {
-        PickerRow(feeds: stream.feeds, assign: assign) {
+        PickerRow(feeds: stream.feeds, focus: focus, target: { .assignment(stream.id, $0) }, assign: assign) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(stream.title)
                     .font(.headline)
@@ -431,15 +555,24 @@ private struct StreamRow: View {
                     .foregroundStyle(Palette.primary)
                     .frame(minHeight: 48)
                     .padding(.horizontal, 8)
+                    .tvFocus(focus, .episodes(stream.id))
             }
         }
         .padding(.leading, 24)
     }
 }
 
-/// What can be chosen, with a checkbox for each feed.
+/// A TV's feed column: as wide as its heading and its A/B buttons.
+private let televisionFeedColumn: CGFloat = 150
+
+/// What can be chosen, with a checkbox for each feed, or on a TV a labelled
+/// button (Android TV's A/B assignment buttons).
 struct PickerRow<Content: View>: View {
+    @Environment(\.television) private var television
     let feeds: [PickerState.Feed]
+    let focus: FocusState<PickerFocus?>.Binding
+    /// A TV's focus on a feed's button, by the feed's letter.
+    let target: (String) -> PickerFocus
     let assign: (FeedSide, Bool) -> Void
     @ViewBuilder let content: Content
 
@@ -447,20 +580,46 @@ struct PickerRow<Content: View>: View {
         HStack(spacing: 0) {
             content
             ForEach(feeds) { feed in
-                Button {
-                    assign(feed.side, !feed.selected)
-                } label: {
-                    Image(systemName: feed.selected ? "checkmark.square.fill" : "square")
-                        .font(.title2)
-                        .frame(width: 48, height: 48)
-                        .contentShape(Rectangle())
+                if television {
+                    FeedButton(feed: feed) { assign(feed.side, !feed.selected) }
+                        .tvFocus(focus, target(feed.id))
+                        .frame(width: televisionFeedColumn)
+                } else {
+                    Button {
+                        assign(feed.side, !feed.selected)
+                    } label: {
+                        Image(systemName: feed.selected ? "checkmark.square.fill" : "square")
+                            .font(.title2)
+                            .frame(width: 48, height: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(feed.label)
+                    .accessibilityAddTraits(feed.selected ? [.isToggle, .isSelected] : .isToggle)
                 }
-                .accessibilityLabel(feed.label)
-                .accessibilityAddTraits(feed.selected ? [.isToggle, .isSelected] : .isToggle)
             }
         }
         .padding(.leading, 12)
         .padding(.vertical, 4)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// A TV's button for a feed: "A", or "✓ A" filled in the primary colour while
+/// the feed has it, as on Android TV. One button whichever it shows, so it
+/// keeps the focus; the screen's background colour sets it off the row.
+private struct FeedButton: View {
+    let feed: PickerState.Feed
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(pickerText(line: .feedButton(feed: feed.id, chosen: feed.selected)).render())
+                .foregroundStyle(feed.selected ? Palette.onPrimary : Palette.text)
+                .lineLimit(1)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(feed.selected ? Palette.primary : Palette.background)
+        .accessibilityLabel(feed.label)
+        .accessibilityAddTraits(feed.selected ? .isSelected : [])
     }
 }

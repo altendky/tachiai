@@ -36,6 +36,18 @@ fixtures, not provider accounts. Provider-page remote input, physical TV decodin
 DRM, audio and sustained playback require separate evidence. Viewer remote
 controls are described below; integrated TV acceptance is a separate work item.
 
+The Apple TV streams screen ([#2039](https://github.com/altendky/tachiai/issues/2039))
+follows this picker with tvOS's own buttons and focus effect
+([UX-030](ux-variations.md)): Feed A/B columns with labelled A/B buttons, focus
+on Routes first and back on what opened a page, a series' Episodes page that
+opens on Back and closes with Menu onto its Episodes button, no Screen sharing,
+and "Stop playback?" for Menu while Watch still checks the connections. Its
+recovery dialog's Restart closes the app ([UX-037](ux-variations.md)). Apple TV
+Simulator UI tests cover first focus, A/B selection with the remote, Watch's
+enabled state, focus return from Routes, Providers and the Episodes page, and
+the recovery dialog, with streams added at launch; there is no Apple TV
+hardware evidence.
+
 ### TV viewer controls
 
 On TV, D-pad/Select reveals hidden controls and consumes that first press before

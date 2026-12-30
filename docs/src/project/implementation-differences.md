@@ -1008,6 +1008,23 @@ button, so the viewer is not told while it is open. Its Info.plist allows HTTP
 to the device itself, for the gateway, as the iPhone's does. These are the
 first screens; their TV versions follow.
 
+The Apple TV streams screen follows Android TV's picker with SwiftUI's focus
+system in place of Compose's focus requesters and `tvFocusGroup`. Focus starts
+on Routes through `.defaultFocus`; Android's further choices, Providers and
+then the first assignment, are not needed because the Apple apps always offer
+Routes. The screen keeps the control that last had the focus and gives it back
+when a page closes, where Android's `focusRestorer` does that; after the
+viewer it starts on Routes again, as Android's new focus group does. The
+heading row is a `.focusSection()`, so Up from the actions reaches its ⋯ at
+the row's other end. The Episodes page takes the focus to Back when it opens,
+gives it to the series' Episodes button when it closes, and moves it from the
+button below the episodes to the last episode's A when that button goes, as
+Android TV does. The remote's Menu reaches the screen through `onExitCommand`,
+where Android has `BackHandler` and the Activity's Back callback: while Watch
+still checks the connections the core's `viewer_back_action` asks "Stop
+playback?", then Menu closes the Episodes page, and otherwise tvOS leaves the
+app.
+
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the
 core's route engine from Watch until playback ends, where Android's startup

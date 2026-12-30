@@ -169,8 +169,17 @@ Apple TV app shows the iPhone's, without what tvOS lacks:
 
 Set up Proton, Set up Windscribe and Open Twitch activation are still shown.
 The `television` environment value (Android's `LocalTelevision`), true only on
-Apple TV, is for the views that follow the core's TV rules; none reads it yet.
-The app's
+Apple TV, is for the views that follow the core's TV rules.
+
+The streams screen is Android TV's picker: Feed A and Feed B head the feed
+columns, and each stream and episode has a labelled A and B button, "✓ A"
+filled in the primary colour while the feed has it, in place of the iPhone's
+checkboxes. Focus starts on Routes, returns to what opened a page when Back
+closes it, and starts on Routes again after the viewer. A series' Episodes page
+opens with Back focused, and Menu closes it onto the series' Episodes button.
+While Watch still checks the connections, Menu asks "Stop playback?". The ⋯
+menu has Open-source licenses only, and Restart in "Playback recovery
+required" closes the app, as on iPhone (UX-037). The app's
 Info.plist allows HTTP to the device itself, for the gateway, as the
 iPhone's does.
 
@@ -540,7 +549,10 @@ its second quality.
 
 The app's Debug builds take `-test-viewer <path>` to open the viewer on two
 copies of a replay file, which the UI test uses. With `-test-recovery YES` the
-app starts as after a viewer whose route's end was not confirmed.
+app starts as after a viewer whose route's end was not confirmed. With
+`-test-accounts` and `-test-streams YES` its records start with an ABEMA series
+and two Twitch videos configured, which the Apple TV UI test chooses with the
+remote.
 
 `PairStartTrial` measures how far two feeds shift between being held and playing
 on, each started by itself and both by `JointStart`. It plays the replay file

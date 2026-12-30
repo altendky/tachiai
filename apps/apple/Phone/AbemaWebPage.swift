@@ -1,12 +1,14 @@
 import TachiaiHost
 import UIKit
+#if canImport(WebKit)
 import WebKit
+#endif
 
 /// ABEMA's pages: the core's page without a browser (#1980). A debug build
 /// launched with `TACHIAI_ABEMA_PAGES=web` opens them in web views instead,
-/// to compare the two.
+/// to compare the two, where there are web views (not on Apple TV).
 func abemaPages() -> any AbemaPages {
-    #if DEBUG
+    #if DEBUG && canImport(WebKit)
     if ProcessInfo.processInfo.environment["TACHIAI_ABEMA_PAGES"] == "web" { return AbemaWebPages() }
     #endif
     return AbemaScriptPages()
@@ -23,6 +25,7 @@ extension AbemaHelper {
     }
 }
 
+#if canImport(WebKit)
 /// Opens ABEMA's pages in web views of their own.
 struct AbemaWebPages: AbemaPages {
     func open(_ contents: AbemaPageContents, through path: RoutePath) async throws -> any AbemaPage {
@@ -143,3 +146,4 @@ extension AbemaWebPage: WKNavigationDelegate, WKUIDelegate {
         type: WKMediaCaptureType
     ) async -> WKPermissionDecision { .deny }
 }
+#endif

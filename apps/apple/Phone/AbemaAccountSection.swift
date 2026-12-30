@@ -17,7 +17,11 @@ struct AbemaAccountSection: View {
     @State private var confirmingForget = false
 
     var body: some View {
+        // Apple TV has no web view for ABEMA's email sign-in; its QR code
+        // sign-in comes with its own section (#2039).
+        #if canImport(WebKit)
         if account.available { section } else { unavailable }
+        #endif
     }
 
     private var unavailable: some View {
@@ -79,8 +83,10 @@ struct AbemaAccountSection: View {
         } message: {
             Text(account.detail + "\n\n" + abemaSignInFinishText(line: .instructions).render())
         }
+        #if canImport(WebKit)
         .fullScreenCover(item: Binding(get: { front ? account.signIn : nil }, set: { _ in })) { signIn in
             AbemaSignInScreen(signIn: signIn, text: page.text)
         }
+        #endif
     }
 }

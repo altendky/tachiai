@@ -18,7 +18,9 @@ struct ViewerScreen: View {
             ZStack(alignment: .topLeading) {
                 Color.black
                     .contentShape(Rectangle())
+                    #if !os(tvOS)
                     .onTapGesture(coordinateSpace: .named(FeedPaneView.space)) { model.tapVideo(at: $0.x) }
+                    #endif
                     .accessibilityHidden(true)
                 ForEach(model.sides, id: \.self) { side in
                     if let rect = layout.feeds[side] {
@@ -48,17 +50,23 @@ struct ViewerScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.background() }
         }
+        #if !os(tvOS)
         .onChange(of: model.wantsLandscape, initial: true) { _, landscape in
             Orientation.ask(landscape ? .landscape : .portrait)
         }
+        #endif
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            #if !os(tvOS)
             ViewerStatusBar.show()
+            #endif
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            #if !os(tvOS)
             ViewerStatusBar.hide()
             Orientation.release()
+            #endif
         }
     }
 
@@ -144,6 +152,9 @@ struct ViewerScreen: View {
             .font(.caption)
             .foregroundStyle(Self.overVideo)
             .padding(.horizontal, 8)
+            // tvOS has no slider; its scrub control comes with the TV
+            // viewer (#2039).
+            #if !os(tvOS)
             Slider(
                 value: Binding {
                     Double(position.seconds)
@@ -169,6 +180,7 @@ struct ViewerScreen: View {
                 @unknown default: break
                 }
             }
+            #endif
         }
     }
 
@@ -342,7 +354,9 @@ private struct FeedPaneView: View {
             ) { [model, side] in model.videoShown(side, width: $0, height: $1) }
                 .background(Color.black)
                 .contentShape(Rectangle())
+                #if !os(tvOS)
                 .gesture(touch)
+                #endif
                 .accessibilityElement()
                 .accessibilityLabel(pane?.description ?? "")
                 .accessibilityAddTraits(.isButton)
@@ -378,7 +392,9 @@ private struct FeedPaneView: View {
                 .foregroundStyle(Palette.text)
                 .background(Palette.background)
                 .contentShape(Rectangle())
+                #if !os(tvOS)
                 .onTapGesture(coordinateSpace: .named(Self.space)) { model.tap(side, at: $0.x) }
+                #endif
             }
         }
         .clipped()
@@ -391,6 +407,7 @@ private struct FeedPaneView: View {
             trailing: CGFloat(insets?.right ?? 0))
     }
 
+    #if !os(tvOS)
     private var touch: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
             .onChanged { value in
@@ -414,6 +431,7 @@ private struct FeedPaneView: View {
                 if !moved { model.tap(side, at: value.location.x) }
             }
     }
+    #endif
 }
 
 /// The Audio panel: the volume, and for a pair the balance and each feed's
@@ -426,19 +444,25 @@ private struct AudioPanel: View {
             HStack(spacing: 0) {
                 Text(say(.overall(percent: Int64(model.mix.overall))))
                     .frame(maxWidth: .infinity, alignment: .leading)
+                // tvOS has no slider; its levels come with the TV viewer
+                // (#2039).
+                #if !os(tvOS)
                 Slider(value: level(\.overall), in: 0...100)
                     .tint(Palette.primary)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .accessibilityLabel(say(.overallDescription))
+                #endif
             }
             if model.paired {
                 Text(say(.mix(balance: Int64(model.mix.balance))))
                 HStack(spacing: 0) {
                     nudge("◀", -1, toward: .a)
+                    #if !os(tvOS)
                     Slider(value: level(\.balance), in: 0...100)
                         .tint(Palette.secondary)
                         .frame(height: 48)
                         .accessibilityLabel(say(.mixDescription(a: model.label(.a), b: model.label(.b))))
+                    #endif
                     nudge("▶", 1, toward: .b)
                 }
                 HStack(spacing: 0) {
@@ -590,9 +614,12 @@ private struct StatusPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // tvOS has no pasteboard.
+            #if !os(tvOS)
             Button(say(.copy)) { UIPasteboard.general.string = status.copied }
                 .buttonStyle(ControlStyle())
                 .accessibilityLabel(say(.copyStatus))
+            #endif
             Text(status.details)
                 .accessibilityLabel(status.spoken)
             Text(status.note)

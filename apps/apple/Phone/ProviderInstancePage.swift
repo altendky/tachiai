@@ -171,7 +171,9 @@ private struct TwitchAccountSection: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ActivationQR(link: activation.link)
                     Text(settingsText(line: .activationCode(code: activation.userCode)).render())
+                        #if !os(tvOS)
                         .textSelection(.enabled)
+                        #endif
                     ActionButton(title: settingsText(line: .openTwitchActivation).render()) {
                         guard let url = URL(string: activation.link) else { return account.browserUnavailable() }
                         openURL(url) { opened in if !opened { account.browserUnavailable() } }
@@ -362,7 +364,9 @@ struct AddLinkSheet: View {
     private func content(_ link: StreamManagement.Link) -> some View {
         let busy = link.loading || link.saving
         TextField(settingsText(line: .providerLink).render(), text: $text)
+            #if !os(tvOS)
             .textFieldStyle(.roundedBorder)
+            #endif
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

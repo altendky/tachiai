@@ -94,7 +94,9 @@ extension View {
     func page(_ title: String) -> some View {
         screen()
             .navigationTitle(title)
+            #if !os(tvOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Text(title)

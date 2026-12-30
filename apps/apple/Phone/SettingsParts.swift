@@ -7,6 +7,14 @@ extension EnvironmentValues {
     /// Whether the app is on screen, once the accounts were told so: pages
     /// read again when the app returns, and stop when it leaves.
     @Entry var inForeground = false
+
+    /// The app is on a TV (Android's `LocalTelevision`), so shared screens
+    /// follow the core's TV rules: on Apple TV, never on iPhone or iPad.
+    #if os(tvOS)
+    @Entry var television = true
+    #else
+    @Entry var television = false
+    #endif
 }
 
 extension View {

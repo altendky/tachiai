@@ -71,9 +71,10 @@ struct ViewerScreen: View {
         .onExitCommand { model.back() }
         .onPlayPauseCommand { model.playOrPause() }
         .background(RemotePresses(began: pressBegan, ended: pressEnded))
-        .defaultFocus($focus, fallbackFocus)
+        .defaultFocus($focus, model.controlsShown ? fallbackFocus : .catcher)
         .onChange(of: focus) { before, now in focusMoved(from: before, to: now) }
         .onChange(of: model.controlsShown) { _, shown in controlsShownChanged(shown) }
+        .onChange(of: model.confirmsStop) { _, asks in if !asks { stopDeclined() } }
         .onChange(of: model.controls.playEnabled) { _, enabled in if enabled { playEnabled() } }
         .onAppear { opened() }
         #else
@@ -434,13 +435,24 @@ extension ViewerScreen {
         place(fallbackFocus)
     }
 
+    /// Keep watching: the dialog gives the focus back to the viewer, to
+    /// the hidden controls' video.
+    private func stopDeclined() {
+        place(model.controlsShown ? revealTarget(onPlay: false) : .catcher, again: true)
+    }
+
     /// Moves the focus to `target` once it can take it, as the controls
-    /// show, unless something else moves it first.
-    private func place(_ target: ViewerFocus) {
+    /// show, unless something else moves it first. `again` asks for it
+    /// even where the viewer thinks it has it, as after a dialog.
+    private func place(_ target: ViewerFocus, again: Bool = false) {
         remote.placing += 1
         let placing = remote.placing
         Task { @MainActor in
-            for _ in 0..<10 {
+            if again, focus == target {
+                focus = nil
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            for _ in 0..<20 {
                 guard remote.placing == placing, focus != target else { return }
                 focus = target
                 try? await Task.sleep(for: .milliseconds(50))

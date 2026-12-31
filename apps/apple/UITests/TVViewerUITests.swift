@@ -76,6 +76,15 @@ final class TVViewerUITests: XCTestCase {
         XCTFail("It is at \(String(describing: bar.value)), not \(range)", file: file, line: line)
     }
 
+    /// Waits until the controls are shown or hidden, as `element` of them
+    /// is enabled or not: hidden, they are still listed.
+    @MainActor
+    private func shown(_ element: XCUIElement, _ shown: Bool, timeout: TimeInterval = 5) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isEnabled == %@", NSNumber(value: shown)), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: max(timeout, 0.1)) == .completed
+    }
+
     /// A brief notice whose text starts with `start`.
     @MainActor
     private func notice(_ start: String, _ app: XCUIApplication) -> XCUIElement {
@@ -102,11 +111,13 @@ final class TVViewerUITests: XCTestCase {
         // Both feeds play by themselves; Play/Pause takes the focus once it
         // can, and the controls stay while it has it.
         let pause = app.buttons["Pause"]
+        let play = app.buttons["Play"]
+        let bar = app.descendants(matching: .any)[Self.bar].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 30))
         XCTAssertTrue(hasFocus(pause, app, timeout: 10))
         capture(app, "Viewer")
         sleep(6)
-        XCTAssertTrue(pause.exists)
+        XCTAssertTrue(shown(bar, true, timeout: 0))
         XCTAssertTrue(hasFocus(pause, app, timeout: 1))
 
         // Android TV's controls, in its order.
@@ -121,42 +132,40 @@ final class TVViewerUITests: XCTestCase {
         XCTAssertLessThan(top[0].frame.maxY, transport[0].frame.minY)
 
         // Menu hides them; hidden, Left and Right skip and leave them hidden.
+        // Once they have hidden, the test runner no longer reads which
+        // control has the focus, so what has it is shown by what the
+        // remote's keys do.
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(pause.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(shown(bar, false))
         XCUIRemote.shared.press(.right)
         XCTAssertTrue(notice("+10 s · ", app).waitForExistence(timeout: 5))
-        XCTAssertFalse(pause.exists)
+        XCTAssertTrue(shown(bar, false, timeout: 0))
         capture(app, "Viewer, hidden skip")
         // Once the pair's skip has settled.
         sleep(2)
         XCUIRemote.shared.press(.left)
         XCTAssertTrue(notice("−10 s · ", app).waitForExistence(timeout: 5))
-        XCTAssertFalse(pause.exists)
+        XCTAssertTrue(shown(bar, false, timeout: 0))
 
-        // Select shows them on Play/Pause, which pauses.
+        // Select shows them on Play/Pause: Select again pauses.
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(pause.waitForExistence(timeout: 5))
-        XCTAssertTrue(hasFocus(pause, app))
+        XCTAssertTrue(shown(bar, true))
         XCUIRemote.shared.press(.select)
-        let play = app.buttons["Play"]
         XCTAssertTrue(play.waitForExistence(timeout: 5))
-        XCTAssertTrue(hasFocus(play, app))
 
         // Up reaches the scrub bar, where Right chooses and Menu abandons
-        // the choice, leaving the bar the focus.
-        let bar = app.descendants(matching: .any)[Self.bar].firstMatch
-        XCUIRemote.shared.press(.up)
-        XCTAssertTrue(hasFocus(bar, app))
-        let start = try XCTUnwrap(seconds(bar))
-        XCTAssertLessThan(start, 45)
+        // the choice, leaving the controls shown and the bar the focus.
         // A choice commits after a second without a change, so each is
         // pressed at once.
+        XCUIRemote.shared.press(.up)
+        let start = try XCTUnwrap(seconds(bar))
+        XCTAssertLessThan(start, 45)
         XCUIRemote.shared.press(.right)
         XCUIRemote.shared.press(.menu)
         sleep(2)
         at(start - 1...start + 1, bar)
+        XCTAssertTrue(shown(bar, true, timeout: 0))
         XCTAssertTrue(play.exists)
-        XCTAssertTrue(hasFocus(bar, app))
 
         // Select commits.
         XCUIRemote.shared.press(.right)
@@ -176,22 +185,26 @@ final class TVViewerUITests: XCTestCase {
         // Down leaves the bar, which commits its choice.
         XCUIRemote.shared.press(.right)
         XCUIRemote.shared.press(.down)
-        XCTAssertFalse(hasFocus(bar, app, timeout: 1))
         sleep(2)
         at(9...11, bar)
 
-        // Hidden, Up shows them on the control that had the focus last.
-        reach(bar, in: app)
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(play.waitForNonExistence(timeout: 5))
+        // Hidden, Up shows them on the control that had the focus last:
+        // the bar, where Right chooses and Menu abandons again.
         XCUIRemote.shared.press(.up)
-        XCTAssertTrue(play.waitForExistence(timeout: 5))
-        XCTAssertTrue(hasFocus(bar, app))
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(shown(bar, false))
+        XCUIRemote.shared.press(.up)
+        XCTAssertTrue(shown(bar, true))
+        XCUIRemote.shared.press(.right)
+        XCUIRemote.shared.press(.menu)
+        sleep(2)
+        at(9...11, bar)
+        XCTAssertTrue(shown(bar, true, timeout: 0))
 
         // Then Menu asks to stop; Keep watching has the focus, and leaves
         // the controls hidden.
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(play.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(shown(bar, false))
         XCUIRemote.shared.press(.menu)
         let dialog = app.alerts["Stop playback?"]
         XCTAssertTrue(dialog.waitForExistence(timeout: 5))
@@ -201,16 +214,19 @@ final class TVViewerUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
         sleep(1)
-        XCTAssertFalse(play.exists)
+        XCTAssertTrue(shown(bar, false, timeout: 0))
 
         // Play/Pause plays, and shows the controls.
         XCUIRemote.shared.press(.playPause)
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        XCTAssertTrue(shown(bar, true))
         XCUIRemote.shared.press(.playPause)
         XCTAssertTrue(play.waitForExistence(timeout: 5))
 
-        // ⋯ has Android TV's items, without a layout item.
-        reach(top[3], in: app)
+        // ⋯, last in the top bar above, has Android TV's items, without a
+        // layout item.
+        XCUIRemote.shared.press(.up)
+        for _ in 0..<4 { XCUIRemote.shared.press(.right) }
         XCUIRemote.shared.press(.select)
         let swap = app.descendants(matching: .any)["Swap primary feed"].firstMatch
         XCTAssertTrue(swap.waitForExistence(timeout: 5))
@@ -221,11 +237,11 @@ final class TVViewerUITests: XCTestCase {
         capture(app, "Viewer, more")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(swap.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(play.exists)
+        XCTAssertTrue(shown(bar, true, timeout: 0))
 
         // Stop returns to the streams screen.
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(play.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(shown(bar, false))
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(dialog.waitForExistence(timeout: 5))
         reach(dialog.buttons["Stop"].firstMatch, in: app)

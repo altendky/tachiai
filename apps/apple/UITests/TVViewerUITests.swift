@@ -490,5 +490,72 @@ final class TVViewerUITests: XCTestCase {
         XCTAssertTrue(back.waitForNonExistence(timeout: 5))
         XCTAssertTrue(hasFocus(more, app))
     }
+
+    /// Status text longer than its panel scrolls as Android TV's
+    /// `ScrollView.arrowScroll` does: Down moves it by half of what shows,
+    /// to its end, Up moves it back as many times to its Back, and Menu
+    /// closes it onto ⋯ More that opened it, wherever it has scrolled.
+    @MainActor
+    func testTheStatusPanelScrollsWithTheRemote() throws {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-viewer", replay.path, "-test-status-lines", "60"]
+        app.launch()
+        func any(_ label: String) -> XCUIElement { app.descendants(matching: .any)[label].firstMatch }
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 30))
+        XCTAssertTrue(hasFocus(pause, app, timeout: 10))
+        let more = any("More")
+        let back = app.buttons["Back to playback controls"]
+        reach(more, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any("Playback status").waitForExistence(timeout: 5))
+        reach(any("Playback status"), in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(back, app))
+
+        let first = app.staticTexts["Test line 1"]
+        let last = app.staticTexts["Test line 60"]
+        let panel = app.scrollViews.containing(NSPredicate(format: "label == %@", "Test line 1")).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        func shows(_ text: XCUIElement) -> Bool { panel.frame.insetBy(dx: 0, dy: -1).contains(text.frame) }
+        XCTAssertTrue(shows(first), "\(first.frame) in \(panel.frame)")
+        XCTAssertFalse(shows(last), "\(last.frame) in \(panel.frame)")
+
+        // Down scrolls by half of what shows, until the end shows.
+        let top = first.frame.minY
+        XCUIRemote.shared.press(.down)
+        sleep(1)
+        XCTAssertEqual(top - first.frame.minY, panel.frame.height / 2, accuracy: panel.frame.height / 10)
+        var downs = 1
+        while !shows(last), downs < 20 {
+            XCUIRemote.shared.press(.down)
+            usleep(700_000)
+            downs += 1
+        }
+        XCTAssertTrue(shows(last), "\(last.frame) in \(panel.frame)")
+        XCTAssertTrue(app.buttons["Audio"].exists)
+        capture(app, "Viewer, status scrolled")
+
+        // Up scrolls back as many times, the last onto Back.
+        var ups = 0
+        while !hasFocus(back, app, timeout: 0.7), ups < 20 {
+            XCUIRemote.shared.press(.up)
+            ups += 1
+        }
+        XCTAssertTrue(hasFocus(back, app))
+        XCTAssertEqual(ups, downs)
+        XCTAssertTrue(shows(first), "\(first.frame) in \(panel.frame)")
+
+        // Menu closes it onto ⋯ More while it is scrolled.
+        XCUIRemote.shared.press(.down)
+        sleep(1)
+        XCTAssertEqual(top - first.frame.minY, panel.frame.height / 2, accuracy: panel.frame.height / 10)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(more, app))
+    }
 }
 #endif

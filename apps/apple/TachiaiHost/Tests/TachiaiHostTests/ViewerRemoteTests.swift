@@ -225,4 +225,13 @@ final class ViewerRemoteTests: XCTestCase {
         viewer.tick(after: interaction.controlsHideMs)
         XCTAssertFalse(viewer.model.controlsShown)
     }
+
+    func testAPanelTallerThanItShowsScrollsByHalfOfItToItsEnd() {
+        XCTAssertEqual(ViewerModel.arrowScrollStops(content: 400, visible: 400), [])
+        XCTAssertEqual(ViewerModel.arrowScrollStops(content: 300, visible: 400), [])
+        XCTAssertEqual(ViewerModel.arrowScrollStops(content: 450, visible: 400), [50])
+        XCTAssertEqual(ViewerModel.arrowScrollStops(content: 1000, visible: 400), [200, 400, 600])
+        XCTAssertEqual(ViewerModel.arrowScrollStops(content: 1001, visible: 400), [200, 400, 600, 601])
+        XCTAssertEqual(ViewerModel.arrowScrollStops(content: 10, visible: 0), [])
+    }
 }

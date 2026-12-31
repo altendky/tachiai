@@ -35,6 +35,9 @@ enum ViewerFocus: Hashable {
     case qualityChoose(FeedSide, QualityKind)
     case qualitySave(FeedSide, QualityKind)
     case qualityReset(FeedSide, QualityKind)
+    /// Status: a place its text scrolls to, by its order, unseen as Android
+    /// TV's scroll view's own focus is.
+    case reading(Int)
 
     /// A control of the controls, whose focus keeps them shown.
     var holdsControls: Bool {
@@ -57,8 +60,12 @@ enum ViewerFocus: Hashable {
 
     /// Revealing the controls may return to it: any of the bars' controls but
     /// Stop, so that a reflexive Select never asks to stop (Android's
-    /// `overlayFocus`).
-    var remembered: Bool { holdsControls && !inPanel && self != .stop }
+    /// `overlayFocus`). Neither it nor the panel remembers Status's places,
+    /// as Android's scroll view is no control.
+    var remembered: Bool {
+        if case .reading = self { return false }
+        return holdsControls && !inPanel && self != .stop
+    }
 
     /// It opens a menu, which takes the focus from the viewer while it is
     /// open.

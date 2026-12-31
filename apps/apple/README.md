@@ -211,7 +211,8 @@ saves, has it back once enabled, and Select meanwhile presses nothing else.
 For a pair, ⋯ More has Floating feed position and Floating feed size, which
 place the floating feed in a corner and size it. While a menu is open the
 controls stay. A side panel keeps within the safe area, and the video beside
-it keeps clear of it.
+it keeps clear of it. Status text longer than its panel scrolls by half of
+what shows with each Down, to its end, and back with Up to its Back.
 
 The Providers page, a provider's page with Manage streams and Find streams,
 and the open-source licences follow Android TV's focus: every row and section

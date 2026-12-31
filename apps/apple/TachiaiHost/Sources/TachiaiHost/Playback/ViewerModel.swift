@@ -136,6 +136,17 @@ public final class ViewerModel {
     /// bars step by a twentieth of their 100 (`AbsSeekBar`'s key increment).
     public static let mixKeyStep: Int32 = 5
 
+    /// Where a panel taller than what it shows scrolls with Down on a TV,
+    /// one offset a press, to its end: Android TV's `ScrollView.arrowScroll`
+    /// moves by half of its height (`getMaxScrollAmount`) and no further than
+    /// the end. None when it all shows.
+    public static func arrowScrollStops(content: Int32, visible: Int32) -> [Int32] {
+        guard visible > 0, content > visible else { return [] }
+        let end = content - visible
+        let jump = max(1, visible / 2)
+        return Array(sequence(first: min(jump, end)) { $0 < end ? min($0 + jump, end) : nil })
+    }
+
     public let sides: [FeedSide]
     public private(set) var controls: Controls
     public private(set) var panes: [FeedSide: Pane] = [:]

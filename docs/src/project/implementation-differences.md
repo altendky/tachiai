@@ -1204,7 +1204,14 @@ has `PopupMenu` submenus, with the core's words; their corners and sizes are
 `ViewerModel`'s. A side panel keeps within tvOS's safe area, 80 points from
 the screen's right edge, where Android TV's reaches it, and the viewer passes
 the core a panel that much wider, so that the video it reserves space from and
-the floating feed keep clear of it.
+the floating feed keep clear of it. The Status panel's text, which has no
+control, scrolls as Android TV's `ScrollView.arrowScroll` does, by half of
+what shows (`getMaxScrollAmount`) to its end, where tvOS's focus engine only
+scrolls to what can take the focus: the panel has an unseen place for each
+press (`ViewerModel.arrowScrollStops`), which takes the focus in the middle of
+what shows once the panel has scrolled there, where Android's focus moves to
+the scroll view itself, and the top bar is disabled, drawn as enabled, while
+one has it, so that Up goes back through them to Back.
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

@@ -13,7 +13,9 @@ const t = (page: Page, script: string) => page.evaluate(`(() => { const t = wind
 const section = (page: Page, name: string) => page.locator('.settings-section').filter({ has: page.getByRole('heading', { name, exact: true }) });
 
 // An owned account fixture: a Twitch instance whose discovery is scripted.
-async function boot(page: Page, streams: unknown[] = [], lengths = false) {
+// `controls` runs against window.t before the app boots, for a catalog that
+// must not change under the first load.
+async function boot(page: Page, streams: unknown[] = [], lengths = false, controls = '') {
   await page.route(url => url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppCatalogError } from '/harness/src/app-services.ts';
@@ -60,6 +62,7 @@ async function boot(page: Page, streams: unknown[] = [], lengths = false) {
         return { entries: [channel('1', query.collection === 'live' ? 'Live sample' : 'Followed sample')] };
       } };
     await new AppConfigStore().changeConfig(config => { config.providers[1].streams = ${JSON.stringify(streams)}; return config; });
+    ${controls};
     void bootApp(undefined, accounts);
   ` }));
   await page.reload();
@@ -676,8 +679,10 @@ test('Browse episodes shows real replay lengths; configured broadcasts save thei
       return { entries: [slot('S1', 'Day 1'), slot('S2', 'Day 2')], cursor: 'c1' };
     };
   });
-  await boot(page, [saved], true);
-  await t(page, `t.pages = window.pages; t.children = [{ kind: 'series', intent: 'COLLECTION', label: 'Browse episodes', heading: 'Episodes from' }]`);
+  // The listings and Browse episodes are the catalog's from the start: a
+  // catalog that changed after boot would reload the first listing, as
+  // Android's load, whenever the page was next drawn (#2069).
+  await boot(page, [saved], true, `t.pages = window.pages; t.children = [{ kind: 'series', intent: 'COLLECTION', label: 'Browse episodes', heading: 'Episodes from' }]`);
   const find = section(page, 'Find streams'), configured = section(page, 'Configured streams');
   const lengthCalls = () => page.evaluate(() => (window as any).t.lengthCalls.map((call: any) => ({ identities: call.identities, aborted: call.aborted })));
   // The latest request is answered; requests are numbered from `seen`.

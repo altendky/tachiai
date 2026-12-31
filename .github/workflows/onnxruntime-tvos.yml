@@ -1,0 +1,139 @@
+name: ONNX Runtime for tvOS
+
+# Builds ONNX Runtime from source for Apple TV, which neither Microsoft nor
+# pyke publishes (#2052): one static library for each of the device and
+# Simulator slices, packaged as scripts/fetch-onnxruntime.py reads the iOS
+# archives (scripts/build-onnxruntime-apple.sh). Manual only. Every run uploads
+# both archives as artifacts; with publish, it also creates or updates the
+# release onnxruntime-<version>-tvos-<build> in this repository, whose assets
+# packages/ocr/onnxruntime-binaries.json pins. Only the publishing job can
+# write. Usage: docs/src/project/on-demand-builds.md.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Also create or update the release onnxruntime-<version>-tvos-<build> with both archives
+        required: false
+        default: false
+        type: boolean
+      build:
+        description: The release's build number, <build> in its tag; use a new one for each published build
+        required: false
+        default: "1"
+        type: string
+
+run-name: ONNX Runtime for tvOS on ${{ github.ref_name }}${{ inputs.publish && format(' (publish build {0})', inputs.build) || '' }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: macos-26
+    # pyke's iOS builds of the same recipe took about 25 minutes.
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-tvos, aarch64-apple-tvos-sim]
+    steps:
+      - name: Check the build number
+        if: inputs.publish
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          if [[ ! "$BUILD" =~ ^[1-9][0-9]*$ ]]; then
+            printf '::error::The build number must be a positive whole number, not "%s"\n' "$BUILD"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5
+        with:
+          install_args: uv
+          cache: true
+
+      - name: Build ONNX Runtime
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash scripts/build-onnxruntime-apple.sh "$TARGET"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: onnxruntime-${{ matrix.target }}-${{ github.sha }}
+          path: build/onnxruntime-apple/output/${{ matrix.target }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  publish:
+    name: Publish the release
+    if: inputs.publish
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: onnxruntime-tvos-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: onnxruntime-aarch64-apple-tvos*-${{ github.sha }}
+          path: artifacts
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD: ${{ inputs.build }}
+          COMMIT: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD" =~ ^[1-9][0-9]*$ ]]
+          device="artifacts/onnxruntime-aarch64-apple-tvos-$COMMIT"
+          simulator="artifacts/onnxruntime-aarch64-apple-tvos-sim-$COMMIT"
+          # Both slices are built from the same sources.
+          cmp "$device/LICENSE" "$simulator/LICENSE"
+          cmp "$device/ThirdPartyNotices.txt" "$simulator/ThirdPartyNotices.txt"
+          mapfile -t versions < <(awk '$1 == "onnxruntime" { print $2 }' "$device/build-info.txt" "$simulator/build-info.txt" | sort -u)
+          if (( ${#versions[@]} != 1 )) || [[ ! "${versions[0]}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            printf '::error::The slices name different or no ONNX Runtime versions: %s\n' "${versions[*]}"
+            exit 1
+          fi
+          version="${versions[0]}"
+          tag="onnxruntime-$version-tvos-$BUILD"
+          mkdir release
+          cp "$device/aarch64-apple-tvos.tar.lzma2" "$simulator/aarch64-apple-tvos-sim.tar.lzma2" \
+            "$device/LICENSE" "$device/ThirdPartyNotices.txt" release/
+          (cd release && sha256sum aarch64-apple-tvos.tar.lzma2 aarch64-apple-tvos-sim.tar.lzma2 \
+            LICENSE ThirdPartyNotices.txt > SHA256SUMS)
+          {
+            printf 'ONNX Runtime %s built from source for Apple TV, for the text recognizer in \140packages/ocr\140 (#2052). Not an app release.\n\n' "$version"
+            printf 'Each \140.tar.lzma2\140 holds one static \140libonnxruntime.a\140 in the format of the iOS archives pyke publishes, which \140scripts/fetch-onnxruntime.py\140 unpacks. \140SHA256SUMS\140 lists every file; \140LICENSE\140 and \140ThirdPartyNotices.txt\140 are ONNX Runtime'"'"'s at the commit built.\n\n'
+            printf 'Built by %s from %s with \140scripts/build-onnxruntime-apple.sh\140:\n\n' "$RUN_URL" "$COMMIT"
+            printf '\140\140\140text\n'
+            cat "$device/build-info.txt"
+            printf '\n'
+            cat "$simulator/build-info.txt"
+            printf '\140\140\140\n\n'
+            printf '\140\140\140text\n'
+            cat release/SHA256SUMS
+            printf '\140\140\140\n'
+          } > notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" release/* --clobber
+            gh release edit "$tag" --notes-file notes.md
+          else
+            # Not latest: releases/latest serves the app's pre-releases.
+            gh release create "$tag" release/* --target "$COMMIT" \
+              --title "ONNX Runtime $version for tvOS (build $BUILD)" --notes-file notes.md --latest=false
+          fi
+          printf 'Published %s: %s/releases/tag/%s\n' "$tag" "${RUN_URL%/actions/runs/*}" "$tag" >> "$GITHUB_STEP_SUMMARY"

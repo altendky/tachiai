@@ -2578,6 +2578,10 @@ SHA-256 in `onnxruntime-binaries.json` and fetched by
 `scripts/fetch-onnxruntime.py` into ignored `build/onnxruntime/` (Linux
 x86-64 for tests, iOS device and Simulator). There is none for tvOS, where
 the crate builds without it and `TextRecognizer` returns `Unsupported`.
+The manual **ONNX Runtime for tvOS** workflow builds tvOS archives from source
+with pyke's recipe and publishes them as a release here, for pinning
+([#2052](https://github.com/altendky/tachiai/issues/2052);
+[ONNX Runtime for Apple TV](on-demand-builds.md#onnx-runtime-for-apple-tv)).
 `onnxruntime-notices.json` lists the components the library carries
 (protobuf, ONNX, Abseil, RE2, FlatBuffers, Eigen and others, all from ONNX
 Runtime's ThirdPartyNotices) and the models' licenses, which the Apple

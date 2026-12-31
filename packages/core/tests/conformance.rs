@@ -900,7 +900,9 @@ functions! {
     valid_pair_offset_key(candidate);
     valid_replay_position_key(candidate);
     viewer_hidden_key(key, skippable);
+    viewer_media_command(command, admitted, desired_playing, playing_requested);
     viewer_media_skip_ms(key);
+    viewer_media_state(playing, desired_playing, playing_requested);
     viewer_scrub_assistive_step_ms(duration_ms);
     viewer_scrub_step_ms(held_ms, duration_ms);
     viewer_tap_apply(state, events);

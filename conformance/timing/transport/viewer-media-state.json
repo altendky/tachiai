@@ -1,0 +1,60 @@
+{
+  "function": "viewer_media_state",
+  "description": "What the system's media controls are told of the pair: playing while either feed plays, buffering while play is wanted and requested, otherwise paused. From Android TV's PrototypeActivity.publishPairTransport (#2043).",
+  "cases": [
+    {
+      "name": "either feed playing is playing",
+      "input": {
+        "playing": true,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": "playing"
+    },
+    {
+      "name": "a feed playing is playing even when play is not wanted",
+      "input": {
+        "playing": true,
+        "desiredPlaying": false,
+        "playingRequested": false
+      },
+      "expected": "playing"
+    },
+    {
+      "name": "play wanted and requested is buffering",
+      "input": {
+        "playing": false,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": "buffering"
+    },
+    {
+      "name": "play wanted but not requested is paused",
+      "input": {
+        "playing": false,
+        "desiredPlaying": true,
+        "playingRequested": false
+      },
+      "expected": "paused"
+    },
+    {
+      "name": "play requested but not wanted is paused",
+      "input": {
+        "playing": false,
+        "desiredPlaying": false,
+        "playingRequested": true
+      },
+      "expected": "paused"
+    },
+    {
+      "name": "nothing playing or wanted is paused",
+      "input": {
+        "playing": false,
+        "desiredPlaying": false,
+        "playingRequested": false
+      },
+      "expected": "paused"
+    }
+  ]
+}

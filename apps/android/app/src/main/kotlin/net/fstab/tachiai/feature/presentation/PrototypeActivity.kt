@@ -14,6 +14,8 @@ import net.fstab.tachiai.core.viewerFeedLabel
 import net.fstab.tachiai.core.ViewerLine
 import net.fstab.tachiai.core.viewerText
 import net.fstab.tachiai.core.viewerSourceLabel
+import net.fstab.tachiai.core.MediaSessionState
+import net.fstab.tachiai.core.viewerMediaState
 import net.fstab.tachiai.platform.diagnostics.diagnosticVariant
 import android.annotation.SuppressLint
 import android.app.AlertDialog
@@ -2260,10 +2262,10 @@ open class PrototypeActivity : ComponentActivity() {
         val playing = NativeMixedSide.entries.any { side ->
             runCatching { current?.member(side)?.timingSnapshot()?.playing == true }.getOrDefault(false)
         }
-        val state = when {
-            playing -> PlaybackState.STATE_PLAYING
-            desiredPlaying && current?.playingRequested == true -> PlaybackState.STATE_BUFFERING
-            else -> PlaybackState.STATE_PAUSED
+        val state = when (viewerMediaState(playing, desiredPlaying, current?.playingRequested == true)) {
+            MediaSessionState.PLAYING -> PlaybackState.STATE_PLAYING
+            MediaSessionState.BUFFERING -> PlaybackState.STATE_BUFFERING
+            MediaSessionState.PAUSED -> PlaybackState.STATE_PAUSED
         }
         session.publish(state)
     }

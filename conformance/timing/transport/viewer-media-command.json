@@ -1,0 +1,178 @@
+{
+  "function": "viewer_media_command",
+  "description": "A media command acts on the whole pair while playback is admitted: Play and Pause play and pause it, Play/Pause toggles from whether play is wanted or requested, and fast-forward and rewind skip 10 s. From Android TV's ForegroundPairMediaSession (command, skipCommand, the Play/Pause key) and PrototypeActivity's playingRequested (#2043).",
+  "cases": [
+    {
+      "name": "play plays the pair",
+      "input": {
+        "command": "play",
+        "admitted": true,
+        "desiredPlaying": false,
+        "playingRequested": false
+      },
+      "expected": {
+        "kind": "play"
+      }
+    },
+    {
+      "name": "play plays the pair while it plays",
+      "input": {
+        "command": "play",
+        "admitted": true,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": {
+        "kind": "play"
+      }
+    },
+    {
+      "name": "pause pauses the pair",
+      "input": {
+        "command": "pause",
+        "admitted": true,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": {
+        "kind": "pause"
+      }
+    },
+    {
+      "name": "pause pauses the pair while it is paused",
+      "input": {
+        "command": "pause",
+        "admitted": true,
+        "desiredPlaying": false,
+        "playingRequested": false
+      },
+      "expected": {
+        "kind": "pause"
+      }
+    },
+    {
+      "name": "play/pause plays a paused pair",
+      "input": {
+        "command": "togglePlayPause",
+        "admitted": true,
+        "desiredPlaying": false,
+        "playingRequested": false
+      },
+      "expected": {
+        "kind": "play"
+      }
+    },
+    {
+      "name": "play/pause pauses while play is wanted",
+      "input": {
+        "command": "togglePlayPause",
+        "admitted": true,
+        "desiredPlaying": true,
+        "playingRequested": false
+      },
+      "expected": {
+        "kind": "pause"
+      }
+    },
+    {
+      "name": "play/pause pauses while play is requested",
+      "input": {
+        "command": "togglePlayPause",
+        "admitted": true,
+        "desiredPlaying": false,
+        "playingRequested": true
+      },
+      "expected": {
+        "kind": "pause"
+      }
+    },
+    {
+      "name": "play/pause pauses a playing pair",
+      "input": {
+        "command": "togglePlayPause",
+        "admitted": true,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": {
+        "kind": "pause"
+      }
+    },
+    {
+      "name": "fast forward skips ten seconds",
+      "input": {
+        "command": "fastForward",
+        "admitted": true,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": {
+        "kind": "skip",
+        "deltaMs": 10000
+      }
+    },
+    {
+      "name": "rewind skips back ten seconds",
+      "input": {
+        "command": "rewind",
+        "admitted": true,
+        "desiredPlaying": false,
+        "playingRequested": false
+      },
+      "expected": {
+        "kind": "skip",
+        "deltaMs": -10000
+      }
+    },
+    {
+      "name": "nothing while playback is not admitted (play)",
+      "input": {
+        "command": "play",
+        "admitted": false,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing while playback is not admitted (pause)",
+      "input": {
+        "command": "pause",
+        "admitted": false,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing while playback is not admitted (togglePlayPause)",
+      "input": {
+        "command": "togglePlayPause",
+        "admitted": false,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing while playback is not admitted (fastForward)",
+      "input": {
+        "command": "fastForward",
+        "admitted": false,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": null
+    },
+    {
+      "name": "nothing while playback is not admitted (rewind)",
+      "input": {
+        "command": "rewind",
+        "admitted": false,
+        "desiredPlaying": true,
+        "playingRequested": true
+      },
+      "expected": null
+    }
+  ]
+}

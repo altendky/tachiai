@@ -1208,10 +1208,11 @@ the floating feed keep clear of it. The Status panel's text, which has no
 control, scrolls as Android TV's `ScrollView.arrowScroll` does, by half of
 what shows (`getMaxScrollAmount`) to its end, where tvOS's focus engine only
 scrolls to what can take the focus: the panel has an unseen place for each
-press (`ViewerModel.arrowScrollStops`), which takes the focus in the middle of
-what shows once the panel has scrolled there, where Android's focus moves to
-the scroll view itself, and the top bar is disabled, drawn as enabled, while
-one has it, so that Up goes back through them to Back.
+press (`ViewerModel.arrowScrollStops`), where Android's focus moves to the
+scroll view itself, and the viewer moves the text so that the place with the
+focus is in the middle of what shows, since SwiftUI's scroll view did not
+scroll to them. The top bar is disabled, drawn as enabled, while one has the
+focus, so that Up goes back through them to Back.
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

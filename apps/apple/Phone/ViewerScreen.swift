@@ -346,65 +346,70 @@ struct ViewerScreen: View {
     private static let scrim = Color.black.opacity(0.6)
 
     private func sheet(_ panel: ViewerPanel, width: CGFloat, visible: Int32) -> some View {
-        ScrollViewReader { scroll in
-            ScrollView {
-                ZStack(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 0) {
-                            Button { model.toggle(panel) } label: {
-                                Image(systemName: "chevron.backward")
-                                    .frame(width: 48, height: 48)
-                                    .contentShape(Rectangle())
-                            }
-                            .accessibilityLabel(say(.backToControls))
-                            .remoteFocus($focus, .panelBack)
-                            Text(say(.panelTitle(panel: panel)))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            if viewerPanelSpace(panel: panel) == .reserve {
-                                Button { model.toggleFit() } label: {
-                                    Text(say(.fitVideo(on: model.fitsVideo))).frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(ControlStyle(selected: model.fitsVideo))
-                                .accessibilityLabel(say(.fitVideoDescription))
-                                .accessibilityAddTraits(model.fitsVideo ? .isSelected : [])
-                                .remoteFocus($focus, .fit)
-                            }
+        #if os(tvOS)
+        let stops = panel == .status ? ViewerModel.arrowScrollStops(content: measures.sheet, visible: visible) : []
+        let shift: Int32 =
+            if case .reading(let index) = focus, stops.indices.contains(index) { stops[index] } else { 0 }
+        #endif
+        return ScrollView {
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 0) {
+                        Button { model.toggle(panel) } label: {
+                            Image(systemName: "chevron.backward")
+                                .frame(width: 48, height: 48)
+                                .contentShape(Rectangle())
                         }
-                        .televisionRow()
-                        switch panel {
-                        case .audio:
-                            AudioPanel(
-                                model: model, focus: $focus, balanceFocused: balanceFocused,
-                                sideMuteFocused: sideMuteFocused, pressNudge: nudge)
-                        case .timing:
-                            if let timing = model.timing { TimingPanel(model: model, timing: timing, focus: $focus) }
-                        case .status: if let status = model.status { StatusPanel(status: status) }
-                        case .quality:
-                            if let quality = model.quality {
-                                QualityPanel(model: model, quality: quality, focus: $focus)
+                        .accessibilityLabel(say(.backToControls))
+                        .remoteFocus($focus, .panelBack)
+                        Text(say(.panelTitle(panel: panel)))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if viewerPanelSpace(panel: panel) == .reserve {
+                            Button { model.toggleFit() } label: {
+                                Text(say(.fitVideo(on: model.fitsVideo))).frame(maxWidth: .infinity)
                             }
+                            .buttonStyle(ControlStyle(selected: model.fitsVideo))
+                            .accessibilityLabel(say(.fitVideoDescription))
+                            .accessibilityAddTraits(model.fitsVideo ? .isSelected : [])
+                            .remoteFocus($focus, .fit)
                         }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.text)
-                    .padding(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
-                    .frame(width: width)
-                    .measuringHeight { measures.sheet = $0 }
-                    #if os(tvOS)
-                    // In the content, where the scroll view finds them.
-                    if panel == .status { readingStops(visible: visible) }
-                    #endif
+                    .televisionRow()
+                    switch panel {
+                    case .audio:
+                        AudioPanel(
+                            model: model, focus: $focus, balanceFocused: balanceFocused,
+                            sideMuteFocused: sideMuteFocused, pressNudge: nudge)
+                    case .timing:
+                        if let timing = model.timing { TimingPanel(model: model, timing: timing, focus: $focus) }
+                    case .status: if let status = model.status { StatusPanel(status: status) }
+                    case .quality:
+                        if let quality = model.quality {
+                            QualityPanel(model: model, quality: quality, focus: $focus)
+                        }
+                    }
                 }
+                .font(.subheadline)
+                .foregroundStyle(Palette.text)
+                .padding(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+                .frame(width: width)
+                .measuringHeight { measures.sheet = $0 }
+                #if os(tvOS)
+                readingStops(stops, visible: visible)
+                #endif
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
             #if os(tvOS)
-            .onChange(of: focus) { _, now in
-                if case .reading(let index) = now { scroll.scrollTo(ReadingMark(index: index), anchor: .top) }
-            }
+            .offset(y: -CGFloat(shift))
+            .animation(.easeOut(duration: 0.25), value: shift)
             #endif
         }
+        #if os(tvOS)
+        // The stops scroll Status's text themselves.
+        .scrollDisabled(!stops.isEmpty)
+        #endif
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     /// Apple TV: the balance has the focus, which its nudges do not take
@@ -422,18 +427,15 @@ struct ViewerScreen: View {
     /// Android TV's `ScrollView.arrowScroll` does: Down moves it by half of
     /// what shows, to its end, and then leaves the panel, and Up moves it
     /// back until Back takes the focus. Each stop is an unseen place in the
-    /// middle of what shows once the panel has scrolled to it
-    /// (`ViewerModel.arrowScrollStops`), so that the next and the one
-    /// before are the nearest below and above it; the top bar does not take
-    /// the focus from them (`reading`).
-    private func readingStops(visible: Int32) -> some View {
-        let stops = ViewerModel.arrowScrollStops(content: measures.sheet, visible: visible)
+    /// middle of what shows once the text has moved to it
+    /// (`ViewerModel.arrowScrollStops`), and the text moves to the one with
+    /// the focus, so that the next and the one before are the nearest below
+    /// and above it; the top bar does not take the focus from them
+    /// (`reading`).
+    private func readingStops(_ stops: [Int32], visible: Int32) -> some View {
         let height: CGFloat = 2
         return ZStack(alignment: .topLeading) {
             ForEach(Array(stops.enumerated()), id: \.offset) { index, offset in
-                Color.clear.frame(height: 1)
-                    .id(ReadingMark(index: index))
-                    .padding(.top, CGFloat(offset))
                 Color.clear
                     .frame(maxWidth: .infinity)
                     .frame(height: height)
@@ -1299,13 +1301,6 @@ private struct QualityPanel: View {
 }
 
 /// The Status panel, whose whole text Copy copies.
-#if os(tvOS)
-/// Where a Status stop scrolls the panel to.
-private struct ReadingMark: Hashable {
-    let index: Int
-}
-#endif
-
 private struct StatusPanel: View {
     let status: ViewerModel.Status
 

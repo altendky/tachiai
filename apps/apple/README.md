@@ -196,8 +196,10 @@ Play/Pause and Up or Down on the control that had the focus last, never Stop.
 The scrub bar takes the focus; Left and Right choose a position, faster while
 held, and Select, a second's rest or leaving the bar commits it. Play/Pause
 plays and pauses; other remotes' Fast-forward and Rewind keys do nothing, as
-Apple TV registers no remote commands (UX-050). The screen stays awake while
-the viewer is open.
+Apple TV registers no remote commands (UX-050). A swipe on the Siri Remote's
+touch surface does what its arrow does. The video fills the screen, and the
+controls keep within tvOS's safe area. The screen stays awake while the viewer
+is open.
 
 The Providers page, a provider's page with Manage streams and Find streams,
 and the open-source licences follow Android TV's focus: every row and section

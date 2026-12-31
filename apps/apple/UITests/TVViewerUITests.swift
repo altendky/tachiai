@@ -102,7 +102,8 @@ final class TVViewerUITests: XCTestCase {
     /// closes the bar's choice, then the controls, then asks "Stop
     /// playback?" with Keep watching focused, which leaves them hidden.
     /// Play/Pause plays and pauses. ⋯ has no layout item, and Stop returns
-    /// to the streams screen.
+    /// to the streams screen. The video fills the screen, the controls
+    /// tvOS's safe area.
     @MainActor
     func testTheViewerWithTheRemote() throws {
         let replay = URL(filePath: #filePath).deletingLastPathComponent()
@@ -133,6 +134,23 @@ final class TVViewerUITests: XCTestCase {
             XCTAssertEqual(places, places.sorted())
         }
         XCTAssertLessThan(top[0].frame.maxY, transport[0].frame.minY)
+
+        // The video fills the screen, as on Android TV: the primary feed
+        // all of it, the floating one to its top right corner. The controls
+        // keep within tvOS's safe area, 80 points from the sides and 60
+        // from the top and bottom.
+        let screen = app.windows.firstMatch.frame
+        func feed(_ label: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(label) feed")).firstMatch
+        }
+        XCTAssertEqual(feed("A · Twitch · Test A").frame, screen)
+        let floating = feed("B · Twitch · Test B").frame
+        XCTAssertEqual(floating.maxX, screen.maxX)
+        XCTAssertEqual(floating.minY, screen.minY)
+        let safe = screen.insetBy(dx: 80, dy: 60)
+        for control in top + transport + [bar] {
+            XCTAssertTrue(safe.contains(control.frame), "\(control.label) \(control.frame)")
+        }
 
         // Menu hides them; hidden, Left and Right skip and leave them hidden.
         // Once they have hidden, the test runner no longer reads which

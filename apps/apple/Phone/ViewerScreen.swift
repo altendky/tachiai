@@ -21,6 +21,7 @@ struct ViewerScreen: View {
         GeometryReader { space in
             let measures = measured(space.size)
             let layout = model.layout(measures)
+            let safe = Self.safeArea(space)
             ZStack(alignment: .topLeading) {
                 #if os(tvOS)
                 // Hidden controls leave the focus here, which takes the
@@ -38,12 +39,15 @@ struct ViewerScreen: View {
                 #endif
                 ForEach(model.sides, id: \.self) { side in
                     if let rect = layout.feeds[side] {
-                        FeedPaneView(model: model, side: side, layout: layout, focus: $focus)
+                        FeedPaneView(
+                            model: model, side: side, layout: layout, focus: $focus,
+                            safe: Self.overlap(rect, safe, space.size))
                             .placed(rect)
                             .zIndex(layout.landscape && side != model.primary ? 1 : 0)
                     }
                 }
-                overlay(layout, sheetWidth: model.sheetWidth(measures.width, measures.height))
+                overlay(
+                    layout, sheetWidth: model.sheetWidth(measures.width, measures.height), safe: safe, size: space.size)
                     .zIndex(2)
                 notice(layout)
                     .zIndex(3)
@@ -53,6 +57,11 @@ struct ViewerScreen: View {
                 model.measured(width: Int32(size.width), height: Int32(size.height))
             }
         }
+        #if os(tvOS)
+        // The video fills the screen, as on Android TV; the controls keep
+        // within tvOS's safe area (`safeArea`).
+        .ignoresSafeArea()
+        #endif
         .background(Color.black.ignoresSafeArea())
         #if os(tvOS)
         // Keep watching has the focus first, as on Android TV.
@@ -70,7 +79,7 @@ struct ViewerScreen: View {
             ])
         .onExitCommand { model.back() }
         .onPlayPauseCommand { model.playOrPause() }
-        .background(RemotePresses(began: pressBegan, ended: pressEnded))
+        .background(RemotePresses(swiping: swiping, began: pressBegan, ended: pressEnded, swiped: swiped))
         .defaultFocus($focus, model.controlsShown ? fallbackFocus : .catcher)
         .onChange(of: focus) { before, now in focusMoved(from: before, to: now) }
         .onChange(of: model.controlsShown) { _, shown in controlsShownChanged(shown) }
@@ -111,6 +120,38 @@ struct ViewerScreen: View {
         }
     }
 
+    /// Apple TV: tvOS's safe area, which the viewer fills but its controls
+    /// keep within; none elsewhere, where the viewer keeps within it.
+    private static func safeArea(_ space: GeometryProxy) -> EdgeInsets {
+        #if os(tvOS)
+        space.safeAreaInsets
+        #else
+        EdgeInsets()
+        #endif
+    }
+
+    /// How far into `rect` the safe area's edges are.
+    private static func overlap(_ rect: ViewerRect, _ safe: EdgeInsets, _ size: CGSize) -> EdgeInsets {
+        let (left, top) = (CGFloat(rect.left), CGFloat(rect.top))
+        let (right, bottom) = (left + CGFloat(rect.width), top + CGFloat(rect.height))
+        return EdgeInsets(
+            top: max(0, safe.top - top), leading: max(0, safe.leading - left),
+            bottom: max(0, bottom - (size.height - safe.bottom)),
+            trailing: max(0, right - (size.width - safe.trailing)))
+    }
+
+    /// Apple TV: `rect` moved within the safe area of a `size` viewer.
+    private static func within(_ rect: ViewerRect, _ safe: EdgeInsets, _ size: CGSize) -> ViewerRect {
+        #if !os(tvOS)
+        return rect
+        #else
+        let (right, bottom) = (Int32(size.width - safe.trailing), Int32(size.height - safe.bottom))
+        return ViewerRect(
+            left: max(Int32(safe.leading), min(rect.left, right - rect.width)),
+            top: max(Int32(safe.top), min(rect.top, bottom - rect.height)), width: rect.width, height: rect.height)
+        #endif
+    }
+
     private func measured(_ size: CGSize) -> ViewerModel.Measures {
         var all = measures
         all.width = Int32(size.width)
@@ -122,25 +163,31 @@ struct ViewerScreen: View {
 
     /// The bars and the open panel. Hidden ones stay laid out, so their
     /// heights are known before they show.
-    private func overlay(_ layout: ViewerModel.Layout, sheetWidth: Int32) -> some View {
+    private func overlay(
+        _ layout: ViewerModel.Layout, sheetWidth: Int32, safe: EdgeInsets, size: CGSize
+    ) -> some View {
         ZStack(alignment: .topLeading) {
-            topBar
+            topBar(safe)
                 .frame(width: CGFloat(layout.plan.topBar.width))
                 .measuringHeight { measures.topBar = $0 }
                 .offset(x: CGFloat(layout.plan.topBar.left), y: CGFloat(layout.plan.topBar.top))
-            transport
+            transport(safe)
                 .frame(width: CGFloat(layout.plan.bottomBar.width))
                 .measuringHeight { measures.bottomBar = $0 }
                 .offset(x: CGFloat(layout.plan.bottomBar.left), y: CGFloat(layout.plan.bottomBar.top))
             if let panel = model.panel {
                 sheet(panel, width: CGFloat(sheetWidth))
-                    .placed(layout.plan.sheet ?? ViewerRect(left: 0, top: 0, width: sheetWidth, height: 0))
+                    .placed(
+                        Self.within(
+                            layout.plan.sheet ?? ViewerRect(left: 0, top: 0, width: sheetWidth, height: 0), safe, size))
             }
             if let position = model.transport.position, let picture = model.preview?.picture {
                 preview(picture)
                     .placed(
-                        model.previewPlace(
-                            in: layout, rowTop: Int32(Self.barPadding), thumb: Int32(thumb(position, in: scrubBar))))
+                        Self.within(
+                            model.previewPlace(
+                                in: layout, rowTop: Int32(Self.barPadding),
+                                thumb: Int32(thumb(position, in: scrubBar))), safe, size))
             }
         }
         .opacity(model.controlsShown ? 1 : 0)
@@ -152,7 +199,9 @@ struct ViewerScreen: View {
         #endif
     }
 
-    private var topBar: some View {
+    /// Its scrim reaches the screen's edges, its controls only the safe
+    /// area's.
+    private func topBar(_ safe: EdgeInsets) -> some View {
         HStack(spacing: 4) {
             Button { model.choose(.stop) } label: {
                 HStack(spacing: 4) {
@@ -175,18 +224,20 @@ struct ViewerScreen: View {
         }
         .buttonStyle(ControlStyle())
         .padding(8)
+        .padding(EdgeInsets(top: safe.top, leading: safe.leading, bottom: 0, trailing: safe.trailing))
         .background(Self.scrim)
         .televisionRow()
     }
 
     /// The position row over the skips, Play and Live.
-    private var transport: some View {
+    private func transport(_ safe: EdgeInsets) -> some View {
         VStack(spacing: 0) {
             if let position = model.transport.position { positionRow(position) }
             TransportRow(model: model, focus: $focus)
         }
         .frame(maxWidth: .infinity)
         .padding(Self.barPadding)
+        .padding(EdgeInsets(top: 0, leading: safe.leading, bottom: safe.bottom, trailing: safe.trailing))
         .background(Self.scrim)
         #if os(tvOS)
         // Reached from anywhere above, as on Android TV.
@@ -378,6 +429,20 @@ extension ViewerScreen {
         }
     }
 
+    /// Swipes on the touch surface where the focus engine moves nothing:
+    /// every arrow's while the controls are hidden, Left and Right on the
+    /// scrub bar.
+    private var swiping: Set<UIPress.PressType> {
+        if !model.controlsShown { return [.upArrow, .downArrow, .leftArrow, .rightArrow] }
+        return focus == .scrub ? [.leftArrow, .rightArrow] : []
+    }
+
+    /// A swipe is one press of its arrow, never held.
+    private func swiped(_ type: UIPress.PressType) {
+        pressBegan(type)
+        pressEnded(type)
+    }
+
     private func pressEnded(_ type: UIPress.PressType) {
         guard type == .leftArrow || type == .rightArrow else { return }
         remote.holding?.cancel()
@@ -565,6 +630,9 @@ private struct FeedPaneView: View {
     let side: FeedSide
     let layout: ViewerModel.Layout
     var focus: FocusState<ViewerFocus?>.Binding
+    /// How far into the pane the safe area's edges are: its message keeps
+    /// within them.
+    let safe: EdgeInsets
     @State private var drag: Drag?
 
     /// A touch on the pane and whether it moves the floating feed.
@@ -618,6 +686,7 @@ private struct FeedPaneView: View {
                     .padding(EdgeInsets(top: 36, leading: 12, bottom: 8, trailing: 12))
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .padding(safe)
                 .padding(insets)
                 .foregroundStyle(Palette.text)
                 .background(Palette.background)

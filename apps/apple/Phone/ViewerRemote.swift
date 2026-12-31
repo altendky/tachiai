@@ -73,8 +73,12 @@ final class ViewerRemote {
 /// each key: SwiftUI's move command tells neither, and the focus moves as
 /// it would without this.
 struct RemotePresses: UIViewRepresentable {
+    /// The arrows whose swipes on the touch surface count, each one swipe
+    /// as one press, where the focus engine moves nothing.
+    let swiping: Set<UIPress.PressType>
     let began: @MainActor (UIPress.PressType) -> Void
     let ended: @MainActor (UIPress.PressType) -> Void
+    let swiped: @MainActor (UIPress.PressType) -> Void
 
     func makeUIView(context: Context) -> Watcher {
         let view = Watcher()
@@ -85,21 +89,53 @@ struct RemotePresses: UIViewRepresentable {
     func updateUIView(_ view: Watcher, context: Context) {
         view.watching.began = began
         view.watching.ended = ended
+        view.swiped = swiped
+        view.swiping = swiping
     }
 
     static func dismantleUIView(_ view: Watcher, coordinator: ()) {
-        view.watching.view?.removeGestureRecognizer(view.watching)
+        for recognizer in view.recognizers { recognizer.view?.removeGestureRecognizer(recognizer) }
     }
 
-    /// Puts `watching` on its window, through which every press passes.
+    /// Puts `watching` and the swipes on its window, through which every
+    /// press and touch passes.
     final class Watcher: UIView {
         let watching = Watching.make()
+        var swiped: (@MainActor (UIPress.PressType) -> Void)?
+        var swiping: Set<UIPress.PressType> = [] {
+            didSet { for (type, swipe) in swipes { swipe.isEnabled = swiping.contains(type) } }
+        }
+        /// By the arrow each stands for.
+        private lazy var swipes: [UIPress.PressType: UISwipeGestureRecognizer] = {
+            let directions: [(UIPress.PressType, UISwipeGestureRecognizer.Direction)] = [
+                (.upArrow, .up), (.downArrow, .down), (.leftArrow, .left), (.rightArrow, .right),
+            ]
+            return Dictionary(
+                uniqueKeysWithValues: directions.map { type, direction in
+                    let recognizer = UISwipeGestureRecognizer(target: self, action: #selector(Watcher.swipe(_:)))
+                    recognizer.direction = direction
+                    recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+                    recognizer.cancelsTouchesInView = false
+                    recognizer.isEnabled = false
+                    return (type, recognizer)
+                })
+        }()
+
+        var recognizers: [UIGestureRecognizer] { [watching] + Array(swipes.values) }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard watching.view !== window else { return }
-            watching.view?.removeGestureRecognizer(watching)
-            window?.addGestureRecognizer(watching)
+            for recognizer in recognizers {
+                recognizer.view?.removeGestureRecognizer(recognizer)
+                window?.addGestureRecognizer(recognizer)
+            }
+        }
+
+        @objc private func swipe(_ recognizer: UISwipeGestureRecognizer) {
+            guard recognizer.state == .ended, let type = swipes.first(where: { $0.value === recognizer })?.key
+            else { return }
+            swiped?(type)
         }
     }
 

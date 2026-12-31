@@ -1150,8 +1150,19 @@ and has no Now Playing entry, so other remotes' Fast-forward and Rewind keys
 are not received (UX-050). "Stop playback?" is the same UIKit alert as the
 streams screen's, with Keep watching focused first, and closing it leaves
 hidden controls hidden, as Android TV's dialog does; the iPhone's shows them
-again. The viewer's controls lift and turn white when focused, tvOS's focus
-(UX-030), where Android TV outlines them. Apple TV's 1920 points across are
+again. Android TV's remote has no touch surface; the Siri Remote's swipes
+act as its arrows, one swipe as one press. While the controls are shown,
+tvOS's focus engine moves the focus on a swipe as on an arrow; where it moves
+nothing, which is every swipe while the controls are hidden and Left and Right
+on the scrub bar, swipe recognizers on the window, enabled only then and
+taking no touches from the views, pass each swipe on as a press and release
+of its arrow. The viewer's controls lift and turn white when focused, tvOS's
+focus (UX-030), where Android TV outlines them. The viewer fills the screen,
+ignoring tvOS's safe area, as Android TV's fills its screen, and the core lays
+out the feeds on the whole screen; the bars' scrims reach the edges while their
+controls, an open panel, the scrub preview and a feed's message keep within
+the safe area, 80 points from the sides and 60 from the top and bottom, which
+the bars add to their padding. Apple TV's 1920 points across are
 Android TV's pixels at 1080p, where a dp is 2 pixels, so the viewer passes
 the core a density of 2, and its transport row and scrub preview take Android
 TV's share of the screen; iPhone and iPad keep 1.

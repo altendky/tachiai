@@ -195,8 +195,9 @@ hidden, Left and Right skip 10 s and flash the position, Select shows them on
 Play/Pause and Up or Down on the control that had the focus last, never Stop.
 The scrub bar takes the focus; Left and Right choose a position, faster while
 held, and Select, a second's rest or leaving the bar commits it. Play/Pause
-plays and pauses; other remotes' Fast-forward and Rewind keys do nothing, as
-Apple TV registers no remote commands (UX-050). A swipe on the Siri Remote's
+plays and pauses, and other remotes' Fast-forward and Rewind keys skip 10 s,
+through the system's remote commands (see [Remote commands and Now
+Playing](#remote-commands-and-now-playing)). A swipe on the Siri Remote's
 touch surface does what its arrow does. The video fills the screen, and the
 controls keep within tvOS's safe area. The screen stays awake while the viewer
 is open.
@@ -241,9 +242,7 @@ installable build, so two players at once, DRM, decoding, audio output and
 memory there are unverified. Left for later are Text in video
 ([#2052](https://github.com/altendky/tachiai/issues/2052)), ABEMA's sign-in on
 TVs with an ABEMA ID and one-time password or an emailed code
-([#2040](https://github.com/altendky/tachiai/issues/2040)), other remotes'
-Fast-forward and Rewind keys
-([#2043](https://github.com/altendky/tachiai/issues/2043)), sending a route
+([#2040](https://github.com/altendky/tachiai/issues/2040)), sending a route
 from another device ([#2041](https://github.com/altendky/tachiai/issues/2041)),
 and keeping within tvOS's storage limits: where the records are kept, the
 provider-data store's cap, purgeable caches and the rewind buffer's memory
@@ -549,6 +548,41 @@ does; the shared core decides the steps, failures, layout, controls and words.
 | `ViewingMemory` | Where these are kept: the app's `RecordStore` |
 | `ViewerModel` | What the viewer shows; its position row, skips and scrub bar are in `ViewerTransport.swift`, its Timing, Quality and Status panels in `ViewerTiming.swift`, `ViewerQuality.swift` and `ViewerStatusPanel.swift`. `Phone/ViewerScreen.swift` measures and draws it |
 | `ScrubPreviewLoader` | The pictures shown while scrubbing a replay, from a `ScrubPreviewSource`: `TwitchScrubPreviews` or `AbemaScrubPreviews` |
+| `MediaControls` | The system's remote commands and Now Playing, which the viewer takes while it is open (`ViewerMedia.swift`); `Phone/ViewerParts.swift`'s `DeviceMediaControls` is `MPRemoteCommandCenter`'s |
+
+### Remote commands and Now Playing
+
+While the viewer is open, the iPhone, iPad and Apple TV apps take the
+system's remote commands, as Android TV's media session does
+([#2043](https://github.com/altendky/tachiai/issues/2043), UX-050, UX-056).
+Play, Pause and Play/Pause play and pause both feeds, Play/Pause pausing while
+play is wanted or requested; Fast-forward and Rewind are the viewer's own
+10 s skip, which moves both feeds together and flashes the position while the
+controls are hidden. Nothing happens unless the viewer is open and playing
+(`viewer_media_command`). A Fast-forward or Rewind key, or a held headset or
+car button, arrives as a seek command, of which only the press skips, as
+Android's session acts on a key's first press only; Now Playing's own ±10 s
+buttons are skip commands. The previous and next track commands are not taken,
+as Android TV's session takes no previous or next.
+
+Taking them shows Tachiai in Now Playing: Control Center, and on iPhone and
+iPad the lock screen's. It has no title, artwork, position or duration, as
+Android TV's session publishes no metadata and no position; its rate is 1
+while either feed plays and 0 while the pair buffers or is paused
+(`viewer_media_state`). Closing the viewer, which leaving the app does, gives
+the commands up and clears it. Android phones and tablets have no media
+session or notification.
+
+On Apple TV the Siri Remote's Play/Pause reaches the viewer's
+`onPlayPauseCommand`; a press a view takes is not also sent as a remote
+command, which the UI test checks in the Simulator by pressing it once and
+seeing the pair stay paused or playing.
+
+The viewer's audio session is the `.playback` category with the
+`.moviePlayback` mode and no mixing (`DeviceAudio`), which Now Playing needs:
+another app's audio stops while the feeds play, and the session is given up,
+telling others, once no feed has a player. A mixable session would not be
+shown in Now Playing.
 
 Watch opens the viewer with the streams screen's `ChosenStreams` and the
 `TwitchAccounts` that give a connected account's token. Twitch is not played

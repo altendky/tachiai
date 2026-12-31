@@ -14,7 +14,7 @@ application, Kotlin provider/player/storage code and Rust timing core.
 
 | Area | Implemented difference | System purpose and boundary | Evidence |
 | --- | --- | --- | --- |
-| Foreground media integration | TV creates a foreground pair media session and sets the Activity's media controller; phone does not create that TV-specific session. Both use the existing guarded pair play/pause operations. Fast-forward/rewind keys reach the viewer's skip (replay or live) on both form factors through ordinary key dispatch (#655, #660); the TV session also routes them, and controller fast-forward/rewind commands, to that same skip. | Connect Android media-key delivery to the foreground TV viewer, with no second audio-focus owner or new background playback service. This records wiring, not approval of remote button UX. | [Activity][media-session] |
+| Foreground media integration | TV creates a foreground pair media session and sets the Activity's media controller; phone does not create that TV-specific session. Both use the existing guarded pair play/pause operations. Fast-forward/rewind keys reach the viewer's skip (replay or live) on both form factors through ordinary key dispatch (#655, #660); the TV session also routes them, and controller fast-forward/rewind commands, to that same skip. The TV session's reported state is the core's `viewer_media_state` (#2043), which the Apple apps' Now Playing also uses ([Other implementations](#other-implementations)). | Connect Android media-key delivery to the foreground TV viewer, with no second audio-focus owner or new background playback service. This records wiring, not approval of remote button UX. | [Activity][media-session] |
 | Launcher integration | The same APK declares ordinary Android and Leanback launcher categories, with Leanback and touchscreen support marked optional. | Make the app discoverable through the platform's applicable launcher without requiring a touchscreen. This records manifest integration, not approval of different in-app navigation or visual design. | [Manifest][manifest] |
 | Device-mode detection | TV adaptations use Android's Configuration UI mode; ordinary phone mode uses the shared default path. | Select the applicable system integration inside one application. Detection is not authorization for every UX branch it selects. | [Configuration detection][detection] |
 
@@ -834,6 +834,32 @@ above the app's, which draws nothing, takes no touches and asks for light
 content (`ViewerStatusBar`); Android sets its window's bar colours and icon
 appearance.
 
+While their viewer is open, the iPhone, iPad and Apple TV apps take
+`MPRemoteCommandCenter`'s remote commands and publish to
+`MPNowPlayingInfoCenter`, where Android TV creates a foreground
+`MediaSession` and sets the Activity's media controller
+([#2043](https://github.com/altendky/tachiai/issues/2043); UX-050, UX-056).
+The Apple apps' commands go through the core's `viewer_media_command`, which
+states the rules of Android TV's session (its `ForegroundPairMediaSession`
+still applies them itself), both report the core's `viewer_media_state`, and
+both act on both feeds: Play and Pause through the
+viewer's own play and pause (`Watch.play` and `pause`, Android's `playPair` and
+`pausePair`), Fast-forward and Rewind through its own skip (`remoteSkip` on
+both). Android's session takes the key events themselves and acts on a key's
+first press only; iOS and tvOS send no key events, so a Fast-forward or Rewind
+key, or a held headset or car button, is taken as `seekForwardCommand` and
+`seekBackwardCommand`, of which only `beginSeeking` skips, and Now Playing's
+±10 s buttons are `skipForwardCommand` and `skipBackwardCommand`, whose
+`preferredIntervals` are the core's 10 s. Android's `PlaybackState` carries
+the state with an unknown position; Apple's Now Playing has no state of its
+own on iOS and tvOS, so it is told only the playback rate, 1 while playing and
+0 while buffering or paused, with no title, artwork, elapsed time or duration.
+A command may arrive on any thread, so it is read there and handed to the main
+actor. Commands are given up and Now Playing cleared when the viewer closes,
+where Android releases its session. The audio session stays `.playback` with
+`.moviePlayback` and no mixing, which Now Playing needs. Android phones and
+tablets create no session.
+
 The iPhone and iPad Share extension is Android's `AbemaShareActivity` and the
 Manage streams it hands the item to, in one process of its own
 ([#1841](https://github.com/altendky/tachiai/issues/1841), UX-046). It starts
@@ -1145,9 +1171,9 @@ which tvOS does not send; Select commits through the button's action. A
 focused control keeps the controls shown through the core's `focusHeld`, as
 Android's focus inside its overlay does. The Siri Remote's Play/Pause reaches
 the viewer through `onPlayPauseCommand`, where Android TV's foreground media
-session gets the remote's media keys; Apple TV registers no remote commands
-and has no Now Playing entry, so other remotes' Fast-forward and Rewind keys
-are not received (UX-050). "Stop playback?" is the same UIKit alert as the
+session gets the remote's media keys; other remotes' Fast-forward and Rewind
+keys arrive as the remote commands the viewer takes (#2043, above), and only a
+Play/Pause press no view takes would be sent as one, so a press acts once. "Stop playback?" is the same UIKit alert as the
 streams screen's, with Keep watching focused first, and closing it leaves
 hidden controls hidden, as Android TV's dialog does; the iPhone's shows them
 again. Android TV's remote has no touch surface; the Siri Remote's swipes

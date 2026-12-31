@@ -557,6 +557,12 @@ extension ViewerScreen {
         dropPending()
         if let action = model.hiddenKey(key) {
             remote.onPlay = action == .revealOnPlay
+        } else if type == .upArrow, focus == .reading(0) {
+            // Up from Status's first stop goes to Back, which has moved out
+            // of sight with the text, where tvOS's focus engine does not
+            // reach, as Android's `arrowScroll` gives it the focus once it is
+            // within half of what shows.
+            place(.panelBack)
         } else if focus == .scrub, key != .other {
             holdScrub(forward: key == .right)
         } else if let level = focusedLevel, key != .other {

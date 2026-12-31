@@ -1212,7 +1212,9 @@ press (`ViewerModel.arrowScrollStops`), where Android's focus moves to the
 scroll view itself, and the viewer moves the text so that the place with the
 focus is in the middle of what shows, since SwiftUI's scroll view did not
 scroll to them. The top bar is disabled, drawn as enabled, while one has the
-focus, so that Up goes back through them to Back.
+focus, so that Up goes back through them, and from the first the window's
+press recognizer gives Back the focus, which tvOS's focus engine does not
+reach once it has moved out of sight with the text.
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

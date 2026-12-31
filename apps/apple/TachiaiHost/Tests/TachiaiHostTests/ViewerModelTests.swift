@@ -248,6 +248,24 @@ final class ViewerModelTests: XCTestCase {
         XCTAssertEqual(single.model.sides, [.b])
     }
 
+    /// As Android's popup menu, an open ⋯ More keeps the items it opened
+    /// with while the controls change, and takes theirs once it closes
+    /// (#2068).
+    func testAnOpenMenuKeepsItsItems() {
+        let viewer = FakeViewer.playingPair()
+        let opened = viewer.model.controls.menu
+        XCTAssertTrue(opened.contains { $0.title == "Portrait / stacked layout" })
+        viewer.model.menuOpen = true
+        viewer.model.measured(width: 393, height: 852)
+        viewer.model.playOrPause()
+        viewer.tick()
+        XCTAssertEqual(viewer.model.controls.menu, opened)
+        XCTAssertEqual(viewer.model.controls.play, "Play")
+        viewer.model.menuOpen = false
+        XCTAssertTrue(viewer.model.controls.menu.contains { $0.title == "Landscape / PiP layout" })
+        XCTAssertFalse(viewer.model.controls.menu.contains { $0.title == "Portrait / stacked layout" })
+    }
+
     func testTheMixReachesBothPlayers() {
         let viewer = FakeViewer.playingPair()
         XCTAssertEqual(viewer.player("One").volumes.last, 0.5)

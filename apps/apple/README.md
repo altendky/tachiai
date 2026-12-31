@@ -736,7 +736,9 @@ Simulator and compiles an unsigned device build, checking that
 the app bundles the notices unchanged. Nothing is
 signed with a certificate or installed on hardware. The iPhone build is
 signed ad hoc with `Phone.entitlements`, its Share extension first, so that
-the tool that re-signs them registers the App Group they share.
+the tool that re-signs them registers the App Group they share. The Apple TV
+build has no extension, App Group or entitlements file, so it is signed ad hoc
+without entitlements.
 
 The iPhone job also uploads that build as an unsigned `.ipa`
 (`tachiai-ios-unsigned-<commit>`, kept 7 days) for sideloading (#1538). On
@@ -767,6 +769,16 @@ or switch the phone to the home screen, and check that the install ended with
 To get this build for a branch without running all of CI, run the on-demand
 Build workflow with `-f targets=iphone`; it uploads the same artifact. See
 [builds for checking on a device](../../docs/src/project/on-demand-builds.md).
+
+The Apple TV job likewise uploads its build as an unsigned `.ipa`
+(`tachiai-tvos-unsigned-<commit>`, kept 7 days), to re-sign locally (#2061).
+Re-signing it for Apple TV, with xtool or otherwise, and installing it are not
+verified, and it has not run on hardware. The Build workflow's `tv` target
+uploads the same artifact.
+
+```sh
+gh run download <run-id> --name tachiai-tvos-unsigned-<commit>
+```
 
 ### Screenshots and launching (#1551)
 

@@ -71,8 +71,10 @@ finds their streams or adds them by link, and plays one or two of them. The
 Apple TV app has the iPhone's providers and playback with Android TV's screens
 and remote input, and tvOS's own controls
 ([#2039](https://github.com/altendky/tachiai/issues/2039)).
-It has run only in CI's Apple TV Simulator, has no installable build, and has
-no Text in video yet.
+It has run only in CI's Apple TV Simulator and has no Text in video yet. CI
+uploads its device build unsigned, to re-sign locally
+([#2061](https://github.com/altendky/tachiai/issues/2061)); re-signing and
+installing it on an Apple TV are not verified.
 
 ## Product direction
 

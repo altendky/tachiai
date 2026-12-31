@@ -12,7 +12,9 @@ on their own ([#1806](https://github.com/altendky/tachiai/issues/1806)), for
 iterating on Swift, which cannot be built or tested on Linux; see
 [testing iPhone changes](#testing-iphone-changes). Its `ipad-tests` target runs
 the same tests on an iPad Simulator, which CI does not
-([#1956](https://github.com/altendky/tachiai/issues/1956)), and its `tv-tests`
+([#1956](https://github.com/altendky/tachiai/issues/1956)). Its `tv` target
+builds the unsigned Apple TV build
+([#2061](https://github.com/altendky/tachiai/issues/2061)), and its `tv-tests`
 target runs CI's Apple TV tests on their own
 ([#2039](https://github.com/altendky/tachiai/issues/2039)).
 
@@ -27,7 +29,8 @@ merges.
 | `iphone` | The unsigned iPhone device build | `tachiai-ios-unsigned-<commit>` | `Tachiai-iOS-unsigned.ipa` | 7 days |
 | `iphone-tests` | CI's **Apple / Device tests (phone)** job: the Simulator build, the unit and UI tests on an iPhone Simulator, and the unsigned iPhone device build | `tachiai-ios-unsigned-<commit>`; on failure also `apple-device-test-output-phone-<commit>` | `Tachiai-iOS-unsigned.ipa`; the tests' `.xcresult` bundle | 7 days |
 | `ipad-tests` | The same Simulator build and unit and UI tests on an iPad Simulator (iPad Pro 11-inch), and the unsigned device build, which it does not upload | `apple-device-test-output-ipad-<commit>`, whether the tests pass or fail | The tests' `.xcresult` bundle, with the UI tests' screenshots | 7 days |
-| `tv-tests` | CI's **Apple / Device tests (tv)** job: the Apple TV Simulator build, the unit and UI tests on an Apple TV Simulator (Apple TV 4K, 3rd generation, at 1080p), and the device build, which is not packaged | On failure, `apple-device-test-output-tv-<commit>` | The tests' `.xcresult` bundle | 7 days |
+| `tv` | The unsigned Apple TV device build | `tachiai-tvos-unsigned-<commit>` | `Tachiai-tvOS-unsigned.ipa` | 7 days |
+| `tv-tests` | CI's **Apple / Device tests (tv)** job: the Apple TV Simulator build, the unit and UI tests on an Apple TV Simulator (Apple TV 4K, 3rd generation, at 1080p), and the unsigned Apple TV device build | `tachiai-tvos-unsigned-<commit>`; on failure also `apple-device-test-output-tv-<commit>` | `Tachiai-tvOS-unsigned.ipa`; the tests' `.xcresult` bundle | 7 days |
 | `android` | The debug app for phones and TVs, signed with the shared development certificate and checked against it | `tachiai-prerelease-<commit>` | `tachiai.apk` | 30 days |
 
 `<commit>` is the full hash of the commit the run built: the branch's head when
@@ -41,11 +44,14 @@ its Go tests). `iphone-tests` uses the same build and test actions as CI's
 iPhone test job; it uploads the unsigned iPhone build before the tests start,
 so naming `iphone` with it adds nothing. `ipad-tests` leaves that upload to
 `iphone` or `iphone-tests`, so that the two do not upload the same artifact.
-The runs restore
+Likewise `tv-tests` uploads the unsigned Apple TV build before its tests
+start, so naming `tv` with it adds nothing. The runs restore
 the build caches CI saves on `main` and do not save them.
 
-An installable Apple TV build, and desktop (Linux, macOS and Windows) and web
-targets, are not offered yet; they can follow the same pattern when needed.
+The Apple TV build is an unsigned build to re-sign locally; re-signing and
+installing on Apple TV are not verified, and it has not run on hardware.
+Desktop (Linux, macOS and Windows) and web targets are not offered yet; they
+can follow the same pattern when needed.
 
 The iPhone build is re-signed and installed with your own Apple ID as described
 in [the Apple app's README](../../../apps/apple/README.md#continuous-integration).
@@ -65,6 +71,7 @@ gh workflow run build.yml --ref <branch> -f targets=iphone
 gh workflow run build.yml --ref <branch> -f targets=android
 gh workflow run build.yml --ref <branch> -f targets=iphone-tests
 gh workflow run build.yml --ref <branch> -f targets=ipad-tests
+gh workflow run build.yml --ref <branch> -f targets=tv
 gh workflow run build.yml --ref <branch> -f targets='iphone android'
 ```
 
@@ -74,6 +81,7 @@ Find the run, wait for it and download the artifact by name:
 gh run list --workflow build.yml --branch <branch> --json databaseId,headSha,status,conclusion
 gh run watch <run-id>
 gh run download <run-id> --name tachiai-ios-unsigned-<commit>
+gh run download <run-id> --name tachiai-tvos-unsigned-<commit>
 gh run download <run-id> --name tachiai-prerelease-<commit>
 gh run download <run-id> --name apple-device-test-output-phone-<commit>
 gh run download <run-id> --name apple-device-test-output-ipad-<commit>

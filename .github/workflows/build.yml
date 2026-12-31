@@ -2,8 +2,8 @@ name: Build
 
 # On-demand builds of chosen targets for checking on a device, without CI's
 # tests (#1757), CI's iPhone tests on their own (#1806), and the same tests on
-# an iPad Simulator, which CI does not run (#1956), and CI's Apple TV tests on
-# their own (#2039). The build and test
+# an iPad Simulator, which CI does not run (#1956), CI's Apple TV tests on
+# their own (#2039) and the unsigned Apple TV build (#2061). The build and test
 # steps are the composite actions CI's own jobs use, with the same caches; only
 # CI on main writes those caches. CI and the merge queue still decide what
 # merges. Usage: docs/src/project/on-demand-builds.md.
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: "Targets to build, separated by spaces or commas: iphone, iphone-tests, ipad-tests, tv-tests, android"
+        description: "Targets to build, separated by spaces or commas: iphone, iphone-tests, ipad-tests, tv, tv-tests, android"
         required: true
         type: string
 
@@ -32,6 +32,7 @@ jobs:
       iphone: ${{ steps.targets.outputs.iphone }}
       iphone-tests: ${{ steps.targets.outputs.iphone-tests }}
       ipad-tests: ${{ steps.targets.outputs.ipad-tests }}
+      tv: ${{ steps.targets.outputs.tv }}
       tv-tests: ${{ steps.targets.outputs.tv-tests }}
       android: ${{ steps.targets.outputs.android }}
     steps:
@@ -40,7 +41,7 @@ jobs:
         env:
           TARGETS: ${{ inputs.targets }}
         run: |
-          known=(iphone iphone-tests ipad-tests tv-tests android)
+          known=(iphone iphone-tests ipad-tests tv tv-tests android)
           declare -A chosen=()
           IFS=', ' read -r -a requested <<< "$TARGETS"
           for target in "${requested[@]}"; do
@@ -143,9 +144,32 @@ jobs:
           simulator: iPad Pro 11-inch (M5)
           keep-results: "true"
 
+  # The unsigned Apple TV build, as CI's Apple / Device tests (tv) job builds
+  # and uploads it (tachiai-tvos-unsigned-<commit>), without the Simulator
+  # slice or the tests (#2061). With tv-tests, that job uploads the same build.
+  tv:
+    name: Apple TV / Unsigned build
+    needs: targets
+    if: needs.targets.outputs.tv == 'true' && needs.targets.outputs.tv-tests != 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-apple-device
+        with:
+          device: tv
+          scheme: Tachiai-tvOS
+          runtime: tvOS
+          rust-target: aarch64-apple-tvos-sim
+          rust-device-target: aarch64-apple-tvos
+          simulator-slice: "false"
+
   # CI's Apple / Device tests (tv) job: the Apple TV Simulator and device
-  # builds and the unit and UI tests on an Apple TV Simulator, with the test
-  # results uploaded on failure (#2039).
+  # builds, the unsigned Apple TV build's upload and the unit and UI tests on
+  # an Apple TV Simulator, with the test results uploaded on failure (#2039).
   tv-tests:
     name: Apple TV / Device tests
     needs: targets

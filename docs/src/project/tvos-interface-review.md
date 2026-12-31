@@ -17,8 +17,11 @@ by QR code, with a device session that renews without a page
 ([TV sign-in](abema-metadata-runtime.md#tv-sign-in-by-qr-code)). Its route
 bridge, built with SagerNet's gomobile fork, runs WireGuard, SOCKS5 and HTTP
 CONNECT; OpenVPN and OpenConnect files are refused (UX-036). Its only evidence
-is CI's unit and UI tests on an Apple TV Simulator and an unsigned device build.
-No Apple TV hardware has run it and no installable build exists, so two players
+is CI's unit and UI tests on an Apple TV Simulator and an unsigned device build,
+which CI uploads to re-sign locally
+([#2061](https://github.com/altendky/tachiai/issues/2061)). Re-signing it for
+Apple TV and installing it are not verified and no Apple TV hardware has run
+it, so two players
 at once, DRM, decoding, audio output, memory and tvOS's storage limits remain
 unverified there. Text in video is left out until a recognizer runs on tvOS
 ([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's ID with

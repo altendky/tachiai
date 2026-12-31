@@ -28,6 +28,11 @@ struct RoutesPage: View {
     /// restorer).
     @FocusState private var focus: RoutesFocus?
     @State private var lastFocus: RoutesFocus?
+    /// TV: what had the focus when the preview opened over the page, which
+    /// gets it back when the preview closes. tvOS gives the page the control
+    /// that had the focus as the preview opened, the heading's ⓘ while the
+    /// change disabled the others.
+    @State private var beforePreview: RoutesFocus?
 
     private var title: String { settingsText(line: .routes).render() }
 
@@ -97,6 +102,8 @@ struct RoutesPage: View {
         // (UX-054). Back from the preview, it returns to what had it.
         .task {
             guard lastFocus != nil else { return focus = .help }
+            // The preview's close gives it back.
+            guard beforePreview == nil else { return }
             // Once tvOS has moved the focus onto the page.
             try? await Task.sleep(for: .milliseconds(300))
             restoreFocus()
@@ -121,9 +128,12 @@ struct RoutesPage: View {
             #if os(tvOS)
             // Back from the preview, or saved: once the page is in front
             // again, the focus returns to what had it.
+            if !previews, !closed { beforePreview = lastFocus }
             if closed, !previews {
                 Task {
                     try? await Task.sleep(for: .milliseconds(700))
+                    if let back = beforePreview { lastFocus = back }
+                    beforePreview = nil
                     restoreFocus()
                 }
             }

@@ -9,7 +9,10 @@
 //! Android's `SOURCE` message (its content-URI file sources) and the web
 //! store's messages stay native.
 
-use tachiai_core::{RouteTextPlatform, Text};
+use tachiai_core::{
+    RouteSettingsLine, RouteTextPlatform, Text, TextPart, route_settings_platform_text,
+    route_setup_offered,
+};
 
 use super::{KNOWN, KnownKind, RouteImportCategory, RouteImportDetail, RouteKind, recognize};
 use crate::export;
@@ -85,6 +88,48 @@ pub fn route_import_help_text(offered: Vec<RouteKind>) -> Text {
     ))
 }
 
+/// The Routes page's help on `platform`: [`route_import_help_text`]'s, then,
+/// where the page offers no Set up Proton or Set up Windscribe
+/// ([`route_setup_offered`]), their help under their titles (#2039).
+#[export]
+pub fn route_import_platform_help_text(
+    offered: Vec<RouteKind>,
+    platform: RouteTextPlatform,
+) -> Text {
+    let mut help = route_import_help_text(offered);
+    if route_setup_offered(platform) {
+        return help;
+    }
+    for (title, steps) in [
+        (
+            RouteSettingsLine::ProtonSetup,
+            RouteSettingsLine::ProtonSetupHelp,
+        ),
+        (
+            RouteSettingsLine::WindscribeSetup,
+            RouteSettingsLine::WindscribeSetupHelp,
+        ),
+    ] {
+        append(&mut help, Text::from("\n\n"));
+        append(&mut help, route_settings_platform_text(title, platform));
+        append(&mut help, Text::from("\n"));
+        append(&mut help, route_settings_platform_text(steps, platform));
+    }
+    help
+}
+
+/// Appends `more` to `text`, joining literal English that meets into one part.
+fn append(text: &mut Text, more: Text) {
+    for part in more.parts {
+        match (text.parts.last_mut(), part) {
+            (Some(TextPart::Literal { text: last }), TextPart::Literal { text: next }) => {
+                last.push_str(&next)
+            }
+            (_, part) => text.parts.push(part),
+        }
+    }
+}
+
 /// A refused import's message: the detail's when it has one, otherwise the
 /// category's. A kind the host does not offer reads as an unrecognized format.
 #[export]
@@ -124,7 +169,7 @@ pub fn route_import_failure_text(
 }
 
 /// The message for a refused import of a kind this app does not run, where
-/// `platform` has one of its own (#1660); otherwise the refusal's is
+/// `platform` has one of its own (#1660, #2039); otherwise the refusal's is
 /// [`route_import_failure_text`]'s. It says so whatever else is wrong with the
 /// configuration, which is only recognized and not parsed.
 #[export]
@@ -138,6 +183,7 @@ pub fn route_import_kind_refusal_text(
         RouteTextPlatform::Shared => return None,
         RouteTextPlatform::Iphone => "iPhone",
         RouteTextPlatform::Ipad => "iPad",
+        RouteTextPlatform::AppleTv => "Apple TV",
     };
     let kind = recognize(&bytes).ok()?;
     (!offered.contains(&kind.kind())).then(|| {

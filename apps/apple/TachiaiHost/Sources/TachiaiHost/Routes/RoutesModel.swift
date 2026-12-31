@@ -57,8 +57,11 @@ public final class RoutesModel {
     public func text(_ line: RouteSettingsLine) -> String { routeSettingsPlatformText(line: line, platform: platform).render() }
 
     /// What the page's help says, and the formats its entry field takes.
-    public var help: String { routeImportHelpText(offered: SavedRoutes.kinds).render() }
+    public var help: String { routeImportPlatformHelpText(offered: SavedRoutes.kinds, platform: platform).render() }
     public var formats: String { routeImportLabelText(offered: SavedRoutes.kinds).render() }
+    /// Whether the page offers Set up Proton and Set up Windscribe on this
+    /// device (not on Apple TV, #2039).
+    public var setupOffered: Bool { routeSetupOffered(platform: platform) }
 
     /// How long a configuration may be, in UTF-8 bytes.
     public var entryLimit: Int { Int(modelLimits().routeImportLimit) }

@@ -1,0 +1,112 @@
+{
+  "function": "route_import_platform_help_text",
+  "description": "The Routes page's help on a platform: route_import_help_text's, then, on Apple TV, whose page offers no Set up Proton or Set up Windscribe (route_setup_offered), their Apple TV help under their titles (#2039).",
+  "cases": [
+    {
+      "name": "Apple TV's kinds on Apple TV",
+      "input": {
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          }
+        ],
+        "platform": "appleTv"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback.\n\nProton setup\n1. On another device, such as your iPhone, sign in on Proton’s site in a browser.\n2. Downloads → WireGuard configuration: select iOS and your desired server, then Create and Download.\n3. Open the downloaded file there and copy all of its text.\n4. Here, choose Paste / enter manually, select the field, and paste the text with your iPhone’s keyboard, which it offers while the field is open.\n5. Preview and save here.\n\nAn export is a one-server profile, not access to the app’s automatic server selection.\n\nWindscribe setup\nPaid Windscribe account required: Pro includes all locations; Build-A-Plan includes your paid locations.\n\n1. On another device, such as your iPhone, sign in on Windscribe’s site in a browser.\n2. My Account → Config Generator → WireGuard: choose a location, a port (443 if unsure), and a new key pair for this Apple TV.\n3. Download Config, then open the downloaded file there and copy all of its text.\n4. Here, choose Paste / enter manually, select the field, and paste the text with your iPhone’s keyboard, which it offers while the field is open.\n5. Preview and save here.\n\nChoose WireGuard. Password-based OpenVPN exports and IKEv2 are unsupported. This imports one configuration; it does not control Windscribe’s app or automatic server selection."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apple TV's kinds on iPhone",
+      "input": {
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          }
+        ],
+        "platform": "iphone"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apple TV's kinds on iPad",
+      "input": {
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          }
+        ],
+        "platform": "ipad"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback."
+          }
+        ]
+      }
+    },
+    {
+      "name": "all five elsewhere",
+      "input": {
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ],
+        "platform": "shared"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy or OpenVPN or OpenConnect route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback."
+          }
+        ]
+      }
+    }
+  ]
+}

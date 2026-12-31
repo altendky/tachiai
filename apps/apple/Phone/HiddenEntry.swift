@@ -26,6 +26,9 @@ struct HiddenEntry: UIViewRepresentable {
         field.setContentHuggingPriority(.required, for: .vertical)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.delegate = field
+        #if os(tvOS)
+        field.addTarget(field, action: #selector(LinesField.edited), for: .editingChanged)
+        #endif
         return field
     }
 
@@ -64,14 +67,37 @@ struct HiddenEntry: UIViewRepresentable {
             return false
         }
 
-        // Typing, dictation and dropped text come this way.
+        // Typing, dictation, dropped text and, on Apple TV, what the
+        // keyboard of an iPhone nearby sends come this way.
         func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+            #if os(tvOS)
+            // tvOS's keyboard shows the text on a screen of its own: a change
+            // without a line break is left to it, so that what it shows and
+            // the field stay alike (#2039).
+            if !string.contains(where: \.isNewline) {
+                let now = ((text ?? "") as NSString).replacingCharacters(in: range, with: string)
+                return now.replacingOccurrences(of: Self.lineBreak, with: "\n").utf8.count <= limit
+            }
+            #endif
             replace(range, with: string)
             return false
         }
 
+        #if os(tvOS)
+        /// The keyboard changed the text.
+        @objc func edited() { changed(lines) }
+        #endif
+
         private func replaceSelection(with string: String) {
+            #if os(tvOS)
+            // tvOS's keyboard may leave the field without a selection: the
+            // text goes at its end.
+            guard let selected = selectedTextRange else {
+                return replace(NSRange(location: ((text ?? "") as NSString).length, length: 0), with: string)
+            }
+            #else
             guard let selected = selectedTextRange else { return }
+            #endif
             replace(
                 NSRange(
                     location: offset(from: beginningOfDocument, to: selected.start),

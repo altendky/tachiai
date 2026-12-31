@@ -136,6 +136,28 @@ final class RoutesModelTests: XCTestCase {
         }
     }
 
+    func testTheAppleTVPageSaysToPasteFromAnotherDevice() async {
+        let shared = page.help
+        XCTAssertTrue(page.setupOffered)
+        page.platform = .appleTv
+        // No Set up buttons: the page's help has their steps.
+        XCTAssertFalse(page.setupOffered)
+        XCTAssertTrue(page.help.hasPrefix(shared + "\n\n"), page.help)
+        XCTAssertTrue(page.help.contains(text(.protonSetup) + "\n" + page.text(.protonSetupHelp)), page.help)
+        XCTAssertTrue(page.help.hasSuffix(text(.windscribeSetup) + "\n" + page.text(.windscribeSetupHelp)), page.help)
+        page.enter(TestRoute.openVPN)
+        await settle()
+        XCTAssertEqual(page.message, Self.unsupported("OpenVPN", on: "Apple TV"))
+        XCTAssertTrue(page.text(.protonSetupHelp).contains("select iOS and"))
+        for line in [RouteSettingsLine.protonSetupHelp, .windscribeSetupHelp] {
+            let help = page.text(line)
+            XCTAssertTrue(help.contains("1. On another device"), help)
+            XCTAssertTrue(help.contains("choose Paste / enter manually"), help)
+            XCTAssertFalse(help.contains("Import file") || help.contains("Open/Share"), help)
+        }
+        XCTAssertEqual(page.text(.enterManually), text(.enterManually))
+    }
+
     func testNothingShownNamesASecret() async {
         page.opened()
         for (configuration, secret) in [

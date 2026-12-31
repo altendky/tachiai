@@ -1010,9 +1010,37 @@ Go runtime is the same toolchain, built with `GOOS=ios` against the Apple TV
 SDK, and the generated Objective-C interface is the same; the generated Go
 imports the fork's `bind/seq` instead of `golang.org/x/mobile`'s. The user
 approved the fork, for the Apple TV slices only, on 2026-12-28
-([#1979](https://github.com/altendky/tachiai/issues/1979)). The Apple TV app
-shows the iPhone's Routes page until it has its own; this records the build,
-not a TV UX.
+([#1979](https://github.com/altendky/tachiai/issues/1979)). This records the
+build, not a TV UX.
+
+The Apple TV Routes page is the iPhone's `RoutesPage` with tvOS's gates
+([#2039](https://github.com/altendky/tachiai/issues/2039), UX-053). Its words
+are the core's for `RouteTextPlatform::AppleTv`, which the app sets on tvOS
+where the iPhone app sets `Iphone` or `Ipad`. The core's `route_setup_offered`
+leaves out Set up Proton and Set up Windscribe there, and
+`route_import_platform_help_text` adds their steps to the page's help. The page
+and its preview use `headedPage` and `TelevisionHeading` (UX-054), whose ⓘ the
+page focuses when it appears, since tvOS shows no Back for the focus to start
+on. Each of its rows is a `.focusSection()`, so the remote reaches a row from
+above or below, as Android TV's `tvFocusGroup` searches the whole direction.
+The page keeps the control that last had the focus and gives it back when the
+preview closes, once tvOS has brought the page to the front, or when a change
+that disabled the controls ends, or gives it to the ⓘ when that control has
+gone, as Android's `focusRestorer` and the group's re-entry do. Previewing a
+configuration hands the focus to Paste / enter manually, which opened the
+entry. Delete route? is UIKit's alert with Cancel as its preferred action, as
+Android TV's dialog focuses its first button; its host view is there only while
+it is asked, and since tvOS gives the focus to the page's first control as it
+goes, Cancel gives it back to Delete. The hidden entry field leaves a change
+without a line break to tvOS's keyboard, which shows the text on a screen of
+its own, and reads the result from `editingChanged`; a change with one goes
+through the same stand-in for line breaks as on iPhone. In the Apple TV
+Simulator a line break typed on the keyboard never reaches the field: tvOS's
+keyboard has no Return, and the UI test's typed line breaks are dropped before
+the field sees them, so a WireGuard file cannot be typed there. Whether an
+iPhone's keyboard delivers a pasted file's line breaks is not known; the
+Simulator has no such keyboard. The model accepts a WireGuard file that
+arrives on one line ([#2054](https://github.com/altendky/tachiai/issues/2054)).
 
 The Apple TV app compiles the iPhone app's screens for tvOS
 ([#2039](https://github.com/altendky/tachiai/issues/2039)), with the same

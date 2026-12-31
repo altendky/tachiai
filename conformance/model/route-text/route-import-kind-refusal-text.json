@@ -1,6 +1,6 @@
 {
   "function": "route_import_kind_refusal_text",
-  "description": "What the iPhone and iPad app says about a configuration of a kind it does not run (#1660); null where route_import_failure_text says it.",
+  "description": "What the iPhone and iPad app (#1660) and the Apple TV app (#2039) say about a configuration of a kind they do not run; null where route_import_failure_text says it.",
   "cases": [
     {
       "name": "OpenVPN",
@@ -87,6 +87,34 @@
       }
     },
     {
+      "name": "OpenVPN on Apple TV",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\nclient\ndev tun\nproto udp\nremote 192.0.2.10 1194\nnobind\nremote-cert-tls server\nverify-x509-name owned-vpn.example.test name\ntls-version-min 1.2\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          }
+        ],
+        "platform": "appleTv"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "OpenVPN isn't supported on Apple TV yet. Use a WireGuard file or a proxy address instead."
+          }
+        ]
+      }
+    },
+    {
       "name": "OpenConnect",
       "input": {
         "bytes": {
@@ -110,6 +138,34 @@
           {
             "kind": "literal",
             "text": "OpenConnect isn't supported on iPhone yet. Use a WireGuard file or a proxy address instead."
+          }
+        ]
+      }
+    },
+    {
+      "name": "OpenConnect on Apple TV",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          }
+        ],
+        "platform": "appleTv"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "OpenConnect isn't supported on Apple TV yet. Use a WireGuard file or a proxy address instead."
           }
         ]
       }

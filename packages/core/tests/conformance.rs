@@ -784,6 +784,7 @@ functions! {
     // Settings screens (#1317).
     route_settings_text(line);
     route_settings_platform_text(line, platform);
+    route_setup_offered(platform);
     route_display_name(choice, saved_name);
     settings_text(line);
     // Timing (#991 phase 3).

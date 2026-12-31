@@ -399,15 +399,20 @@ final class TVViewerUITests: XCTestCase {
         XCTAssertTrue(hasFocus(volume, app, timeout: 1))
 
         // The balance keeps the focus while Left steps it, and gives it to
-        // its nudge at its end.
+        // its nudge once it is at its end.
         XCUIRemote.shared.press(.down)
         XCTAssertTrue(hasFocus(balance, app))
         XCUIRemote.shared.press(.left)
         XCTAssertEqual(shareTowardB(balance).map { 40...45 ~= $0 }, true, String(describing: balance.value))
         XCTAssertTrue(hasFocus(balance, app, timeout: 1))
-        XCUIRemote.shared.press(.left, forDuration: 2)
-        XCTAssertTrue(hasFocus(towardA, app))
+        for _ in 0..<12 where shareTowardB(balance) != 0 {
+            XCUIRemote.shared.press(.left)
+            usleep(300_000)
+        }
         XCTAssertEqual(shareTowardB(balance), 0)
+        XCTAssertTrue(hasFocus(balance, app, timeout: 1))
+        XCUIRemote.shared.press(.left)
+        XCTAssertTrue(hasFocus(towardA, app))
 
         // Menu closes the panel onto Audio; Audio opens it again on the
         // control that had the focus last.
@@ -418,7 +423,12 @@ final class TVViewerUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         XCTAssertTrue(hasFocus(towardA, app))
 
-        // Select nudges once, and held nudges again until it is released.
+        // Up from a feed's Mute goes to its side's nudge, and Select nudges
+        // once, and held nudges again until it is released.
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(hasFocus(muteA, app))
+        XCUIRemote.shared.press(.up)
+        XCTAssertTrue(hasFocus(towardA, app))
         XCUIRemote.shared.press(.down)
         reach(muteB, in: app)
         XCUIRemote.shared.press(.up)

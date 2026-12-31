@@ -369,7 +369,10 @@ struct ViewerScreen: View {
                 }
                 .televisionRow()
                 switch panel {
-                case .audio: AudioPanel(model: model, focus: $focus, balanceFocused: balanceFocused, pressNudge: nudge)
+                case .audio:
+                    AudioPanel(
+                        model: model, focus: $focus, balanceFocused: balanceFocused,
+                        sideMuteFocused: sideMuteFocused, pressNudge: nudge)
                 case .timing:
                     if let timing = model.timing { TimingPanel(model: model, timing: timing, focus: $focus) }
                 case .status: if let status = model.status { StatusPanel(status: status) }
@@ -393,6 +396,16 @@ struct ViewerScreen: View {
     private var balanceFocused: Bool {
         #if os(tvOS)
         focus == .balance
+        #else
+        false
+        #endif
+    }
+
+    /// Apple TV: a feed's Mute has the focus, from which Up goes to that
+    /// side's nudge and not the balance.
+    private var sideMuteFocused: Bool {
+        #if os(tvOS)
+        if case .mute = focus { true } else { false }
         #else
         false
         #endif
@@ -994,6 +1007,10 @@ private struct AudioPanel: View {
     /// only once it is at its end, as Android TV's seek bar keeps the focus
     /// until it cannot step.
     let balanceFocused: Bool
+    /// Apple TV: a feed's Mute has the focus. The balance does not take it
+    /// from there, so Up reaches the nudge above, as Android TV's focus
+    /// search goes to the nearest centre: ◀ above Mute A, ▶ above Mute B.
+    let sideMuteFocused: Bool
     /// A nudge's press, by its step.
     let pressNudge: (Int64) -> Void
 
@@ -1022,6 +1039,7 @@ private struct AudioPanel: View {
                         .disabled(balanceFocused && model.mix.balance > 0)
                     #if os(tvOS)
                     track(.balance, focus: .balance, tint: Palette.secondary)
+                        .disabled(sideMuteFocused)
                         .accessibilityLabel(say(.mixDescription(a: model.label(.a), b: model.label(.b))))
                         .accessibilityValue(say(.mix(balance: Int64(model.mix.balance))))
                     #else

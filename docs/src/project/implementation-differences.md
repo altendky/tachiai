@@ -1183,6 +1183,9 @@ toward them, as is a feed's recovery button, such as Play again, beside the
 panel while the volume or the balance can still step left, so that tvOS's
 focus engine does not move to them; held past the
 end, the focus moves to the nudge, as Android's next key repeat moves it.
+The balance is likewise disabled, drawn as enabled, while a feed's Mute has the
+focus, so that Up reaches that side's nudge, where Android's focus search
+takes the candidate whose centre is nearest and tvOS's would take the balance.
 Select held on a nudge repeats after the core's `nudgeHoldMs`, every
 `nudgeRepeatMs`, through the window's press recognizer, where Android uses
 its long click; the release then presses nothing. A control that is disabled

@@ -204,7 +204,8 @@ A panel opens with its Back focused, or the control of it that had the focus
 last, and Menu or its Back closes it onto Audio, Timing or ⋯ More, whichever
 opened it. In the Audio panel Left and Right step the volume and the balance
 by 5, faster while held, and the balance keeps the focus until its end, where
-the nudge beyond it takes it; Select held on a nudge nudges again. A control
+the nudge beyond it takes it; Up from a feed's Mute goes to its side's nudge,
+and Select held on a nudge nudges again. A control
 that is disabled while it has the focus, such as Quality's Save while it
 saves, has it back once enabled, and Select meanwhile presses nothing else.
 For a pair, ⋯ More has Floating feed position and Floating feed size, which

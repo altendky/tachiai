@@ -1,0 +1,20 @@
+{
+  "function": "twitch_activation_offers_open",
+  "description": "Whether a Connect's activation offers Open Twitch activation, which opens the link in a browser on this device (Android's TwitchCatalogConnectionScreen): phones and tablets do; a TV shows only the QR code and the code.",
+  "cases": [
+    {
+      "name": "a TV",
+      "input": {
+        "television": true
+      },
+      "expected": false
+    },
+    {
+      "name": "a phone or tablet",
+      "input": {
+        "television": false
+      },
+      "expected": true
+    }
+  ]
+}

@@ -15,6 +15,14 @@ struct ProviderInstancePage: View {
 
     @State private var places: ListingPlaces
     @State private var height: CGFloat = 0
+    /// The name's dialog is open.
+    @State private var editingName = false
+    #if os(tvOS)
+    /// The page opens with its name's button focused (UX-054). The button
+    /// comes once the saved name is read, and takes the focus then, once.
+    @FocusState private var nameFocused: Bool
+    @State private var nameOffered = false
+    #endif
 
     init(page: ProviderPage, step: Int, importing: @escaping () -> Void, close: @escaping () -> Void) {
         self.page = page
@@ -32,6 +40,14 @@ struct ProviderInstancePage: View {
                     .modifier(ListingPlace(places: places, height: height))
             }
             .coordinateSpace(name: ListingPlace.screen)
+            #if os(tvOS)
+            .defaultFocus($nameFocused, true)
+            .onChange(of: ProviderNameButton.offered(page), initial: true) { _, now in
+                guard now, !nameOffered else { return }
+                nameOffered = true
+                nameFocused = true
+            }
+            #endif
             .scrollDismissesKeyboard(.interactively)
             .background {
                 GeometryReader { area in
@@ -60,7 +76,7 @@ struct ProviderInstancePage: View {
                 NoticeBar(streams: streams, text: notice)
             }
         }
-        .page(title)
+        .headedPage(title)
         // An accepted change holds the page until it is saved.
         .navigationBarBackButtonHidden(page.holds)
         .toolbar {
@@ -78,7 +94,7 @@ struct ProviderInstancePage: View {
                 }
             }
         }
-        .modifier(ProviderNameEditing(page: page, front: step == page.streams?.steps ?? 0, leave: leave))
+        .modifier(ProviderNameEditing(page: page, front: step == page.streams?.steps ?? 0, editing: $editingName, leave: leave))
     }
 
     private var title: String {
@@ -103,6 +119,9 @@ struct ProviderInstancePage: View {
 
     private var sections: some View {
         VStack(alignment: .leading, spacing: 8) {
+            #if os(tvOS)
+            TelevisionHeading(title: title, first: $nameFocused) { ProviderNameButton(page: page, editing: $editingName) }
+            #endif
             if !page.shared { details }
             if let message = page.message {
                 Text(message)
@@ -148,13 +167,19 @@ struct ProviderInstancePage: View {
 }
 
 /// The account's status and actions, and a sign-in's code (Android's
-/// `TwitchCatalogConnectionScreen`).
+/// `TwitchCatalogConnectionScreen`). A TV shows the QR code and the code
+/// without Open Twitch activation, and the remote's focus moves to Cancel
+/// once they show, as on Android TV.
 private struct TwitchAccountSection: View {
     static let activation = "activation"
 
     let page: ProviderPage
     let account: TwitchAccountModel
     @Environment(\.openURL) private var openURL
+    @Environment(\.television) private var television
+    #if os(tvOS)
+    @FocusState private var cancelFocused: Bool
+    #endif
 
     var body: some View {
         let controls = account.controls
@@ -163,15 +188,29 @@ private struct TwitchAccountSection: View {
             SettingsSection(
                 title: settingsText(line: .twitchAccount).render(), help: settingsText(line: .twitchAccountHelp).render())
             Text(account.status)
-            HStack(spacing: 8) {
-                ActionButton(title: settingsText(line: account.saved ? .reconnectTwitch : .connectTwitch).render()) { page.connect() }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    ActionButton(title: settingsText(line: account.saved ? .reconnectTwitch : .connectTwitch).render()) {
+                        page.connect()
+                    }
                     .disabled(!enabled || !controls.connect)
-                action(.validateAccount, enabled && controls.validate) { page.validate() }
+                    action(.validateAccount, enabled && controls.validate) { page.validate() }
+                }
+                HStack(spacing: 8) {
+                    action(.forgetAccount, enabled && controls.forget) { page.forget() }
+                    action(.cancel, enabled && controls.cancel) { page.cancel() }
+                        #if os(tvOS)
+                        .focused($cancelFocused)
+                        #endif
+                }
             }
-            HStack(spacing: 8) {
-                action(.forgetAccount, enabled && controls.forget) { page.forget() }
-                action(.cancel, enabled && controls.cancel) { page.cancel() }
-            }
+            #if os(tvOS)
+            // The remote's Down from the heading's ⓘ, at the far right,
+            // reaches the actions below it on the left; tvOS's focus engine
+            // otherwise follows the column of ⓘ buttons past them.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
+            #endif
             if let activation = account.activation {
                 VStack(alignment: .leading, spacing: 4) {
                     ActivationQR(link: activation.link)
@@ -179,11 +218,13 @@ private struct TwitchAccountSection: View {
                         #if !os(tvOS)
                         .textSelection(.enabled)
                         #endif
-                    ActionButton(title: settingsText(line: .openTwitchActivation).render()) {
-                        guard let url = URL(string: activation.link) else { return account.browserUnavailable() }
-                        openURL(url) { opened in if !opened { account.browserUnavailable() } }
+                    if twitchActivationOffersOpen(television: television) {
+                        ActionButton(title: settingsText(line: .openTwitchActivation).render()) {
+                            guard let url = URL(string: activation.link) else { return account.browserUnavailable() }
+                            openURL(url) { opened in if !opened { account.browserUnavailable() } }
+                        }
+                        .disabled(!enabled)
                     }
-                    .disabled(!enabled)
                 }
                 .id(Self.activation)
             }
@@ -191,6 +232,13 @@ private struct TwitchAccountSection: View {
             if let message = account.message { Text(message) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(tvOS)
+        // Connect, which had the focus, is disabled: Cancel, the sign-in's
+        // remaining action, takes it once the code shows.
+        .onChange(of: account.activation != nil) { before, now in
+            if !before, now { Task { cancelFocused = true } }
+        }
+        #endif
     }
 
     private func action(_ line: SettingsLine, _ enabled: Bool, _ act: @escaping () -> Void) -> some View {
@@ -251,6 +299,7 @@ private struct ConfiguredStreamsSection: View {
                 }
             }
             .frame(minHeight: 72)
+            .televisionRow()
             .background {
                 Rectangle()
                     .fill(dragged ? Palette.surface : .clear)
@@ -418,12 +467,13 @@ private struct NoticeBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let retry = streams.retryLabel {
                 Button(retry) { streams.retry() }
-                    .foregroundStyle(streams.canRetry ? Palette.primary : Palette.muted)
+                    .labelColor(streams.canRetry ? Palette.primary : Palette.muted)
                     .frame(minHeight: 48)
                     .disabled(!streams.canRetry)
             }
             if streams.canDismissNotice { IconButton(icon: "xmark", label: .dismissStreamNotice) { streams.dismissNotice() } }
         }
+        .televisionRow()
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))

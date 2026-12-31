@@ -489,6 +489,7 @@ functions! {
     frame_text_requests_done(state, text, translated);
     frame_text_requests_cancelled(state, text);
     frame_text_chips(held, translations);
+    frame_text_offered(recognizer_supported);
     frame_text_choice(feed, override_on, surface_readable);
     frame_text_toggle(feed, override_on);
     frame_text_chip_style();
@@ -994,6 +995,7 @@ functions! {
     twitch_account_preparation_step(state, failure);
     twitch_activation_qr();
     twitch_sign_in_shows_activation(progress);
+    twitch_activation_offers_open(television);
     twitch_account_shows_failure(state);
     twitch_account_status(route_usable, state);
     twitch_account_status_text(status);

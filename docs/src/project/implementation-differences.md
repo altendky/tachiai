@@ -1052,7 +1052,19 @@ Its reorder handle's Move earlier and Move later are tvOS's menu, without the
 drag, and the viewer's ⋯ More is SwiftUI's menu where the iPhone uses UIKit's
 button, so the viewer is not told while it is open. Its Info.plist allows HTTP
 to the device itself, for the gateway, as the iPhone's does. These are the
-first screens; their TV versions follow.
+first screens; their TV versions follow. Twitch's sign-in leaves out Open
+Twitch activation by the core's `twitch_activation_offers_open`, as Android TV
+does, and moves the remote's focus to Cancel once the code shows with
+SwiftUI's `@FocusState`, where Android requests it with a `FocusRequester`.
+Its actions are a `focusSection()`, so that Down from the heading's ⓘ reaches
+them, where tvOS's focus engine would follow the column of ⓘ buttons past them.
+The QR code is CoreImage's, where Android draws ZXing's, with the core's
+quiet zone and error correction (`twitch_activation_qr`). On Apple TV it is as
+large as half the screen's height (540 of 1080 points), for Twitch's sign-in
+and ABEMA's alike: Android TV caps its 320 dp at half its screen's height
+(`screenHeightDp`), and that half, 270 of a 1080p TV's 540 dp, is the smaller.
+Apple TV's points are not Android's dp, so the half is taken from the screen's
+bounds instead of a fixed size; iPhone and iPad keep 320 points.
 
 The Apple TV streams screen follows Android TV's picker with SwiftUI's focus
 system in place of Compose's focus requesters and `tvFocusGroup`. Focus starts
@@ -1081,6 +1093,34 @@ alert with its preferred action, so Ignore and Keep watching have the focus
 first, as Android TV's dialogs give it to their first button; SwiftUI's alert
 cannot choose that on tvOS, which has no keyboard shortcuts. The iPhone keeps
 SwiftUI's alert.
+
+The Apple TV Providers page, a provider's page with its Manage streams and
+Find streams, and the open-source licence pages follow Android TV's with the
+same focus system ([#2039](https://github.com/altendky/tachiai/issues/2039)).
+Each section's heading row, each provider, route, configured stream and listed
+stream row, Add route, the buttons below the providers, the search row, a
+listing's heading, the page-end Retry and the notice bar are
+`.focusSection()`s, so the remote reaches each of them from above or below
+where Compose's `tvFocusGroup` searches the whole direction; the tab rows were
+already. On tvOS a button's label keeps tvOS's own colours for its platter,
+focused or not, in place of the app's text colours, which tvOS would otherwise
+leave unreadable on a focused platter. Find streams' and the Episodes page's
+tabs are plain buttons, their own text and underline, which tvOS lifts onto its
+platter when focused, where Android draws its outline. A notice's text is one focusable view
+whose Down and Up, through `onMoveCommand`, scroll the `UITextView` by 80% of
+its height, as Android's `onPreviewKeyEvent` does; it has the focus when the
+page opens because it is the page's only focusable view, where Android asks
+for it. Focused, it draws Android's outline itself, under tvOS's highlight
+hover effect, which alone barely shows on so large a view. These pages hide
+tvOS's navigation bar, which would stay over the scrolling content, and draw
+their heading, the title and its ⓘ or Edit provider name, as the content's
+first row, which scrolls away with it as Android's header item does; a
+notice's heading stays above its text, which scrolls on its own. The heading's
+ⓘ or Edit provider name has the focus when the page opens, through
+`defaultFocus`, where Android TV's focus starts on its Back; Edit provider
+name, which comes once the saved name is read, takes it then, once. As on Android TV, a disabled control cannot take the focus, and Back
+from a page gives the focus back to what opened it, here by tvOS's navigation
+stack where Android keeps the Providers screen's composition.
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

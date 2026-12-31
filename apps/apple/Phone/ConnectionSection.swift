@@ -46,6 +46,7 @@ struct ConnectionSection: View {
             .menuOrder(.fixed)
             .disabled(!enabled || drag != nil)
             .accessibilityLabel(connection.addLabel)
+            .televisionRow()
         }
         // A drag ends if the routes change or can no longer be changed.
         .onChange(of: connection.rows) { drag = nil }
@@ -84,6 +85,7 @@ struct ConnectionSection: View {
                 .disabled(!actions)
         }
         .frame(minHeight: 48)
+        .televisionRow()
         .background(dragged ? Palette.surface : .clear)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[row.id] = $0 }
         .offset(y: dragged ? drag?.offset ?? 0 : 0)

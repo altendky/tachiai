@@ -15,6 +15,10 @@ struct ProvidersPage: View {
     @State private var asking = false
     @State private var heights: [String: CGFloat] = [:]
     @State private var drag: RowDrag?
+    #if os(tvOS)
+    /// The page opens with its ⓘ focused (UX-054).
+    @FocusState private var helpFocused: Bool
+    #endif
 
     init(list: ProviderList, routes: @escaping () -> Void, open: @escaping (ProviderList.Row) -> Void) {
         _list = State(initialValue: list)
@@ -26,9 +30,14 @@ struct ProvidersPage: View {
 
     private var actions: Bool { list.actions && drag == nil }
 
+    private var help: some View { SettingsHelp(title: title, text: settingsText(line: .providersHelp).render()) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                #if os(tvOS)
+                TelevisionHeading(title: title, first: $helpFocused) { help }
+                #endif
                 if let message = list.message { Text(message) }
                 if let rows = list.rows {
                     if rows.isEmpty { Text(settingsText(line: .noProviders).render()).padding(.vertical, 12) }
@@ -39,10 +48,12 @@ struct ProvidersPage: View {
                         ActionButton(title: addition.title) { list.add(addition) }
                             .disabled(!addition.enabled || drag != nil)
                             .padding(.top, 12)
+                            .televisionRow()
                     }
                     ActionButton(title: settingsText(line: .routesImportSetup).render(), action: routes)
                         .disabled(!actions)
                         .padding(.top, 12)
+                        .televisionRow()
                 } else if list.message == nil {
                     Text(settingsText(line: .readingProviderSetup).render())
                 }
@@ -50,17 +61,20 @@ struct ProvidersPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
         }
+        #if os(tvOS)
+        .defaultFocus($helpFocused, true)
+        #endif
         // A drag ends if the list changes or can no longer be changed.
         .onChange(of: list.rows) { drag = nil }
         .onChange(of: list.actions) { if !list.actions { drag = nil } }
-        .page(title)
+        .headedPage(title)
         // An accepted change holds the page until it is saved.
         .navigationBarBackButtonHidden(list.changing)
+        #if !os(tvOS)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                SettingsHelp(title: title, text: settingsText(line: .providersHelp).render())
-            }
+            ToolbarItem(placement: .topBarTrailing) { help }
         }
+        #endif
         .alert(
             settingsText(line: .deleteProvider(name: deleting?.primary ?? "")).render(), isPresented: $asking, presenting: deleting
         ) { row in
@@ -86,6 +100,7 @@ struct ProvidersPage: View {
                 }
             }
             .frame(minHeight: 72)
+            .televisionRow()
             .background(dragged ? Palette.surface : .clear)
             Divider()
         }

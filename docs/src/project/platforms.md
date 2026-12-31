@@ -17,11 +17,14 @@ iOS/iPadOS and tvOS, with separate capability gates. Investigate a desktop web
 front end independently of whether an extension or local companion is needed.
 Android TV now has an adaptive presentation in the same Android application and
 bounded remote/local-media emulator evidence, recorded in its linked review.
-Apple and web application implementations remain proposals.
+iPhone/iPad and Apple TV applications are being built in `apps/apple`; the
+Apple TV one follows Android TV's presentation and has run only in the Apple TV
+Simulator. Web application implementations remain proposals.
 
 Android TV has the highest immediate implementation reuse. iOS and tvOS share
-substantial Apple development skills and frameworks, but tvOS lacks the embedded
-WebView needed by today's ABEMA runtime path. Web has the easiest independent
+substantial Apple development skills and frameworks, but tvOS lacks an embedded
+WebView, so the Apple apps run ABEMA's page scripts in the core's QuickJS
+page and Apple TV signs in to ABEMA by QR code. Web has the easiest independent
 interface distribution, but significant sandbox constraints on routing and
 provider integration. Installation feasibility and playback feasibility must
 be evaluated separately.
@@ -56,7 +59,7 @@ does not establish provider support, entitlement or device performance.
 | Android phone/tablet | Kotlin, Compose, Media3 HLS/DASH, WebView/AndroidX WebKit, OkHttp, Android Keystore, native routebridge and Rust/UniFFI | **Implemented baseline.** Native two-feed hosts, provider accounts/catalogues and session-owned routes exist; sustained reliability and broader hardware compatibility remain bounded by evidence. | Linux/Android SDK/NDK builds; physical Pixel 6 and persistent emulator observations are recorded. Emulator results do not establish hardware DRM, audio or decoding parity. |
 | Android TV / Google TV | Same Android services, Media3, WebView and native transports; adaptive Material 3 and native D-pad controls | **Implemented presentation/reuse.** Remote UI and two local-video players passed bounded emulator checks. TV WebView/provider behavior, hardware decoders and HDMI output remain unverified. ARM64/x86-64-only packaging excludes ARM32-only TVs. | Linux toolchain and the named API 36 TV emulator are in use. Available Shield model/ABI has not been inventoried or tested. See the dated TV evidence and physical-device checklist. |
 | iOS / iPadOS | SwiftUI/UIKit, AVFoundation/AVKit, WKWebView, AuthenticationServices, Foundation/Network, Keychain, Rust/UniFFI Swift | **Documented interfaces; unproven integration.** Native media/DRM delivery, ABEMA helper compatibility, account handoff and complete per-provider routing are gates. Kotlin Android player/services do not port directly. | macOS/Xcode and real Apple devices needed for meaningful build/playback validation. A SwiftUI seed links the Rust core; CI runs its Simulator UI test and an unsigned device build on GitHub's macOS runners. Signing, real devices and playback remain unvalidated. |
-| Apple TV / tvOS | Related SwiftUI/UIKit, AVFoundation/AVKit, AuthenticationServices and Rust Swift facade; TV focus and remote interaction | **Partial Apple reuse.** No public WKWebView: ABEMA's current browser helper needs a separately verified solution. Web authentication availability does not supply a browser/CDM runtime. Two-player hardware/output behavior is unknown. | macOS/Xcode; Simulator for UI, physical Apple TV/remote/display for integration. The same seed's tvOS target passes a Simulator UI test and an unsigned device build; no physical Apple TV test exists. |
+| Apple TV / tvOS | Related SwiftUI/UIKit, AVFoundation/AVKit, AuthenticationServices and Rust Swift facade; TV focus and remote interaction | **Partial Apple reuse.** No public WKWebView: the app runs ABEMA's page scripts in the core's QuickJS page and signs in to ABEMA by QR code with a device session, without WebKit. Two-player hardware/output behavior, DRM and decoding on Apple TV are unknown. | macOS/Xcode; Simulator for UI, physical Apple TV/remote/display for integration. The tvOS app ([#2039](https://github.com/altendky/tachiai/issues/2039)) passes unit and UI tests in an Apple TV Simulator and an unsigned device build; no physical Apple TV test or installable build exists. |
 | Desktop web on Windows/macOS/Linux | TypeScript/JavaScript UI, existing Rust/Wasm facade, HTML media, provider embeds or candidate HLS/DASH libraries; optional extension/companion | **Partial equivalent.** Generic interface/timing is feasible. ABEMA playback/control, account handoff, CORS/CDM behavior and full route coverage remain unknown. PWA installation grants no native transport privileges. | Linux can build the web/core pieces and test Chromium/Firefox. Windows/macOS and Safari/CDM/device coverage need their actual environments. No whole web application exists. |
 
 The linked platform reviews provide primary sources for the documented interface
@@ -77,8 +80,8 @@ form; each exported item has one definition that generates the Kotlin/Swift
 (`packages/core-ffi`) and TypeScript (`packages/core-web`, for browsers and
 Electron's main process) interfaces. Shared conformance vectors run through the
 Rust, Kotlin and TypeScript bindings. Generated Swift sources are checked for
-every export; a SwiftUI seed (`apps/apple`) links them with the native library
-on iOS and tvOS but has no product, provider or playback code.
+every export; the iPhone/iPad and Apple TV apps (`apps/apple`) link them with
+the native library on iOS and tvOS.
 
 | Candidate responsibility | Sharing assessment | Boundary to preserve |
 | --- | --- | --- |

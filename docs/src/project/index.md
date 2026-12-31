@@ -67,8 +67,12 @@ outside official stores; research does not establish working ports.
 A SwiftUI project in `apps/apple` links the [shared Rust core](shared-rust-core.md)
 on iOS and tvOS. CI runs its unit and UI tests on iPhone and Apple TV Simulators and
 builds unsigned device apps. The iPhone and iPad app connects Twitch accounts,
-finds their streams or adds them by link, and plays one or two of them; the
-Apple TV app has no product screens, providers or playback.
+finds their streams or adds them by link, and plays one or two of them. The
+Apple TV app has the iPhone's providers and playback with Android TV's screens
+and remote input, and tvOS's own controls
+([#2039](https://github.com/altendky/tachiai/issues/2039)).
+It has run only in CI's Apple TV Simulator, has no installable build, and has
+no Text in video yet.
 
 ## Product direction
 
@@ -172,7 +176,7 @@ conventions used by sibling projects such as Dose Goose:
 ```text
 apps/
   android/
-  apple/                  # iPhone/iPad and Apple TV SwiftUI seed linking the core
+  apple/                  # iPhone/iPad and Apple TV SwiftUI apps linking the core
 packages/
   core/                   # platform-independent Rust rules, one definition per export
   core-macros/            # the #[export] attribute that generates every binding

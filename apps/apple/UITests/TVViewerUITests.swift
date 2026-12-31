@@ -290,7 +290,7 @@ final class TVViewerUITests: XCTestCase {
     /// The balance's share toward B, from its value, "Mix A ↔ B · 45% toward
     /// B (50% = equal)".
     @MainActor
-    private func towardB(_ balance: XCUIElement) -> Int? {
+    private func shareTowardB(_ balance: XCUIElement) -> Int? {
         guard let value = balance.value as? String, let share = value.split(separator: "·").last?.split(separator: "%").first
         else { return nil }
         return Int(share.trimmingCharacters(in: .whitespaces))
@@ -397,11 +397,11 @@ final class TVViewerUITests: XCTestCase {
         XCUIRemote.shared.press(.down)
         XCTAssertTrue(hasFocus(balance, app))
         XCUIRemote.shared.press(.left)
-        XCTAssertEqual(towardB(balance).map { 40...45 ~= $0 }, true, String(describing: balance.value))
+        XCTAssertEqual(shareTowardB(balance).map { 40...45 ~= $0 }, true, String(describing: balance.value))
         XCTAssertTrue(hasFocus(balance, app, timeout: 1))
         XCUIRemote.shared.press(.left, forDuration: 2)
         XCTAssertTrue(hasFocus(towardA, app))
-        XCTAssertEqual(towardB(balance), 0)
+        XCTAssertEqual(shareTowardB(balance), 0)
 
         // Menu closes the panel onto Audio; Audio opens it again on the
         // control that had the focus last.
@@ -419,10 +419,10 @@ final class TVViewerUITests: XCTestCase {
         XCTAssertTrue(hasFocus(towardB, app))
         XCUIRemote.shared.press(.select)
         sleep(1)
-        XCTAssertEqual(towardB(balance), 1)
+        XCTAssertEqual(shareTowardB(balance), 1)
         XCUIRemote.shared.press(.select, forDuration: 2)
         sleep(1)
-        let nudged = try XCTUnwrap(towardB(balance))
+        let nudged = try XCTUnwrap(shareTowardB(balance))
         XCTAssertTrue(6...16 ~= nudged, "\(nudged)")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(back.waitForNonExistence(timeout: 5))

@@ -135,12 +135,19 @@ public final class ViewerModel {
     /// choice.
     public private(set) var wantsLandscape = true
     public private(set) var notice: String?
-    /// "Stop playback?" is open.
-    public var confirmsStop = false { didSet { if !confirmsStop { showControls() } } }
+    /// "Stop playback?" is open. Closed on a TV, it leaves hidden controls
+    /// hidden, as Android TV's dialog does.
+    public var confirmsStop = false { didSet { if !confirmsStop, !television || controlsShown { showControls() } } }
     /// ⋯ More is open.
     public var menuOpen = false { didSet { if !menuOpen { showControls() } } }
     /// Translate text in video's chips over each pane (#664).
     public internal(set) var frameText: [FeedSide: FrameTextShown] = [:]
+    /// A TV (Android TV's viewer), driven with its remote: the core's TV
+    /// controls, and a focused control keeps the controls shown.
+    public let television: Bool
+    /// A control of the controls has the remote's focus, which keeps them
+    /// shown (Android's `focusHeld`).
+    @ObservationIgnored public var focusHeld = false
 
     /// Called once playback ended, with the streams screen's line about it.
     @ObservationIgnored public var finished: ((String?) -> Void)?
@@ -194,10 +201,14 @@ public final class ViewerModel {
     @ObservationIgnored var alignment: MarkAlignment?
     @ObservationIgnored var awaited: AwaitedAlignment?
 
-    public init(_ watch: Watch, turns: Bool, previews: ScrubPreviewLoader? = nil, nowMs: @escaping () -> Int64) {
+    public init(
+        _ watch: Watch, turns: Bool, television: Bool = false, previews: ScrubPreviewLoader? = nil,
+        nowMs: @escaping () -> Int64
+    ) {
         self.watch = watch
         self.previews = previews
         self.turns = turns
+        self.television = television
         self.nowMs = nowMs
         sides = watch.selected
         controls = Controls(play: "", playEnabled: false, playPauses: false, menu: [])
@@ -243,7 +254,8 @@ public final class ViewerModel {
         if let hides = hideAtMs, now >= hides {
             hideAtMs = nil
             let input = ViewerAutoHideInput(
-                shown: controlsShown, covered: panel != nil || confirmsStop || menuOpen, playing: playing, focusHeld: false,
+                shown: controlsShown, covered: panel != nil || confirmsStop || menuOpen, playing: playing,
+                focusHeld: focusHeld,
                 scrubbing: scrub.pendingMs != nil)
             if viewerControlsAutoHide(input: input) { controlsShown = false }
         }
@@ -318,7 +330,7 @@ public final class ViewerModel {
             input: ViewerControlsInput(
                 paired: paired, a: feed(.a), b: feed(.b), requestedPlaying: asked, busy: watch.busy,
                 pairBusy: watch.pairBusy, skipHold: holdingSkip, delayBuilding: watch.buildingDelay?.side, canMark: canMark,
-                landscape: landscape, television: false, startOver: startOver, quality: true))
+                landscape: landscape, television: television, startOver: startOver, quality: true))
     }
 
     // MARK: Layout
@@ -326,7 +338,7 @@ public final class ViewerModel {
     public func layout(_ measures: Measures) -> Layout {
         let (width, height) = (measures.width, measures.height)
         let landscape = isLandscape(width, height)
-        let side = viewerSideSheet(width: width, landscape: landscape, panelOpen: panel != nil, density: 1)
+        let side = viewerSideSheet(width: width, landscape: landscape, panelOpen: panel != nil, density: density)
         let plan = viewerOverlayPlan(
             input: ViewerOverlayInput(
                 width: width, height: height, landscape: landscape, controls: controlsShown,
@@ -354,13 +366,18 @@ public final class ViewerModel {
                 viewerPaneInsets(
                     pane: $0, clearTop: plan.floatingTop, clearRight: plan.floatingRight, clearBottom: plan.floatingBottom)
             },
-            notice: viewerNoticePlace(stageWidth: plan.stage.width, topBarHeight: measures.topBar, density: 1))
+            notice: viewerNoticePlace(stageWidth: plan.stage.width, topBarHeight: measures.topBar, density: density))
     }
+
+    /// Points to the core's dp: 2 on a TV, whose 1920 points across are
+    /// Android TV's pixels at 1080p, where a dp is 2, so its sizes take
+    /// Android TV's share of the screen; 1 elsewhere.
+    public var density: Double { television ? 2 : 1 }
 
     /// An open panel's width, for measuring its height.
     public func sheetWidth(_ width: Int32, _ height: Int32) -> Int32 {
         viewerSheetWidth(
-            width: width, landscape: isLandscape(width, height), panelOpen: panel != nil, density: 1,
+            width: width, landscape: isLandscape(width, height), panelOpen: panel != nil, density: density,
             horizontalPadding: Self.sheetPadding)
     }
 
@@ -399,13 +416,14 @@ public final class ViewerModel {
     }
 
     func toggleControls() {
-        if controlsShown {
-            suspendControls()
-            panel = nil
-            controlsShown = false
-        } else {
-            showControls()
-        }
+        if controlsShown { hideControls() } else { showControls() }
+    }
+
+    /// Hides the controls, closing the panel and dropping what they began.
+    func hideControls() {
+        suspendControls()
+        panel = nil
+        controlsShown = false
     }
 
     /// Shows the controls and starts their time again.
@@ -477,6 +495,37 @@ public final class ViewerModel {
     }
 
     public func recover(_ side: FeedSide) { watch.retry(side) }
+
+    // MARK: The remote
+
+    /// The remote's Back (Android TV's `handleBack`): it closes the menu, a
+    /// pending scrub, the panel and the controls, in that order
+    /// (`viewerBackStep`); then it asks "Stop playback?"
+    /// (`viewerBackAction`).
+    @discardableResult
+    public func back() -> ViewerBackAction {
+        let step = viewerBackStep(
+            input: ViewerBackInput(
+                menu: menuOpen, scrubbing: scrub.pendingMs != nil, panel: panel != nil, controls: controlsShown))
+        switch step {
+        case .closeMenu: menuOpen = false
+        case .cancelScrub:
+            cancelScrub()
+            showControls()
+            refresh()
+        case .closePanel: if let panel { toggle(panel) }
+        case .hideControls: hideControls()
+        case .leave:
+            let action = viewerBackAction(viewerHandled: false, viewerOpen: running, viewerShown: true, starting: false)
+            switch action {
+            case .confirmStop: confirmsStop = true
+            case .stop: stop()
+            case .handled, .finish: break
+            }
+            return action
+        }
+        return .handled
+    }
 
     // MARK: Ending
 

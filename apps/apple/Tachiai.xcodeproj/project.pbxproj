@@ -121,6 +121,7 @@
 				RoutesPage.swift,
 				StreamsScreen.swift,
 				ViewerParts.swift,
+				ViewerRemote.swift,
 				ViewerScreen.swift,
 				Viewing.swift,
 			);

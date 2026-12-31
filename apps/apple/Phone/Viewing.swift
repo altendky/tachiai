@@ -86,8 +86,13 @@ struct Viewing {
         watch.translation = translation
         // Translate text in video's defaults as last saved (#664).
         translation?.refresh()
+        #if os(tvOS)
+        let television = true
+        #else
+        let television = false
+        #endif
         let model = ViewerModel(
-            watch, turns: Orientation.turns,
+            watch, turns: Orientation.turns, television: television,
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         model.frameTextAiring = airing

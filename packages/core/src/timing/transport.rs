@@ -157,6 +157,90 @@ pub fn viewer_media_skip_ms(key: MediaKey) -> Option<i64> {
     }
 }
 
+/// A command from the system's media controls or a media key, normalized
+/// by the host: Android TV's media session, or Apple's remote commands
+/// (#2043).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaCommand {
+    Play,
+    Pause,
+    /// Play/Pause, or a headset's button.
+    TogglePlayPause,
+    FastForward,
+    Rewind,
+}
+
+/// What a media command does. Each acts on both feeds of a pair, as the
+/// viewer's own controls do.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaCommandAction {
+    /// Play the pair, as the viewer's Play does.
+    Play,
+    /// Pause the pair, as the viewer's Pause does.
+    Pause,
+    /// The viewer's own skip: both feeds together by `delta_ms`, flashing
+    /// the position while the controls are hidden.
+    Skip { delta_ms: i64 },
+}
+
+/// A media command, while playback is `admitted` (Android TV's
+/// `ForegroundPairMediaSession`): Play and Pause play and pause the pair;
+/// Play/Pause pauses while play is wanted or requested and plays
+/// otherwise; fast-forward and rewind skip 10 s (`viewer_media_skip_ms`).
+/// Nothing while playback is not admitted.
+#[export]
+pub fn viewer_media_command(
+    command: MediaCommand,
+    admitted: bool,
+    desired_playing: bool,
+    playing_requested: bool,
+) -> Option<MediaCommandAction> {
+    if !admitted {
+        return None;
+    }
+    let skip =
+        |key| viewer_media_skip_ms(key).map(|delta_ms| MediaCommandAction::Skip { delta_ms });
+    match command {
+        MediaCommand::Play => Some(MediaCommandAction::Play),
+        MediaCommand::Pause => Some(MediaCommandAction::Pause),
+        MediaCommand::TogglePlayPause if desired_playing || playing_requested => {
+            Some(MediaCommandAction::Pause)
+        }
+        MediaCommand::TogglePlayPause => Some(MediaCommandAction::Play),
+        MediaCommand::FastForward => skip(MediaKey::FastForward),
+        MediaCommand::Rewind => skip(MediaKey::Rewind),
+    }
+}
+
+/// What the system's media controls are told of the pair. A pair has no
+/// shared timeline, so they are told no position, duration or title.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaSessionState {
+    Playing,
+    Buffering,
+    Paused,
+}
+
+/// Playing while either feed plays; buffering while play is wanted and
+/// requested; otherwise paused (Android TV's `publishPairTransport`).
+#[export]
+pub fn viewer_media_state(
+    playing: bool,
+    desired_playing: bool,
+    playing_requested: bool,
+) -> MediaSessionState {
+    if playing {
+        MediaSessionState::Playing
+    } else if desired_playing && playing_requested {
+        MediaSessionState::Buffering
+    } else {
+        MediaSessionState::Paused
+    }
+}
+
 /// Left/Right on the scrub bar step by 1% of the duration (at least 10 s);
 /// after holding for half a second, by 5%. The host clamps to the bar.
 #[export]

@@ -96,6 +96,7 @@ struct Viewing {
             previews: ScrubPreviewLoader(streams.previews(previews), decode: { ScrubSheetImage($0, largest: $1) }), nowMs: clock)
         model.finished = finished
         model.frameTextAiring = airing
+        model.media = DeviceMediaControls()
         return model
     }
 }

@@ -96,9 +96,10 @@ follows these controls with tvOS's own ([UX-030](ux-variations.md)): the first
 Select shows the controls on Play/Pause, Back closes a scrub bar's choice, a
 panel and the controls before "Stop playback?", and More offers the floating
 feed's corners and sizes ([UX-009](ux-variations.md)). The remote's Play/Pause
-plays and pauses, but Apple TV registers no remote commands, so other remotes'
-Fast-forward and Rewind keys do nothing and Tachiai is not in Now Playing
-([UX-050](ux-variations.md),
+plays and pauses. As on iPhone and iPad, the viewer takes the system's remote
+commands as Android TV's media session does, so other remotes' Fast-forward
+and Rewind keys skip 10 s and Tachiai shows in Now Playing with no title or
+position ([UX-050](ux-variations.md), [UX-056](ux-variations.md),
 [#2043](https://github.com/altendky/tachiai/issues/2043)). It has no Text in
 video item ([UX-055](ux-variations.md)). Apple TV Simulator UI tests cover the
 viewer and its panels with the remote, playing the repository's own test

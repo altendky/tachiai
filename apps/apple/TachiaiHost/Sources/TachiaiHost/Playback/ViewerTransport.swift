@@ -304,6 +304,13 @@ extension ViewerModel {
         return action
     }
 
+    /// A fast-forward or rewind from the system's media controls (Android's
+    /// `remoteSkip`): the viewer's own skip, which moves both feeds together
+    /// and flashes the position while the controls are hidden.
+    func remoteSkip(_ deltaMs: Int64) {
+        requestSkip(deltaMs, flash: !controlsShown)
+    }
+
     /// Left or Right on the focused scrub bar, held for `heldMs`: the
     /// pending choice moves by the core's step, which grows while held.
     public func scrubStep(forward: Bool, heldMs: Int64) {

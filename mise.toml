@@ -11,7 +11,7 @@ rust = "1.100.1"
 uv = "0.14.0"
 "pipx:pre-commit" = "4.7.0"
 "cargo:mdbook" = "0.5.4"
-"cargo:wasm-bindgen-cli" = "0.2.130"
+"cargo:wasm-bindgen-cli" = "0.2.132"
 # Virtual X display for local Electron and headed browser tests (Linux only).
 "conda:xorg-xvfb-server" = { version = "21.1.26", os = ["linux"] }
 # The desktop rpm and its package repository (#873): rpmbuild and rpmsign,

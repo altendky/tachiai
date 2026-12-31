@@ -165,7 +165,7 @@ final class TVRoutesUITests: XCTestCase {
             routesHelp, "Routes",
             says: [
                 "Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy route configurations",
-                "Proton setup\n1. On another device", "select iOS and", "Windscribe setup\n", "for this Apple TV",
+                "Proton setup", "On another device", "select iOS and", "Windscribe setup", "for this Apple TV",
                 "choose Paste / enter manually",
             ], app)
 

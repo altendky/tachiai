@@ -90,7 +90,8 @@ struct RoutesPage: View {
                     .allowsHitTesting(false)
             }
         }
-        .onChange(of: focus) { _, now in if let now { lastFocus = now } }
+        // Not where tvOS moves it while a change disables the controls.
+        .onChange(of: focus) { _, now in if let now, !model.busy { lastFocus = now } }
         // Focus starts on the heading's ⓘ, the page's first control, as
         // Android TV's starts on its first, Back, which tvOS does not show
         // (UX-054). Back from the preview, it returns to what had it.
@@ -131,9 +132,10 @@ struct RoutesPage: View {
         // A file opened in another app comes before what is asked here.
         .onChange(of: model.busy) { _, busy in
             #if os(tvOS)
-            // Disabled meanwhile, the control lost the focus: it gets it back
-            // once the change ends, as on Android TV.
-            if !busy, focus == nil { restoreFocus() }
+            // Disabled meanwhile, the control lost the focus, to the heading's
+            // ⓘ or nothing: it gets it back once the change ends, as on
+            // Android TV, on the step in front.
+            if !busy, focus != lastFocus, previews == (model.draft != nil) { restoreFocus() }
             #endif
             guard busy else { return }
             choosing = false

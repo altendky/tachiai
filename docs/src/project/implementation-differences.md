@@ -1227,7 +1227,10 @@ and closed once a control of the viewer has it again, which shows them for
 their full time, as Android's popup menu's dismissal does. ⋯ More's Floating
 feed position and Floating feed size are SwiftUI submenus, where Android TV
 has `PopupMenu` submenus, with the core's words; their corners and sizes are
-`ViewerModel`'s. A side panel keeps within tvOS's safe area, 80 points from
+`ViewerModel`'s. An open menu keeps the items it opened with until it closes,
+as Android's popup menu, built as it opens, does: `ViewerModel` holds them,
+since SwiftUI's menu, rebuilt while open, closes its open submenu (#2068).
+A side panel keeps within tvOS's safe area, 80 points from
 the screen's right edge, where Android TV's reaches it, and the viewer passes
 the core a panel that much wider, so that the video it reserves space from and
 the floating feed keep clear of it. The Status panel's text, which has no

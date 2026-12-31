@@ -8,11 +8,82 @@ use super::{
 };
 use crate::encoding::{from_base64, to_base64};
 
-/// Some line, with `#` comments removed and trimmed, is `[Interface]`.
+/// Some line, with `#` comments removed and trimmed, is `[Interface]`; or
+/// the text is one line that parses once its lines are rebuilt
+/// ([`one_line`]).
 pub(crate) fn recognizes(text: &str) -> bool {
+    recognizes_lines(text) || one_line(text).is_some()
+}
+
+fn recognizes_lines(text: &str) -> bool {
     kotlin_lines(text)
         .iter()
         .any(|line| line.split('#').next().unwrap_or_default().trim() == "[Interface]")
+}
+
+const HEADERS: [&str; 2] = ["[Interface]", "[Peer]"];
+
+/// A configuration whose line breaks were lost (#2054: Apple TV's keyboard
+/// has no Return), parsed once its lines are rebuilt. `None` when the text
+/// has a line break or a `#`, lacks either section header, or still does
+/// not parse; the caller then refuses it as before.
+///
+/// A line starts at each section header and at each known key name followed
+/// by `=` (white space allowed before the `=`), wherever it falls, so the
+/// breaks may have become spaces or nothing at all. Values keep their spaces
+/// and commas. A key entry whose value would be blank is not a line start:
+/// that is the end of a base64 key, whose padding `=` can follow letters
+/// such as `MTU` or `Address`, so it stays in the previous value. A comment's
+/// end cannot be known on one line (`# DNS = 1.1.1.1` may be a disabled
+/// setting or a comment before a real one), so text with a `#` is not
+/// rebuilt.
+fn one_line(text: &str) -> Option<Parsed> {
+    if text.contains(['\n', '\r', '#']) || !HEADERS.iter().all(|header| text.contains(header)) {
+        return None;
+    }
+    let names = || INTERFACE_FIELDS.iter().chain(PEER_FIELDS.iter());
+    // Each candidate's start, the end of its header or `=`, and whether it
+    // is a header.
+    let mut candidates: Vec<(usize, usize, bool)> = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        let rest = &text[at..];
+        let header = HEADERS
+            .iter()
+            .find(|header| rest.starts_with(**header))
+            .map(|header| (header.len(), true));
+        let entry = || {
+            names().find_map(|name| {
+                let equals = rest.strip_prefix(name)?.trim_start().strip_prefix('=')?;
+                Some((rest.len() - equals.len(), false))
+            })
+        };
+        match header.or_else(entry) {
+            Some((length, header)) => {
+                candidates.push((at, at + length, header));
+                at += length;
+            }
+            None => at += rest.chars().next().map_or(1, char::len_utf8),
+        }
+    }
+    let mut starts = Vec::new();
+    let mut next = text.len();
+    for &(start, end, header) in candidates.iter().rev() {
+        if header || !text[end..next].trim().is_empty() {
+            starts.push(start);
+            next = start;
+        }
+    }
+    starts.push(0);
+    starts.reverse();
+    starts.dedup();
+    starts.push(text.len());
+    let mut rebuilt = zeroize::Zeroizing::new(String::with_capacity(text.len() + starts.len()));
+    for pair in starts.windows(2) {
+        rebuilt.push_str(&text[pair[0]..pair[1]]);
+        rebuilt.push('\n');
+    }
+    parse_lines(&rebuilt).ok()
 }
 
 fn peers() -> RouteImportError {
@@ -56,6 +127,15 @@ fn cidr(value: &str) -> bool {
 }
 
 pub(crate) fn parse(text: &str) -> Result<Parsed, RouteImportError> {
+    if !recognizes_lines(text)
+        && let Some(parsed) = one_line(text)
+    {
+        return Ok(parsed);
+    }
+    parse_lines(text)
+}
+
+fn parse_lines(text: &str) -> Result<Parsed, RouteImportError> {
     let mut fields: Vec<(String, String)> = Vec::new();
     let mut section = "";
     let mut interfaces = 0;
@@ -292,4 +372,103 @@ pub(crate) fn admit(configuration: &str) -> Result<(), RouteImportError> {
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Obviously fake keys: base64 of 32 repeated bytes.
+    const PRIVATE: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+    const PUBLIC: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
+    const PRESHARED: &str = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=";
+
+    fn lines(private: &str) -> Vec<String> {
+        vec![
+            "[Interface]".to_owned(),
+            format!("PrivateKey = {private}"),
+            "Address = 192.0.2.2/32, 2001:db8::2/128".to_owned(),
+            "DNS = 192.0.2.1, 2001:db8::1".to_owned(),
+            "MTU = 1280".to_owned(),
+            "[Peer]".to_owned(),
+            format!("PublicKey = {PUBLIC}"),
+            format!("PresharedKey = {PRESHARED}"),
+            "AllowedIPs = 0.0.0.0/0, ::/0".to_owned(),
+            "Endpoint = vpn.example.test:51820".to_owned(),
+            "PersistentKeepalive = 25".to_owned(),
+        ]
+    }
+
+    fn canonical(text: &str) -> Result<String, RouteImportError> {
+        if !recognizes(text) {
+            return fail(RouteImportCategory::Format);
+        }
+        parse(text).map(|parsed| parsed.configuration)
+    }
+
+    #[test]
+    fn one_line_parses_as_its_lines() {
+        let expected = canonical(&lines(PRIVATE).join("\n")).unwrap();
+        for separator in [" ", "", "\t", "  "] {
+            assert_eq!(
+                canonical(&lines(PRIVATE).join(separator)).as_ref(),
+                Ok(&expected),
+                "separator {separator:?}"
+            );
+        }
+        let tight: Vec<String> = lines(PRIVATE)
+            .iter()
+            .map(|line| line.replacen(" = ", "=", 1))
+            .collect();
+        assert_eq!(canonical(&tight.join("")), Ok(expected));
+    }
+
+    /// A base64 key's padding can follow a key name; the entry would be
+    /// blank there, so the name stays in the key.
+    #[test]
+    fn key_ending_in_a_key_name() {
+        for private in [
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAddress=",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMTU=",
+        ] {
+            let expected = canonical(&lines(private).join("\n")).unwrap();
+            assert!(expected.contains(private));
+            for separator in [" ", ""] {
+                assert_eq!(
+                    canonical(&lines(private).join(separator)).as_ref(),
+                    Ok(&expected)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn one_line_refusals_are_unchanged() {
+        let format = Err(RouteImportError::new(RouteImportCategory::Format));
+        let all = lines(PRIVATE);
+        let without_peer: Vec<&str> = all
+            .iter()
+            .map(String::as_str)
+            .filter(|line| *line != "[Peer]")
+            .collect();
+        let mut commented = all.clone();
+        commented.insert(0, "# synthetic fixture".to_owned());
+        let mut unknown = all.clone();
+        unknown.insert(2, "ListenPort = 51820".to_owned());
+        let mut second_peer = all.clone();
+        second_peer.extend(all[5..].iter().cloned());
+        for text in [
+            without_peer.join(" "),
+            commented.join(" "),
+            unknown.join(" "),
+            second_peer.join(" "),
+            all[1..].join(" "),
+            "[Interface] [Peer] CANARY-garbage".to_owned(),
+            "CANARY-garbage [Interface] [Peer]".to_owned(),
+        ] {
+            assert_eq!(canonical(&text), format);
+        }
+        // With its line breaks, the same text keeps its own refusal.
+        assert_eq!(canonical(&second_peer.join("\n")), Err(peers()));
+    }
 }

@@ -94,6 +94,37 @@
         }
       },
       "expected": "[Interface]\nMTU = 1280\nAddress = 10.2.0.2/32, fd00::2/128\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nDNS = 10.2.0.1, fd00::1\n\n[Peer]\nEndpoint = vpn.example.test:51820\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0"
+    },
+    {
+      "name": "#2054: one line, line breaks removed",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "[Interface]PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=Address = 192.0.2.2/32, 2001:db8::2/128DNS = 192.0.2.1, 2001:db8::1MTU = 1280[Peer]PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=AllowedIPs = 0.0.0.0/0, ::/0Endpoint = vpn.example.test:51820PersistentKeepalive = 25"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": "[Interface]\nPrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nAddress = 192.0.2.2/32, 2001:db8::2/128\nDNS = 192.0.2.1, 2001:db8::1\nMTU = 1280\n\n[Peer]\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nPresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
     }
   ]
 }

@@ -3045,6 +3045,314 @@
           "detail": "general"
         }
       }
+    },
+    {
+      "name": "#2054: multi-line, fake keys",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface]\nPrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nAddress = 192.0.2.2/32, 2001:db8::2/128\nDNS = 192.0.2.1, 2001:db8::1\nMTU = 1280\n[Peer]\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nPresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "pOCSkrZRwni5dyxWn1+puxPZBrRqtoyd+dwrRAn4ogk=",
+          "configurationKey": "dd4b377d89422667e7b3018f8cb80fb0a06b7ee9e34db47d8ac45a70f99902d9",
+          "conflictKey": "d642c2b31a55626244fae0ba48eb631c125e195d8f8386cbf9daf664003940c1"
+        }
+      }
+    },
+    {
+      "name": "#2054: one line, line breaks became spaces",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface] PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE= Address = 192.0.2.2/32, 2001:db8::2/128 DNS = 192.0.2.1, 2001:db8::1 MTU = 1280 [Peer] PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI= PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= AllowedIPs = 0.0.0.0/0, ::/0 Endpoint = vpn.example.test:51820 PersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "pOCSkrZRwni5dyxWn1+puxPZBrRqtoyd+dwrRAn4ogk=",
+          "configurationKey": "dd4b377d89422667e7b3018f8cb80fb0a06b7ee9e34db47d8ac45a70f99902d9",
+          "conflictKey": "d642c2b31a55626244fae0ba48eb631c125e195d8f8386cbf9daf664003940c1"
+        }
+      }
+    },
+    {
+      "name": "#2054: one line, line breaks removed",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface]PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=Address = 192.0.2.2/32, 2001:db8::2/128DNS = 192.0.2.1, 2001:db8::1MTU = 1280[Peer]PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=AllowedIPs = 0.0.0.0/0, ::/0Endpoint = vpn.example.test:51820PersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "pOCSkrZRwni5dyxWn1+puxPZBrRqtoyd+dwrRAn4ogk=",
+          "configurationKey": "dd4b377d89422667e7b3018f8cb80fb0a06b7ee9e34db47d8ac45a70f99902d9",
+          "conflictKey": "d642c2b31a55626244fae0ba48eb631c125e195d8f8386cbf9daf664003940c1"
+        }
+      }
+    },
+    {
+      "name": "#2054: one line, no separators or spaces around equals",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface]PrivateKey=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=Address=192.0.2.2/32, 2001:db8::2/128DNS=192.0.2.1, 2001:db8::1MTU=1280[Peer]PublicKey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=PresharedKey=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=AllowedIPs=0.0.0.0/0, ::/0Endpoint=vpn.example.test:51820PersistentKeepalive=25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "pOCSkrZRwni5dyxWn1+puxPZBrRqtoyd+dwrRAn4ogk=",
+          "configurationKey": "dd4b377d89422667e7b3018f8cb80fb0a06b7ee9e34db47d8ac45a70f99902d9",
+          "conflictKey": "d642c2b31a55626244fae0ba48eb631c125e195d8f8386cbf9daf664003940c1"
+        }
+      }
+    },
+    {
+      "name": "#2054: one line, a key whose padding follows Address",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface]PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAddress=Address = 192.0.2.2/32, 2001:db8::2/128DNS = 192.0.2.1, 2001:db8::1MTU = 1280[Peer]PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=AllowedIPs = 0.0.0.0/0, ::/0Endpoint = vpn.example.test:51820PersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "x6qxrOxzLFlf3/HhEvqO4LSkp67UVchBym1CSiPIXDM=",
+          "configurationKey": "1ae4aa8ec3d027a57a64f4bd54e00d3ac9b38c714daef4269b4faebafc1bf7b6",
+          "conflictKey": "cad297b2d18d34a26f810d5cd97c5aed9dfcc391d6bb59a93fe3ac7bce0b5ea1"
+        }
+      }
+    },
+    {
+      "name": "#2054: one line without [Peer]",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface] PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE= Address = 192.0.2.2/32, 2001:db8::2/128 DNS = 192.0.2.1, 2001:db8::1 MTU = 1280 PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI= PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= AllowedIPs = 0.0.0.0/0, ::/0 Endpoint = vpn.example.test:51820 PersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "#2054: one line of garbage between the section headers",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface] CANARY-garbage [Peer] CANARY-garbage"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "#2054: one line with a comment is not rebuilt",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture [Interface] PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE= Address = 192.0.2.2/32, 2001:db8::2/128 DNS = 192.0.2.1, 2001:db8::1 MTU = 1280 [Peer] PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI= PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= AllowedIPs = 0.0.0.0/0, ::/0 Endpoint = vpn.example.test:51820 PersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "#2054: one line with an unsupported option",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface] PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE= ListenPort = 51820 Address = 192.0.2.2/32, 2001:db8::2/128 DNS = 192.0.2.1, 2001:db8::1 MTU = 1280 [Peer] PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI= PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= AllowedIPs = 0.0.0.0/0, ::/0 Endpoint = vpn.example.test:51820 PersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
     }
   ]
 }

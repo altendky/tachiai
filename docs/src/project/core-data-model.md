@@ -534,6 +534,19 @@ Source: `A/platform/network/WireGuardRouteProtocol.kt`.
   `[Interface]`. Lines split on CRLF, LF or CR (Kotlin `lineSequence`); the web
   splits on LF only (`W/app-route-profile.ts:144, 255, 259`), so CR-only files
   fail there.
+- A configuration whose line breaks were lost (Apple TV's keyboard has no
+  Return) is also recognized when its lines can be rebuilt and then parse
+  (user decision, 2026-12-30, #2054). It applies only to text with no line
+  break, no `#` and both `[Interface]` and `[Peer]`. A line starts at each
+  section header and at each key name above followed by `=` (white space
+  allowed before it), so the breaks may have become spaces or nothing; values
+  keep their spaces and commas. A key entry whose value would be blank stays
+  in the previous value: that is a base64 key whose padding follows letters
+  such as `MTU` or `Address`. A comment's end cannot be known on one line
+  (`# DNS = 1.1.1.1` may be a disabled setting), so text with a `#` is not
+  rebuilt. Rebuilt text that does not parse, or text that is not rebuilt, is
+  refused as before (`Format`). The rebuilt lines exist only during the parse;
+  the route's canonical text is the same as for the file with its lines.
 - `[Interface]` first and once; exactly one `[Peer]` (a second is `Peers`,
   "supports exactly one WireGuard peer"); other sections `Option`.
 - Interface keys `PrivateKey`, `Address`, `DNS`, `MTU`; peer keys `PublicKey`,

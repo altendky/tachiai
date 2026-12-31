@@ -521,7 +521,7 @@ final class TVViewerUITests: XCTestCase {
         let panel = app.scrollViews.containing(NSPredicate(format: "label == %@", "Test line 1")).firstMatch
         XCTAssertTrue(last.waitForExistence(timeout: 5))
         func shows(_ text: XCUIElement) -> Bool { panel.frame.insetBy(dx: 0, dy: -1).contains(text.frame) }
-        XCTAssertTrue(shows(first), "\(first.frame) in \(panel.frame)")
+        XCTAssertTrue(shows(back), "\(back.frame) in \(panel.frame)")
         XCTAssertFalse(shows(last), "\(last.frame) in \(panel.frame)")
 
         // Down scrolls by half of what shows, until the end shows.
@@ -547,7 +547,8 @@ final class TVViewerUITests: XCTestCase {
         }
         XCTAssertTrue(hasFocus(back, app))
         XCTAssertEqual(ups, downs)
-        XCTAssertTrue(shows(first), "\(first.frame) in \(panel.frame)")
+        XCTAssertTrue(shows(back), "\(back.frame) in \(panel.frame)")
+        XCTAssertEqual(first.frame.minY, top, accuracy: panel.frame.height / 10)
 
         // Menu closes it onto ⋯ More while it is scrolled.
         XCUIRemote.shared.press(.down)

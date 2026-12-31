@@ -348,50 +348,53 @@ struct ViewerScreen: View {
     private func sheet(_ panel: ViewerPanel, width: CGFloat, visible: Int32) -> some View {
         ScrollViewReader { scroll in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 0) {
-                        Button { model.toggle(panel) } label: {
-                            Image(systemName: "chevron.backward")
-                                .frame(width: 48, height: 48)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel(say(.backToControls))
-                        .remoteFocus($focus, .panelBack)
-                        Text(say(.panelTitle(panel: panel)))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if viewerPanelSpace(panel: panel) == .reserve {
-                            Button { model.toggleFit() } label: {
-                                Text(say(.fitVideo(on: model.fitsVideo))).frame(maxWidth: .infinity)
+                ZStack(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 0) {
+                            Button { model.toggle(panel) } label: {
+                                Image(systemName: "chevron.backward")
+                                    .frame(width: 48, height: 48)
+                                    .contentShape(Rectangle())
                             }
-                            .buttonStyle(ControlStyle(selected: model.fitsVideo))
-                            .accessibilityLabel(say(.fitVideoDescription))
-                            .accessibilityAddTraits(model.fitsVideo ? .isSelected : [])
-                            .remoteFocus($focus, .fit)
+                            .accessibilityLabel(say(.backToControls))
+                            .remoteFocus($focus, .panelBack)
+                            Text(say(.panelTitle(panel: panel)))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if viewerPanelSpace(panel: panel) == .reserve {
+                                Button { model.toggleFit() } label: {
+                                    Text(say(.fitVideo(on: model.fitsVideo))).frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(ControlStyle(selected: model.fitsVideo))
+                                .accessibilityLabel(say(.fitVideoDescription))
+                                .accessibilityAddTraits(model.fitsVideo ? .isSelected : [])
+                                .remoteFocus($focus, .fit)
+                            }
+                        }
+                        .televisionRow()
+                        switch panel {
+                        case .audio:
+                            AudioPanel(
+                                model: model, focus: $focus, balanceFocused: balanceFocused,
+                                sideMuteFocused: sideMuteFocused, pressNudge: nudge)
+                        case .timing:
+                            if let timing = model.timing { TimingPanel(model: model, timing: timing, focus: $focus) }
+                        case .status: if let status = model.status { StatusPanel(status: status) }
+                        case .quality:
+                            if let quality = model.quality {
+                                QualityPanel(model: model, quality: quality, focus: $focus)
+                            }
                         }
                     }
-                    .televisionRow()
-                    switch panel {
-                    case .audio:
-                        AudioPanel(
-                            model: model, focus: $focus, balanceFocused: balanceFocused,
-                            sideMuteFocused: sideMuteFocused, pressNudge: nudge)
-                    case .timing:
-                        if let timing = model.timing { TimingPanel(model: model, timing: timing, focus: $focus) }
-                    case .status: if let status = model.status { StatusPanel(status: status) }
-                    case .quality:
-                        if let quality = model.quality { QualityPanel(model: model, quality: quality, focus: $focus) }
-                    }
-                }
-                .font(.subheadline)
-                .foregroundStyle(Palette.text)
-                .padding(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
-                .frame(width: width)
-                #if os(tvOS)
-                .overlay(alignment: .topLeading) {
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.text)
+                    .padding(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+                    .frame(width: width)
+                    .measuringHeight { measures.sheet = $0 }
+                    #if os(tvOS)
+                    // In the content, where the scroll view finds them.
                     if panel == .status { readingStops(visible: visible) }
+                    #endif
                 }
-                #endif
-                .measuringHeight { measures.sheet = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))

@@ -23,9 +23,7 @@ at once, DRM, decoding, audio output, memory and tvOS's storage limits remain
 unverified there. Text in video is left out until a recognizer runs on tvOS
 ([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's ID with
 one-time password and emailed-code sign-in on TVs
-([#2040](https://github.com/altendky/tachiai/issues/2040)), other remotes'
-Fast-forward and Rewind keys
-([#2043](https://github.com/altendky/tachiai/issues/2043)), sending a route from
+([#2040](https://github.com/altendky/tachiai/issues/2040)), sending a route from
 another device ([#2041](https://github.com/altendky/tachiai/issues/2041)) and
 the storage limits flagged in
 [#1979](https://github.com/altendky/tachiai/issues/1979) are later work. The

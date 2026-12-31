@@ -960,9 +960,9 @@ backend = "cargo:mdbook"
 specifiers = ["0.5.4"]
 
 [[tools."cargo:wasm-bindgen-cli"]]
-version = "0.2.130"
+version = "0.2.132"
 backend = "cargo:wasm-bindgen-cli"
-specifiers = ["0.2.130"]
+specifiers = ["0.2.132"]
 
 [[tools."conda:createrepo_c"]]
 version = "1.2.6"

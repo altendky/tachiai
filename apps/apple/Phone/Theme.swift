@@ -50,6 +50,8 @@ struct ActionButton: View {
 }
 
 /// The viewer's controls over the video (Android's `stylePrototypeControl`).
+/// On Apple TV the focused one lifts and is highlighted, as tvOS's own
+/// buttons are, where Android TV outlines it (UX-030).
 struct ControlStyle: ButtonStyle {
     /// Marked as on, such as a muted feed's button.
     var selected = false
@@ -60,22 +62,35 @@ struct ControlStyle: ButtonStyle {
 
     private struct Control: View {
         @Environment(\.isEnabled) private var enabled
+        #if os(tvOS)
+        @Environment(\.isFocused) private var focused
+        #else
+        private var focused: Bool { false }
+        #endif
         let configuration: ButtonStyleConfiguration
         let selected: Bool
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 8)
             let marked = selected && enabled
+            // tvOS's focused button is white with dark text.
+            let lit = focused && !marked
             configuration.label
                 .font(.caption)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 4)
                 .frame(minWidth: 48, minHeight: 48)
-                .foregroundStyle(!enabled ? Palette.muted : marked ? Palette.onPrimary : Palette.text)
-                .background(marked ? Palette.primary : Palette.surface, in: shape)
-                .overlay { if !marked { shape.strokeBorder(Palette.outline) } }
+                .foregroundStyle(
+                    !enabled ? Palette.muted : marked ? Palette.onPrimary : lit ? Color.black : Palette.text)
+                .background(marked ? Palette.primary : lit ? Color.white : Palette.surface, in: shape)
+                .overlay { if !marked && !lit { shape.strokeBorder(Palette.outline) } }
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .contentShape(shape)
+                #if os(tvOS)
+                .scaleEffect(focused ? 1.1 : 1)
+                .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 10, y: 6)
+                .animation(.easeOut(duration: 0.15), value: focused)
+                #endif
                 .accessibilityAddTraits(selected ? .isSelected : [])
         }
     }

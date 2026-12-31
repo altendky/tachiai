@@ -164,8 +164,8 @@ final class FakeViewer {
     private(set) var model: ViewerModel!
 
     init(
-        a: ChosenStream?, b: ChosenStream?, turns: Bool = true, previews: ScrubPreviewLoader? = nil, memory: FakeMemory? = nil,
-        diagnostics: WatchDiagnostics? = nil
+        a: ChosenStream?, b: ChosenStream?, turns: Bool = true, television: Bool = false,
+        previews: ScrubPreviewLoader? = nil, memory: FakeMemory? = nil, diagnostics: WatchDiagnostics? = nil
     ) {
         let clock: () -> Int64 = { [unowned self] in nowMs }
         let watch = Watch(
@@ -177,7 +177,7 @@ final class FakeViewer {
             opened.append((stream.title, session))
             return session
         }
-        model = ViewerModel(watch, turns: turns, previews: previews, nowMs: clock)
+        model = ViewerModel(watch, turns: turns, television: television, previews: previews, nowMs: clock)
         model.finished = { [unowned self] line in finished.append(line) }
         model.measured(width: 852, height: 393)
         watch.start()

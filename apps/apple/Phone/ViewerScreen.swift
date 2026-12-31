@@ -3,28 +3,42 @@ import TachiaiCore
 import TachiaiHost
 
 /// The viewer (Android's `NativePairViewer`): the feeds, the bars over them,
-/// the open panel and brief notices, placed where the core says.
+/// the open panel and brief notices, placed where the core says. On Apple
+/// TV the remote drives it as Android TV's does.
 struct ViewerScreen: View {
     @Bindable var model: ViewerModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var measures = ViewerModel.Measures()
     /// The scrub bar, from the viewer's top left.
     @State private var scrubBar = CGRect.zero
+    /// Apple TV: what has the remote's focus.
+    @FocusState private var focus: ViewerFocus?
+    #if os(tvOS)
+    @State private var remote = ViewerRemote()
+    #endif
 
     var body: some View {
         GeometryReader { space in
             let measures = measured(space.size)
             let layout = model.layout(measures)
             ZStack(alignment: .topLeading) {
+                #if os(tvOS)
+                // Hidden controls leave the focus here, which takes the
+                // remote's keys.
+                Button { remoteSelect() } label: { Color.black }
+                    .buttonStyle(CatcherStyle())
+                    .focused($focus, equals: .catcher)
+                    .disabled(model.controlsShown)
+                    .accessibilityHidden(true)
+                #else
                 Color.black
                     .contentShape(Rectangle())
-                    #if !os(tvOS)
                     .onTapGesture(coordinateSpace: .named(FeedPaneView.space)) { model.tapVideo(at: $0.x) }
-                    #endif
                     .accessibilityHidden(true)
+                #endif
                 ForEach(model.sides, id: \.self) { side in
                     if let rect = layout.feeds[side] {
-                        FeedPaneView(model: model, side: side, layout: layout)
+                        FeedPaneView(model: model, side: side, layout: layout, focus: $focus)
                             .placed(rect)
                             .zIndex(layout.landscape && side != model.primary ? 1 : 0)
                     }
@@ -40,12 +54,36 @@ struct ViewerScreen: View {
             }
         }
         .background(Color.black.ignoresSafeArea())
+        #if os(tvOS)
+        // Keep watching has the focus first, as on Android TV.
+        .televisionAlert(
+            pickerText(line: .stopPlayback).render(), message: pickerText(line: .stopPlaybackDetail).render(),
+            isPresented: model.confirmsStop,
+            actions: [
+                TelevisionAlertAction(title: pickerText(line: .keepWatching).render(), cancel: true) {
+                    model.confirmsStop = false
+                },
+                TelevisionAlertAction(title: pickerText(line: .stop).render()) {
+                    model.confirmsStop = false
+                    model.stop()
+                },
+            ])
+        .onExitCommand { model.back() }
+        .onPlayPauseCommand { model.playOrPause() }
+        .background(RemotePresses(began: pressBegan, ended: pressEnded))
+        .defaultFocus($focus, fallbackFocus)
+        .onChange(of: focus) { before, now in focusMoved(from: before, to: now) }
+        .onChange(of: model.controlsShown) { _, shown in controlsShownChanged(shown) }
+        .onChange(of: model.controls.playEnabled) { _, enabled in if enabled { playEnabled() } }
+        .onAppear { opened() }
+        #else
         .alert(pickerText(line: .stopPlayback).render(), isPresented: $model.confirmsStop) {
             Button(pickerText(line: .keepWatching).render(), role: .cancel) {}
             Button(pickerText(line: .stop).render(), role: .destructive) { model.stop() }
         } message: {
             Text(pickerText(line: .stopPlaybackDetail).render())
         }
+        #endif
         .task { await model.run() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.background() }
@@ -63,7 +101,9 @@ struct ViewerScreen: View {
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
-            #if !os(tvOS)
+            #if os(tvOS)
+            remote.holding?.cancel()
+            #else
             ViewerStatusBar.hide()
             Orientation.release()
             #endif
@@ -105,6 +145,10 @@ struct ViewerScreen: View {
         .opacity(model.controlsShown ? 1 : 0)
         .allowsHitTesting(model.controlsShown)
         .accessibilityHidden(!model.controlsShown)
+        #if os(tvOS)
+        // Hidden, nothing in them takes the focus.
+        .disabled(!model.controlsShown)
+        #endif
     }
 
     private var topBar: some View {
@@ -117,25 +161,36 @@ struct ViewerScreen: View {
                 .padding(.horizontal, 4)
             }
             .accessibilityLabel(say(.stopDescription))
+            .remoteFocus($focus, .stop)
             Spacer(minLength: 0)
             Button(say(.audio)) { model.toggle(.audio) }
-            if model.paired { Button(say(.timing)) { model.toggle(.timing) } }
+                .remoteFocus($focus, .audio)
+            if model.paired {
+                Button(say(.timing)) { model.toggle(.timing) }
+                    .remoteFocus($focus, .timing)
+            }
             MoreButton(model: model)
+                .remoteFocus($focus, .more)
         }
         .buttonStyle(ControlStyle())
         .padding(8)
         .background(Self.scrim)
+        .televisionRow()
     }
 
     /// The position row over the skips, Play and Live.
     private var transport: some View {
         VStack(spacing: 0) {
             if let position = model.transport.position { positionRow(position) }
-            TransportRow(model: model)
+            TransportRow(model: model, focus: $focus)
         }
         .frame(maxWidth: .infinity)
         .padding(Self.barPadding)
         .background(Self.scrim)
+        #if os(tvOS)
+        // Reached from anywhere above, as on Android TV.
+        .focusSection()
+        #endif
     }
 
     private func positionRow(_ position: ViewerModel.Transport.Position) -> some View {
@@ -152,9 +207,28 @@ struct ViewerScreen: View {
             .font(.caption)
             .foregroundStyle(Self.overVideo)
             .padding(.horizontal, 8)
-            // tvOS has no slider; its scrub control comes with the TV
-            // viewer (#2039).
-            #if !os(tvOS)
+            #if os(tvOS)
+            // tvOS has no slider: the remote moves this one as Android TV's.
+            Button { model.commitRemoteScrub() } label: {
+                ScrubTrack(fraction: Double(position.seconds) / Double(max(1, position.end)))
+            }
+            .buttonStyle(CatcherStyle())
+            .focused($focus, equals: .scrub)
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .named(FeedPaneView.space))
+            } action: {
+                scrubBar = $0
+            }
+            .accessibilityLabel(position.bar)
+            .accessibilityValue(position.spokenTime)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: model.scrub(forward: true)
+                case .decrement: model.scrub(forward: false)
+                @unknown default: break
+                }
+            }
+            #else
             Slider(
                 value: Binding {
                     Double(position.seconds)
@@ -272,6 +346,142 @@ struct ViewerScreen: View {
     }
 }
 
+#if os(tvOS)
+/// The remote (Android TV's `dispatchKeyEvent` and focus restoration): keys
+/// while the controls are hidden are the core's (`hiddenKey`), Back unwinds
+/// the viewer (`back`), and the focus starts on Play/Pause and returns to
+/// the last control, never to Stop.
+extension ViewerScreen {
+    /// Select on the video while the controls are hidden.
+    private func remoteSelect() {
+        if model.hiddenKey(.select) == .revealOnPlay { remote.onPlay = true }
+    }
+
+    private func pressBegan(_ type: UIPress.PressType) {
+        guard !model.confirmsStop else { return }
+        // A press supersedes a move of the focus still to come.
+        remote.placing += 1
+        if model.controlsShown { remote.startPending = false }
+        let key: RemoteKey
+        switch type {
+        case .leftArrow: key = .left
+        case .rightArrow: key = .right
+        case .upArrow, .downArrow: key = .other
+        // The focused button takes Select: the video's reveals.
+        default: return
+        }
+        if let action = model.hiddenKey(key) {
+            remote.onPlay = action == .revealOnPlay
+        } else if focus == .scrub, key != .other {
+            holdScrub(forward: key == .right)
+        }
+    }
+
+    private func pressEnded(_ type: UIPress.PressType) {
+        guard type == .leftArrow || type == .rightArrow else { return }
+        remote.holding?.cancel()
+        remote.holding = nil
+    }
+
+    /// Left or Right on the scrub bar step at once, then again while held,
+    /// by more after half a second (`viewerScrubStepMs`).
+    private func holdScrub(forward: Bool) {
+        remote.holding?.cancel()
+        model.scrubStep(forward: forward, heldMs: 0)
+        let start = ContinuousClock.now
+        remote.holding = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(ViewerRemote.repeatAfterMs))
+            while !Task.isCancelled, focus == .scrub {
+                model.scrubStep(forward: forward, heldMs: Int64((ContinuousClock.now - start) / .milliseconds(1)))
+                try? await Task.sleep(for: .milliseconds(ViewerRemote.repeatEveryMs))
+            }
+        }
+    }
+
+    private func focusMoved(from before: ViewerFocus?, to now: ViewerFocus?) {
+        // Nothing of the viewer's, such as ⋯'s open menu, holds them too.
+        model.focusHeld = now?.holdsControls ?? true
+        if let now, now.remembered { remote.last = now }
+        if now == .play { remote.startPending = false }
+        if before == .scrub, now != .scrub {
+            remote.holding?.cancel()
+            remote.holding = nil
+            // Up or Down leave the bar: its choice commits.
+            model.commitRemoteScrub()
+        }
+    }
+
+    private func controlsShownChanged(_ shown: Bool) {
+        if shown {
+            place(revealTarget(onPlay: remote.onPlay))
+        } else if focus?.holdsControls ?? true {
+            // A feed's own Retry keeps the focus, as on Android TV.
+            place(.catcher)
+        }
+        remote.onPlay = false
+    }
+
+    /// The viewer opened before its feeds were ready: Play/Pause takes the
+    /// focus once it can, unless a press moved it first.
+    private func playEnabled() {
+        guard remote.startPending, model.controlsShown, model.panel == nil, focus != .play else { return }
+        remote.startPending = false
+        place(.play)
+    }
+
+    private func opened() {
+        remote.startPending = true
+        place(fallbackFocus)
+    }
+
+    /// Moves the focus to `target` once it can take it, as the controls
+    /// show, unless something else moves it first.
+    private func place(_ target: ViewerFocus) {
+        remote.placing += 1
+        let placing = remote.placing
+        Task { @MainActor in
+            for _ in 0..<10 {
+                guard remote.placing == placing, focus != target else { return }
+                focus = target
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    /// Where a reveal puts the focus: on Play/Pause for Select, otherwise
+    /// on the control that had it last.
+    private func revealTarget(onPlay: Bool) -> ViewerFocus {
+        if !onPlay, let last = remote.last, shows(last) { return last }
+        return fallbackFocus
+    }
+
+    /// Play/Pause, or while it cannot take the focus the first transport
+    /// control, then the top bar's, never Stop.
+    private var fallbackFocus: ViewerFocus {
+        if model.controls.playEnabled { return .play }
+        let skips = model.transport.position != nil ? ViewerModel.skips.back + ViewerModel.skips.forward : []
+        var order = skips.map { ViewerFocus.skip($0.deltaMs) }
+        if model.transport.liveShown { order.append(.live) }
+        order += [.audio]
+        if model.paired { order.append(.timing) }
+        order.append(.more)
+        return order.first ?? .audio
+    }
+
+    /// Whether `control` is shown and can take the focus.
+    private func shows(_ control: ViewerFocus) -> Bool {
+        switch control {
+        case .play: model.controls.playEnabled
+        case .scrub, .skip: model.transport.position != nil
+        case .live: model.transport.liveShown
+        case .timing: model.paired
+        case .audio, .more: true
+        case .stop, .catcher, .recovery: false
+        }
+    }
+}
+#endif
+
 /// The viewer's own words, which are the core's.
 private func say(_ line: ViewerLine) -> String { viewerText(line: line).render() }
 
@@ -290,17 +500,21 @@ extension View {
 /// as Android's, or Play and Live at their own widths while nothing can skip.
 private struct TransportRow: View {
     let model: ViewerModel
+    var focus: FocusState<ViewerFocus?>.Binding
 
     var body: some View {
         let live = model.transport.liveShown
         let skips = model.transport.position != nil
+        // In the core's dp, as wide as Android's.
+        let dp = CGFloat(model.density)
         HStack(spacing: live ? 3 : 4) {
             if skips { ForEach(ViewerModel.skips.back, id: \.self, content: button) }
             Button { model.playOrPause() } label: {
                 Text(model.controls.play)
-                    .frame(minWidth: skips ? nil : 88, maxWidth: skips ? .infinity : nil)
+                    .frame(minWidth: skips ? nil : 88 * dp, maxWidth: skips ? .infinity : nil)
             }
             .disabled(!model.controls.playEnabled)
+            .remoteFocus(focus, .play)
             if skips { ForEach(ViewerModel.skips.forward, id: \.self, content: button) }
             if live {
                 Button { model.goLive() } label: {
@@ -308,12 +522,13 @@ private struct TransportRow: View {
                 }
                 .opacity(model.transport.atLive ? 0.5 : 1)
                 .accessibilityValue(model.transport.atLive ? say(.atLive) : "")
+                .remoteFocus(focus, .live)
             }
         }
         .buttonStyle(ControlStyle())
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .frame(maxWidth: skips ? (live ? 672 : 560) : nil)
+        .frame(maxWidth: skips ? (live ? 672 : 560) * dp : nil)
     }
 
     private func button(_ skip: ViewerModel.Skip) -> some View {
@@ -326,6 +541,7 @@ private struct TransportRow: View {
             .frame(maxWidth: .infinity)
         }
         .accessibilityLabel(skip.spoken)
+        .remoteFocus(focus, .skip(skip.deltaMs))
     }
 }
 
@@ -336,6 +552,7 @@ private struct FeedPaneView: View {
     let model: ViewerModel
     let side: FeedSide
     let layout: ViewerModel.Layout
+    var focus: FocusState<ViewerFocus?>.Binding
     @State private var drag: Drag?
 
     /// A touch on the pane and whether it moves the floating feed.
@@ -382,6 +599,7 @@ private struct FeedPaneView: View {
                                 .buttonStyle(ControlStyle())
                                 .disabled(!action.enabled)
                                 .accessibilityLabel(action.spoken)
+                                .remoteFocus(focus, .recovery(side))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -276,12 +276,48 @@ extension ViewerModel {
     public func previewPlace(in layout: Layout, rowTop: Int32, thumb: Int32) -> ViewerRect {
         scrubPreviewPlace(
             size: scrubPreviewSize(
-                width: Int32(width), density: 1, horizontalPadding: Self.previewPadding, verticalPadding: Self.previewPadding),
-            bar: layout.plan.bottomBar, rowTop: layout.plan.bottomBar.top + rowTop, thumbX: thumb, density: 1)
+                width: Int32(width), density: density, horizontalPadding: Self.previewPadding,
+                verticalPadding: Self.previewPadding),
+            bar: layout.plan.bottomBar, rowTop: layout.plan.bottomBar.top + rowTop, thumbX: thumb, density: density)
     }
 
     /// The picture's border: 2 points at each side.
     public static let previewPadding: Int32 = 4
+
+    // MARK: The remote
+
+    /// A remote key while the controls are hidden (Android TV's
+    /// `hiddenOverlayKey`, `viewerHiddenKey`): while something can skip,
+    /// Left and Right skip 10 s and flash the position, leaving the controls
+    /// hidden; other keys show them, Select on Play/Pause. Nil while they
+    /// are shown, when the key is the focused control's.
+    @discardableResult
+    public func hiddenKey(_ key: RemoteKey) -> HiddenKeyAction? {
+        guard running, !controlsShown, !confirmsStop else { return nil }
+        let action = viewerHiddenKey(key: key, skippable: watch.navigation(primary: primary).transport != nil)
+        let step = timingConstants().skipShortMs
+        switch action {
+        case .skipBack: requestSkip(-step, flash: true)
+        case .skipForward: requestSkip(step, flash: true)
+        case .reveal, .revealOnPlay: showControls()
+        }
+        return action
+    }
+
+    /// Left or Right on the focused scrub bar, held for `heldMs`: the
+    /// pending choice moves by the core's step, which grows while held.
+    public func scrubStep(forward: Bool, heldMs: Int64) {
+        guard transport.position != nil else { return }
+        nextScrub(.step(forward: forward, heldMs: heldMs))
+        showScrub()
+    }
+
+    /// Select on the scrub bar, or the focus leaving it: a pending choice
+    /// commits.
+    public func commitRemoteScrub() {
+        guard scrub.pendingMs != nil, !scrub.touch else { return }
+        commitScrub()
+    }
 
     // MARK: Taps
 

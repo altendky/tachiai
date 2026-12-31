@@ -162,8 +162,8 @@ Apple TV app shows the iPhone's, without what tvOS lacks:
   without its email items, which need WebKit (UX-052);
 - no Import file on the Routes page, since tvOS has no file picker, and no
   Copy in the viewer's Status panel;
-- in the viewer, no scrub bar, volume or balance slider, and no touch on the
-  feeds; ⋯ More is SwiftUI's menu;
+- in the viewer, no volume or balance slider and no touch on the feeds; ⋯
+  More is SwiftUI's menu;
 - the reorder handle's Move earlier and Move later are a menu, as on Android
   TV;
 - no Text in video section or viewer item, since tvOS has no text recognizer
@@ -188,6 +188,18 @@ menu has Open-source licenses only, and Restart in "Playback recovery
 required" closes the app, as on iPhone (UX-037). The app's
 Info.plist allows HTTP to the device itself, for the gateway, as the
 iPhone's does.
+
+The viewer takes the remote as Android TV's does. The focus starts on
+Play/Pause, and the controls stay while one of them has it. Menu closes a
+scrub bar's choice, then a panel, then the controls, then asks "Stop
+playback?", whose Keep watching has the focus first. While the controls are
+hidden, Left and Right skip 10 s and flash the position, Select shows them on
+Play/Pause and Up or Down on the control that had the focus last, never Stop.
+The scrub bar takes the focus; Left and Right choose a position, faster while
+held, and Select, a second's rest or leaving the bar commits it. Play/Pause
+plays and pauses; other remotes' Fast-forward and Rewind keys do nothing, as
+Apple TV registers no remote commands (UX-050). The screen stays awake while
+the viewer is open.
 
 The Providers page, a provider's page with Manage streams and Find streams,
 and the open-source licences follow Android TV's focus: every row and section

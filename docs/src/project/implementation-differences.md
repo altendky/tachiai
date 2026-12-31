@@ -1093,6 +1093,41 @@ name, which comes once the saved name is read, takes it then, once. As on Androi
 from a page gives the focus back to what opened it, here by tvOS's navigation
 stack where Android keeps the Providers screen's composition.
 
+The Apple TV viewer takes the remote as Android TV's `NativePairViewer` does
+([#2039](https://github.com/altendky/tachiai/issues/2039)), with the core's
+rules: the controls are the core's with `television` set, which leaves out the
+layout item; keys while the controls are hidden are `viewer_hidden_key`'s;
+Menu unwinds the viewer by `viewer_back_step` and then asks "Stop playback?"
+by `viewer_back_action`; and the scrub bar's steps are `viewer_scrub_next`'s.
+Only the mechanisms differ. Android's viewer sees every key in
+`dispatchKeyEvent`; tvOS gives SwiftUI no press's start or end, so a gesture
+recognizer on the window, which never recognizes and so takes nothing from the
+views, tells the viewer when an arrow or Select is pressed and released. While
+the controls are hidden, the focus is on the video, a button that draws nothing
+and is the only thing that can take it, where Android's viewer view takes it;
+its Select reveals the controls, and the arrows are the recognizer's. Hidden
+controls are disabled, so nothing in them takes the focus. The focus and its
+memory are SwiftUI's `@FocusState`, set when the controls show, where Android
+requests it on a view: Play/Pause for Select, otherwise the control that had
+it last, never Stop, and while Play/Pause is disabled the first transport
+control, then the top bar's. tvOS has no slider, so the scrub bar is a button
+that draws its own track and thumb; Left and Right on it step at once, and
+again while held after 500 ms and then every 50 ms, Android's key repeat,
+which tvOS does not send; Select commits through the button's action. A
+focused control keeps the controls shown through the core's `focusHeld`, as
+Android's focus inside its overlay does. The Siri Remote's Play/Pause reaches
+the viewer through `onPlayPauseCommand`, where Android TV's foreground media
+session gets the remote's media keys; Apple TV registers no remote commands
+and has no Now Playing entry, so other remotes' Fast-forward and Rewind keys
+are not received (UX-050). "Stop playback?" is the same UIKit alert as the
+streams screen's, with Keep watching focused first, and closing it leaves
+hidden controls hidden, as Android TV's dialog does; the iPhone's shows them
+again. The viewer's controls lift and turn white when focused, tvOS's focus
+(UX-030), where Android TV outlines them. Apple TV's 1920 points across are
+Android TV's pixels at 1080p, where a dp is 2 pixels, so the viewer passes
+the core a density of 2, and its transport row and scrub preview take Android
+TV's share of the screen; iPhone and iPad keep 1.
+
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the
 core's route engine from Watch until playback ends, where Android's startup

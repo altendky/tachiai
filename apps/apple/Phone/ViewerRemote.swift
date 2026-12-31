@@ -79,6 +79,9 @@ struct RemotePresses: UIViewRepresentable {
     let began: @MainActor (UIPress.PressType) -> Void
     let ended: @MainActor (UIPress.PressType) -> Void
     let swiped: @MainActor (UIPress.PressType) -> Void
+    /// The window's safe area, which SwiftUI's proxy leaves out once the
+    /// viewer ignores it.
+    let safeArea: @MainActor (EdgeInsets) -> Void
 
     func makeUIView(context: Context) -> Watcher {
         let view = Watcher()
@@ -91,6 +94,8 @@ struct RemotePresses: UIViewRepresentable {
         view.watching.ended = ended
         view.swiped = swiped
         view.swiping = swiping
+        view.safeArea = safeArea
+        view.tellSafeArea()
     }
 
     static func dismantleUIView(_ view: Watcher, coordinator: ()) {
@@ -115,6 +120,7 @@ struct RemotePresses: UIViewRepresentable {
                     let recognizer = UISwipeGestureRecognizer(target: self, action: #selector(Watcher.swipe(_:)))
                     recognizer.direction = direction
                     recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+                    recognizer.allowedPressTypes = []
                     recognizer.cancelsTouchesInView = false
                     recognizer.isEnabled = false
                     return (type, recognizer)
@@ -122,9 +128,27 @@ struct RemotePresses: UIViewRepresentable {
         }()
 
         var recognizers: [UIGestureRecognizer] { [watching] + Array(swipes.values) }
+        var safeArea: (@MainActor (EdgeInsets) -> Void)?
+        private var toldSafeArea: EdgeInsets?
+
+        /// tvOS's safe area: the screen's edges a TV may hide.
+        func tellSafeArea() {
+            guard let insets = window?.safeAreaInsets else { return }
+            let edges = EdgeInsets(top: insets.top, leading: insets.left, bottom: insets.bottom, trailing: insets.right)
+            guard edges != toldSafeArea else { return }
+            toldSafeArea = edges
+            // Not while SwiftUI updates the view.
+            Task { @MainActor [weak self] in self?.safeArea?(edges) }
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            tellSafeArea()
+        }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            tellSafeArea()
             guard watching.view !== window else { return }
             for recognizer in recognizers {
                 recognizer.view?.removeGestureRecognizer(recognizer)

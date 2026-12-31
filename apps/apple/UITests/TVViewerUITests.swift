@@ -136,7 +136,8 @@ final class TVViewerUITests: XCTestCase {
         XCTAssertLessThan(top[0].frame.maxY, transport[0].frame.minY)
 
         // The video fills the screen, as on Android TV: the primary feed
-        // all of it, the floating one to its top right corner. The controls
+        // all of it, the floating one to its right edge, below the top bar
+        // while the controls show and to the top once they hide. The controls
         // keep within tvOS's safe area, 80 points from the sides and 60
         // from the top and bottom.
         let screen = app.windows.firstMatch.frame
@@ -144,9 +145,9 @@ final class TVViewerUITests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(label) feed")).firstMatch
         }
         XCTAssertEqual(feed("A · Twitch · Test A").frame, screen)
-        let floating = feed("B · Twitch · Test B").frame
-        XCTAssertEqual(floating.maxX, screen.maxX)
-        XCTAssertEqual(floating.minY, screen.minY)
+        let floating = feed("B · Twitch · Test B")
+        XCTAssertEqual(floating.frame.maxX, screen.maxX)
+        XCTAssertEqual(floating.frame.minY, top[0].frame.maxY + 8, accuracy: 1)
         let safe = screen.insetBy(dx: 80, dy: 60)
         for control in top + transport + [bar] {
             XCTAssertTrue(safe.contains(control.frame), "\(control.label) \(control.frame)")
@@ -158,6 +159,8 @@ final class TVViewerUITests: XCTestCase {
         // remote's keys do.
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(shown(bar, false))
+        XCTAssertEqual(floating.frame.minY, screen.minY)
+        XCTAssertEqual(floating.frame.maxX, screen.maxX)
         XCUIRemote.shared.press(.right)
         XCTAssertTrue(notice("+10 s · ", app).waitForExistence(timeout: 5))
         XCTAssertTrue(shown(bar, false, timeout: 0))

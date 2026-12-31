@@ -15,13 +15,16 @@ struct ViewerScreen: View {
     @FocusState private var focus: ViewerFocus?
     #if os(tvOS)
     @State private var remote = ViewerRemote()
+    /// tvOS's safe area, which the viewer fills but its controls keep
+    /// within.
+    @State private var safeArea = EdgeInsets()
     #endif
 
     var body: some View {
         GeometryReader { space in
             let measures = measured(space.size)
             let layout = model.layout(measures)
-            let safe = Self.safeArea(space)
+            let safe = safeInsets
             ZStack(alignment: .topLeading) {
                 #if os(tvOS)
                 // Hidden controls leave the focus here, which takes the
@@ -79,7 +82,10 @@ struct ViewerScreen: View {
             ])
         .onExitCommand { model.back() }
         .onPlayPauseCommand { model.playOrPause() }
-        .background(RemotePresses(swiping: swiping, began: pressBegan, ended: pressEnded, swiped: swiped))
+        .background(
+            RemotePresses(
+                swiping: swiping, began: pressBegan, ended: pressEnded, swiped: swiped,
+                safeArea: { safeArea = $0 }))
         .defaultFocus($focus, model.controlsShown ? fallbackFocus : .catcher)
         .onChange(of: focus) { before, now in focusMoved(from: before, to: now) }
         .onChange(of: model.controlsShown) { _, shown in controlsShownChanged(shown) }
@@ -122,9 +128,9 @@ struct ViewerScreen: View {
 
     /// Apple TV: tvOS's safe area, which the viewer fills but its controls
     /// keep within; none elsewhere, where the viewer keeps within it.
-    private static func safeArea(_ space: GeometryProxy) -> EdgeInsets {
+    private var safeInsets: EdgeInsets {
         #if os(tvOS)
-        space.safeAreaInsets
+        safeArea
         #else
         EdgeInsets()
         #endif

@@ -107,9 +107,9 @@ final class TVViewerUITests: XCTestCase {
     /// commits on Select or once the focus leaves; Menu abandons it. Menu
     /// closes the bar's choice, then the controls, then asks "Stop
     /// playback?" with Keep watching focused, which leaves them hidden.
-    /// Play/Pause plays and pauses. ⋯ has no layout item, and Stop returns
-    /// to the streams screen. The video fills the screen, the controls
-    /// tvOS's safe area.
+    /// Play/Pause plays and pauses, once a press. ⋯ has no layout item,
+    /// and Stop returns to the streams screen. The video fills the screen,
+    /// the controls tvOS's safe area.
     @MainActor
     func testTheViewerWithTheRemote() throws {
         let replay = URL(filePath: #filePath).deletingLastPathComponent()
@@ -246,12 +246,18 @@ final class TVViewerUITests: XCTestCase {
         sleep(1)
         XCTAssertTrue(shown(bar, false, timeout: 0))
 
-        // Play/Pause plays, and shows the controls.
+        // Play/Pause plays, and shows the controls. The viewer takes the
+        // system's remote commands too (#2043), but a press the viewer took
+        // is not also a command: each press acts once.
         XCUIRemote.shared.press(.playPause)
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
         XCTAssertTrue(shown(bar, true))
+        sleep(1)
+        XCTAssertTrue(pause.exists)
         XCUIRemote.shared.press(.playPause)
         XCTAssertTrue(play.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertTrue(play.exists)
 
         // ⋯, last in the top bar above, has Android TV's items, without a
         // layout item.

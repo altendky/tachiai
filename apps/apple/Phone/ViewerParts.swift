@@ -1,4 +1,5 @@
 import AVFoundation
+import MediaPlayer
 import SwiftUI
 import TachiaiCore
 import TachiaiHost
@@ -300,5 +301,83 @@ final class DeviceAudio: NSObject, PlaybackAudio {
 
     func giveUp() {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+/// The system's remote commands and Now Playing (#2043), which iOS and tvOS
+/// give only to an app that takes them: Control Center's and the lock
+/// screen's controls, a headset's, a keyboard's or another remote's keys.
+/// Every command goes to the viewer, which acts on the whole pair.
+///
+/// A Fast-forward or Rewind key, or a held headset or car button, is a seek
+/// command that begins on the press and ends on its release: only its
+/// beginning skips, as Android's media session dispatches only a key's first
+/// press. Now Playing's own buttons are skip commands, which skip as far.
+/// The previous and next track commands are not taken, as Android TV's
+/// session takes no previous or next.
+///
+/// On Apple TV the Siri Remote's Play/Pause press reaches the viewer's
+/// `onPlayPauseCommand` first; only a press no view takes becomes a remote
+/// command, so neither acts twice.
+@MainActor
+final class DeviceMediaControls: MediaControls {
+    private var taken: [(command: MPRemoteCommand, target: Any)] = []
+
+    func open(skipSeconds: Double, command: @escaping @MainActor @Sendable (MediaCommand) -> Void) {
+        close()
+        let center = MPRemoteCommandCenter.shared()
+        func take(_ remote: MPRemoteCommand, _ read: @escaping @Sendable (MPRemoteCommandEvent) -> MediaCommand?) {
+            remote.isEnabled = true
+            taken.append((remote, remote.addTarget(handler: Self.handler(read, command))))
+        }
+        take(center.playCommand) { _ in .play }
+        take(center.pauseCommand) { _ in .pause }
+        take(center.togglePlayPauseCommand) { _ in .togglePlayPause }
+        take(center.seekForwardCommand) { Self.begins($0) ? .fastForward : nil }
+        take(center.seekBackwardCommand) { Self.begins($0) ? .rewind : nil }
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipSeconds)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipSeconds)]
+        take(center.skipForwardCommand) { _ in .fastForward }
+        take(center.skipBackwardCommand) { _ in .rewind }
+    }
+
+    /// Only the rate: 1 while either feed plays, 0 while the pair buffers or
+    /// is paused, as Android TV's session reports it. No title, artwork,
+    /// position or duration, so Now Playing shows the app's name alone.
+    func publish(_ state: MediaSessionState) {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPNowPlayingInfoPropertyPlaybackRate: state == .playing ? 1.0 : 0.0
+        ]
+    }
+
+    func close() {
+        for (command, target) in taken {
+            command.removeTarget(target)
+            command.isEnabled = false
+        }
+        taken = []
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    private nonisolated static func begins(_ event: MPRemoteCommandEvent) -> Bool {
+        (event as? MPSeekCommandEvent)?.type == .beginSeeking
+    }
+
+    /// A target that the system may call on any thread: it reads the event
+    /// there and gives the command to the viewer on the main actor. Every
+    /// command is taken, including one the viewer ignores.
+    private nonisolated static func handler(
+        _ read: @escaping @Sendable (MPRemoteCommandEvent) -> MediaCommand?,
+        _ command: @escaping @MainActor @Sendable (MediaCommand) -> Void
+    ) -> @Sendable (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        { event in
+            guard let taken = read(event) else { return .success }
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { command(taken) }
+            } else {
+                Task { @MainActor in command(taken) }
+            }
+            return .success
+        }
     }
 }

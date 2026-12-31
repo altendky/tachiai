@@ -238,6 +238,12 @@ public final class ViewerModel {
     @ObservationIgnored var markedPair: Int64?
     @ObservationIgnored var alignment: MarkAlignment?
     @ObservationIgnored var awaited: AwaitedAlignment?
+    // ViewerMedia.swift
+    /// The system's media controls, taken while the viewer is open; nil
+    /// where there are none.
+    @ObservationIgnored public var media: (any MediaControls)?
+    @ObservationIgnored var mediaOpen = false
+    @ObservationIgnored var mediaPublished: MediaSessionState?
 
     public init(
         _ watch: Watch, turns: Bool, television: Bool = false, previews: ScrubPreviewLoader? = nil,
@@ -270,6 +276,8 @@ public final class ViewerModel {
     /// cancelled.
     public func run() async {
         watch.start()
+        openMedia()
+        defer { closeMedia() }
         while running, !Task.isCancelled {
             tick()
             do { try await Task.sleep(for: .milliseconds(playbackLimits().viewerTickMs)) } catch { return }
@@ -281,6 +289,8 @@ public final class ViewerModel {
         watch.tick()
         runQueuedMove()
         act(at: nowMs())
+        // A feed may start or stop playing without a change.
+        publishMedia()
     }
 
     /// Does what was put off until now.
@@ -337,6 +347,7 @@ public final class ViewerModel {
         if let notice = update.notice { show(viewerNoticeText(notice: notice).render()) }
         updateFrameText()
         if !sides.contains(where: watch.ready) { suspendControls() }
+        publishMedia()
     }
 
     private func pane(_ side: FeedSide) -> Pane {
@@ -635,6 +646,7 @@ public final class ViewerModel {
     private func end(_ notice: PlaybackNotice) {
         guard running else { return }
         running = false
+        closeMedia()
         closeFrameText()
         previews?.clear()
         clearNotice()

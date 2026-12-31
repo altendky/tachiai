@@ -80,9 +80,12 @@ final class TVViewerUITests: XCTestCase {
     /// is enabled or not: hidden, they are still listed.
     @MainActor
     private func shown(_ element: XCUIElement, _ shown: Bool, timeout: TimeInterval = 5) -> Bool {
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "isEnabled == %@", NSNumber(value: shown)), object: element)
-        return XCTWaiter().wait(for: [expectation], timeout: max(timeout, 0.1)) == .completed
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            if element.isEnabled == shown { return true }
+            usleep(100_000)
+        } while Date() < end
+        return false
     }
 
     /// A brief notice whose text starts with `start`.

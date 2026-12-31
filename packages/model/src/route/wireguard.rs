@@ -25,20 +25,21 @@ const HEADERS: [&str; 2] = ["[Interface]", "[Peer]"];
 
 /// A configuration whose line breaks were lost (#2054: Apple TV's keyboard
 /// has no Return), parsed once its lines are rebuilt. `None` when the text
-/// has a line break or a `#`, lacks either section header, or still does
-/// not parse; the caller then refuses it as before.
+/// has a line break, lacks either section header, or still does not parse;
+/// the caller then refuses it as before.
 ///
 /// A line starts at each section header and at each known key name followed
 /// by `=` (white space allowed before the `=`), wherever it falls, so the
 /// breaks may have become spaces or nothing at all. Values keep their spaces
-/// and commas. A key entry whose value would be blank is not a line start:
-/// that is the end of a base64 key, whose padding `=` can follow letters
-/// such as `MTU` or `Address`, so it stays in the previous value. A comment's
-/// end cannot be known on one line (`# DNS = 1.1.1.1` may be a disabled
-/// setting or a comment before a real one), so text with a `#` is not
-/// rebuilt.
+/// and commas. A `#` starts a comment that runs to the next line start, as
+/// on a line of its own; no accepted value can hold a `#`. A key entry whose
+/// value would be blank, or only a comment, is not a line start: that is the
+/// end of a base64 key, whose padding `=` can follow letters such as `MTU`
+/// or `Address`, so it stays in the previous value. A comment that holds a
+/// known key name and `=` (a disabled `# DNS = 1.1.1.1`) therefore ends there
+/// and the setting is read as written.
 fn one_line(text: &str) -> Option<Parsed> {
-    if text.contains(['\n', '\r', '#']) || !HEADERS.iter().all(|header| text.contains(header)) {
+    if text.contains(['\n', '\r']) || !HEADERS.iter().all(|header| text.contains(header)) {
         return None;
     }
     let names = || INTERFACE_FIELDS.iter().chain(PEER_FIELDS.iter());
@@ -69,7 +70,8 @@ fn one_line(text: &str) -> Option<Parsed> {
     let mut starts = Vec::new();
     let mut next = text.len();
     for &(start, end, header) in candidates.iter().rev() {
-        if header || !text[end..next].trim().is_empty() {
+        let value = text[end..next].split('#').next().unwrap_or_default();
+        if header || !value.trim().is_empty() {
             starts.push(start);
             next = start;
         }
@@ -127,12 +129,8 @@ fn cidr(value: &str) -> bool {
 }
 
 pub(crate) fn parse(text: &str) -> Result<Parsed, RouteImportError> {
-    if !recognizes_lines(text)
-        && let Some(parsed) = one_line(text)
-    {
-        return Ok(parsed);
-    }
-    parse_lines(text)
+    // One line before the comment can read as `[Interface]` alone.
+    one_line(text).map_or_else(|| parse_lines(text), Ok)
 }
 
 fn parse_lines(text: &str) -> Result<Parsed, RouteImportError> {
@@ -442,6 +440,60 @@ mod tests {
         }
     }
 
+    /// Proton's export comments: each runs to the next header or key.
+    fn proton(private: &str) -> Vec<String> {
+        let mut lines = lines(private);
+        for (at, comment) in [
+            (1, "# Key for CANARY-device"),
+            (2, "# Bouncing = 12"),
+            (3, "# NetShield = 1"),
+            (4, "# VPN Accelerator = on"),
+            (10, "# NL#123"),
+        ] {
+            lines.insert(at, comment.to_owned());
+        }
+        lines
+    }
+
+    #[test]
+    fn one_line_comments_end_at_the_next_line_start() {
+        for private in [PRIVATE, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMTU="] {
+            let expected = canonical(&lines(private).join("\n")).unwrap();
+            assert_eq!(
+                canonical(&proton(private).join("\n")).as_ref(),
+                Ok(&expected)
+            );
+            for separator in [" ", ""] {
+                assert_eq!(
+                    canonical(&proton(private).join(separator)).as_ref(),
+                    Ok(&expected)
+                );
+            }
+        }
+        // A comment after the padding of a key that ends like a key name.
+        let padded = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMTU=";
+        let mut commented = lines(padded);
+        commented[1].push_str(" # CANARY-comment");
+        assert_eq!(
+            canonical(&commented.join(" ")),
+            canonical(&lines(padded).join("\n"))
+        );
+        // The accepted risk: a disabled known setting is read as written.
+        let mut disabled = lines(PRIVATE);
+        disabled.remove(4);
+        disabled.insert(4, "# MTU = 1420".to_owned());
+        assert!(canonical(&disabled.join("\n")).is_ok_and(|text| !text.contains("1420")));
+        assert!(canonical(&disabled.join(" ")).is_ok_and(|text| text.contains("MTU = 1420")));
+        // A disabled copy of an active setting is a duplicate.
+        let mut duplicate = lines(PRIVATE);
+        duplicate.insert(4, "# DNS = 192.0.2.53".to_owned());
+        assert!(canonical(&duplicate.join("\n")).is_ok());
+        assert_eq!(
+            canonical(&duplicate.join(" ")),
+            Err(RouteImportError::new(RouteImportCategory::Format))
+        );
+    }
+
     #[test]
     fn one_line_refusals_are_unchanged() {
         let format = Err(RouteImportError::new(RouteImportCategory::Format));
@@ -451,15 +503,12 @@ mod tests {
             .map(String::as_str)
             .filter(|line| *line != "[Peer]")
             .collect();
-        let mut commented = all.clone();
-        commented.insert(0, "# synthetic fixture".to_owned());
         let mut unknown = all.clone();
         unknown.insert(2, "ListenPort = 51820".to_owned());
         let mut second_peer = all.clone();
         second_peer.extend(all[5..].iter().cloned());
         for text in [
             without_peer.join(" "),
-            commented.join(" "),
             unknown.join(" "),
             second_peer.join(" "),
             all[1..].join(" "),

@@ -3227,6 +3227,114 @@
       }
     },
     {
+      "name": "#2054: Proton-shaped export with comments",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface]\n# Key for CANARY-device\n# Bouncing = 12\n# NetShield = 1\n# Moderate NAT = off\n# NAT-PMP (Port Forwarding) = off\n# VPN Accelerator = on\nPrivateKey = BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=\nAddress = 192.0.2.2/32\nDNS = 192.0.2.1\n\n[Peer]\n# NL#123\nPublicKey = BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.10:51820"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "203.0.113.10:51820",
+          "publicKey": "rAGyIJ6GNU+4UyN7XeD0+rE8f8v0M6YcAZNpYX/s8Qs=",
+          "configurationKey": "4474ddc714d4d094e5d5c2b6519a98b5a622a212f6436950617d4fab67aeaf3d",
+          "conflictKey": "7ec4a5501a9e26c3a69eb68a4406518b565cdbb344471e7de1406cff7181da07"
+        }
+      }
+    },
+    {
+      "name": "#2054: Proton-shaped export on one line, line breaks became spaces",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface] # Key for CANARY-device # Bouncing = 12 # NetShield = 1 # Moderate NAT = off # NAT-PMP (Port Forwarding) = off # VPN Accelerator = on PrivateKey = BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ= Address = 192.0.2.2/32 DNS = 192.0.2.1  [Peer] # NL#123 PublicKey = BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU= AllowedIPs = 0.0.0.0/0 Endpoint = 203.0.113.10:51820"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "203.0.113.10:51820",
+          "publicKey": "rAGyIJ6GNU+4UyN7XeD0+rE8f8v0M6YcAZNpYX/s8Qs=",
+          "configurationKey": "4474ddc714d4d094e5d5c2b6519a98b5a622a212f6436950617d4fab67aeaf3d",
+          "conflictKey": "7ec4a5501a9e26c3a69eb68a4406518b565cdbb344471e7de1406cff7181da07"
+        }
+      }
+    },
+    {
+      "name": "#2054: Proton-shaped export on one line, line breaks removed",
+      "input": {
+        "bytes": {
+          "utf8": "[Interface]# Key for CANARY-device# Bouncing = 12# NetShield = 1# Moderate NAT = off# NAT-PMP (Port Forwarding) = off# VPN Accelerator = onPrivateKey = BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=Address = 192.0.2.2/32DNS = 192.0.2.1[Peer]# NL#123PublicKey = BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=AllowedIPs = 0.0.0.0/0Endpoint = 203.0.113.10:51820"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "203.0.113.10:51820",
+          "publicKey": "rAGyIJ6GNU+4UyN7XeD0+rE8f8v0M6YcAZNpYX/s8Qs=",
+          "configurationKey": "4474ddc714d4d094e5d5c2b6519a98b5a622a212f6436950617d4fab67aeaf3d",
+          "conflictKey": "7ec4a5501a9e26c3a69eb68a4406518b565cdbb344471e7de1406cff7181da07"
+        }
+      }
+    },
+    {
       "name": "#2054: one line without [Peer]",
       "input": {
         "bytes": {
@@ -3263,38 +3371,6 @@
       "input": {
         "bytes": {
           "utf8": "[Interface] CANARY-garbage [Peer] CANARY-garbage"
-        },
-        "offered": [
-          {
-            "kind": "wireguard"
-          },
-          {
-            "kind": "httpConnect"
-          },
-          {
-            "kind": "socks5"
-          },
-          {
-            "kind": "openvpn"
-          },
-          {
-            "kind": "openconnect"
-          }
-        ]
-      },
-      "expected": {
-        "error": {
-          "kind": "refused",
-          "category": "format",
-          "detail": "general"
-        }
-      }
-    },
-    {
-      "name": "#2054: one line with a comment is not rebuilt",
-      "input": {
-        "bytes": {
-          "utf8": "# CANARY-comment: synthetic fixture [Interface] PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE= Address = 192.0.2.2/32, 2001:db8::2/128 DNS = 192.0.2.1, 2001:db8::1 MTU = 1280 [Peer] PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI= PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= AllowedIPs = 0.0.0.0/0, ::/0 Endpoint = vpn.example.test:51820 PersistentKeepalive = 25"
         },
         "offered": [
           {

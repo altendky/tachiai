@@ -65,28 +65,41 @@ struct PlayerPicture: UIViewRepresentable {
 
 /// ⋯ More: the system's menu on the viewer's own control. UIKit's button is
 /// used because SwiftUI's menu does not say when it is open, which keeps the
-/// controls shown.
+/// controls shown; tvOS has no such button.
 struct MoreButton: View {
     let model: ViewerModel
 
     #if os(tvOS)
-    /// On Apple TV, SwiftUI's menu for now (#2039), which does not say when
-    /// it is open.
+    /// On Apple TV, SwiftUI's menu, with the floating feed's submenus. It
+    /// does not say when it is open: the viewer learns it from the focus,
+    /// which the open menu takes.
     var body: some View {
         Menu {
             ForEach(Array(model.controls.menu.enumerated()), id: \.offset) { _, item in
-                Button {
-                    model.choose(item.action)
-                } label: {
-                    if item.checked == true { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+                if item.items.isEmpty {
+                    choice(item)
+                } else {
+                    Menu(item.title) {
+                        ForEach(Array(item.items.enumerated()), id: \.offset) { _, choice in self.choice(choice) }
+                    }
+                    .menuOrder(.fixed)
+                    .disabled(!item.enabled)
                 }
-                .disabled(!item.enabled)
             }
         } label: {
             Text("⋯")
         }
         .menuOrder(.fixed)
         .accessibilityLabel(viewerText(line: .more).render())
+    }
+
+    private func choice(_ item: ViewerModel.MenuItem) -> some View {
+        Button {
+            model.choose(item.action)
+        } label: {
+            if item.checked == true { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+        }
+        .disabled(!item.enabled)
     }
     #else
     var body: some View {

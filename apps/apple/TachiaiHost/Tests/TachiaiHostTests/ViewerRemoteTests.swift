@@ -39,9 +39,89 @@ final class ViewerRemoteTests: XCTestCase {
         let viewer = viewer(.replay(positionMs: 30_000), .replay(positionMs: 20_000))
         XCTAssertEqual(
             viewer.model.controls.menu.map(\.title),
-            ["Start over", "Playback status", "Quality", "Swap primary feed", "Stop both"])
+            [
+                "Start over", "Playback status", "Quality", "Swap primary feed", "Floating feed position",
+                "Floating feed size", "Stop both",
+            ])
         XCTAssertEqual(viewer.model.density, 2)
         XCTAssertEqual(FakeViewer.playingPair().model.density, 1)
+    }
+
+    /// ⋯ More's submenus put a pair's floating feed in a corner and size it,
+    /// as Android TV's do; one feed and a phone have none.
+    func testATelevisionsMorePlacesAndSizesTheFloatingFeed() throws {
+        let viewer = viewer(.replay(positionMs: 30_000), .replay(positionMs: 20_000))
+        viewer.model.showControls()
+        let tv = ViewerModel.Measures(width: 1920, height: 1080, topBar: 120, bottomBar: 200)
+        func submenu(_ action: ViewerModel.MenuAction) throws -> ViewerModel.MenuItem {
+            try XCTUnwrap(viewer.model.controls.menu.first { $0.action == action })
+        }
+        var corners = try submenu(.floatingPosition)
+        XCTAssertEqual(corners.items.map(\.title), ["Top left", "Top right", "Bottom left", "Bottom right"])
+        XCTAssertEqual(corners.items.map(\.checked), [false, true, false, false])
+        var sizes = try submenu(.floatingSize)
+        XCTAssertEqual(sizes.items.map(\.title), ["Small", "Medium", "Large"])
+        XCTAssertEqual(sizes.items.map(\.checked), [false, true, false])
+        let medium = viewer.model.layout(tv).feeds[.b]!
+        XCTAssertEqual(medium.left + medium.width, 1920)
+        XCTAssertEqual(medium.top, 120)
+
+        viewer.model.choose(.floatingCorner(right: false, bottom: true))
+        let corner = viewer.model.layout(tv).feeds[.b]!
+        XCTAssertEqual(corner.left, 0)
+        XCTAssertEqual(corner.top + corner.height, 1080 - 200)
+        corners = try submenu(.floatingPosition)
+        XCTAssertEqual(corners.items.map(\.checked), [false, false, true, false])
+
+        viewer.model.choose(.floatingSized(.large))
+        let large = viewer.model.layout(tv).feeds[.b]!
+        XCTAssertGreaterThan(large.width, medium.width)
+        XCTAssertEqual(large.left, 0)
+        XCTAssertEqual(large.top + large.height, 1080 - 200)
+        sizes = try submenu(.floatingSize)
+        XCTAssertEqual(sizes.items.map(\.checked), [false, false, true])
+        XCTAssertTrue(viewer.model.controlsShown)
+
+        let single = self.viewer(.replay(positionMs: 30_000))
+        XCTAssertFalse(single.model.controls.menu.contains { !$0.items.isEmpty })
+        XCTAssertFalse(FakeViewer.playingPair().model.controls.menu.contains { !$0.items.isEmpty })
+    }
+
+    /// Left and Right on the volume or the balance step it by 5, as Android
+    /// TV's seek bars, and do nothing at its end.
+    func testTheRemoteStepsTheVolumeAndTheBalance() {
+        let viewer = viewer(.replay(positionMs: 30_000), .replay(positionMs: 20_000))
+        XCTAssertEqual(viewer.model.mix.overall, 50)
+        XCTAssertTrue(viewer.model.stepMix(.overall, forward: false))
+        XCTAssertEqual(viewer.model.mix.overall, 45)
+        var mix = viewer.model.mix
+        mix.overall = 98
+        mix.balance = 3
+        viewer.model.setMix(mix)
+        // Within 0 to 100.
+        XCTAssertTrue(viewer.model.stepMix(.overall, forward: true))
+        XCTAssertEqual(viewer.model.mix.overall, 100)
+        XCTAssertFalse(viewer.model.stepMix(.overall, forward: true))
+        XCTAssertTrue(viewer.model.stepMix(.balance, forward: false))
+        XCTAssertEqual(viewer.model.mix.balance, 0)
+        XCTAssertFalse(viewer.model.stepMix(.balance, forward: false))
+        XCTAssertTrue(viewer.model.stepMix(.balance, forward: true))
+        XCTAssertEqual(viewer.model.mix, ViewerMix(overall: 100, balance: 5, muteA: false, muteB: false))
+    }
+
+    /// A side sheet keeps its margin within tvOS's safe area clear of the
+    /// video beside it.
+    func testASideSheetsMarginTakesTheVideosWidth() throws {
+        let viewer = viewer(.replay(positionMs: 30_000), .replay(positionMs: 20_000))
+        viewer.model.toggle(.timing)
+        let tv = ViewerModel.Measures(width: 1920, height: 1080, topBar: 120, bottomBar: 200, sheet: 400, sheetMargin: 80)
+        let width = viewer.model.sheetWidth(1920, 1080)
+        XCTAssertEqual(width, 720)
+        let layout = viewer.model.layout(tv)
+        let sheet = try XCTUnwrap(layout.plan.sheet)
+        XCTAssertEqual(sheet.width, width + 80)
+        XCTAssertEqual(sheet.left, 1920 - 80 - width)
+        XCTAssertEqual(layout.feeds[.a]?.width, 1920 - 80 - width)
     }
 
     func testHiddenLeftAndRightSkipAndLeaveTheControlsHidden() {

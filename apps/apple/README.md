@@ -160,9 +160,8 @@ Apple TV app shows the iPhone's, without what tvOS lacks:
 
 - the ABEMA account section signs in by QR code only, as Android TV's does
   without its email items, which need WebKit (UX-052);
-- no Copy in the viewer's Status panel;
-- in the viewer, no volume or balance slider and no touch on the feeds; ⋯
-  More is SwiftUI's menu;
+- no Copy in the viewer's Status panel, as on Android TV;
+- in the viewer, no touch on the feeds; ⋯ More is SwiftUI's menu;
 - the reorder handle's Move earlier and Move later are a menu, as on Android
   TV;
 - no Text in video section or viewer item, since tvOS has no text recognizer
@@ -200,6 +199,18 @@ Apple TV registers no remote commands (UX-050). A swipe on the Siri Remote's
 touch surface does what its arrow does. The video fills the screen, and the
 controls keep within tvOS's safe area. The screen stays awake while the viewer
 is open.
+
+A panel opens with its Back focused, or the control of it that had the focus
+last, and Menu or its Back closes it onto Audio, Timing or ⋯ More, whichever
+opened it. In the Audio panel Left and Right step the volume and the balance
+by 5, faster while held, and the balance keeps the focus until its end, where
+the nudge beyond it takes it; Select held on a nudge nudges again. A control
+that is disabled while it has the focus, such as Quality's Save while it
+saves, has it back once enabled, and Select meanwhile presses nothing else.
+For a pair, ⋯ More has Floating feed position and Floating feed size, which
+place the floating feed in a corner and size it. While a menu is open the
+controls stay. A side panel keeps within the safe area, and the video beside
+it keeps clear of it.
 
 The Providers page, a provider's page with Manage streams and Find streams,
 and the open-source licences follow Android TV's focus: every row and section

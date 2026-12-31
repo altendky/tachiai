@@ -40,6 +40,13 @@ public final class ViewerModel {
         case stop
         /// Translate text in video, for the main pane's feed (#664).
         case frameText
+        /// A TV's submenus for the floating feed's corner and size (Android
+        /// TV's), which hold the items below.
+        case floatingPosition
+        case floatingSize
+        /// The floating feed to a corner.
+        case floatingCorner(right: Bool, bottom: Bool)
+        case floatingSized(FloatingFeedSize)
     }
 
     public struct MenuItem: Equatable, Sendable {
@@ -48,6 +55,13 @@ public final class ViewerModel {
         public let enabled: Bool
         /// A checkable item's state; nil for an action.
         public var checked: Bool?
+        /// A submenu's items; none for an item.
+        public var items: [MenuItem] = []
+    }
+
+    /// The Audio panel's volume or balance.
+    public enum MixLevel: Sendable {
+        case overall, balance
     }
 
     /// The position row, the skips and Live.
@@ -98,18 +112,29 @@ public final class ViewerModel {
         public var bottomBar: Int32
         /// The open panel's content, with its padding.
         public var sheet: Int32
+        /// Apple TV: how far a side sheet keeps from the viewer's right edge,
+        /// within tvOS's safe area. The sheet takes that much more of the
+        /// video's width.
+        public var sheetMargin: Int32
 
-        public init(width: Int32 = 0, height: Int32 = 0, topBar: Int32 = 0, bottomBar: Int32 = 0, sheet: Int32 = 0) {
+        public init(
+            width: Int32 = 0, height: Int32 = 0, topBar: Int32 = 0, bottomBar: Int32 = 0, sheet: Int32 = 0,
+            sheetMargin: Int32 = 0
+        ) {
             self.width = width
             self.height = height
             self.topBar = topBar
             self.bottomBar = bottomBar
             self.sheet = sheet
+            self.sheetMargin = sheetMargin
         }
     }
 
     /// An open panel's padding: 8 points at each side.
     public static let sheetPadding: Int32 = 16
+    /// Left or Right on the volume or the balance on a TV: Android TV's seek
+    /// bars step by a twentieth of their 100 (`AbsSeekBar`'s key increment).
+    public static let mixKeyStep: Int32 = 5
 
     public let sides: [FeedSide]
     public private(set) var controls: Controls
@@ -131,6 +156,8 @@ public final class ViewerModel {
     public internal(set) var preview: ScrubPreview?
     /// The feed in front in landscape.
     public private(set) var primary = FeedSide.a
+    /// The floating feed's size, which a TV's ⋯ More chooses.
+    public private(set) var floatingSize = FloatingFeedSize.medium
     /// The layout asked for: landscape as the viewer opens, then ⋯ More's
     /// choice.
     public private(set) var wantsLandscape = true
@@ -276,7 +303,7 @@ public final class ViewerModel {
         refreshTransport(navigation)
         followMarks()
         let decided = decidedControls(asked, holdingSkip: holdingSkip, startOver: navigation.startOver != nil)
-        let controls = Controls(decided, frameText: frameTextChoice)
+        let controls = Controls(decided, frameText: frameTextChoice, floating: floatingMenus)
         if controls != self.controls { self.controls = controls }
         let timing = shownTiming(decided)
         if timing != self.timing { self.timing = timing }
@@ -343,7 +370,8 @@ public final class ViewerModel {
             input: ViewerOverlayInput(
                 width: width, height: height, landscape: landscape, controls: controlsShown,
                 panel: panel.map { viewerPanelSpace(panel: $0) }, fit: fitsVideo, topBarHeight: measures.topBar,
-                bottomBarHeight: measures.bottomBar, sheetWidth: sheetWidth(width, height),
+                bottomBarHeight: measures.bottomBar,
+                sheetWidth: sheetWidth(width, height) + (side ? measures.sheetMargin : 0),
                 sheetHeight: min(
                     measures.sheet,
                     viewerSheetCap(height: height, topBarHeight: measures.topBar, bottomBarHeight: measures.bottomBar)),
@@ -355,7 +383,7 @@ public final class ViewerModel {
                     width: plan.stage.width, height: plan.stage.height, landscape: landscape, primaryA: primary == .a,
                     aspectA: aspects[.a] ?? 0, aspectB: aspects[.b] ?? 0, floatingX: floating.x, floatingY: floating.y,
                     floatingTop: plan.floatingTop, floatingRight: plan.floatingRight, floatingBottom: plan.floatingBottom,
-                    floatingSize: .medium))
+                    floatingSize: floatingSize))
             feeds = [.a: bounds.a, .b: bounds.b]
         } else if let only = sides.first {
             feeds = [only: ViewerRect(left: 0, top: 0, width: plan.stage.width, height: plan.stage.height)]
@@ -483,7 +511,61 @@ public final class ViewerModel {
         case .status: toggle(.status)
         case .quality: toggle(.quality)
         case .frameText: toggleFrameText()
+        case .floatingPosition, .floatingSize: break
+        case .floatingCorner(let right, let bottom): placeFloating(right: right, bottom: bottom)
+        case .floatingSized(let size): sizeFloating(size)
         }
+    }
+
+    /// Left or Right on the volume or the balance on a TV, as on Android TV's
+    /// seek bars: a step, within 0 to 100. False where it is at its end
+    /// already, where Android TV's key moves the focus instead.
+    @discardableResult
+    public func stepMix(_ level: MixLevel, forward: Bool) -> Bool {
+        let step = forward ? Self.mixKeyStep : -Self.mixKeyStep
+        var next = mix
+        switch level {
+        case .overall: next.overall = min(100, max(0, mix.overall + step))
+        case .balance: next.balance = min(100, max(0, mix.balance + step))
+        }
+        guard next != mix else { return false }
+        setMix(next)
+        return true
+    }
+
+    /// The floating feed to a corner (Android TV's `placeFloating`).
+    private func placeFloating(right: Bool, bottom: Bool) {
+        floating = FloatingFeedPosition(x: right ? 1 : 0, y: bottom ? 1 : 0)
+        showControls()
+        refresh()
+    }
+
+    /// Android TV's `sizeFloating`.
+    private func sizeFloating(_ size: FloatingFeedSize) {
+        floatingSize = size
+        showControls()
+        refresh()
+    }
+
+    /// A TV's ⋯ More submenus for a pair's floating feed, its corners and its
+    /// sizes, each checked where the feed is (Android TV's `showMore`).
+    private var floatingMenus: [MenuItem] {
+        guard television, paired else { return [] }
+        func say(_ line: ViewerLine) -> String { viewerText(line: line).render() }
+        let corners = [(false, false), (true, false), (false, true), (true, true)].map { right, bottom in
+            MenuItem(
+                action: .floatingCorner(right: right, bottom: bottom), title: say(.floatingCorner(right: right, bottom: bottom)),
+                enabled: true, checked: floating.x == (right ? 1 : 0) && floating.y == (bottom ? 1 : 0))
+        }
+        let sizes = [FloatingFeedSize.small, .medium, .large].map { size in
+            MenuItem(
+                action: .floatingSized(size), title: say(.floatingSizeChoice(size: size)), enabled: true,
+                checked: floatingSize == size)
+        }
+        return [
+            MenuItem(action: .floatingPosition, title: say(.floatingPosition), enabled: true, items: corners),
+            MenuItem(action: .floatingSize, title: say(.floatingSize), enabled: true, items: sizes),
+        ]
     }
 
     private func swap() {
@@ -569,8 +651,9 @@ public final class ViewerModel {
 }
 
 extension ViewerModel.Controls {
-    /// `frameText` is Translate text in video's item, after Quality.
-    init(_ decided: ViewerControls, frameText: FrameTextChoice? = nil) {
+    /// `frameText` is Translate text in video's item, after Quality;
+    /// `floating` a TV's floating feed submenus, after Swap.
+    init(_ decided: ViewerControls, frameText: FrameTextChoice? = nil, floating: [ViewerModel.MenuItem] = []) {
         func items(_ list: [(ViewerModel.MenuAction, ViewerControl)]) -> [ViewerModel.MenuItem] {
             list.filter(\.1.visible).map { ViewerModel.MenuItem(action: $0, title: $1.label.render(), enabled: $1.enabled) }
         }
@@ -580,10 +663,8 @@ extension ViewerModel.Controls {
                 ViewerModel.MenuItem(
                     action: .frameText, title: frameText.label.render(), enabled: frameText.enabled, checked: frameText.checked))
         }
-        menu += items([
-            (.layout, decided.layout), (.swap, decided.swap), (.backToLive(.a), decided.backToLiveA),
-            (.backToLive(.b), decided.backToLiveB), (.stop, decided.stop),
-        ])
+        menu += items([(.layout, decided.layout), (.swap, decided.swap)]) + floating
+        menu += items([(.backToLive(.a), decided.backToLiveA), (.backToLive(.b), decided.backToLiveB), (.stop, decided.stop)])
         self.init(
             play: decided.play.label.render(), playEnabled: decided.play.enabled, playPauses: decided.playPauses, menu: menu)
     }

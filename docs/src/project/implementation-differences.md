@@ -1049,7 +1049,7 @@ core's QuickJS page. It leaves out what needs WebKit, the file picker, the
 pasteboard, sliders, drags, orientation and the viewer's status-bar window.
 Its reorder handle's Move earlier and Move later are tvOS's menu, without the
 drag, and the viewer's ⋯ More is SwiftUI's menu where the iPhone uses UIKit's
-button, so the viewer is not told while it is open. Its Info.plist allows HTTP
+button, so the viewer learns from the focus while it is open (below). Its Info.plist allows HTTP
 to the device itself, for the gateway, as the iPhone's does. These are the
 first screens; their TV versions follow. Twitch's sign-in leaves out Open
 Twitch activation by the core's `twitch_activation_offers_open`, as Android TV
@@ -1166,6 +1166,40 @@ the bars add to their padding. Apple TV's 1920 points across are
 Android TV's pixels at 1080p, where a dp is 2 pixels, so the viewer passes
 the core a density of 2, and its transport row and scrub preview take Android
 TV's share of the screen; iPhone and iPad keep 1.
+
+The Apple TV viewer's panels follow Android TV's `togglePanel`, `panelFocus`
+and `pendingFocus` with SwiftUI's `@FocusState`. A panel's focus starts on its
+Back, or on its control that had the focus last, and returns to Audio, Timing
+or ⋯ More that opened it; Android requests the focus on its views. Each of
+the panel's rows is a `.focusSection()`, so that Down from Back reaches the
+volume, which is not in line with it, as Android's focus search does. tvOS
+has no seek bar, so the volume and the balance are buttons that draw the scrub
+bar's track; Left and Right step them by 5 (`ViewerModel.stepMix`), Android's
+`AbsSeekBar` key increment for its 100, and again while held after 500 ms and
+then every 50 ms, as the scrub bar's do. Where Android's seek bar keeps the
+focus by consuming the key until it cannot step, the balance's nudges are
+disabled, drawn as enabled, while the balance has the focus and can still step
+toward them, so that tvOS's focus engine does not move to them; held past the
+end, the focus moves to the nudge, as Android's next key repeat moves it.
+Select held on a nudge repeats after the core's `nudgeHoldMs`, every
+`nudgeRepeatMs`, through the window's press recognizer, where Android uses
+its long click; the release then presses nothing. A control that is disabled
+while it has the focus, which tvOS's focus engine then moves, waits for it as
+Android's `pendingFocus` does: the viewer gives it the focus back whenever it
+is enabled again, until an arrow or a swipe moves the focus or Select presses
+it, and holds the controls meanwhile. While it waits, the window's press
+recognizer recognizes Select, which cancels the press for the focused view,
+where Android's `dispatchKeyEvent` consumes the key. SwiftUI's menu does not
+say when it is open, so the viewer counts ⋯ More's menu or Quality's choices as
+open while the focus has left the viewer from them, which holds the controls,
+and closed once a control of the viewer has it again, which shows them for
+their full time, as Android's popup menu's dismissal does. ⋯ More's Floating
+feed position and Floating feed size are SwiftUI submenus, where Android TV
+has `PopupMenu` submenus, with the core's words; their corners and sizes are
+`ViewerModel`'s. A side panel keeps within tvOS's safe area, 80 points from
+the screen's right edge, where Android TV's reaches it, and the viewer passes
+the core a panel that much wider, so that the video it reserves space from and
+the floating feed keep clear of it.
 
 A provider's requests there use the route its instance names. `RouteClaim`
 checks it with the core's route binding before and after each request. `ViewerRoutes` runs the

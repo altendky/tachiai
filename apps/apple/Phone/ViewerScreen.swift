@@ -84,11 +84,12 @@ struct ViewerScreen: View {
         .onPlayPauseCommand { model.playOrPause() }
         .background(
             RemotePresses(
-                swiping: swiping, began: pressBegan, ended: pressEnded, swiped: swiped,
+                swiping: swiping, takes: takes, began: pressBegan, ended: pressEnded, swiped: swiped,
                 safeArea: { safeArea = $0 }))
         .defaultFocus($focus, model.controlsShown ? fallbackFocus : .catcher)
         .onChange(of: focus) { before, now in focusMoved(from: before, to: now) }
         .onChange(of: model.controlsShown) { _, shown in controlsShownChanged(shown) }
+        .onChange(of: model.panel) { before, now in panelChanged(from: before, to: now) }
         .onChange(of: model.confirmsStop) { _, asks in if !asks { stopDeclined() } }
         .onChange(of: model.controls.playEnabled) { _, enabled in if enabled { playEnabled() } }
         .onAppear { opened() }
@@ -162,6 +163,7 @@ struct ViewerScreen: View {
         var all = measures
         all.width = Int32(size.width)
         all.height = Int32(size.height)
+        all.sheetMargin = Int32(safeInsets.trailing)
         return all
     }
 
@@ -182,10 +184,15 @@ struct ViewerScreen: View {
                 .measuringHeight { measures.bottomBar = $0 }
                 .offset(x: CGFloat(layout.plan.bottomBar.left), y: CGFloat(layout.plan.bottomBar.top))
             if let panel = model.panel {
+                // On Apple TV the side sheet's place reaches the screen's
+                // edge, and the sheet keeps within the safe area.
+                let room = layout.plan.sheet ?? ViewerRect(left: 0, top: 0, width: sheetWidth, height: 0)
                 sheet(panel, width: CGFloat(sheetWidth))
                     .placed(
                         Self.within(
-                            layout.plan.sheet ?? ViewerRect(left: 0, top: 0, width: sheetWidth, height: 0), safe, size))
+                            ViewerRect(
+                                left: room.left, top: room.top, width: min(room.width, sheetWidth),
+                                height: room.height), safe, size))
             }
             if let position = model.transport.position, let picture = model.preview?.picture {
                 preview(picture)
@@ -347,6 +354,7 @@ struct ViewerScreen: View {
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel(say(.backToControls))
+                    .remoteFocus($focus, .panelBack)
                     Text(say(.panelTitle(panel: panel)))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if viewerPanelSpace(panel: panel) == .reserve {
@@ -356,13 +364,17 @@ struct ViewerScreen: View {
                         .buttonStyle(ControlStyle(selected: model.fitsVideo))
                         .accessibilityLabel(say(.fitVideoDescription))
                         .accessibilityAddTraits(model.fitsVideo ? .isSelected : [])
+                        .remoteFocus($focus, .fit)
                     }
                 }
+                .televisionRow()
                 switch panel {
-                case .audio: AudioPanel(model: model)
-                case .timing: if let timing = model.timing { TimingPanel(model: model, timing: timing) }
+                case .audio: AudioPanel(model: model, focus: $focus, balanceFocused: balanceFocused, pressNudge: nudge)
+                case .timing:
+                    if let timing = model.timing { TimingPanel(model: model, timing: timing, focus: $focus) }
                 case .status: if let status = model.status { StatusPanel(status: status) }
-                case .quality: if let quality = model.quality { QualityPanel(model: model, quality: quality) }
+                case .quality:
+                    if let quality = model.quality { QualityPanel(model: model, quality: quality, focus: $focus) }
                 }
             }
             .font(.subheadline)
@@ -374,6 +386,27 @@ struct ViewerScreen: View {
         .scrollBounceBehavior(.basedOnSize)
         .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// Apple TV: the balance has the focus, which its nudges do not take
+    /// while Left and Right still step it.
+    private var balanceFocused: Bool {
+        #if os(tvOS)
+        focus == .balance
+        #else
+        false
+        #endif
+    }
+
+    /// A nudge's press; on Apple TV, none where a held Select nudged again.
+    private func nudge(_ delta: Int64) {
+        #if os(tvOS)
+        if remote.nudged {
+            remote.nudged = false
+            return
+        }
+        #endif
+        model.setMix(viewerMixNudge(mix: model.mix, delta: delta))
     }
 
     // MARK: Notices
@@ -408,7 +441,9 @@ struct ViewerScreen: View {
 /// The remote (Android TV's `dispatchKeyEvent` and focus restoration): keys
 /// while the controls are hidden are the core's (`hiddenKey`), Back unwinds
 /// the viewer (`back`), and the focus starts on Play/Pause and returns to
-/// the last control, never to Stop.
+/// the last control, never to Stop. A panel's focus starts on its Back, or
+/// on its control that had it last, and returns to what opened it; a control
+/// disabled while it had the focus has it back once enabled.
 extension ViewerScreen {
     /// Select on the video while the controls are hidden.
     private func remoteSelect() {
@@ -425,22 +460,56 @@ extension ViewerScreen {
         case .leftArrow: key = .left
         case .rightArrow: key = .right
         case .upArrow, .downArrow: key = .other
-        // The focused button takes Select: the video's reveals.
+        // The focused button takes Select, and the video's reveals.
+        case .select:
+            selectBegan()
+            return
         default: return
         }
+        // The remote moves the focus: a disabled control no longer waits
+        // for it (Android's `invalidateFocusIntent`).
+        dropPending()
         if let action = model.hiddenKey(key) {
             remote.onPlay = action == .revealOnPlay
         } else if focus == .scrub, key != .other {
             holdScrub(forward: key == .right)
+        } else if let level = focusedLevel, key != .other {
+            holdLevel(level, forward: key == .right)
         }
+    }
+
+    /// Select while the controls are shown: on a control that waits for the
+    /// focus, Android's `dispatchKeyEvent` takes it from the focused one
+    /// (`takes`) and gives the focus back; held on a nudge, it nudges again.
+    private func selectBegan() {
+        remote.nudged = false
+        if let pending = remote.pending {
+            if focus == pending.focus, ready(pending.focus) {
+                // Pressed: it no longer waits.
+                dropPending()
+            } else if ready(pending.focus) {
+                place(pending.focus)
+            }
+        }
+        if case .nudge(let side)? = focus { holdNudge(side) }
+    }
+
+    /// Whether the watcher takes a press from the focused control: Select
+    /// while a disabled control waits for the focus, as Android TV's viewer
+    /// takes it.
+    private func takes(_ type: UIPress.PressType) -> Bool {
+        guard type == .select, model.controlsShown, !model.confirmsStop, let pending = remote.pending else {
+            return false
+        }
+        return focus != pending.focus || !ready(pending.focus)
     }
 
     /// Swipes on the touch surface where the focus engine moves nothing:
     /// every arrow's while the controls are hidden, Left and Right on the
-    /// scrub bar.
+    /// scrub bar, the volume and the balance.
     private var swiping: Set<UIPress.PressType> {
         if !model.controlsShown { return [.upArrow, .downArrow, .leftArrow, .rightArrow] }
-        return focus == .scrub ? [.leftArrow, .rightArrow] : []
+        return focus == .scrub || focusedLevel != nil ? [.leftArrow, .rightArrow] : []
     }
 
     /// A swipe is one press of its arrow, never held.
@@ -450,7 +519,7 @@ extension ViewerScreen {
     }
 
     private func pressEnded(_ type: UIPress.PressType) {
-        guard type == .leftArrow || type == .rightArrow else { return }
+        guard type == .leftArrow || type == .rightArrow || type == .select else { return }
         remote.holding?.cancel()
         remote.holding = nil
     }
@@ -470,10 +539,81 @@ extension ViewerScreen {
         }
     }
 
+    /// The volume or the balance, while it has the focus.
+    private var focusedLevel: ViewerModel.MixLevel? {
+        switch focus {
+        case .volume?: .overall
+        case .balance?: .balance
+        default: nil
+        }
+    }
+
+    /// Left or Right on the volume or the balance step at once, then again
+    /// while held, as Android TV's seek bars do with its key repeat. Held
+    /// past the balance's end, the key moves the focus to the nudge beyond
+    /// it, as Android TV's does once its seek bar cannot step.
+    private func holdLevel(_ level: ViewerModel.MixLevel, forward: Bool) {
+        remote.holding?.cancel()
+        model.stepMix(level, forward: forward)
+        let held: ViewerFocus = level == .overall ? .volume : .balance
+        remote.holding = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(ViewerRemote.repeatAfterMs))
+            while !Task.isCancelled, focus == held {
+                if !model.stepMix(level, forward: forward) {
+                    if level == .balance { place(.nudge(forward ? .b : .a)) }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(ViewerRemote.repeatEveryMs))
+            }
+        }
+    }
+
+    /// Select held on a nudge nudges again after `nudgeHoldMs`, then every
+    /// `nudgeRepeatMs` until it is released or the focus leaves, as Android
+    /// TV's long click does; its release then nudges no more.
+    private func holdNudge(_ side: FeedSide) {
+        remote.holding?.cancel()
+        let timing = viewerInteraction()
+        remote.holding = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(timing.nudgeHoldMs))
+            while !Task.isCancelled, focus == .nudge(side), model.panel == .audio {
+                remote.nudged = true
+                model.setMix(viewerMixNudge(mix: model.mix, delta: side == .a ? -1 : 1))
+                try? await Task.sleep(for: .milliseconds(timing.nudgeRepeatMs))
+            }
+        }
+    }
+
     private func focusMoved(from before: ViewerFocus?, to now: ViewerFocus?) {
-        // Nothing of the viewer's, such as ⋯'s open menu, holds them too.
-        model.focusHeld = now?.holdsControls ?? true
-        if let now, now.remembered { remote.last = now }
+        if let before, before != now, before.holdsControls, model.controlsShown, shows(before) {
+            if !enabled(before) {
+                // A control disabled while it had the focus waits for it.
+                if remote.pending == nil {
+                    remote.pending = (before, model.panel)
+                    awaitPending()
+                }
+            } else if let pending = remote.pending, now != pending.focus, now != nil {
+                // A swipe moved it, as an arrow would.
+                dropPending()
+            }
+        }
+        // ⋯ More's menu and Quality's choices take the focus from the viewer
+        // while they are open, as Android's popup menus do.
+        if let before, before.opensMenu, now == nil, model.controlsShown, !model.confirmsStop {
+            model.menuOpen = true
+        } else if now != nil, model.menuOpen {
+            model.menuOpen = false
+        }
+        // Nothing of the viewer's, such as ⋯'s open menu, holds them too, as
+        // does a control that waits for the focus.
+        model.focusHeld = (now?.holdsControls ?? true) || remote.pending != nil
+        if let now {
+            if now.inPanel {
+                if let panel = model.panel { remote.panelLast[panel] = now }
+            } else if now.remembered {
+                remote.last = now
+            }
+        }
         if now == .play { remote.startPending = false }
         if before == .scrub, now != .scrub {
             remote.holding?.cancel()
@@ -486,11 +626,35 @@ extension ViewerScreen {
     private func controlsShownChanged(_ shown: Bool) {
         if shown {
             place(revealTarget(onPlay: remote.onPlay))
-        } else if focus?.holdsControls ?? true {
-            // A feed's own Retry keeps the focus, as on Android TV.
-            place(.catcher)
+        } else {
+            remote.opener = nil
+            dropPending()
+            if focus?.holdsControls ?? true {
+                // A feed's own Retry keeps the focus, as on Android TV.
+                place(.catcher)
+            }
         }
         remote.onPlay = false
+    }
+
+    /// A panel opened: the focus goes to its Back, or to its control that
+    /// had it last; closed, back to Audio or Timing that opened it, or to ⋯
+    /// More for its items (Android TV's `togglePanel`). Hiding the controls
+    /// closes it without moving the focus.
+    private func panelChanged(from before: ViewerPanel?, to now: ViewerPanel?) {
+        if let pending = remote.pending, pending.panel != now { dropPending() }
+        guard model.controlsShown else { return }
+        if let now {
+            if now != before { remote.opener = focus == .audio || focus == .timing ? focus : .more }
+            // Gone or disabled, the panel's last control leaves the focus
+            // to Play/Pause, as on Android TV.
+            let last = remote.panelLast[now]
+            place(last.map { ready($0) ? $0 : fallbackFocus } ?? .panelBack, settle: true)
+        } else {
+            let opener = remote.opener
+            remote.opener = nil
+            place(opener.flatMap { ready($0) ? $0 : nil } ?? fallbackFocus, settle: true)
+        }
     }
 
     /// The viewer opened before its feeds were ready: Play/Pause takes the
@@ -512,10 +676,33 @@ extension ViewerScreen {
         place(model.controlsShown ? revealTarget(onPlay: false) : .catcher, again: true)
     }
 
+    /// Gives the waiting control the focus whenever it is enabled again
+    /// without it, until it no longer waits (Android's `refresh` with its
+    /// `pendingFocus`).
+    private func awaitPending() {
+        remote.awaiting?.cancel()
+        remote.awaiting = Task { @MainActor in
+            while !Task.isCancelled, let pending = remote.pending {
+                if focus != pending.focus, ready(pending.focus) { place(pending.focus) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
+    private func dropPending() {
+        guard remote.pending != nil else { return }
+        remote.pending = nil
+        remote.awaiting?.cancel()
+        remote.awaiting = nil
+        model.focusHeld = focus?.holdsControls ?? true
+    }
+
     /// Moves the focus to `target` once it can take it, as the controls
     /// show, unless something else moves it first. `again` asks for it
-    /// even where the viewer thinks it has it, as after a dialog.
-    private func place(_ target: ViewerFocus, again: Bool = false) {
+    /// even where the viewer thinks it has it, as after a dialog; `settle`
+    /// keeps it there a moment, as a closing menu gives the focus back to
+    /// ⋯ More.
+    private func place(_ target: ViewerFocus, again: Bool = false, settle: Bool = false) {
         remote.placing += 1
         let placing = remote.placing
         Task { @MainActor in
@@ -523,9 +710,15 @@ extension ViewerScreen {
                 focus = nil
                 try? await Task.sleep(for: .milliseconds(50))
             }
-            for _ in 0..<20 {
-                guard remote.placing == placing, focus != target else { return }
-                focus = target
+            var held = 0
+            for _ in 0..<(settle ? 30 : 20) {
+                guard remote.placing == placing else { return }
+                if focus == target {
+                    held += 1
+                    if !settle || held > 10 { return }
+                } else {
+                    focus = target
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
         }
@@ -534,7 +727,7 @@ extension ViewerScreen {
     /// Where a reveal puts the focus: on Play/Pause for Select, otherwise
     /// on the control that had it last.
     private func revealTarget(onPlay: Bool) -> ViewerFocus {
-        if !onPlay, let last = remote.last, shows(last) { return last }
+        if !onPlay, let last = remote.last, ready(last) { return last }
         return fallbackFocus
     }
 
@@ -551,16 +744,53 @@ extension ViewerScreen {
         return order.first ?? .audio
     }
 
-    /// Whether `control` is shown and can take the focus.
+    /// Whether `control` is shown and enabled, so that it can take the
+    /// focus.
+    private func ready(_ control: ViewerFocus) -> Bool { shows(control) && enabled(control) }
+
+    /// Whether `control` is shown and can take the focus, unless it is
+    /// disabled.
     private func shows(_ control: ViewerFocus) -> Bool {
         switch control {
-        case .play: model.controls.playEnabled
+        case .play: true
         case .scrub, .skip: model.transport.position != nil
         case .live: model.transport.liveShown
         case .timing: model.paired
         case .audio, .more: true
         case .stop, .catcher, .recovery: false
+        case .panelBack: model.panel != nil
+        case .fit: model.panel.map { viewerPanelSpace(panel: $0) == .reserve } ?? false
+        case .volume, .centre: model.panel == .audio
+        case .balance, .nudge: model.panel == .audio && model.paired
+        case .mute(let side): model.panel == .audio && model.sides.contains(side)
+        case .step(let delta): model.panel == .timing && stepRow(delta) != nil
+        case .mark, .offset: model.panel == .timing && model.timing != nil
+        case .qualityChoose(let side, let kind), .qualitySave(let side, let kind), .qualityReset(let side, let kind):
+            model.panel == .quality && field(side, kind) != nil
         }
+    }
+
+    /// Whether `control` is enabled: a control the core disables while
+    /// playback or the pair is busy, or the others, which always are.
+    private func enabled(_ control: ViewerFocus) -> Bool {
+        switch control {
+        case .play: model.controls.playEnabled
+        case .step(let delta): stepRow(delta)?.enabled ?? false
+        case .mark(let side): model.timing?.rows.first { $0.side == side }?.mark.enabled ?? false
+        case .offset: model.timing?.offset.enabled ?? false
+        case .qualityChoose(let side, let kind), .qualitySave(let side, let kind), .qualityReset(let side, let kind):
+            field(side, kind)?.enabled ?? false
+        default: true
+        }
+    }
+
+    /// The Timing row whose step moves the pair by `delta`.
+    private func stepRow(_ delta: Int64) -> ViewerModel.Timing.Row? {
+        model.timing?.rows.first { $0.steps.contains { $0.deltaMs == delta } }
+    }
+
+    private func field(_ side: FeedSide, _ kind: QualityKind) -> ViewerModel.Quality.Field? {
+        model.quality?.feeds.first { $0.side == side }?.fields.first { $0.kind == kind }
     }
 }
 #endif
@@ -740,49 +970,91 @@ private struct FeedPaneView: View {
 }
 
 /// The Audio panel: the volume, and for a pair the balance and each feed's
-/// mute.
+/// mute. On Apple TV, which has no slider, the volume and the balance are
+/// tracks that Left and Right step, as Android TV's seek bars.
 private struct AudioPanel: View {
     let model: ViewerModel
+    var focus: FocusState<ViewerFocus?>.Binding
+    /// Apple TV: the balance has the focus. Its nudges take the focus from it
+    /// only once it is at its end, as Android TV's seek bar keeps the focus
+    /// until it cannot step.
+    let balanceFocused: Bool
+    /// A nudge's press, by its step.
+    let pressNudge: (Int64) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Text(say(.overall(percent: Int64(model.mix.overall))))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                // tvOS has no slider; its levels come with the TV viewer
-                // (#2039).
-                #if !os(tvOS)
+                #if os(tvOS)
+                track(.overall, focus: .volume, tint: Palette.primary)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel(say(.overallDescription))
+                    .accessibilityValue(say(.overall(percent: Int64(model.mix.overall))))
+                #else
                 Slider(value: level(\.overall), in: 0...100)
                     .tint(Palette.primary)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .accessibilityLabel(say(.overallDescription))
                 #endif
             }
+            .televisionRow()
             if model.paired {
                 Text(say(.mix(balance: Int64(model.mix.balance))))
                 HStack(spacing: 0) {
                     nudge("◀", -1, toward: .a)
-                    #if !os(tvOS)
+                        .disabled(balanceFocused && model.mix.balance > 0)
+                    #if os(tvOS)
+                    track(.balance, focus: .balance, tint: Palette.secondary)
+                        .accessibilityLabel(say(.mixDescription(a: model.label(.a), b: model.label(.b))))
+                        .accessibilityValue(say(.mix(balance: Int64(model.mix.balance))))
+                    #else
                     Slider(value: level(\.balance), in: 0...100)
                         .tint(Palette.secondary)
                         .frame(height: 48)
                         .accessibilityLabel(say(.mixDescription(a: model.label(.a), b: model.label(.b))))
                     #endif
                     nudge("▶", 1, toward: .b)
+                        .disabled(balanceFocused && model.mix.balance < 100)
                 }
+                .televisionRow()
                 HStack(spacing: 0) {
                     mute(.a)
                     Button { model.setMix(viewerMixCentre(mix: model.mix)) } label: {
                         Text(say(.centreMix)).frame(maxWidth: .infinity)
                     }
+                    .remoteFocus(focus, .centre)
                     mute(.b)
                 }
+                .televisionRow()
             } else if let only = model.sides.first {
                 mute(only)
             }
         }
         .buttonStyle(ControlStyle())
     }
+
+    #if os(tvOS)
+    /// The volume or the balance, which Left and Right step
+    /// (`ViewerModel.stepMix`); Select does nothing, as on Android TV's
+    /// seek bar.
+    private func track(_ level: ViewerModel.MixLevel, focus value: ViewerFocus, tint: Color) -> some View {
+        let shown = level == .overall ? model.mix.overall : model.mix.balance
+        return Button {} label: {
+            ScrubTrack(fraction: Double(shown) / 100, tint: tint)
+        }
+        .buttonStyle(CatcherStyle())
+        .remoteFocus(focus, value)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: model.stepMix(level, forward: true)
+            case .decrement: model.stepMix(level, forward: false)
+            @unknown default: break
+            }
+        }
+    }
+    #endif
 
     private func level(_ part: WritableKeyPath<ViewerMix, Int32> & Sendable) -> Binding<Double> {
         Binding {
@@ -795,8 +1067,14 @@ private struct AudioPanel: View {
     }
 
     private func nudge(_ title: String, _ delta: Int64, toward side: FeedSide) -> some View {
-        Button(title) { model.setMix(viewerMixNudge(mix: model.mix, delta: delta)) }
+        Button(title) { pressNudge(delta) }
+            #if os(tvOS)
+            // Disabled only to keep the focus on the balance.
+            .buttonStyle(ControlStyle(drawnEnabled: true))
+            .remoteFocus(focus, .nudge(side))
+            #else
             .buttonRepeatBehavior(.enabled)
+            #endif
             .accessibilityLabel(say(.nudge(label: model.label(side))))
     }
 
@@ -812,6 +1090,7 @@ private struct AudioPanel: View {
         }
         .buttonStyle(ControlStyle(selected: muted))
         .accessibilityLabel(say(.muteDescription(label: model.label(side), muted: muted)))
+        .remoteFocus(focus, .mute(side))
     }
 }
 
@@ -820,6 +1099,7 @@ private struct AudioPanel: View {
 private struct TimingPanel: View {
     let model: ViewerModel
     let timing: ViewerModel.Timing
+    var focus: FocusState<ViewerFocus?>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -834,13 +1114,16 @@ private struct TimingPanel: View {
                         .opacity(row.dimmed ? 0.5 : 1)
                         .accessibilityLabel(step.spoken)
                         .accessibilityValue(row.state)
+                        .remoteFocus(focus, .step(step.deltaMs))
                     }
-                    toggle(row.mark) { model.mark(row.side) }
+                    toggle(row.mark, focus: .mark(row.side)) { model.mark(row.side) }
                 }
+                .televisionRow()
             }
             line(timing.marks)
             line(timing.adjustment)
-            toggle(timing.offset) { model.toggleOffset() }
+            toggle(timing.offset, focus: .offset) { model.toggleOffset() }
+                .televisionRow()
             line(timing.readback)
         }
         .lineLimit(1)
@@ -848,7 +1131,9 @@ private struct TimingPanel: View {
         .buttonStyle(ControlStyle())
     }
 
-    private func toggle(_ toggle: ViewerModel.Timing.Toggle, _ action: @escaping () -> Void) -> some View {
+    private func toggle(
+        _ toggle: ViewerModel.Timing.Toggle, focus value: ViewerFocus, _ action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(toggle.title).frame(maxWidth: .infinity)
         }
@@ -856,6 +1141,7 @@ private struct TimingPanel: View {
         .disabled(!toggle.enabled)
         .accessibilityLabel(toggle.spoken)
         .accessibilityValue(toggle.state)
+        .remoteFocus(focus, value)
     }
 
     private func line(_ line: ViewerModel.Timing.Line) -> some View {
@@ -871,6 +1157,7 @@ private struct TimingPanel: View {
 private struct QualityPanel: View {
     let model: ViewerModel
     let quality: ViewerModel.Quality
+    var focus: FocusState<ViewerFocus?>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -896,6 +1183,8 @@ private struct QualityPanel: View {
         .buttonStyle(ControlStyle())
         .disabled(!field.enabled)
         .accessibilityLabel(field.spokenChoose)
+        .remoteFocus(focus, .qualityChoose(field.side, field.kind))
+        .televisionRow()
         Text(field.readback)
         Text(field.capability).font(.caption)
         HStack(spacing: 0) {
@@ -903,13 +1192,16 @@ private struct QualityPanel: View {
                 Text(quality.save).frame(maxWidth: .infinity)
             }
             .accessibilityLabel(field.spokenSave)
+            .remoteFocus(focus, .qualitySave(field.side, field.kind))
             Button { model.saveQuality(of: field, reset: true) } label: {
                 Text(quality.reset).frame(maxWidth: .infinity)
             }
             .accessibilityLabel(field.spokenReset)
+            .remoteFocus(focus, .qualityReset(field.side, field.kind))
         }
         .buttonStyle(ControlStyle())
         .disabled(!field.enabled)
+        .televisionRow()
     }
 }
 

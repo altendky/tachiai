@@ -1,11 +1,11 @@
 name: Build the Apple app for devices
-description: Build the Rust core and the route bridge with their caches, build the unsigned device app, and on iPhone upload it as tachiai-ios-unsigned-<commit> unless told not to
+description: Build the Rust core and the route bridge with their caches, build the unsigned device app, and upload it as tachiai-ios-unsigned-<commit> or tachiai-tvos-unsigned-<commit> unless told not to
 
 # Shared by CI's Apple / Device tests jobs and the on-demand Build workflow.
 # The calling job checks out the repository on a macOS runner first.
 inputs:
   device:
-    description: phone or tv; the phone also builds the unsigned .ipa
+    description: phone or tv
     required: true
   scheme:
     description: The Xcode scheme
@@ -24,7 +24,7 @@ inputs:
     required: false
     default: "true"
   upload-ipa:
-    description: On iPhone, upload the unsigned build; the on-demand iPad tests build the same app and leave its upload to the iPhone targets
+    description: Upload the unsigned build; the on-demand iPad tests build the iPhone app and leave its upload to the iPhone targets
     required: false
     default: "true"
 
@@ -136,17 +136,24 @@ runs:
     # Ad-hoc signed with its entitlements, so that the tool that re-signs it
     # registers its App Group (#1841): that tool keeps only the entitlements
     # it finds in the app's signature. The Share extension, which shares the
-    # group, is signed with them before the app that holds it.
-    - name: Ad-hoc sign the iPhone build with its entitlements
-      if: inputs.device == 'phone'
+    # group, is signed with them before the app that holds it. The Apple TV
+    # app has no extension, App Group or entitlements, so it is signed
+    # without them (#2061).
+    - name: Ad-hoc sign the device build
       shell: bash -e {0}
       working-directory: apps/apple
       env:
+        DEVICE: ${{ inputs.device }}
         SCHEME: ${{ inputs.scheme }}
       run: |
         app="$(find "$RUNNER_TEMP/apple-device-build/Build/Products" -maxdepth 2 -type d -name "$SCHEME.app")"
         if [ -d "$app/Frameworks" ]; then
           find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
+        fi
+        if [ "$DEVICE" != phone ]; then
+          codesign -f -s - "$app"
+          codesign --verify --deep --strict "$app"
+          exit 0
         fi
         share="$app/PlugIns/Tachiai-iOS-Share.appex"
         test -d "$share"
@@ -157,10 +164,10 @@ runs:
           codesign -d --entitlements - --xml "$bundle" | plutil -p -
         done
 
-    # The iPhone build, otherwise unsigned for sideloading: it is re-signed and
-    # installed off CI with the user's own Apple ID (#1538).
-    - name: Package the unsigned iPhone build
-      if: inputs.device == 'phone'
+    # The device build, otherwise unsigned for sideloading: it is re-signed
+    # and installed off CI with the user's own Apple ID (#1538). The Apple
+    # TV's re-signing and installing are not verified (#2061).
+    - name: Package the unsigned device build
       shell: bash -e {0}
       working-directory: apps/apple
       env:
@@ -172,11 +179,11 @@ runs:
         ditto "$app" "$package/Payload/$SCHEME.app"
         (cd "$package" && ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/$SCHEME-unsigned.ipa")
 
-    - name: Upload the unsigned iPhone build
-      if: inputs.device == 'phone' && inputs.upload-ipa == 'true'
+    - name: Upload the unsigned device build
+      if: inputs.upload-ipa == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
-        name: tachiai-ios-unsigned-${{ github.sha }}
-        path: ${{ runner.temp }}/Tachiai-iOS-unsigned.ipa
+        name: tachiai-${{ inputs.device == 'phone' && 'ios' || 'tvos' }}-unsigned-${{ github.sha }}
+        path: ${{ runner.temp }}/${{ inputs.scheme }}-unsigned.ipa
         if-no-files-found: error
         retention-days: 7

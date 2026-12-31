@@ -23,9 +23,10 @@ into alignment.
 Tachiai works on Android phones, tablets and Android TV (Android 8.0/API 26 or
 newer). Apps for iPhone/iPad and Apple TV are being built in
 [`apps/apple`](apps/apple/README.md); the Apple TV app has run only in Apple's
-Simulator and has no installable build yet. Support for Windows, macOS, Linux
-and the web is still intended; the shared core and the platform reviews in the
-documentation are groundwork for those.
+Simulator. CI uploads it as an unsigned build to re-sign locally, but
+re-signing and installing it on an Apple TV have not been tried. Support for
+Windows, macOS, Linux and the web is still intended; the shared core and the
+platform reviews in the documentation are groundwork for those.
 
 ## Documentation
 

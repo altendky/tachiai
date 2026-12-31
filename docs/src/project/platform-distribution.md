@@ -40,8 +40,11 @@ paid ad hoc, beta and public distribution must remain separate choices.
 For personal ongoing use, direct Android APKs and self-hosted desktop web have
 the least provisioning overhead among the proposed targets. Apple TV is not
 ruled out by installation policy, but private installation brings account,
-signing, pairing and renewal work. Tachiai's Apple TV device build is unsigned
-and not packaged, so no Apple TV installation has been tried yet. Playback
+signing, pairing and renewal work. CI uploads Tachiai's Apple TV device build
+unsigned, to re-sign locally
+([#2061](https://github.com/altendky/tachiai/issues/2061)); re-signing it for
+Apple TV, with xtool or otherwise, and installing it are not verified, and no
+Apple TV installation has been tried yet. Playback
 feasibility remains a separate gate on every platform.
 
 For desktop native companions, macOS Developer ID/notarization offers a route

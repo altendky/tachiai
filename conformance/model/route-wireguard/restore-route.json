@@ -145,6 +145,28 @@
           "detail": "general"
         }
       }
+    },
+    {
+      "name": "#2054: one line restores as its lines",
+      "input": {
+        "kind": {
+          "kind": "wireguard"
+        },
+        "configuration": {
+          "utf8": "[Interface] PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE= Address = 192.0.2.2/32, 2001:db8::2/128 DNS = 192.0.2.1, 2001:db8::1 MTU = 1280 [Peer] PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI= PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= AllowedIPs = 0.0.0.0/0, ::/0 Endpoint = vpn.example.test:51820 PersistentKeepalive = 25"
+        }
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "pOCSkrZRwni5dyxWn1+puxPZBrRqtoyd+dwrRAn4ogk=",
+          "configurationKey": "dd4b377d89422667e7b3018f8cb80fb0a06b7ee9e34db47d8ac45a70f99902d9",
+          "conflictKey": "d642c2b31a55626244fae0ba48eb631c125e195d8f8386cbf9daf664003940c1"
+        }
+      }
     }
   ]
 }

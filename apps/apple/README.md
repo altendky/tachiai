@@ -204,7 +204,7 @@ keyboard. Focus starts on that ⓘ, on the Routes page and its preview alike
 deleted route's to the ⓘ. Delete route? has Cancel focused first. In the
 Simulator a line break typed on the keyboard never reaches manual entry;
 whether an iPhone's keyboard pastes a WireGuard file with its line breaks is
-not known yet. The core is to accept a WireGuard file that arrives on one line
+not known yet. The model accepts a WireGuard file that arrives on one line
 ([#2054](https://github.com/altendky/tachiai/issues/2054)).
 
 ## Twitch accounts

@@ -1039,7 +1039,7 @@ Simulator a line break typed on the keyboard never reaches the field: tvOS's
 keyboard has no Return, and the UI test's typed line breaks are dropped before
 the field sees them, so a WireGuard file cannot be typed there. Whether an
 iPhone's keyboard delivers a pasted file's line breaks is not known; the
-Simulator has no such keyboard. The core is to accept a WireGuard file that
+Simulator has no such keyboard. The model accepts a WireGuard file that
 arrives on one line ([#2054](https://github.com/altendky/tachiai/issues/2054)).
 
 The Apple TV app compiles the iPhone app's screens for tvOS

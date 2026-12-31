@@ -44,7 +44,7 @@ struct ViewerScreen: View {
                     if let rect = layout.feeds[side] {
                         FeedPaneView(
                             model: model, side: side, layout: layout, focus: $focus,
-                            safe: Self.overlap(rect, safe, space.size))
+                            safe: Self.overlap(rect, safe, space.size), yieldsFocus: levelKeepsFocus)
                             .placed(rect)
                             .zIndex(layout.landscape && side != model.primary ? 1 : 0)
                     }
@@ -393,6 +393,18 @@ struct ViewerScreen: View {
     private var balanceFocused: Bool {
         #if os(tvOS)
         focus == .balance
+        #else
+        false
+        #endif
+    }
+
+    /// Apple TV: the volume or the balance has the focus and Left can still
+    /// step it, so that a feed's recovery button beside the panel does not
+    /// take the focus, as Android TV's seek bar keeps it until it cannot
+    /// step.
+    private var levelKeepsFocus: Bool {
+        #if os(tvOS)
+        focus == .volume && model.mix.overall > 0 || focus == .balance && model.mix.balance > 0
         #else
         false
         #endif
@@ -869,6 +881,9 @@ private struct FeedPaneView: View {
     /// How far into the pane the safe area's edges are: its message keeps
     /// within them.
     let safe: EdgeInsets
+    /// Apple TV: its recovery button is disabled, drawn as enabled, while
+    /// the volume or the balance keeps the focus (`levelKeepsFocus`).
+    var yieldsFocus = false
     @State private var drag: Drag?
 
     /// A touch on the pane and whether it moves the floating feed.
@@ -912,8 +927,8 @@ private struct FeedPaneView: View {
                             .accessibilityLabel(pane.spokenMessage)
                         if let action = pane.action {
                             Button(action.title) { model.recover(side) }
-                                .buttonStyle(ControlStyle())
-                                .disabled(!action.enabled)
+                                .buttonStyle(ControlStyle(drawnEnabled: action.enabled && yieldsFocus))
+                                .disabled(!action.enabled || yieldsFocus)
                                 .accessibilityLabel(action.spoken)
                                 .remoteFocus(focus, .recovery(side))
                         }

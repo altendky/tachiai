@@ -1179,7 +1179,9 @@ bar's track; Left and Right step them by 5 (`ViewerModel.stepMix`), Android's
 then every 50 ms, as the scrub bar's do. Where Android's seek bar keeps the
 focus by consuming the key until it cannot step, the balance's nudges are
 disabled, drawn as enabled, while the balance has the focus and can still step
-toward them, so that tvOS's focus engine does not move to them; held past the
+toward them, as is a feed's recovery button, such as Play again, beside the
+panel while the volume or the balance can still step left, so that tvOS's
+focus engine does not move to them; held past the
 end, the focus moves to the nudge, as Android's next key repeat moves it.
 Select held on a nudge repeats after the core's `nudgeHoldMs`, every
 `nudgeRepeatMs`, through the window's press recognizer, where Android uses

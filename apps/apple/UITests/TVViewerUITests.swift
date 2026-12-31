@@ -15,13 +15,19 @@ final class TVViewerUITests: XCTestCase {
             .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
-    /// `element` has the focus, or a view inside it with the same frame.
+    /// `element` has the focus, or a view inside it with the same frame, or
+    /// the menu's cell it is in.
     @MainActor
     private func hasFocus(_ element: XCUIElement, _ app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
         let end = Date().addingTimeInterval(timeout)
         repeat {
             if element.exists, element.hasFocus { return true }
             if element.exists, let shown = focused(app), shown.frame == element.frame { return true }
+            if element.exists, let shown = focused(app), shown.elementType == .cell,
+                shown.frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+            {
+                return true
+            }
             usleep(100_000)
         } while Date() < end
         return false

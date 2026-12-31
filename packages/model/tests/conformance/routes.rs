@@ -19,6 +19,7 @@ crate::functions! {
     route_kind_title(plain kind) -> plain;
     route_import_label_text(plain offered) -> plain;
     route_import_help_text(plain offered) -> plain;
+    route_import_platform_help_text(plain offered, plain platform) -> plain;
     route_import_failure_text(plain category, plain detail, plain offered) -> plain;
     route_import_kind_refusal_text(bytes bytes, plain offered, plain platform) -> plain;
     route_import_unreadable_text() -> plain;

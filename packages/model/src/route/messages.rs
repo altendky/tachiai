@@ -9,7 +9,10 @@
 //! Android's `SOURCE` message (its content-URI file sources) and the web
 //! store's messages stay native.
 
-use tachiai_core::{RouteTextPlatform, Text};
+use tachiai_core::{
+    RouteSettingsLine, RouteTextPlatform, Text, TextPart, route_settings_platform_text,
+    route_setup_offered,
+};
 
 use super::{KNOWN, KnownKind, RouteImportCategory, RouteImportDetail, RouteKind, recognize};
 use crate::export;
@@ -83,6 +86,48 @@ pub fn route_import_help_text(offered: Vec<RouteKind>) -> Text {
          connect or change your system VPN; the native viewer opens the selected route at playback.",
         listed(&offered, KnownKind::title)
     ))
+}
+
+/// The Routes page's help on `platform`: [`route_import_help_text`]'s, then,
+/// where the page offers no Set up Proton or Set up Windscribe
+/// ([`route_setup_offered`]), their help under their titles (#2039).
+#[export]
+pub fn route_import_platform_help_text(
+    offered: Vec<RouteKind>,
+    platform: RouteTextPlatform,
+) -> Text {
+    let mut help = route_import_help_text(offered);
+    if route_setup_offered(platform) {
+        return help;
+    }
+    for (title, steps) in [
+        (
+            RouteSettingsLine::ProtonSetup,
+            RouteSettingsLine::ProtonSetupHelp,
+        ),
+        (
+            RouteSettingsLine::WindscribeSetup,
+            RouteSettingsLine::WindscribeSetupHelp,
+        ),
+    ] {
+        append(&mut help, Text::from("\n\n"));
+        append(&mut help, route_settings_platform_text(title, platform));
+        append(&mut help, Text::from("\n"));
+        append(&mut help, route_settings_platform_text(steps, platform));
+    }
+    help
+}
+
+/// Appends `more` to `text`, joining literal English that meets into one part.
+fn append(text: &mut Text, more: Text) {
+    for part in more.parts {
+        match (text.parts.last_mut(), part) {
+            (Some(TextPart::Literal { text: last }), TextPart::Literal { text: next }) => {
+                last.push_str(&next)
+            }
+            (_, part) => text.parts.push(part),
+        }
+    }
 }
 
 /// A refused import's message: the detail's when it has one, otherwise the

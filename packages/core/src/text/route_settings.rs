@@ -78,9 +78,10 @@ pub enum RouteTextPlatform {
     Iphone,
     /// The same app on an iPad.
     Ipad,
-    /// The Apple TV app, which has no browser or file picker: its Proton and
-    /// Windscribe help says to download the file on another device and paste
-    /// it into manual entry (#2039).
+    /// The Apple TV app, which has no browser or file picker: its Routes page
+    /// has no Set up buttons, and its help's Proton and Windscribe steps say to
+    /// download the file on another device and paste it into manual entry
+    /// (#2039).
     AppleTv,
 }
 
@@ -103,6 +104,14 @@ pub fn route_settings_platform_text(line: RouteSettingsLine, platform: RouteText
         }
         _ => route_settings_text(line),
     }
+}
+
+/// Whether the Routes page offers Set up Proton and Set up Windscribe on
+/// `platform`. They open the provider's site in a browser, which Apple TV
+/// lacks; its page's help gives their steps instead (#2039).
+#[export]
+pub fn route_setup_offered(platform: RouteTextPlatform) -> bool {
+    platform != RouteTextPlatform::AppleTv
 }
 
 /// The Apple TV help's last steps: an iPhone's keyboard can type into the

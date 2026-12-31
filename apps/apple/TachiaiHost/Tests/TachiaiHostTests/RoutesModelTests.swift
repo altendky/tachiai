@@ -137,7 +137,14 @@ final class RoutesModelTests: XCTestCase {
     }
 
     func testTheAppleTVPageSaysToPasteFromAnotherDevice() async {
+        let shared = page.help
+        XCTAssertTrue(page.setupOffered)
         page.platform = .appleTv
+        // No Set up buttons: the page's help has their steps.
+        XCTAssertFalse(page.setupOffered)
+        XCTAssertTrue(page.help.hasPrefix(shared + "\n\n"), page.help)
+        XCTAssertTrue(page.help.contains(text(.protonSetup) + "\n" + page.text(.protonSetupHelp)), page.help)
+        XCTAssertTrue(page.help.hasSuffix(text(.windscribeSetup) + "\n" + page.text(.windscribeSetupHelp)), page.help)
         page.enter(TestRoute.openVPN)
         await settle()
         XCTAssertEqual(page.message, Self.unsupported("OpenVPN", on: "Apple TV"))

@@ -1,0 +1,34 @@
+{
+  "function": "route_setup_offered",
+  "description": "Whether the Routes page offers Set up Proton and Set up Windscribe, which open the provider's site in a browser: not on Apple TV, which has none (#2039).",
+  "cases": [
+    {
+      "name": "Android, the web and desktop",
+      "input": {
+        "platform": "shared"
+      },
+      "expected": true
+    },
+    {
+      "name": "iPhone",
+      "input": {
+        "platform": "iphone"
+      },
+      "expected": true
+    },
+    {
+      "name": "iPad",
+      "input": {
+        "platform": "ipad"
+      },
+      "expected": true
+    },
+    {
+      "name": "Apple TV",
+      "input": {
+        "platform": "appleTv"
+      },
+      "expected": false
+    }
+  ]
+}

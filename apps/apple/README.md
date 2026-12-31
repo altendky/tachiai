@@ -169,9 +169,8 @@ Apple TV app shows the iPhone's, without what tvOS lacks:
   yet (UX-055, [#2052](https://github.com/altendky/tachiai/issues/2052));
 - no on-screen Back: the remote's Menu button goes back (UX-054).
 
-Set up Proton and Set up Windscribe are still shown. Twitch's sign-in is
-Android TV's: its QR code and code, without Open Twitch activation, and Cancel
-takes the focus once they show.
+Twitch's sign-in is Android TV's: its QR code and code, without Open Twitch
+activation, and Cancel takes the focus once they show.
 The `television` environment value (Android's `LocalTelevision`), true only on
 Apple TV, is for the views that follow the core's TV rules, such as the ABEMA
 account section's and Twitch's sign-in.
@@ -196,15 +195,17 @@ keyboard, and a notice's text takes the focus and scrolls with Down and Up.
 Their headings are the first row of their content and scroll away with it,
 as on Android TV, in place of tvOS's navigation bar.
 
-The Routes page is Android TV's, without Import file, since tvOS has no file
-picker or browser (UX-053). Set up Proton and Set up Windscribe show their
-help, which says to download the file on another device and paste it into
-Paste / enter manually with an iPhone's keyboard. Focus starts on Set up
-Proton, and on the route's name in the preview; Back from the preview gives it
-to Paste / enter manually, and a deleted route's to Set up Proton. Delete
-route? has Cancel focused first. In the Simulator a line break typed on the
-keyboard never reaches manual entry; whether an iPhone's keyboard pastes a
-WireGuard file with its line breaks is not known yet.
+The Routes page is Android TV's, without Import file, Set up Proton or Set up
+Windscribe, since tvOS has no file picker or browser (UX-053): its heading's ⓘ
+help ends with Proton's and Windscribe's steps, which say to download the file
+on another device and paste it into Paste / enter manually with an iPhone's
+keyboard. Focus starts on that ⓘ, on the Routes page and its preview alike
+(UX-054); Back from the preview gives it to Paste / enter manually, and a
+deleted route's to the ⓘ. Delete route? has Cancel focused first. In the
+Simulator a line break typed on the keyboard never reaches manual entry;
+whether an iPhone's keyboard pastes a WireGuard file with its line breaks is
+not known yet. The core is to accept a WireGuard file that arrives on one line
+([#2054](https://github.com/altendky/tachiai/issues/2054)).
 
 ## Twitch accounts
 

@@ -4,9 +4,9 @@ import XCTest
 /// The Routes page on Apple TV, driven with the Siri Remote, with records
 /// that end with the launch (`-test-accounts`) and configurations of routes
 /// that do not exist. Nothing connects. Apple TV has no file picker or
-/// browser: there is no Import file, and Set up Proton and Set up Windscribe
-/// show their help, which says to paste the file from another device into
-/// manual entry (#2039).
+/// browser: there is no Import file, Set up Proton or Set up Windscribe, and
+/// the page's help says how to paste their file from another device into
+/// manual entry (#2039, UX-053).
 final class TVRoutesUITests: XCTestCase {
     /// The element that has the remote's focus: the smallest that reports
     /// it, since the views around it may report it too.
@@ -78,7 +78,7 @@ final class TVRoutesUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    /// Shows a Set up button's or an ⓘ's help, checks that it says `says`,
+    /// Shows an ⓘ's help, checks that it says `says`,
     /// and closes it, which gives the focus back to `button`.
     @MainActor
     private func help(
@@ -132,9 +132,9 @@ final class TVRoutesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
     }
 
-    /// Focus starts on Set up Proton, which shows how to get the file on
-    /// another device, as Set up Windscribe does; there is no Import file.
-    /// A configuration typed on the keyboard is previewed; Back from the
+    /// Focus starts on the heading's ⓘ (UX-054), whose help shows how to get
+    /// Proton's and Windscribe's file on another device; there is no Import
+    /// file and no Set up button. A configuration typed on the keyboard is previewed; Back from the
     /// preview discards it and gives the focus to Paste / enter manually, as
     /// saving it does; deleting asks first, with Cancel focused. Every control
     /// is reached with the remote, and Menu returns to Routes on the streams
@@ -151,29 +151,25 @@ final class TVRoutesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.staticTexts["Ready to import. Nothing is connected automatically."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["No saved routes."].exists)
-        let proton = app.buttons["Set up Proton"]
-        XCTAssertTrue(hasFocus(proton, app, timeout: 10))
-        XCTAssertTrue(app.buttons["Set up Windscribe"].exists)
+        let routesHelp = app.buttons["Info about Routes"]
+        XCTAssertTrue(hasFocus(routesHelp, app, timeout: 10), everyFocused(app))
         XCTAssertTrue(app.buttons["Paste / enter manually"].exists)
-        XCTAssertFalse(app.buttons["Import file (fallback)"].exists)
+        for gone in ["Set up Proton", "Set up Windscribe", "Info about Proton setup", "Import file (fallback)"] {
+            XCTAssertFalse(app.buttons[gone].exists, gone)
+        }
         capture(app, "Routes")
 
-        // The page's own help, above, and back down.
-        let routesHelp = app.buttons["Info about Routes"]
-        reach(routesHelp, in: app)
-        XCUIRemote.shared.press(.down)
-        sleep(1)
-        XCTAssertFalse(routesHelp.hasFocus, everyFocused(app))
-
-        let paste = "choose Paste / enter manually"
-        help(proton, "Proton setup", says: ["On another device", "select iOS and", paste], app)
-        help(app.buttons["Info about Proton setup"], "Proton setup", says: ["select iOS and", paste], app)
+        // The page's help names the kinds this app runs, then Proton's and
+        // Windscribe's steps.
         help(
-            app.buttons["Set up Windscribe"], "Windscribe setup", says: ["On another device", "for this Apple TV", paste], app)
-        let windscribeHelp = app.buttons["Info about Windscribe setup"]
-        help(windscribeHelp, "Windscribe setup", says: ["for this Apple TV", paste], app)
+            routesHelp, "Routes",
+            says: [
+                "Import and save WireGuard or HTTP CONNECT proxy or SOCKS5 proxy route configurations",
+                "Proton setup\n1. On another device", "select iOS and", "Windscribe setup\n", "for this Apple TV",
+                "choose Paste / enter manually",
+            ], app)
 
-        // Down from the row's far end reaches Paste / enter manually.
+        // Down from the heading's far end reaches Paste / enter manually.
         XCUIRemote.shared.press(.down)
         let manual = app.buttons["Paste / enter manually"]
         XCTAssertTrue(hasFocus(manual, app, timeout: 5))
@@ -186,7 +182,11 @@ final class TVRoutesUITests: XCTestCase {
         XCTAssertTrue(endpoint.waitForExistence(timeout: 10), lines(app))
         XCTAssertFalse(line("secret", app).exists)
         let name = app.textFields["Route name"]
-        XCTAssertTrue(hasFocus(name, app, timeout: 10))
+        // The preview's own heading, with its ⓘ focused; the page below has
+        // its own.
+        let previewHelp = app.buttons.matching(NSPredicate(format: "label == 'Info about Routes' AND hasFocus == true"))
+            .firstMatch
+        XCTAssertTrue(previewHelp.waitForExistence(timeout: 10), everyFocused(app))
         let save = app.buttons["Save route"]
         XCTAssertFalse(save.isEnabled)
         capture(app, "Routes, preview")
@@ -234,7 +234,7 @@ final class TVRoutesUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Local connection deleted."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["No saved routes."].waitForExistence(timeout: 10))
         // The focus goes back to the page's first control.
-        XCTAssertTrue(hasFocus(proton, app, timeout: 10), everyFocused(app))
+        XCTAssertTrue(hasFocus(routesHelp, app, timeout: 10), everyFocused(app))
 
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(hasFocus(routes, app, timeout: 10))

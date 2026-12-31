@@ -15,13 +15,19 @@ final class TVViewerUITests: XCTestCase {
             .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
-    /// `element` has the focus, or a view inside it with the same frame.
+    /// `element` has the focus, or a view inside it with the same frame, or
+    /// the menu's cell it is in.
     @MainActor
     private func hasFocus(_ element: XCUIElement, _ app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
         let end = Date().addingTimeInterval(timeout)
         repeat {
             if element.exists, element.hasFocus { return true }
             if element.exists, let shown = focused(app), shown.frame == element.frame { return true }
+            if element.exists, let shown = focused(app), shown.elementType == .cell,
+                shown.frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+            {
+                return true
+            }
             usleep(100_000)
         } while Date() < end
         return false
@@ -271,6 +277,286 @@ final class TVViewerUITests: XCTestCase {
         reach(dialog.buttons["Stop"].firstMatch, in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["Watch"].waitForExistence(timeout: 10))
+    }
+
+    /// Waits until `element`'s value is `value`.
+    @MainActor
+    private func valued(
+        _ element: XCUIElement, _ value: String, timeout: TimeInterval = 5, file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            if element.value as? String == value { return }
+            usleep(100_000)
+        } while Date() < end
+        XCTFail("It is \(String(describing: element.value)), not \(value)", file: file, line: line)
+    }
+
+    /// The balance's share toward B, from its value, "Mix A ↔ B · 45% toward
+    /// B (50% = equal)".
+    @MainActor
+    private func shareTowardB(_ balance: XCUIElement) -> Int? {
+        guard let value = balance.value as? String, let share = value.split(separator: "·").last?.split(separator: "%").first
+        else { return nil }
+        return Int(share.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// The panels as on Android TV: a panel's focus starts on its Back, or
+    /// on its control that had it last, and Menu closes it, giving the focus
+    /// back to Audio, Timing or ⋯ More that opened it. Left and Right step
+    /// the volume and the balance by 5, faster while held, and the balance's
+    /// nudges take the focus from it only at its end; a held Select nudges
+    /// again. ⋯ More keeps the controls shown while it is open, and its
+    /// submenus place and size the floating feed. Status has no Copy. Each
+    /// panel keeps within tvOS's safe area.
+    @MainActor
+    func testThePanelsWithTheRemote() throws {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-viewer", replay.path]
+        app.launch()
+        func any(_ label: String) -> XCUIElement { app.descendants(matching: .any)[label].firstMatch }
+        func starting(_ start: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        }
+        let pause = app.buttons["Pause"]
+        let bar = any(Self.bar)
+        XCTAssertTrue(pause.waitForExistence(timeout: 30))
+        XCTAssertTrue(hasFocus(pause, app, timeout: 10))
+        let screen = app.windows.firstMatch.frame
+        let safe = screen.insetBy(dx: 80, dy: 60)
+        let audio = app.buttons["Audio"]
+        let timing = app.buttons["Timing"]
+        let more = any("More")
+        let back = app.buttons["Back to playback controls"]
+
+        // ⋯ More, open while playing, keeps the controls shown; Menu closes
+        // it onto ⋯.
+        reach(more, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any("Swap primary feed").waitForExistence(timeout: 5))
+        sleep(6)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(any("Swap primary feed").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(shown(bar, true, timeout: 0))
+        XCTAssertTrue(hasFocus(more, app))
+
+        // Its submenus put the floating feed in a corner and size it.
+        let floating = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "B · Twitch · Test B feed"))
+            .firstMatch
+        let medium = floating.frame
+        XCTAssertEqual(medium.maxX, screen.maxX)
+        func chooseInMore(_ submenu: String, _ item: String) {
+            reach(more, in: app)
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(any(submenu).waitForExistence(timeout: 5))
+            reach(any(submenu), in: app)
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(any(item).waitForExistence(timeout: 5))
+            capture(app, "Viewer, \(submenu)")
+            reach(any(item), in: app)
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(any(item).waitForNonExistence(timeout: 5))
+            XCTAssertTrue(hasFocus(more, app))
+        }
+        chooseInMore("Floating feed position", "Bottom left")
+        XCTAssertEqual(floating.frame.minX, screen.minX)
+        XCTAssertEqual(floating.frame.width, medium.width, accuracy: 1)
+        XCTAssertGreaterThan(floating.frame.minY, medium.minY)
+        chooseInMore("Floating feed size", "Large")
+        XCTAssertEqual(floating.frame.minX, screen.minX)
+        XCTAssertGreaterThan(floating.frame.width, medium.width)
+        capture(app, "Viewer, floating large")
+
+        // Audio opens on its Back, within the safe area.
+        reach(audio, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(back, app))
+        let volume = app.buttons["Overall mix volume"]
+        let balance = starting("Mix: A · Twitch · Test A")
+        let towardA = starting("Mix one percent toward A")
+        let towardB = starting("Mix one percent toward B")
+        let muteA = app.buttons["Mute A · Twitch · Test A"]
+        let muteB = app.buttons["Mute B · Twitch · Test B"]
+        capture(app, "Viewer, audio")
+        for control in [back, volume, balance, towardA, towardB, muteA, muteB, app.buttons["Centre mix"]] {
+            XCTAssertTrue(control.exists, control.description)
+            XCTAssertTrue(safe.contains(control.frame), "\(control.label) \(control.frame)")
+        }
+
+        // Down reaches the volume, where Left and Right step by 5, faster
+        // while held.
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(hasFocus(volume, app))
+        valued(volume, "Overall · 50%")
+        XCUIRemote.shared.press(.left)
+        valued(volume, "Overall · 45%")
+        XCUIRemote.shared.press(.right, forDuration: 2)
+        valued(volume, "Overall · 100%")
+        XCTAssertTrue(hasFocus(volume, app, timeout: 1))
+
+        // The balance keeps the focus while Left steps it, and gives it to
+        // its nudge once it is at its end.
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(hasFocus(balance, app))
+        XCUIRemote.shared.press(.left)
+        XCTAssertEqual(shareTowardB(balance).map { 40...45 ~= $0 }, true, String(describing: balance.value))
+        XCTAssertTrue(hasFocus(balance, app, timeout: 1))
+        for _ in 0..<12 where shareTowardB(balance) != 0 {
+            XCUIRemote.shared.press(.left)
+            usleep(300_000)
+        }
+        XCTAssertEqual(shareTowardB(balance), 0)
+        XCTAssertTrue(hasFocus(balance, app, timeout: 1))
+        XCUIRemote.shared.press(.left)
+        XCTAssertTrue(hasFocus(towardA, app))
+
+        // Menu closes the panel onto Audio; Audio opens it again on the
+        // control that had the focus last.
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(audio, app))
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(towardA, app))
+
+        // Up from a feed's Mute goes to its side's nudge, and Select nudges
+        // once, and held nudges again until it is released.
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(hasFocus(muteA, app))
+        XCUIRemote.shared.press(.up)
+        XCTAssertTrue(hasFocus(towardA, app))
+        XCUIRemote.shared.press(.down)
+        reach(muteB, in: app)
+        XCUIRemote.shared.press(.up)
+        XCTAssertTrue(hasFocus(towardB, app))
+        XCUIRemote.shared.press(.select)
+        sleep(1)
+        XCTAssertEqual(shareTowardB(balance), 1)
+        XCUIRemote.shared.press(.select, forDuration: 2)
+        sleep(1)
+        let nudged = try XCTUnwrap(shareTowardB(balance))
+        XCTAssertTrue(6...16 ~= nudged, "\(nudged)")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(audio, app))
+
+        // Timing opens on its Back, within the safe area, and closes onto
+        // Timing.
+        reach(timing, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(back, app))
+        capture(app, "Viewer, timing")
+        let mark = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mark")).allElementsBoundByIndex
+        XCTAssertEqual(mark.count, 2)
+        for control in [back, any("Fit video beside visible controls; toggle without restarting playback")] + mark {
+            XCTAssertTrue(safe.contains(control.frame), "\(control.label) \(control.frame)")
+        }
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(timing, app))
+
+        // Playback status from ⋯ opens on its Back, without Copy, and closes
+        // onto ⋯.
+        reach(more, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any("Playback status").waitForExistence(timeout: 5))
+        reach(any("Playback status"), in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(back, app))
+        XCTAssertFalse(app.buttons["Copy playback status"].exists)
+        XCTAssertTrue(safe.contains(back.frame), "\(back.frame)")
+        capture(app, "Viewer, status")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(more, app))
+
+        // So does Quality.
+        reach(more, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any("Quality").waitForExistence(timeout: 5))
+        reach(any("Quality"), in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(back, app))
+        XCTAssertTrue(safe.contains(back.frame), "\(back.frame)")
+        capture(app, "Viewer, quality")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(more, app))
+    }
+
+    /// Status text longer than its panel scrolls as Android TV's
+    /// `ScrollView.arrowScroll` does: Down moves it by half of what shows,
+    /// to its end, Up moves it back as many times to its Back, and Menu
+    /// closes it onto ⋯ More that opened it, wherever it has scrolled.
+    @MainActor
+    func testTheStatusPanelScrollsWithTheRemote() throws {
+        let replay = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../TestMedia/replay.mp4").standardizedFileURL
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-viewer", replay.path, "-test-status-lines", "60"]
+        app.launch()
+        func any(_ label: String) -> XCUIElement { app.descendants(matching: .any)[label].firstMatch }
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 30))
+        XCTAssertTrue(hasFocus(pause, app, timeout: 10))
+        let more = any("More")
+        let back = app.buttons["Back to playback controls"]
+        reach(more, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any("Playback status").waitForExistence(timeout: 5))
+        reach(any("Playback status"), in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(back, app))
+
+        let first = app.staticTexts["Test line 1"]
+        let last = app.staticTexts["Test line 60"]
+        let panel = app.scrollViews.containing(NSPredicate(format: "label == %@", "Test line 1")).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        func shows(_ text: XCUIElement) -> Bool { panel.frame.insetBy(dx: 0, dy: -1).contains(text.frame) }
+        XCTAssertTrue(shows(back), "\(back.frame) in \(panel.frame)")
+        XCTAssertFalse(shows(last), "\(last.frame) in \(panel.frame)")
+
+        // Down scrolls by half of what shows, until the end shows.
+        let top = first.frame.minY
+        XCUIRemote.shared.press(.down)
+        sleep(1)
+        XCTAssertEqual(top - first.frame.minY, panel.frame.height / 2, accuracy: panel.frame.height / 10)
+        var downs = 1
+        while !shows(last), downs < 20 {
+            XCUIRemote.shared.press(.down)
+            usleep(700_000)
+            downs += 1
+        }
+        XCTAssertTrue(shows(last), "\(last.frame) in \(panel.frame)")
+        XCTAssertTrue(app.buttons["Audio"].exists)
+        capture(app, "Viewer, status scrolled")
+
+        // Up scrolls back as many times, the last onto Back.
+        var ups = 0
+        while !hasFocus(back, app, timeout: 0.7), ups < 20 {
+            XCUIRemote.shared.press(.up)
+            ups += 1
+        }
+        XCTAssertTrue(hasFocus(back, app))
+        XCTAssertEqual(ups, downs)
+        XCTAssertTrue(shows(back), "\(back.frame) in \(panel.frame)")
+        XCTAssertEqual(first.frame.minY, top, accuracy: panel.frame.height / 10)
+
+        // Menu closes it onto ⋯ More while it is scrolled.
+        XCUIRemote.shared.press(.down)
+        sleep(1)
+        XCTAssertEqual(top - first.frame.minY, panel.frame.height / 2, accuracy: panel.frame.height / 10)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(hasFocus(more, app))
     }
 }
 #endif

@@ -55,9 +55,12 @@ struct ActionButton: View {
 struct ControlStyle: ButtonStyle {
     /// Marked as on, such as a muted feed's button.
     var selected = false
+    /// Drawn as enabled while disabled, as a control disabled only to keep
+    /// the remote's focus elsewhere is.
+    var drawnEnabled = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Control(configuration: configuration, selected: selected)
+        Control(configuration: configuration, selected: selected, drawnEnabled: drawnEnabled)
     }
 
     private struct Control: View {
@@ -69,9 +72,11 @@ struct ControlStyle: ButtonStyle {
         #endif
         let configuration: ButtonStyleConfiguration
         let selected: Bool
+        let drawnEnabled: Bool
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 8)
+            let enabled = self.enabled || drawnEnabled
             let marked = selected && enabled
             // tvOS's focused button is white with dark text.
             let lit = focused && !marked

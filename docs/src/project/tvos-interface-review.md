@@ -6,6 +6,31 @@ application and the merged [Rust timing core](shared-rust-core.md). This is a
 documentation review. No Apple application, Apple framework package, Simulator
 build, installation or provider playback experiment was performed.
 
+Implementation update, 2026-12-31: the Apple TV app (`Tachiai-tvOS`,
+[#2039](https://github.com/altendky/tachiai/issues/2039)) now has Android TV's
+screens, remote input and viewer, with tvOS's own controls
+([UX-030](ux-variations.md)); see
+[its description](../../../apps/apple/README.md#apple-tv). Without WebKit, it
+runs ABEMA's page scripts in the core's QuickJS page
+([#1980](https://github.com/altendky/tachiai/issues/1980)) and signs in to ABEMA
+by QR code, with a device session that renews without a page
+([TV sign-in](abema-metadata-runtime.md#tv-sign-in-by-qr-code)). Its route
+bridge, built with SagerNet's gomobile fork, runs WireGuard, SOCKS5 and HTTP
+CONNECT; OpenVPN and OpenConnect files are refused (UX-036). Its only evidence
+is CI's unit and UI tests on an Apple TV Simulator and an unsigned device build.
+No Apple TV hardware has run it and no installable build exists, so two players
+at once, DRM, decoding, audio output, memory and tvOS's storage limits remain
+unverified there. Text in video is left out until a recognizer runs on tvOS
+([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's ID with
+one-time password and emailed-code sign-in on TVs
+([#2040](https://github.com/altendky/tachiai/issues/2040)), other remotes'
+Fast-forward and Rewind keys
+([#2043](https://github.com/altendky/tachiai/issues/2043)), sending a route from
+another device ([#2041](https://github.com/altendky/tachiai/issues/2041)) and
+the storage limits flagged in
+[#1979](https://github.com/altendky/tachiai/issues/1979) are later work. The
+review below is otherwise unchanged from 2026-10-17.
+
 **Assessment:** tvOS is closely related to iOS development and is a plausible
 target. Installation outside the public App Store is documented. The greater
 uncertainty is equivalent provider behavior: tvOS has no supported embedded web

@@ -94,9 +94,10 @@ does not introduce app-managed capture, re-encoding or DRM bypasses.
 The [Android TV/Google TV review](android-tv-interface-review.md) and
 [Apple TV/tvOS review](tvos-interface-review.md) own their library, account,
 DRM, routing and remote-navigation assessments. Android TV has the closest
-implementation reuse; tvOS's missing embedded WebView remains an ABEMA helper
-gap. Both need actual two-feed hardware trials. Neither requires single-feed
-handoff to provide a useful Tachiai experience.
+implementation reuse. tvOS has no embedded WebView, so the Apple TV app runs
+ABEMA's helper in the core's QuickJS page and signs in by QR code; it has run
+only in the Simulator. Both need actual two-feed hardware trials. Neither
+requires single-feed handoff to provide a useful Tachiai experience.
 
 Fire TV, Roku, Samsung/LG native TV platforms and a desktop/browser application
 on an HDMI-connected computer are further candidates for full-presentation

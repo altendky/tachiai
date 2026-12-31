@@ -40,8 +40,9 @@ paid ad hoc, beta and public distribution must remain separate choices.
 For personal ongoing use, direct Android APKs and self-hosted desktop web have
 the least provisioning overhead among the proposed targets. Apple TV is not
 ruled out by installation policy, but private installation brings account,
-signing, pairing and renewal work. Playback feasibility remains a separate
-gate on every platform.
+signing, pairing and renewal work. Tachiai's Apple TV device build is unsigned
+and not packaged, so no Apple TV installation has been tried yet. Playback
+feasibility remains a separate gate on every platform.
 
 For desktop native companions, macOS Developer ID/notarization offers a route
 outside Mac App Store; Windows signing affects trust/reputation and Linux

@@ -9,9 +9,10 @@ screen, the Routes page, the Providers page, a Twitch and an ABEMA provider's
 page with its Provider text settings, the viewer and the Open-source licenses
 pages. Of ABEMA's streams, episodes
 and live channels can be watched; broadcasts can only be found and added. The
-[Apple TV app](#apple-tv) opens on the same streams screen and shares those
-screens, without what tvOS lacks, until each gets Android TV's version
-([#2039](https://github.com/altendky/tachiai/issues/2039)).
+[Apple TV app](#apple-tv) shares those screens in Android TV's versions,
+without what tvOS lacks
+([#2039](https://github.com/altendky/tachiai/issues/2039)); it has run only in
+the Apple TV Simulator.
 
 | Part | Contents |
 | --- | --- |
@@ -155,8 +156,8 @@ in MB: iOS ends a Share extension at about 120 MB.
 `Tachiai-tvOS` ([#2039](https://github.com/altendky/tachiai/issues/2039))
 opens on the streams screen and compiles `Phone/`'s screens, with tvOS's own
 controls and focus ([UX-030](../../docs/src/project/ux-variations.md)).
-Android TV's screens are its specification. Until each has its TV version, the
-Apple TV app shows the iPhone's, without what tvOS lacks:
+Android TV's screens are its specification, and its screens follow them as
+described below. Among their differences from the iPhone's:
 
 - the ABEMA account section signs in by QR code only, as Android TV's does
   without its email items, which need WebKit (UX-052);
@@ -233,6 +234,20 @@ Simulator a line break typed on the keyboard never reaches manual entry;
 whether an iPhone's keyboard pastes a WireGuard file with its line breaks is
 not known yet. The model accepts a WireGuard file that arrives on one line
 ([#2054](https://github.com/altendky/tachiai/issues/2054)).
+
+The app's only evidence is CI's unit and UI tests on an Apple TV Simulator and
+its unsigned device build. It has not run on Apple TV hardware and has no
+installable build, so two players at once, DRM, decoding, audio output and
+memory there are unverified. Left for later are Text in video
+([#2052](https://github.com/altendky/tachiai/issues/2052)), ABEMA's sign-in on
+TVs with an ABEMA ID and one-time password or an emailed code
+([#2040](https://github.com/altendky/tachiai/issues/2040)), other remotes'
+Fast-forward and Rewind keys
+([#2043](https://github.com/altendky/tachiai/issues/2043)), sending a route
+from another device ([#2041](https://github.com/altendky/tachiai/issues/2041)),
+and keeping within tvOS's storage limits: where the records are kept, the
+provider-data store's cap, purgeable caches and the rewind buffer's memory
+([#1979](https://github.com/altendky/tachiai/issues/1979)).
 
 ## Twitch accounts
 

@@ -48,6 +48,17 @@ enabled state, focus return from Routes, Providers and the Episodes page, and
 the recovery dialog, with streams added at launch; there is no Apple TV
 hardware evidence.
 
+Apple TV's Routes, Providers, provider pages with Manage streams and Find
+streams, Twitch sign-in and open-source licences follow these settings'
+remote behavior, as described in
+[the Apple app's README](../../../apps/apple/README.md#apple-tv). The
+register's Apple TV exceptions apply: no on-screen Back
+([UX-054](ux-variations.md)); Routes without Import file, Set up Proton or Set
+up Windscribe ([UX-053](ux-variations.md)) and refusing OpenVPN and
+OpenConnect files ([UX-036](ux-variations.md)); and no Text in video section
+([UX-055](ux-variations.md)). Apple TV Simulator UI tests cover these pages
+with the remote.
+
 ### TV viewer controls
 
 On TV, D-pad/Select reveals hidden controls and consumes that first press before
@@ -79,6 +90,19 @@ real system Back and injected hardware media keys, plus ten unchanged phone
 panel/menu/touch regressions. These establish control dispatch and state/surface
 retention with player doubles; actual two-video decoding and audio requests are
 the separate controlled-media acceptance step.
+
+The Apple TV viewer ([#2039](https://github.com/altendky/tachiai/issues/2039))
+follows these controls with tvOS's own ([UX-030](ux-variations.md)): the first
+Select shows the controls on Play/Pause, Back closes a scrub bar's choice, a
+panel and the controls before "Stop playback?", and More offers the floating
+feed's corners and sizes ([UX-009](ux-variations.md)). The remote's Play/Pause
+plays and pauses, but Apple TV registers no remote commands, so other remotes'
+Fast-forward and Rewind keys do nothing and Tachiai is not in Now Playing
+([UX-050](ux-variations.md),
+[#2043](https://github.com/altendky/tachiai/issues/2043)). It has no Text in
+video item ([UX-055](ux-variations.md)). Apple TV Simulator UI tests cover the
+viewer and its panels with the remote, playing the repository's own test
+clips; there is no Apple TV hardware evidence.
 
 ## Playback lifetime — October 17
 

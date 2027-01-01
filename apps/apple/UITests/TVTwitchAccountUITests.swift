@@ -3,10 +3,10 @@ import XCTest
 
 #if os(tvOS)
 /// Twitch's sign-in on Apple TV, driven with the Siri Remote, with answers
-/// the app makes itself (`-test-accounts`), which approve a sign-in at its
-/// second poll: nothing reaches Twitch. As on Android TV, it shows the QR
-/// code and the code without Open Twitch activation, and Cancel takes the
-/// focus (#2039).
+/// the app makes itself (`-test-accounts`), which approve each sign-in after
+/// the first at its second poll: nothing reaches Twitch. As on Android TV, it
+/// shows the QR code and the code without Open Twitch activation, and Cancel
+/// takes the focus (#2039).
 final class TVTwitchAccountUITests: XCTestCase {
     private static let picker = "Choose at least one configured stream before opening the viewer."
     private static let code = "Your activation code: ABCDWXYZ"

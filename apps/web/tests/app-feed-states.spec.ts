@@ -740,7 +740,11 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
 test('an offline Twitch channel shows its scheduled start, read once per waiting period', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  const start = Date.now() + 30 * 60_000 + 30_000;
+  // The fixed clock of the tests above, not the runner's: its start half an
+  // hour later is on the same local day in every time zone (#2072).
+  const now = Date.parse('2026-11-21T02:00:00Z');
+  await page.clock.install({ time: now });
+  const start = now + 30 * 60_000 + 30_000;
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
     import { BrowserAppPlayback } from '/harness/src/app-playback.ts';

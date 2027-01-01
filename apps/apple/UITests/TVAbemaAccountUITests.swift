@@ -3,8 +3,10 @@ import XCTest
 #if os(tvOS)
 /// ABEMA's account section on Apple TV, driven with the Siri Remote, with
 /// answers the app makes itself (`-test-accounts`): ABEMA's TV sign-in shows
-/// a made-up code and nothing reaches ABEMA. Apple TV offers the QR code
-/// alone, with no email items (#2039).
+/// a made-up code, its ID and one-time password sign-in is refused as a
+/// wrong ID or password, and nothing reaches ABEMA. Apple TV offers the QR
+/// code and the ID and one-time password, with no email items (#2039,
+/// #2040).
 final class TVAbemaAccountUITests: XCTestCase {
     private static let picker = "Choose at least one configured stream before opening the viewer."
 
@@ -86,7 +88,8 @@ final class TVAbemaAccountUITests: XCTestCase {
     }
 
     /// The section offers Sign in with QR code, and its menu Sign in again
-    /// with QR code, without ABEMA's email items. Signing in shows the QR
+    /// with QR code and with ID and one-time password, without ABEMA's email
+    /// items. Signing in shows the QR
     /// code, the code, how to use them and the progress, with nothing to open
     /// the link here; Cancel ends it, and so does Back.
     @MainActor
@@ -108,6 +111,7 @@ final class TVAbemaAccountUITests: XCTestCase {
         let items = app.descendants(matching: .any)
         let again = items["Sign in again with QR code"]
         XCTAssertTrue(again.waitForExistence(timeout: 10))
+        XCTAssertTrue(items["Sign in again with ID and one-time password"].exists)
         XCTAssertTrue(items["Check connection"].exists)
         XCTAssertTrue(items["Forget account…"].exists)
         XCTAssertFalse(items["Sign in again by email"].exists)
@@ -138,6 +142,69 @@ final class TVAbemaAccountUITests: XCTestCase {
         sleep(2)
         XCTAssertTrue(signIn.exists)
         XCTAssertTrue(actions.exists)
+    }
+
+    /// Types `text` into `field` on the keyboard, which Menu then leaves.
+    @MainActor
+    private func type(_ text: String, into field: XCUIElement, _ app: XCUIApplication) {
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        reach(field, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        app.typeText(text)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
+    }
+
+    /// Sign in with ID and one-time password, beside Sign in with QR code
+    /// (#2040), opens a dialog that says where to issue the password, with
+    /// the ABEMA ID and the password; Sign in is offered once both are
+    /// entered. ABEMA's refusal closes nothing else: the section says the ID
+    /// or password is wrong, saves nothing, and offers the sign-ins again.
+    @MainActor
+    func testSigningInToAbemaByIdAndOneTimePassword() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-accounts", "/dev/null"]
+        app.launch()
+        let signIn = openAbema(app)
+        let oneTime = app.buttons["Sign in with ID and one-time password"]
+        XCTAssertTrue(oneTime.waitForExistence(timeout: 10))
+        XCTAssertTrue(oneTime.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reach(oneTime, in: app)
+        XCUIRemote.shared.press(.select)
+
+        let instructions = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH 'On a phone or computer signed in to ABEMA'")
+        ).firstMatch
+        XCTAssertTrue(instructions.waitForExistence(timeout: 10))
+        let submit = app.buttons["Sign in"]
+        XCTAssertTrue(submit.exists)
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertTrue(app.buttons["Cancel"].exists)
+        capture(app, "ABEMA sign-in by ID and one-time password")
+        type("user_1-A", into: app.textFields["ABEMA ID"], app)
+        XCTAssertFalse(submit.isEnabled)
+        type("abc123", into: app.secureTextFields["One-time password"], app)
+        XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        // The password is not shown.
+        XCTAssertFalse(app.staticTexts["abc123"].exists)
+        reach(submit, in: app)
+        XCUIRemote.shared.press(.select)
+
+        XCTAssertTrue(instructions.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["The ID or one-time password is wrong."].waitForExistence(timeout: 30))
+        XCTAssertTrue(signIn.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        XCTAssertTrue(oneTime.exists)
+        capture(app, "ABEMA sign-in by ID and one-time password, refused")
+
+        // Cancel closes the dialog without signing in.
+        reach(oneTime, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(instructions.waitForExistence(timeout: 10))
+        reach(app.buttons["Cancel"], in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(instructions.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(signIn.exists)
     }
 }
 #endif

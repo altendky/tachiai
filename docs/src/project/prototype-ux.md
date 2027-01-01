@@ -289,21 +289,21 @@ or remove settings rows. Section help uses info icons.
 On TVs the account section signs in by ABEMA's QR code
 ([#1989](https://github.com/altendky/tachiai/issues/1989), UX-052): the main
 button is **Sign in with QR code**, with **Sign in with ID and one-time
-password** and **Connect by email** beside it on Android TV, and the menu signs
-in again with each. A QR sign-in shows the
+password** beside it on both TVs and **Connect by email** too on Android TV,
+and the menu signs in again with each. A QR sign-in shows the
 instruction, a QR code of ABEMA's verification link, the code, the core's
 progress line and Cancel below the status, and scrolls them into view. The
 status holds the remote's focus until Cancel shows, Cancel then takes it, and
 Back cancels. Nothing opens the link on the TV. Apple TV
 ([#2039](https://github.com/altendky/tachiai/issues/2039)) has no web view for
-ABEMA's email page, so it offers **Sign in with QR code** and **Sign in again
-with QR code** only: no Connect by email, Sign in again by email or Open
+ABEMA's email page, so it offers the QR code and the ID and one-time password
+sign-ins only: no Connect by email, Sign in again by email or Open
 account, and no main button while connected. Its help leaves the email
 sign-in out. An Apple TV Simulator UI test covers the section, its menu, a
 sign-in's QR code, code and focus, Cancel and Back, with a made-up code and no
 request to ABEMA.
 
-Android TV's **Sign in with ID and one-time password**
+Both TVs' **Sign in with ID and one-time password**
 ([#2040](https://github.com/altendky/tachiai/issues/2040), UX-052) opens a
 dialog with the core's lines: where to issue the password (on a phone or
 computer signed in to ABEMA, Account management → Issue one-time password, 6 to
@@ -313,8 +313,10 @@ starts on the ID field. Sign in stays disabled until the core accepts both
 fields' shapes, then closes the dialog and sends them once; the sign-in's
 progress line, and ABEMA's refusal or another failure, show below the status as
 the QR sign-in's do. The fields are kept from saved state, autofill and the
-keyboard's learning, and dropped when the dialog closes. Apple TV adds it
-later.
+keyboard's learning, and dropped when the dialog closes. On Apple TV the same
+lines are in a sheet; an Apple TV Simulator UI test opens it, checks that Sign
+in waits for both fields, types them with the remote's keyboard and sees
+ABEMA's made-up refusal, and closes it with Cancel.
 
 Search uses a trailing icon inside the field and the keyboard Search action;
 both submit the same provider-wide query and respect loading and storage guards.

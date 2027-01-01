@@ -118,6 +118,47 @@ extension AbemaGuests {
             return link
         }
     }
+
+    /// The guest a TV's ID and one-time password sign-in sends with (#2040;
+    /// Android's isolated runtime's `PREPARE_ACCOUNT_VALIDATION`): a fresh
+    /// guest on ABEMA's page, which ends with it, whose own profile names
+    /// it. Nil when the page or the route failed; only the page's closed
+    /// result is logged.
+    func signInGuest() async -> AbemaSignInGuest? {
+        let scope = AbemaMetadataScope(
+            operation: .prepareAccountValidation, episodeId: nil, series: nil, slot: nil, search: nil, replay: nil,
+            accountBound: false)
+        guard let policy = abemaMetadataCsp(scope: scope).flatMap({ abemaInjectedScriptsCsp(policy: $0) }),
+            let admission = abemaMetadataAdmissionStart(scope: scope)
+        else { return nil }
+        let deadline = clock.monotonicMs() + Int64(abemaRequestLimits().metadataRunMs)
+        return try? await routes.through(instance, for: abemaMetadataRoutePurpose(operation: .prepareAccountValidation)) { path in
+            let nonce = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+            let page = try await pages.open(
+                AbemaPageContents(
+                    address: abemaMetadataRuntime().pageUrl, policy: policy,
+                    scripts: helper.scripts(try await code.code(through: path)),
+                    start: helper.start(nonce: nonce, operation: "PREPARE_ACCOUNT_VALIDATION"),
+                    name: "__tachiaiGuest_\(nonce)"),
+                through: path)
+            let run = AbemaRun(page: page, scope: scope, read: nil, admission: admission, clock: clock, deadline: deadline)
+            var guest: AbemaSignInGuest?
+            do {
+                guest = try await withTaskCancellationHandler {
+                    try await run.signIn()
+                    return try await run.signInGuest(deadlineMs: deadline)
+                } onCancel: {
+                    Task { await page.close() }
+                }
+            } catch {
+                if !Task.isCancelled {
+                    log(diagnosticEventLine(tag: .abemaGuestRuntime, event: await run.result(of: error), fields: []))
+                }
+            }
+            await page.close()
+            return guest
+        }
+    }
 }
 
 extension AbemaMetadataOperation {
@@ -293,6 +334,19 @@ actor AbemaRun {
             verificationUri: try revealAbemaDeviceChallengeValue(body: challenge, field: .verificationUri), expiresIn: expiresIn)
         try await complete()
         return link
+    }
+
+    // MARK: A TV's ID and one-time password sign-in
+
+    /// The guest, once its own profile names it (#2040; Android's
+    /// coordinator for `PREPARE_ACCOUNT_VALIDATION`), fresh until
+    /// `deadlineMs`.
+    func signInGuest(deadlineMs: Int64) async throws -> AbemaSignInGuest {
+        guard let guest else { throw Unusable() }
+        let named = try await get(.profile(userId: guest.user)) { try abemaGuestProfileUserId(body: $0) }
+        guard named == guest.user else { throw Unusable() }
+        try await complete()
+        return AbemaSignInGuest(guestId: guest.user, guestBearer: guest.token, deadlineMs: deadlineMs)
     }
 
     // MARK: Replay lengths

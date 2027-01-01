@@ -782,6 +782,7 @@ choose **Sign in**. Record only the report's closed words.
 One run on the `tachiai-tv-dev` Android TV emulator (debug build of
 9c84207c), through the saved Windscribe Tokyo WireGuard route. The owner
 issued the one-time password in ABEMA's phone app.
+
 - **Sign-in.** HTTP 200 (`SIGNED_IN`) with `access_token` and `user_id` only:
   no `token_type`, `refresh_token`, `expires_in` or other fields. The bearer
   names the account rather than the guest, lives under a day and names a

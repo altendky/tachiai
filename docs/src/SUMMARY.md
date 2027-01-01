@@ -15,6 +15,7 @@
   - [ABEMA public Search and exact Seasons](project/abema-search.md)
   - [Configured sources and provider catalogs](project/configured-catalog.md)
   - [Setup sync design](project/setup-sync.md)
+  - [Sending a route to another device](project/route-transfer.md)
   - [Twitch catalog access](project/twitch-catalog-access.md)
   - [Twitch catalog authorization prototype](project/twitch-catalog-authorization.md)
   - [Connected Twitch catalog prototype](project/twitch-connected-catalog.md)

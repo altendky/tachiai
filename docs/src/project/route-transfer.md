@@ -1,6 +1,6 @@
 # Sending a route to another device
 
-Status: **core implemented; no platform yet** (2027-01-01), tracked by
+Status: **core and Android implemented** (2027-01-01), tracked by
 [#2041](https://github.com/altendky/tachiai/issues/2041). The owner settled the
 flow, screens, saved routes, code and wording in four decisions recorded on the
 issue ([1](https://github.com/altendky/tachiai/issues/2041#issuecomment-8291622886),
@@ -133,3 +133,45 @@ receiver's import preview.
 
 The screens are the same on every platform; where a device has no camera it
 types the code, which is the flow, not a variation.
+
+## Android
+
+Android (phone, tablet and TV) has both actions on the Routes page, under
+**Paste / enter manually**. Each opens its own panel in place of the page; Back
+or **Cancel** closes it, and leaving the page (the Activity stopping) closes
+Receive. Nothing listens outside the open Receive panel.
+
+- **Receive** asks for Android 17's local network permission if needed, opens a
+  `ServerSocket` on an ephemeral port and advertises it with `NsdManager`
+  (the core's service type, an instance name of `Tachiai` and 12 random hex
+  digits, no TXT data). The QR code carries the device's IPv4 address on a
+  Wi-Fi or Ethernet network (not a VPN's); without one, Receive says it could
+  not start. It accepts one connection at a time, closing any other at once,
+  runs each attempt against the core's Receive, renews the code when its
+  10 minutes end and, once a configuration arrives, stops listening,
+  unregisters the service and hands the text to the import preview exactly as
+  Paste does.
+- **Send** takes a file (the import's file picker and bounded read), pasted
+  text or a saved route. A file or pasted text is checked the way an import
+  checks it, with the import's messages, and sent exactly as given; a saved
+  route sends its stored configuration. A saved WireGuard route asks first. A
+  typed code (accepted in either case, with spaces and hyphens) browses with
+  `NsdManager` for up to 15 seconds and tries at most 3 receivers in turn; a
+  scanned QR code connects to its address directly. The configuration stays in
+  memory until it is sent, **Cancel** or Back, or the page closes, so a
+  mismatch can be retried at once; it is never in saved state or an intent.
+- **Scan QR code** appears where the device has a camera. It asks for the camera
+  permission only when chosen and decodes CameraX frames with ZXing on the
+  device, without Google Play services. Text that is not a route transfer QR
+  code is ignored.
+
+The screens' lines are the core's (`RouteSettingsLine`). The design left some
+labels open; Android's choices await the owner's approval and are the same
+core lines for Apple and desktop: "QR code" (the QR code's accessibility
+label), "Could not start receiving. Connect to the same network as the other
+device and try again.", "Choose a file", "Next" (after pasted text), "Send
+\<name\>" (a saved route), "Type the code shown on the other device.", "Code"
+(the code field), "Scan QR code", "Point the camera at the QR code on the
+other device.", "Send", "Sending…", "Tachiai needs local network access for
+this. Allow it in settings and try again." and "Camera access is off. Type the
+code instead."

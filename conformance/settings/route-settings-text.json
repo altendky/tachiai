@@ -661,6 +661,391 @@
           }
         ]
       }
+    },
+    {
+      "name": "receiveFromAnotherDevice",
+      "input": {
+        "line": {
+          "kind": "receiveFromAnotherDevice"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Receive from another device"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sendToAnotherDevice",
+      "input": {
+        "line": {
+          "kind": "sendToAnotherDevice"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Send to another device"
+          }
+        ]
+      }
+    },
+    {
+      "name": "receiveInstruction",
+      "input": {
+        "line": {
+          "kind": "receiveInstruction"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On the other device, open Routes → Send to another device, then scan this or type the code. Both devices must be on the same network."
+          }
+        ]
+      }
+    },
+    {
+      "name": "transferQrCode",
+      "input": {
+        "line": {
+          "kind": "transferQrCode"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "QR code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "waitingForRoute",
+      "input": {
+        "line": {
+          "kind": "waitingForRoute"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Waiting for a route…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "receiveCodeMismatch",
+      "input": {
+        "line": {
+          "kind": "receiveCodeMismatch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The code didn't match. Use the new code below."
+          }
+        ]
+      }
+    },
+    {
+      "name": "tooManyWrongCodes",
+      "input": {
+        "line": {
+          "kind": "tooManyWrongCodes"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Too many wrong codes. Select Receive from another device to try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "receiveUnavailable",
+      "input": {
+        "line": {
+          "kind": "receiveUnavailable"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Could not start receiving. Connect to the same network as the other device and try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "sendFile",
+      "input": {
+        "line": {
+          "kind": "sendFile"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Choose a file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sendNext",
+      "input": {
+        "line": {
+          "kind": "sendNext"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Next"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sendSavedRoute",
+      "input": {
+        "line": {
+          "kind": "sendSavedRoute",
+          "name": "Tokyo WireGuard"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Send Tokyo WireGuard"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sendSavedWireGuardWarning",
+      "input": {
+        "line": {
+          "kind": "sendSavedWireGuardWarning"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This route's key will be on both devices, and using it on both at once disconnects them. If you can, send a configuration made for the other device instead."
+          }
+        ]
+      }
+    },
+    {
+      "name": "sendAnyway",
+      "input": {
+        "line": {
+          "kind": "sendAnyway"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Send anyway"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sendCodeHelp",
+      "input": {
+        "line": {
+          "kind": "sendCodeHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Type the code shown on the other device."
+          }
+        ]
+      }
+    },
+    {
+      "name": "transferCode",
+      "input": {
+        "line": {
+          "kind": "transferCode"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scanQrCode",
+      "input": {
+        "line": {
+          "kind": "scanQrCode"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Scan QR code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scanQrCodeHelp",
+      "input": {
+        "line": {
+          "kind": "scanQrCodeHelp"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Point the camera at the QR code on the other device."
+          }
+        ]
+      }
+    },
+    {
+      "name": "send",
+      "input": {
+        "line": {
+          "kind": "send"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Send"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sending",
+      "input": {
+        "line": {
+          "kind": "sending"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sending…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "routeSent",
+      "input": {
+        "line": {
+          "kind": "routeSent"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sent. Preview and save it on the other device."
+          }
+        ]
+      }
+    },
+    {
+      "name": "receiverNotFound",
+      "input": {
+        "line": {
+          "kind": "receiverNotFound"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The other device wasn't found. Both devices must be on the same network."
+          }
+        ]
+      }
+    },
+    {
+      "name": "sendCodeMismatch",
+      "input": {
+        "line": {
+          "kind": "sendCodeMismatch"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The code didn't match. Check the code on the other device and try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "localNetworkDenied",
+      "input": {
+        "line": {
+          "kind": "localNetworkDenied"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Tachiai needs local network access for this. Allow it in settings and try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "cameraDenied",
+      "input": {
+        "line": {
+          "kind": "cameraDenied"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Camera access is off. Type the code instead."
+          }
+        ]
+      }
     }
   ]
 }

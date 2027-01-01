@@ -2,6 +2,7 @@
 activity-compose = "1.13.1"
 agp = "9.5.3"
 androidx-test-junit = "1.3.0"
+camerax = "1.7.0"
 compose-bom = "2026.12.00"
 core-ktx = "1.20.0"
 espresso = "3.7.0"
@@ -22,6 +23,9 @@ zxing = "3.5.4"
 [libraries]
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-test-junit" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-ui = { module = "androidx.compose.ui:ui" }

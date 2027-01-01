@@ -36,7 +36,8 @@ import net.fstab.tachiai.core.SettingsLine
 @Composable
 internal fun ConnectionProfilesScreen(profiles: List<ConnectionSummary>, draft: ConnectionProfile?, busy: Boolean,
     message: String?, onProton: () -> Unit, onWindscribe: () -> Unit, onFile: () -> Unit, onParse: (String) -> Unit,
-    onSave: (String) -> Unit, onDiscard: () -> Unit, onRemove: (String) -> Unit, onClose: () -> Unit) {
+    onSave: (String) -> Unit, onDiscard: () -> Unit, onRemove: (String) -> Unit, onClose: () -> Unit,
+    onReceive: () -> Unit = {}, onSend: () -> Unit = {}) {
     var editor by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") } // Never save configuration in Bundle/saveable state.
     var name by remember(draft) { mutableStateOf("") }
@@ -59,6 +60,9 @@ internal fun ConnectionProfilesScreen(profiles: List<ConnectionSummary>, draft: 
             }
             Button(onClick = onFile, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(RouteSettingsLine.ImportFile.render()) }
             TextButton(onClick = { editor = !editor; input = "" }, enabled = !busy) { Text((if (editor) RouteSettingsLine.CloseManualEntry else RouteSettingsLine.EnterManually).render()) }
+            // Sending a route to another device (#2041).
+            TextButton(onClick = onReceive, enabled = !busy) { Text(RouteSettingsLine.ReceiveFromAnotherDevice.render()) }
+            TextButton(onClick = onSend, enabled = !busy) { Text(RouteSettingsLine.SendToAnotherDevice.render()) }
             if (editor) {
                 SettingsSection(RouteSettingsLine.ManualImport.render(), RouteSettingsLine.ManualImportHelp.render())
                 OutlinedTextField(value = input, onValueChange = { if (it.toByteArray(Charsets.UTF_8).size <= CONNECTION_IMPORT_LIMIT) input = it },

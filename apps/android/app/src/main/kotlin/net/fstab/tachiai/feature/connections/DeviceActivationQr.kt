@@ -40,16 +40,16 @@ internal fun deviceActivationQrModules(uri: String): BitMatrix {
 }
 
 // The QR code at most maxSize wide, with help above it when given, or the
-// unavailable line when it could not be made or does not fit.
+// unavailable line, if any, when it could not be made or does not fit.
 @Composable
-internal fun <T : Any> DeviceActivationQr(activation: T, label: String, unavailable: String, help: String? = null,
+internal fun <T : Any> DeviceActivationQr(activation: T, label: String, unavailable: String?, help: String? = null,
     maxSize: Dp = 320.dp, modifier: Modifier = Modifier, encode: (T) -> DeviceActivationQrCode) {
     val qr = remember(activation, encode) {
         try { encode(activation) } catch (_: Exception) { null }
     }
     val availablePixels = with(LocalDensity.current) { maxSize.roundToPx() }
     if (qr == null || availablePixels < qr.size) {
-        Text(unavailable)
+        unavailable?.let { Text(it) }
         return
     }
     help?.let { Text(it) }

@@ -1,0 +1,229 @@
+{
+  "function": "abema_one_time_sign_in_answer",
+  "description": "What an answer to ABEMA's sign-in with an ID and one-time password shows, in closed words (#2040).",
+  "cases": [
+    {
+      "name": "signed in with the four known fields",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwNzc3NjAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "signedIn",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "longer",
+          "guest": false,
+          "accepted": true,
+          "playbackDevice": true
+        }
+      }
+    },
+    {
+      "name": "signed in as the guest",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDA3MjAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"guest-1\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "signedIn",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "underDay",
+          "guest": true,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "signed in with an expired bearer",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"CANARY-refresh\",\"user_id\":\"user_1-A\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "signedIn",
+        "refusal": null,
+        "grant": {
+          "accessToken": true,
+          "tokenType": true,
+          "refreshToken": true,
+          "userId": true,
+          "expiresIn": false,
+          "otherFields": 0,
+          "lifetime": "expired",
+          "guest": false,
+          "accepted": false,
+          "playbackDevice": false
+        }
+      }
+    },
+    {
+      "name": "a 200 that is not an object",
+      "input": {
+        "status": 200,
+        "body": "[]",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "signedIn",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "a 200 whose body was not read",
+      "input": {
+        "status": 200,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "signedIn",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "a wrong ID or password",
+      "input": {
+        "status": 404,
+        "body": "{\"code\":1,\"message\":\"CANARY-message\"}",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "wrongCredentials",
+        "refusal": {
+          "schema": "FLAT_CODE_MESSAGE",
+          "code": "NOT_FOUND",
+          "reason": "ABSENT"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "a wrong ID or password whose body was not read",
+      "input": {
+        "status": 404,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "wrongCredentials",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "already signed in",
+      "input": {
+        "status": 409,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "alreadySignedIn",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "a used password",
+      "input": {
+        "status": 412,
+        "body": "not json",
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "passwordUsed",
+        "refusal": {
+          "schema": "MALFORMED",
+          "code": "UNVERIFIED",
+          "reason": "UNVERIFIED"
+        },
+        "grant": null
+      }
+    },
+    {
+      "name": "too many requests",
+      "input": {
+        "status": 429,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unanswered",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "a server error",
+      "input": {
+        "status": 503,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unanswered",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "another 400",
+      "input": {
+        "status": 400,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": null,
+        "grant": null
+      }
+    },
+    {
+      "name": "a redirect",
+      "input": {
+        "status": 302,
+        "body": null,
+        "guestId": "guest-1",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "step": "unrecognized",
+        "refusal": null,
+        "grant": null
+      }
+    }
+  ]
+}

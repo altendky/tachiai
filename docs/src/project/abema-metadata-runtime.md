@@ -701,9 +701,9 @@ After that read the trial tries one renewal as ABEMA's web client does it:
 `POST https://abema.tv/api/auth/accessToken` with the bearer's device ID
 (`abema_device_link_renewal_body`), the cookies the approved answer set that
 apply to that path (`reveal_abema_device_link_cookie_header`) and no bearer. The
-account transport returns `Set-Cookie` headers only for the device-token and
-renewal requests and keeps them in memory; the user agreed to this for the trial
-on 2026-12-26.
+account transport returns `Set-Cookie` headers only for the device-token,
+renewal and one-time password sign-in requests and keeps them in memory; the
+user agreed to this for the trial on 2026-12-26.
 
 The screen then shows the outcome, which known fields were present, a coarse
 lifetime, whether a refresh credential came back and the account check's result.
@@ -713,6 +713,97 @@ what the renewal returned (`abema_device_link_renewal`). The trial opens no
 account storage and saves nothing. The code, link, grant and cookies are dropped
 and never logged; complete heap wiping is not claimed. It sends no
 logout, so whether ABEMA keeps a device or session entry is unknown.
+
+## Debug trial of ID and one-time password sign-in
+
+**Try ABEMA ID and one-time password sign-in** on the same debug screen is the
+first step of [#2040](https://github.com/altendky/tachiai/issues/2040)
+([decision](https://github.com/altendky/tachiai/issues/2040#issuecomment-8284575775)).
+On a phone or computer signed in to ABEMA, the user opens Account management
+(アカウント管理) → Issue one-time password (ワンタイムパスワード発行) and sets 6 to 10
+letters and digits, which work once, for 10 minutes. The trial then signs one
+temporary guest in with the account's ID and that password and shows what came
+back in closed words. It answers what the decision leaves open: whether a client
+without ABEMA's web cookies can sign in with the guest's bearer alone, what the
+answer holds, which cookie it sets and whether a TV's device session can renew
+it. The product's sign-in is unchanged.
+
+The request comes from a static reading of ABEMA's web app (build
+`v26.1210.0`): `POST https://abema.tv/api/auth/login/oneTimePassword` with the
+guest's bearer and the JSON body `login_target_user_id`, `one_time_password`
+and `device_type` 3, the web client's number, which the device token's body
+also sends. The web app reads a 404 as a wrong ID or password, a 409 as the
+account already signed in and a 412 as a password already used. Which status an
+expired password gets is unknown.
+
+The screen shows two fields, **ABEMA ID** and **One-time password** (masked,
+excluded from autofill and keyboard learning), then **Sign in** or **Cancel**.
+The shared core checks their shape first (`abema_one_time_sign_in_field_valid`);
+nothing is sent otherwise. **Sign in** clears both fields and starts the isolated
+runtime's existing `PREPARE_ACCOUNT_VALIDATION` operation, which prepares a fresh
+guest and verifies its profile without a device challenge. After the runtime's
+confirmed teardown, `AbemaOneTimePasswordTrial` sends the sign-in once through
+the instance's saved route with the account transport
+(`reveal_abema_one_time_password_login_body`); it never sends it again by
+itself. **Stop** ends it, and no request starts after the saved route changed.
+
+The core reads the answer (`abema_one_time_sign_in_answer`): its status class,
+a refusal body's closed words, and for a 200 which known fields are present
+(`access_token`, `token_type`, `refresh_token`, `user_id`, `expires_in`), how
+many others, a coarse lifetime and whether the bearer names the account rather
+than the guest. The screen also shows whether that bearer names the guest's
+device (`abema_device_link_same_device`), whether the TV's QR sign-in would keep
+the grant (`abema_device_grant_check`), and the names and attributes of the
+cookies the answer set, never their values (`abema_session_answer_cookies`).
+A cookie without its own `Path` defaults to `/api/auth/login`, which does not
+reach the renewal. If a `user_session` cookie reaches
+`/api/auth/accessToken` (`reveal_abema_device_session_cookie` with
+`AbemaDeviceSessionAnswer::OneTimePassword`), the trial renews once as a TV's
+device session does: the bearer's device ID and that cookie, no bearer
+(`abema_device_link_renewal_body`), and shows what came back
+(`abema_device_link_renewal`). The account transport returns the sign-in's
+`Set-Cookie` headers only in memory, as for the device token.
+
+The trial opens no account storage and saves nothing. The ID, password, grant,
+refresh token and cookies are dropped, never logged or shown; complete heap
+wiping is not claimed. It sends no logout. To launch it on the verified
+`tachiai-dev` TV emulator:
+
+```text
+adb -s <verified-tachiai-dev-serial> shell am start -n net.fstab.tachiai/.feature.diagnostic.AbemaGuestBootstrapActivity
+```
+
+With the remote, select the saved ABEMA provider, choose **Try ABEMA ID and
+one-time password sign-in**, enter both fields with the on-screen keyboard and
+choose **Sign in**. Record only the report's closed words.
+
+### Trial run — 2027-01-01
+
+One run on the `tachiai-tv-dev` Android TV emulator (debug build of
+9c84207c), through the saved Windscribe Tokyo WireGuard route. The owner
+issued the one-time password in ABEMA's phone app.
+
+- **Sign-in.** HTTP 200 (`SIGNED_IN`) with `access_token` and `user_id` only:
+  no `token_type`, `refresh_token`, `expires_in` or other fields. The bearer
+  names the account rather than the guest, lives under a day and names a
+  playback device: the trial guest's device. The TV sign-in's grant check
+  (`abema_device_grant_check`) accepted it unchanged.
+- **Cookie.** The answer set `user_session` with `HttpOnly`, `Secure`,
+  `SameSite=Strict`, `Path=/` and an expiry, so it reaches the renewal.
+- **Renewal.** HTTP 200: a new bearer for the same account and device,
+  different from the first, lifetime under a day, no other fields. It set
+  `user_session` again with the same attributes.
+- **Limits.** The grant and cookies were discarded, and nothing was saved.
+  So a guest's bearer alone, without ABEMA's web cookies, is enough, and the
+  answer fits the QR sign-in's device session (bearer, device ID and
+  `user_session` cookie) as it stands.
+
+An earlier attempt the same day ended before sending anything: guest
+preparation failed with `TLS_REFUSED` while the emulator's clock, resumed from
+its Quick Boot snapshot, was five days behind. A cold boot
+(`android-dev-device.py --device tv start --cold-boot`) set the clock, and
+preparation then succeeded. Not yet observed: which status an expired or
+reused password gets.
 
 ## TV sign-in by QR code
 

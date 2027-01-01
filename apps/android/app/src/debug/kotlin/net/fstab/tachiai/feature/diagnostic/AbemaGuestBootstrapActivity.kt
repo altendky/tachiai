@@ -11,8 +11,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
 import android.util.Log
+import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.core.graphics.createBitmap
@@ -30,8 +33,10 @@ import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.*
 import net.fstab.tachiai.provider.abema.account.OwnedAbemaAccountTransport
+import net.fstab.tachiai.core.AbemaOneTimeSignInField
 import net.fstab.tachiai.core.DiagnosticKey
 import net.fstab.tachiai.core.DiagnosticTag
+import net.fstab.tachiai.core.abemaOneTimeSignInFieldValid
 import net.fstab.tachiai.platform.diagnostics.logDiagnostic
 
 // Explicit fixed-status diagnostic frontend. Normal refresh uses the same
@@ -50,11 +55,14 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
     private lateinit var verifyChallenge: Button
     private lateinit var observeToken: Button
     private lateinit var signIn: Button
+    private lateinit var oneTimeSignIn: Button
     private lateinit var approval: LinearLayout
     private lateinit var page: ScrollView
     // The device sign-in trial (#196), from its button until its report.
     private var trialOwner: AbemaCatalogRouteOwner? = null
     private var trial: AbemaDeviceLinkTrial? = null
+    // The ID and one-time password trial (#2040), from its sign-in until its report.
+    private var oneTimeTrial: AbemaOneTimePasswordTrial? = null
     private var instances: List<ProviderInstance> = emptyList()
     private var nonce: String? = null
 
@@ -87,6 +95,8 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
             setOnClickListener { begin(AbemaMetadataRuntimeOperation.OBSERVE_DEVICE_TOKEN) } }; host.addView(observeToken)
         signIn = Button(this).apply { text = "Try ABEMA device sign-in"; isEnabled = false
             setOnClickListener { beginTrial() } }; host.addView(signIn)
+        oneTimeSignIn = Button(this).apply { text = "Try ABEMA ID and one-time password sign-in"; isEnabled = false
+            setOnClickListener { showOneTimeForm() } }; host.addView(oneTimeSignIn)
         host.addView(Button(this).apply { text = "Stop"; setOnClickListener { cancel() } })
         page = ScrollView(this).apply { addView(host) }; setContentView(page)
         worker.execute {
@@ -113,6 +123,7 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
         if (!::start.isInitialized || !::runtime.isInitialized) return
         start.isEnabled = foreground.get() && instances.isNotEmpty() && !runtime.unavailable && trialOwner == null
         signIn.isEnabled = start.isEnabled && !trialCleanupFailed
+        oneTimeSignIn.isEnabled = signIn.isEnabled
         verifyProfile.isEnabled = start.isEnabled; verifyEpisode.isEnabled = start.isEnabled
         verifyChallenge.isEnabled = start.isEnabled; observeToken.isEnabled = start.isEnabled; choose.isEnabled = start.isEnabled
     }
@@ -226,7 +237,93 @@ class AbemaGuestBootstrapActivity : ComponentActivity() {
         } })
         page.smoothScrollTo(0, 0)
     }
+    // Two fields in the approval area (#2040). The password is masked, kept
+    // from autofill and keyboard learning, and cleared as the trial starts.
+    private fun showOneTimeForm() {
+        if (trialOwner != null || trialCleanupFailed) return
+        approval.removeAllViews()
+        fun text(value: String) = approval.addView(TextView(this).apply { text = value })
+        fun field(label: String, type: Int) = EditText(this).apply {
+            hint = label; isSingleLine = true; inputType = type
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }.also { approval.addView(it) }
+        text("On a phone or computer signed in to ABEMA, open Account management (アカウント管理) → Issue one-time password " +
+            "(ワンタイムパスワード発行) and set 6 to 10 letters and digits. It works once, for 10 minutes. Enter the ID shown there and that password here.")
+        text("Signing in prepares one temporary guest through the saved route, sends the ID and password once and renews once with " +
+            "the cookie ABEMA sets, kept only in memory. Nothing is saved or retried.")
+        text("ABEMA ID")
+        val id = field("ABEMA ID", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        text("One-time password")
+        val password = field("One-time password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        approval.addView(Button(this).apply { text = "Sign in"; setOnClickListener { beginOneTimeTrial(id, password) } })
+        approval.addView(Button(this).apply { text = "Cancel"; setOnClickListener {
+            password.text.clear(); id.text.clear(); approval.removeAllViews(); status.text = "Nothing was sent."
+        } })
+        id.requestFocus()
+    }
+    // A fresh guest through the isolated runtime's challenge-free account
+    // validation purpose; its confirmed end sends the one sign-in.
+    private fun beginOneTimeTrial(idField: EditText, passwordField: EditText) {
+        val selected = instances.getOrNull(choose.selectedItemPosition) ?: return
+        if (trialOwner != null || trialCleanupFailed) return
+        val id = idField.text.toString(); val password = passwordField.text.toString()
+        if (!abemaOneTimeSignInFieldValid(AbemaOneTimeSignInField.ID, id) ||
+            !abemaOneTimeSignInFieldValid(AbemaOneTimeSignInField.PASSWORD, password)) {
+            status.text = "Enter the ABEMA ID and a one-time password of 6 to 10 letters and digits. Nothing was sent."; return
+        }
+        passwordField.text.clear(); idField.text.clear(); approval.removeAllViews()
+        oneTimeSignIn.isEnabled = false; signIn.isEnabled = false
+        status.text = "Preparing a temporary guest. Stop ends the trial before anything is sent."
+        worker.execute {
+            val owner = runCatching { readOwner(selected.id) }.getOrNull()
+            handler.post {
+                if (isDestroyed || trialOwner != null) return@post
+                if (owner == null) { status.text = "The provider's saved route could not be read. Nothing was sent."; controls(); return@post }
+                val active = UUID.randomUUID().toString().replace("-", "")
+                nonce = active; trialOwner = owner
+                val accepted = runtime.start(AbemaMetadataRuntimeRequest(selected.id, AbemaMetadataRuntimeOperation.PREPARE_ACCOUNT_VALIDATION,
+                    nonce = active, expectedOwnerProof = owner.proof(),
+                    deadlineElapsedMs = SystemClock.elapsedRealtime() + 45_000, canRemainActive = { foreground.get() }),
+                    progress = { if (!isDestroyed && nonce == active) { outcome(it); controls() } },
+                    completed = {
+                        if (!isDestroyed && nonce == active) {
+                            nonce = null
+                            val guest = it.accountValidation
+                            if (guest == null) { trialOwner = null; outcome(it.category); status.append("\nThe ID and password were not sent.") }
+                            else signInOnce(owner, guest.guestId, guest.guestBearer, id, password)
+                            controls()
+                        }
+                    })
+                if (!accepted) { nonce = null; trialOwner = null; status.text = "The guest could not be prepared now. Nothing was sent." }
+                controls()
+            }
+        }
+    }
+    private fun signInOnce(owner: AbemaCatalogRouteOwner, guestId: String, guestBearer: String, id: String, password: String) {
+        status.text = "Signing in once. Stop ends the trial."
+        val active = AbemaOneTimePasswordTrial(guestId, guestBearer,
+            ownerCurrent = { runCatching { readOwner(owner.instance.id, owner.proof()).sameOwnership(owner) }.getOrDefault(false) },
+            wallMs = System::currentTimeMillis,
+            createTransport = { gate -> OwnedAbemaAccountTransport(owner.profile, gate, { trialCleanupFailed = true }) })
+        oneTimeTrial = active
+        worker.execute {
+            val report = active.run(id, password)
+            if (!report.cleanupConfirmed) trialCleanupFailed = true
+            logDiagnostic(Log.DEBUG, DiagnosticTag.EXPERIMENT_ABEMA_GUEST, DiagnosticKey.OUTCOME to report.end.name)
+            handler.post {
+                oneTimeTrial = null; trialOwner = null
+                if (isDestroyed) return@post
+                status.text = abemaOneTimePasswordReportText(report)
+                page.smoothScrollTo(0, 0); controls()
+            }
+        }
+    }
     private fun stopTrial() {
+        oneTimeTrial?.let { active ->
+            active.stop()
+            Thread({ runCatching { active.cancelRequest() } }, "abema-one-time-password-stop").start()
+        }
         val active = trial ?: return
         active.stop()
         Thread({ runCatching { active.cancelRequest() } }, "abema-device-link-stop").start()

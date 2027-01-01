@@ -41,10 +41,14 @@ internal interface AbemaAccountTransport : AutoCloseable {
     // session cookie and no bearer: a device session's renewal and the
     // debug trial (#1989).
     fun accessToken(body: String, cookie: String?): AbemaDeviceTokenReply = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
+    // One sign-in with an ID and one-time password, with the guest's bearer:
+    // the debug trial (#2040).
+    fun oneTimePasswordLogin(body: String, bearer: String): AbemaDeviceTokenReply = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
     fun cancelActiveRequest()
 }
 // body is null when it was not read: not a 200 or 4xx, or a refusal that is not JSON.
 // cookies are the answer's Set-Cookie headers (secret), kept only in memory.
+// Also the one-time password sign-in's answer (#2040).
 internal class AbemaDeviceTokenReply(val status: Int, val body: String?, val cookies: List<String> = emptyList()) {
     override fun toString() = "AbemaDeviceTokenReply(redacted)"
 }
@@ -271,6 +275,10 @@ internal class AbemaAccountHttpTransport(
     }
     override fun accessToken(body: String, cookie: String?): AbemaDeviceTokenReply {
         val result = request(URL(abemaDeviceLinkRenewalUrl()), null, body, cookie, keepCookies = true)
+        return AbemaDeviceTokenReply(result.status, result.body, result.cookies)
+    }
+    override fun oneTimePasswordLogin(body: String, bearer: String): AbemaDeviceTokenReply {
+        val result = request(URL(abemaUrl(AbemaRequest.OneTimePasswordLogin)), bearer, body, keepCookies = true)
         return AbemaDeviceTokenReply(result.status, result.body, result.cookies)
     }
     override fun cancelActiveRequest() {

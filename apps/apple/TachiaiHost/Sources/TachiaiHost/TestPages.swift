@@ -5,8 +5,9 @@ import TachiaiCore
 
 extension ProviderPages {
     /// For UI tests: records and keys that end with the launch, and answers
-    /// made here in place of the providers', which approve a Twitch sign-in at
-    /// its second poll. ABEMA's `pages` are real, with code and answers made
+    /// made here in place of the providers'. The first Twitch sign-in waits for
+    /// approval until it is cancelled, and each later one is approved at its
+    /// second poll. ABEMA's `pages` are real, with code and answers made
     /// here: nothing they ask leaves them. ABEMA's TV sign-in shows a made-up
     /// code and waits for approval until it is cancelled. Provider text is
     /// translated by a stand-in that marks what it translated, with no model
@@ -134,11 +135,16 @@ private final class TestKeys: RecordKeys, @unchecked Sendable {
 }
 
 private actor TestTwitch: TwitchOAuthExchange, TwitchExchange {
+    /// The launch's sign-ins. The first waits for approval until it is
+    /// cancelled, so a test can read its code however slow the simulator
+    /// (#2080); each later one is approved at its second poll.
+    private var signIns = 0
     private var polls = 0
 
     func send(_ request: TwitchOAuthRequest) async throws(TwitchUnanswered) -> TwitchAnswer {
         switch request.endpoint {
         case .device:
+            signIns += 1
             polls = 0
             return TwitchAnswer(
                 status: 200,
@@ -146,7 +152,7 @@ private actor TestTwitch: TwitchOAuthExchange, TwitchExchange {
                     + #""verification_uri":"https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ"}"#)
         case .token:
             polls += 1
-            guard polls > 1 else {
+            guard signIns > 1, polls > 1 else {
                 return TwitchAnswer(status: 400, body: #"{"status":400,"message":"authorization_pending"}"#)
             }
             return TwitchAnswer(

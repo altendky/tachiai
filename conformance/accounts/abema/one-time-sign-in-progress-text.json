@@ -1,0 +1,287 @@
+{
+  "function": "abema_one_time_sign_in_progress_text",
+  "description": "An ID and one-time password sign-in's progress line on a TV (#2040). ABEMA's three refusals say what to do; a lost or expired answer asks for a new password, as the one sent may be spent; other failures are the QR sign-in's. Nothing was saved.",
+  "cases": [
+    {
+      "name": "signingIn",
+      "input": {
+        "progress": {
+          "kind": "signingIn"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Signing in to ABEMA…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "validating",
+      "input": {
+        "progress": {
+          "kind": "validating"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Checking the ABEMA account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "succeeded",
+      "input": {
+        "progress": {
+          "kind": "succeeded"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account connected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "progress": {
+          "kind": "cancelled"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in cancelled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, wrongCredentials",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "wrongCredentials"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The ID or one-time password is wrong."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, alreadySignedIn",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "alreadySignedIn"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This account is already signed in."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, passwordUsed",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "passwordUsed"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This one-time password was already used. Issue a new one."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, account refused",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "account",
+            "failure": "refused"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA did not approve a usable sign-in. No account was saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, account notVerified",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "account",
+            "failure": "notVerified"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The ABEMA account could not be verified. No account was saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, account temporary",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "account",
+            "failure": "temporary"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA could not be reached. No account was saved. Issue a new one-time password and try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, account timeLimitReached",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "account",
+            "failure": "timeLimitReached"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The sign-in expired. No account was saved. Issue a new one-time password and try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, account expired",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "account",
+            "failure": "expired"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The sign-in expired. No account was saved. Issue a new one-time password and try again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, account cancelled",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "account",
+            "failure": "cancelled"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA sign-in cancelled."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, account cleanupFailed",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "account",
+            "failure": "cleanupFailed"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connection cleanup could not be confirmed. Restart Tachiai before signing in again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed, account storageFailed",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "account",
+            "failure": "storageFailed"
+          }
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The ABEMA account could not be saved."
+          }
+        ]
+      }
+    }
+  ]
+}

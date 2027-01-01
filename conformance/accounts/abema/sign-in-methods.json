@@ -1,15 +1,17 @@
 {
   "function": "abema_sign_in_methods",
-  "description": "The ways a device offers to sign in to ABEMA, in order (#1989): TVs show the QR code first and ABEMA's email page after it; phones and tablets ABEMA's email page. The email page needs a web view: Apple TV, which has none, shows the QR code alone (#2039).",
+  "description": "The ways a device offers to sign in to ABEMA, in order (#1989): TVs show the QR code first, then the ID and one-time password where the host has it (#2040: Android TV; Apple TV later), and ABEMA's email page after them; phones and tablets ABEMA's email page. The email page needs a web view: Apple TV, which has none, shows no email page (#2039).",
   "cases": [
     {
-      "name": "a TV",
+      "name": "a TV (Android TV)",
       "input": {
         "television": true,
-        "webView": true
+        "webView": true,
+        "oneTimePassword": true
       },
       "expected": [
         "deviceQr",
+        "oneTimePassword",
         "email"
       ]
     },
@@ -17,7 +19,8 @@
       "name": "a phone or tablet",
       "input": {
         "television": false,
-        "webView": true
+        "webView": true,
+        "oneTimePassword": false
       },
       "expected": [
         "email"
@@ -27,10 +30,46 @@
       "name": "a TV without a web view (Apple TV)",
       "input": {
         "television": true,
-        "webView": false
+        "webView": false,
+        "oneTimePassword": false
       },
       "expected": [
         "deviceQr"
+      ]
+    },
+    {
+      "name": "a TV without the ID and one-time password sign-in",
+      "input": {
+        "television": true,
+        "webView": true,
+        "oneTimePassword": false
+      },
+      "expected": [
+        "deviceQr",
+        "email"
+      ]
+    },
+    {
+      "name": "a TV without a web view, with the ID and one-time password sign-in",
+      "input": {
+        "television": true,
+        "webView": false,
+        "oneTimePassword": true
+      },
+      "expected": [
+        "deviceQr",
+        "oneTimePassword"
+      ]
+    },
+    {
+      "name": "a phone or tablet whose host has the ID and one-time password sign-in",
+      "input": {
+        "television": false,
+        "webView": true,
+        "oneTimePassword": true
+      },
+      "expected": [
+        "email"
       ]
     }
   ]

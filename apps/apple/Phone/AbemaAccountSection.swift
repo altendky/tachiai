@@ -55,7 +55,9 @@ struct AbemaAccountSection: View {
         switch method {
         case .deviceQr: page.connectDevice()
         case .email: if again { page.signInAgain() } else { page.connect() }
-        case nil: break
+        // Not offered here yet: Apple TV's ID and one-time password sign-in
+        // follows Android TV's (#2040).
+        case .oneTimePassword, nil: break
         }
     }
 
@@ -64,7 +66,8 @@ struct AbemaAccountSection: View {
         let controls = account.controls(enabled: enabled)
         // A TV offers ABEMA's QR code first; ABEMA's email page needs a web
         // view (the shared core's choices).
-        let choices = abemaSignInChoices(mainLine: controls.mainLine, television: television, webView: account.available)
+        let choices = abemaSignInChoices(
+            mainLine: controls.mainLine, television: television, webView: account.available, oneTimePassword: false)
         return VStack(alignment: .leading, spacing: 4) {
             SettingsSection(title: settingsText(line: .abemaAccount).render(), help: television ? account.deviceHelp : account.help) {
                 Menu {

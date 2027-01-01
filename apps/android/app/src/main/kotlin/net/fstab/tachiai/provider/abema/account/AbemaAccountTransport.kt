@@ -42,7 +42,7 @@ internal interface AbemaAccountTransport : AutoCloseable {
     // debug trial (#1989).
     fun accessToken(body: String, cookie: String?): AbemaDeviceTokenReply = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
     // One sign-in with an ID and one-time password, with the guest's bearer:
-    // the debug trial (#2040).
+    // a TV's sign-in and the debug trial (#2040). Never retried.
     fun oneTimePasswordLogin(body: String, bearer: String): AbemaDeviceTokenReply = throw AbemaAccountException(AbemaAccountFailure.REFUSED)
     fun cancelActiveRequest()
 }

@@ -1,0 +1,304 @@
+{
+  "function": "abema_one_time_sign_in_check",
+  "description": "Whether a TV keeps ABEMA's answer to the ID and one-time password sign-in (#2040): a 200 as the QR sign-in's approved answer (the account's bearer naming the guest's device, and a user_session cookie reaching the renewal; a cookie without a Path defaults to /api/auth/login), 404, 409 and 412 as ABEMA's refusals, 429 and 5xx temporary, anything else refused.",
+  "cases": [
+    {
+      "name": "a grant for the guest's device with its session cookie, as the 2027-01-01 trial saw",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "name": "the session cookie among others",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "other=CANARY-value; Path=/",
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": true,
+        "failure": null
+      }
+    },
+    {
+      "name": "no cookies",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "refused",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "a cookie without a Path, whose default from the sign-in does not reach the renewal",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; HttpOnly; Secure"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "refused",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "the guest's own account",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature\",\"user_id\":\"guest-1\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "refused",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "a bearer for another device",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTMifQ.CANARY-signature\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "refused",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "an expired bearer",
+      "input": {
+        "status": 200,
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature\",\"user_id\":\"user_1-A\"}",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700050000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "expired",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "a 200 without a body",
+      "input": {
+        "status": 200,
+        "body": null,
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "refused",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "a body that is not an object",
+      "input": {
+        "status": 200,
+        "body": "[]",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "refused",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "404: a wrong ID or password",
+      "input": {
+        "status": 404,
+        "body": null,
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "kind": "wrongCredentials"
+        }
+      }
+    },
+    {
+      "name": "409: the account is already signed in",
+      "input": {
+        "status": 409,
+        "body": "{\"code\":\"CANARY\"}",
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "kind": "alreadySignedIn"
+        }
+      }
+    },
+    {
+      "name": "412: the password was already used",
+      "input": {
+        "status": 412,
+        "body": null,
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "kind": "passwordUsed"
+        }
+      }
+    },
+    {
+      "name": "429",
+      "input": {
+        "status": 429,
+        "body": null,
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "temporary",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "503",
+      "input": {
+        "status": 503,
+        "body": null,
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "temporary",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "400",
+      "input": {
+        "status": 400,
+        "body": null,
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "refused",
+          "kind": "account"
+        }
+      }
+    },
+    {
+      "name": "a redirect",
+      "input": {
+        "status": 302,
+        "body": null,
+        "setCookie": [],
+        "guestId": "guest-1",
+        "guestBearer": "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "nowMs": 1700000000000
+      },
+      "expected": {
+        "accepted": false,
+        "failure": {
+          "failure": "refused",
+          "kind": "account"
+        }
+      }
+    }
+  ]
+}

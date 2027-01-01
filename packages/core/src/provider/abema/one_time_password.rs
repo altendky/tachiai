@@ -1,5 +1,5 @@
-//! ABEMA's sign-in with an account's ID and a one-time password (#2040), for
-//! Android's debug trial. A static reading of ABEMA's web app (build
+//! ABEMA's sign-in with an account's ID and a one-time password (#2040): a
+//! TV's sign-in beside the QR code, and Android's debug trial. A static reading of ABEMA's web app (build
 //! `v26.1210.0`) found the request: `POST /api/auth/login/oneTimePassword`
 //! with the guest's bearer and the JSON body `login_target_user_id`,
 //! `one_time_password` and `device_type` 3 (its `DEVICE_TYPE_WEB`, as the
@@ -15,14 +15,24 @@
 //! ([`super::abema_device_link_same_device`],
 //! [`super::abema_device_link_renewal_body`]).
 //!
-//! The host sends the request and keeps the ID, password, bearers and
-//! cookies in memory. Only [`reveal_abema_one_time_password_login_body`]
+//! The debug trial on the Android TV emulator (2027-01-01, #2040) saw a 200
+//! with `access_token` and `user_id` only, a bearer naming the account and the
+//! guest's device, and a `user_session` cookie (`Path=/`) whose renewal
+//! worked: so a TV keeps and renews the account as after the QR sign-in
+//! ([`abema_one_time_sign_in_check`]).
+//!
+//! The host sends the request once, never again by itself: the password works
+//! once, so a lost answer may have spent it, and the user issues a new one.
+//! It keeps the ID, password, bearers and cookies in memory and never saves
+//! or logs the password. Only [`reveal_abema_one_time_password_login_body`]
 //! returns a secret; everything else is a closed word, a flag or a count.
 
 use super::AbemaAccountError::{self, Refused};
 use super::account::{account_id, object};
 use super::device_link::{AbemaDeviceLinkGrant, grant};
+use super::device_session::{AbemaDeviceSessionAnswer, session_grant_check};
 use super::guest::{AbemaDeviceTokenRefusal, abema_device_token_refusal};
+use crate::AbemaAccountFailure;
 use crate::export;
 
 /// The longest answer read.
@@ -144,6 +154,91 @@ pub fn abema_one_time_sign_in_answer(
     }
 }
 
+/// How a TV's ID and one-time password sign-in failed (#2040): ABEMA's three
+/// refusals the web app names, or an account failure as the QR sign-in's.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaOneTimeSignInFailure {
+    /// 404: a wrong ID or password.
+    WrongCredentials,
+    /// 409: that account is already signed in.
+    AlreadySignedIn,
+    /// 412: the password was already used.
+    PasswordUsed,
+    /// Anything else, as the QR sign-in fails.
+    Account { failure: AbemaAccountFailure },
+}
+
+/// The account failure a sign-in's `failure` leaves the account section
+/// with: ABEMA's three refusals are refusals.
+#[export]
+pub fn abema_one_time_sign_in_account_failure(
+    failure: AbemaOneTimeSignInFailure,
+) -> AbemaAccountFailure {
+    use AbemaOneTimeSignInFailure as F;
+    match failure {
+        F::WrongCredentials | F::AlreadySignedIn | F::PasswordUsed => AbemaAccountFailure::Refused,
+        F::Account { failure } => failure,
+    }
+}
+
+/// Whether a TV keeps a sign-in answer, and how the sign-in fails otherwise.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbemaOneTimeSignInCheck {
+    pub accepted: bool,
+    /// `None` exactly when accepted.
+    pub failure: Option<AbemaOneTimeSignInFailure>,
+}
+
+/// Whether a TV keeps the sign-in's answer for the guest `guest_id`, whose
+/// bearer `guest_bearer` sent it, at wall time `now_ms` (#2040). A 200 is kept
+/// as the QR sign-in's approved answer is
+/// ([`super::abema_device_sign_in_grant_check`]): its fields, not the guest's
+/// account, a bearer naming the account and the guest's device with an expiry
+/// ahead, and a `user_session` cookie that reaches the renewal (a cookie
+/// without its own `Path` defaults to `/api/auth/login`). Without a body, or
+/// when that check refuses or finds it expired, it fails so. 404, 409 and 412
+/// are ABEMA's refusals as its web app reads them
+/// ([`abema_one_time_sign_in_answer`]); 429 and 5xx are temporary and
+/// anything else refused. Nothing is retried: the password may be spent.
+#[export]
+pub fn abema_one_time_sign_in_check(
+    status: i32,
+    body: Option<String>,
+    set_cookie: Vec<String>,
+    guest_id: String,
+    guest_bearer: String,
+    now_ms: i64,
+) -> AbemaOneTimeSignInCheck {
+    use AbemaOneTimeSignInFailure as F;
+    let account = |failure| F::Account { failure };
+    let failure = match status {
+        200 => match body {
+            Some(body) => session_grant_check(
+                AbemaDeviceSessionAnswer::OneTimePassword,
+                body,
+                set_cookie,
+                guest_id,
+                guest_bearer,
+                now_ms,
+            )
+            .failure
+            .map(account),
+            None => Some(account(AbemaAccountFailure::Refused)),
+        },
+        404 => Some(F::WrongCredentials),
+        409 => Some(F::AlreadySignedIn),
+        412 => Some(F::PasswordUsed),
+        429 | 500..=599 => Some(account(AbemaAccountFailure::Temporary)),
+        _ => Some(account(AbemaAccountFailure::Refused)),
+    };
+    AbemaOneTimeSignInCheck {
+        accepted: failure.is_none(),
+        failure,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +291,105 @@ mod tests {
         assert_eq!(step(503), Step::Unanswered);
         assert_eq!(step(400), Step::Unrecognized);
         assert_eq!(step(302), Step::Unrecognized);
+    }
+
+    const NOW: i64 = 1_700_000_000_000;
+    const GUEST: &str = "CANARY-header.eyJzdWIiOiJndWVzdC0xIiwiZXhwIjoxNzAwMDUwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature";
+    const ACCOUNT: &str = "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature";
+    const OTHER_DEVICE: &str = "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTcwMDA1MDAwMCwiZGV2IjoiZGV2aWNlLTMifQ.CANARY-signature";
+    const COOKIE: &str = "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict";
+
+    fn body(bearer: &str, user_id: &str) -> String {
+        format!("{{\"access_token\":\"{bearer}\",\"user_id\":\"{user_id}\"}}")
+    }
+
+    fn check(
+        status: i32,
+        body: Option<String>,
+        cookies: &[&str],
+    ) -> Option<AbemaOneTimeSignInFailure> {
+        let cookies = cookies.iter().map(|cookie| (*cookie).to_owned()).collect();
+        let checked = abema_one_time_sign_in_check(
+            status,
+            body,
+            cookies,
+            "guest-1".into(),
+            GUEST.into(),
+            NOW,
+        );
+        assert_eq!(checked.accepted, checked.failure.is_none());
+        checked.failure
+    }
+
+    #[test]
+    fn a_sign_in_is_kept_as_the_qr_sign_in_keeps_its_grant() {
+        use AbemaOneTimeSignInFailure as F;
+        let refused = Some(F::Account {
+            failure: AbemaAccountFailure::Refused,
+        });
+        assert_eq!(check(200, Some(body(ACCOUNT, "user_1-A")), &[COOKIE]), None);
+        // Without the session cookie, or one whose default path (the
+        // sign-in's directory) does not reach the renewal.
+        assert_eq!(check(200, Some(body(ACCOUNT, "user_1-A")), &[]), refused);
+        assert_eq!(
+            check(
+                200,
+                Some(body(ACCOUNT, "user_1-A")),
+                &["user_session=CANARY-cookie-1; HttpOnly"]
+            ),
+            refused
+        );
+        // The guest's own account, or a bearer for another device.
+        assert_eq!(check(200, Some(body(GUEST, "guest-1")), &[COOKIE]), refused);
+        assert_eq!(
+            check(200, Some(body(OTHER_DEVICE, "user_1-A")), &[COOKIE]),
+            refused
+        );
+        assert_eq!(check(200, None, &[COOKIE]), refused);
+        let expired = abema_one_time_sign_in_check(
+            200,
+            Some(body(ACCOUNT, "user_1-A")),
+            vec![COOKIE.into()],
+            "guest-1".into(),
+            GUEST.into(),
+            1_700_050_000_000,
+        );
+        assert_eq!(
+            expired.failure,
+            Some(F::Account {
+                failure: AbemaAccountFailure::Expired
+            })
+        );
+    }
+
+    #[test]
+    fn refusals_are_read_as_the_web_app_reads_them() {
+        use AbemaOneTimeSignInFailure as F;
+        let account = |failure| Some(F::Account { failure });
+        assert_eq!(check(404, None, &[]), Some(F::WrongCredentials));
+        assert_eq!(check(409, None, &[]), Some(F::AlreadySignedIn));
+        assert_eq!(check(412, None, &[COOKIE]), Some(F::PasswordUsed));
+        assert_eq!(
+            check(429, None, &[]),
+            account(AbemaAccountFailure::Temporary)
+        );
+        assert_eq!(
+            check(503, None, &[]),
+            account(AbemaAccountFailure::Temporary)
+        );
+        assert_eq!(check(400, None, &[]), account(AbemaAccountFailure::Refused));
+        assert_eq!(check(302, None, &[]), account(AbemaAccountFailure::Refused));
+        for failure in [F::WrongCredentials, F::AlreadySignedIn, F::PasswordUsed] {
+            assert_eq!(
+                abema_one_time_sign_in_account_failure(failure),
+                AbemaAccountFailure::Refused
+            );
+        }
+        assert_eq!(
+            abema_one_time_sign_in_account_failure(F::Account {
+                failure: AbemaAccountFailure::Temporary
+            }),
+            AbemaAccountFailure::Temporary
+        );
     }
 }

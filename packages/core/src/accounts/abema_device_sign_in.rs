@@ -16,7 +16,9 @@
 //! and have not been seen.
 
 use crate::export;
-use crate::{AbemaAccountProgress, AbemaDeviceTokenRefusal, SettingsLine};
+use crate::{
+    AbemaAccountProgress, AbemaDeviceTokenRefusal, AbemaOneTimeSignInFailure, SettingsLine,
+};
 
 use super::abema_session::AbemaAccountFailure;
 use super::device_sign_in::{
@@ -525,21 +527,33 @@ pub enum AbemaSignInMethod {
     /// A QR code and code shown on the TV, approved in ABEMA's phone app
     /// (`abema_device_sign_in_apply`).
     DeviceQr,
+    /// The account's ID and a one-time password issued on a phone or
+    /// computer signed in to it, typed on the TV (#2040;
+    /// `abema_one_time_sign_in_check`).
+    OneTimePassword,
     /// ABEMA's own sign-in page with the account's email.
     Email,
 }
 
 /// The ways to sign in to ABEMA a device offers, in the order shown (#1989):
-/// TVs offer the QR code first, as ABEMA's TV apps do, and ABEMA's email page
-/// after it; phones and tablets offer ABEMA's email page. The email page
-/// needs a `web_view` to open in: Apple TV has none, so it offers the QR
-/// code alone (#2039). More of the code options ABEMA's TV apps offer may
-/// follow.
+/// TVs offer the QR code first, then the ID and one-time password (#2040), as
+/// ABEMA's TV apps offer both, and ABEMA's email page after them; phones and
+/// tablets offer ABEMA's email page. The email page needs a `web_view` to
+/// open in: Apple TV has none, so it offers no email page (#2039). The ID and
+/// one-time password needs a host that has it (`one_time_password`): Android
+/// TV; Apple TV once its own follows (#2040).
 #[export]
-pub fn abema_sign_in_methods(television: bool, web_view: bool) -> Vec<AbemaSignInMethod> {
+pub fn abema_sign_in_methods(
+    television: bool,
+    web_view: bool,
+    one_time_password: bool,
+) -> Vec<AbemaSignInMethod> {
     let mut methods = Vec::new();
     if television {
         methods.push(AbemaSignInMethod::DeviceQr);
+        if one_time_password {
+            methods.push(AbemaSignInMethod::OneTimePassword);
+        }
     }
     if web_view {
         methods.push(AbemaSignInMethod::Email);
@@ -604,25 +618,28 @@ pub struct AbemaSignInChoices {
 
 /// The account section's sign-in actions, given the main button's line
 /// from `abema_account_controls`, on a TV or not, with a web view for
-/// ABEMA's email page or not ([`abema_sign_in_methods`]). While the main
-/// button connects, it starts the first method, and the others follow it as
-/// buttons: a TV's main button signs in with the QR code and Connect by
-/// email follows. Cancel stays, and Open account where the email page can
-/// open; without it, a connected account has no main button. A device with
-/// the email page alone keeps Sign in again; otherwise the menu signs in
-/// again with each method in order.
+/// ABEMA's email page or not, and with the ID and one-time password sign-in
+/// or not ([`abema_sign_in_methods`]). While the main button connects, it
+/// starts the first method, and the others follow it as buttons: a TV's main
+/// button signs in with the QR code, and Sign in with ID and one-time
+/// password and Connect by email follow. Cancel stays, and Open account where
+/// the email page can open; without it, a connected account has no main
+/// button. A device with the email page alone keeps Sign in again; otherwise
+/// the menu signs in again with each method in order.
 #[export]
 pub fn abema_sign_in_choices(
     main_line: SettingsLine,
     television: bool,
     web_view: bool,
+    one_time_password: bool,
 ) -> AbemaSignInChoices {
     use SettingsLine as L;
-    let methods = abema_sign_in_methods(television, web_view);
+    let methods = abema_sign_in_methods(television, web_view, one_time_password);
     let connect = |method: AbemaSignInMethod| AbemaSignInChoice {
         method,
         line: match method {
             AbemaSignInMethod::DeviceQr => L::SignInWithQrCode,
+            AbemaSignInMethod::OneTimePassword => L::SignInWithIdAndOneTimePassword,
             AbemaSignInMethod::Email => L::ConnectByEmail,
         },
     };
@@ -633,6 +650,7 @@ pub fn abema_sign_in_choices(
             line: match method {
                 AbemaSignInMethod::Email if methods.len() == 1 => L::SignInAgain,
                 AbemaSignInMethod::DeviceQr => L::SignInAgainWithQrCode,
+                AbemaSignInMethod::OneTimePassword => L::SignInAgainWithIdAndOneTimePassword,
                 AbemaSignInMethod::Email => L::SignInAgainByEmail,
             },
         })
@@ -657,5 +675,36 @@ pub fn abema_sign_in_choices(
         main_method,
         more,
         again,
+    }
+}
+
+/// What a TV's ID and one-time password sign-in shows (#2040). It sends the
+/// sign-in once, then checks the account as the QR sign-in does.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaOneTimeSignInProgress {
+    /// A fresh guest is prepared and the sign-in sent.
+    SigningIn,
+    /// The new account is checked.
+    Validating,
+    Succeeded,
+    Cancelled,
+    Failed {
+        failure: AbemaOneTimeSignInFailure,
+    },
+}
+
+/// What the account section's own progress shows for an ID and one-time
+/// password sign-in's: a sign-in in progress while it is sent, and checking
+/// while the new account is checked; idle once it has ended.
+#[export]
+pub fn abema_one_time_sign_in_account_progress(
+    progress: AbemaOneTimeSignInProgress,
+) -> AbemaAccountProgress {
+    use AbemaOneTimeSignInProgress as P;
+    match progress {
+        P::SigningIn => AbemaAccountProgress::WaitingApproval,
+        P::Validating => AbemaAccountProgress::Checking,
+        P::Succeeded | P::Cancelled | P::Failed { .. } => AbemaAccountProgress::Idle,
     }
 }

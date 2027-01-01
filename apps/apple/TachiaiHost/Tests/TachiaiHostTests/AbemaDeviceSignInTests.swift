@@ -326,7 +326,9 @@ final class AbemaDeviceSignInTests: XCTestCase {
         let model = await open(exchange, available: false)
         XCTAssertEqual(
             model.deviceHelp,
-            abemaAccountDeviceHelpText(status: .missing, progress: .idle, device: nil, webView: false).render())
+            abemaAccountDeviceHelpText(
+                status: .missing, progress: .idle, device: nil, oneTime: nil, webView: false, oneTimePassword: false
+            ).render())
         XCTAssertFalse(model.deviceHelp.contains("email"))
         XCTAssertFalse(model.deviceSigningIn)
         model.connectDevice()

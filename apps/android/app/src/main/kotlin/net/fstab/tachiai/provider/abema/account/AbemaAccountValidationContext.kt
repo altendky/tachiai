@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.abema.account
 
-// Fresh guest proof for a worker-owned account validation only. This is not a
+// Fresh guest proof for a worker-owned account validation, or the guest a TV's
+// ID and one-time password sign-in sends with (#2040). This is not a
 // challenge, account grant, public metadata, saved state or durable credential.
 internal class AbemaAccountValidationContext(val guestId: String, val guestBearer: String,
     val deadlineElapsedMs: Long) {

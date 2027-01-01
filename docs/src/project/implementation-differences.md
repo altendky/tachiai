@@ -499,6 +499,18 @@ the Debug-only `ProviderPages.test`.
 No other implementation has a TV sign-in yet
 ([details](abema-metadata-runtime.md#tv-sign-in-by-qr-code)).
 
+Android TV's ABEMA sign-in by ID and one-time password
+([#2040](https://github.com/altendky/tachiai/issues/2040), UX-052) takes its
+fresh guest from the same bootstrap service's account-validation operation
+(`PREPARE_ACCOUNT_VALIDATION`, no device challenge), then sends the sign-in
+once, checks and saves the account in the ordinary process as the QR sign-in
+does; the shared core reads the answer (`abema_one_time_sign_in_check`). Its
+dialog keeps the fields from autofill by marking the dialog's view not
+important for autofill, and from keyboard learning by adding
+`IME_FLAG_NO_PERSONALIZED_LEARNING` through Compose's text-input interceptor.
+Apple TV does not have this sign-in yet
+([details](abema-metadata-runtime.md#tv-sign-in-by-id-and-one-time-password)).
+
 Android playback and the ABEMA guest and approval WebViews run in separate
 processes. Their WireGuard routes lease
 loopback listeners from the ordinary process's single device per key pair over

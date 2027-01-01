@@ -288,8 +288,9 @@ or remove settings rows. Section help uses info icons.
 
 On TVs the account section signs in by ABEMA's QR code
 ([#1989](https://github.com/altendky/tachiai/issues/1989), UX-052): the main
-button is **Sign in with QR code**, with **Connect by email** beside it on
-Android TV, and the menu signs in again with each. A sign-in shows the
+button is **Sign in with QR code**, with **Sign in with ID and one-time
+password** and **Connect by email** beside it on Android TV, and the menu signs
+in again with each. A QR sign-in shows the
 instruction, a QR code of ABEMA's verification link, the code, the core's
 progress line and Cancel below the status, and scrolls them into view. The
 status holds the remote's focus until Cancel shows, Cancel then takes it, and
@@ -301,6 +302,19 @@ account, and no main button while connected. Its help leaves the email
 sign-in out. An Apple TV Simulator UI test covers the section, its menu, a
 sign-in's QR code, code and focus, Cancel and Back, with a made-up code and no
 request to ABEMA.
+
+Android TV's **Sign in with ID and one-time password**
+([#2040](https://github.com/altendky/tachiai/issues/2040), UX-052) opens a
+dialog with the core's lines: where to issue the password (on a phone or
+computer signed in to ABEMA, Account management → Issue one-time password, 6 to
+10 letters and digits, once, for 10 minutes), the **ABEMA ID** and masked
+**One-time password** fields, **Sign in** and **Cancel**. The remote's focus
+starts on the ID field. Sign in stays disabled until the core accepts both
+fields' shapes, then closes the dialog and sends them once; the sign-in's
+progress line, and ABEMA's refusal or another failure, show below the status as
+the QR sign-in's do. The fields are kept from saved state, autofill and the
+keyboard's learning, and dropped when the dialog closes. Apple TV adds it
+later.
 
 Search uses a trailing icon inside the field and the keyboard Search action;
 both submit the same provider-wide query and respect loading and storage guards.

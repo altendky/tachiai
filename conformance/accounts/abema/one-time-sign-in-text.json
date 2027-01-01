@@ -1,0 +1,90 @@
+{
+  "function": "abema_one_time_sign_in_text",
+  "description": "A TV's ID and one-time password sign-in dialog (#2040; the owner's 2027-01-01 decision): its title, where to issue the password, the two fields' labels and its buttons.",
+  "cases": [
+    {
+      "name": "title",
+      "input": {
+        "line": "title"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in with ID and one-time password"
+          }
+        ]
+      }
+    },
+    {
+      "name": "instructions",
+      "input": {
+        "line": "instructions"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "On a phone or computer signed in to ABEMA, open Account management (アカウント管理) → Issue one-time password (ワンタイムパスワード発行) and set 6 to 10 letters and digits. It works once, for 10 minutes. Then enter the ID shown there and that password here."
+          }
+        ]
+      }
+    },
+    {
+      "name": "id",
+      "input": {
+        "line": "id"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA ID"
+          }
+        ]
+      }
+    },
+    {
+      "name": "password",
+      "input": {
+        "line": "password"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "One-time password"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signIn",
+      "input": {
+        "line": "signIn"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cancel",
+      "input": {
+        "line": "cancel"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Cancel"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 //! ABEMA's sign-in with an account's ID and a one-time password (#2040), for
-//! Android's debug trial. A static reading of ABEMA's web app (build
-//! `v26.1210.0`) found the request: `POST /api/auth/login/oneTimePassword`
+//! Android's debug trial. A static reading of ABEMA's web app found the
+//! request: `POST /api/auth/login/oneTimePassword`
 //! with the guest's bearer and the JSON body `login_target_user_id`,
 //! `one_time_password` and `device_type` 3 (its `DEVICE_TYPE_WEB`, as the
 //! device token's body sends it). The user issues the password on a phone or

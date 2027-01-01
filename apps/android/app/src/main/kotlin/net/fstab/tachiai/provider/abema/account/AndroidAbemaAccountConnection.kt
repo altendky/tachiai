@@ -306,6 +306,7 @@ internal class OwnedAbemaAccountTransport(private val profile: ConnectionProfile
     override fun emailRegistration(id: String, bearer: String) = request { it.emailRegistration(id, bearer) }
     override fun deviceToken(body: String, bearer: String) = request { it.deviceToken(body, bearer) }
     override fun accessToken(body: String, cookie: String?) = request { it.accessToken(body, cookie) }
+    override fun oneTimePasswordLogin(body: String, bearer: String) = request { it.oneTimePasswordLogin(body, bearer) }
     override fun cancelActiveRequest() {
         // During a request the session's preparation is cancellable too, as before reuse.
         val owned = synchronized(lock) { revision++; Triple(preparing ?: session?.preparation?.takeIf { busy }, active, activeEgress) }
@@ -351,5 +352,6 @@ internal fun closeAbemaAccountOwnedResources(preparation: RoutePreparation,
 }
 internal fun allowedAccountUrl(url: URL) = url.toExternalForm() == "https://abema.tv/api/auth/oauth/device/token" ||
     url.toExternalForm() == net.fstab.tachiai.core.abemaDeviceLinkRenewalUrl() ||
+    url.toExternalForm() == abemaUrl(net.fstab.tachiai.core.AbemaRequest.OneTimePasswordLogin) ||
     abemaEmailRegistrationId(url.toExternalForm()) != null ||
     runCatching { AbemaMetadataRuntimePolicy.isProfile(url.toURI()) }.getOrDefault(false)

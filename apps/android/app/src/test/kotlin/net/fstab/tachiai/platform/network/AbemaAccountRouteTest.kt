@@ -23,6 +23,12 @@ class AbemaAccountRouteTest {
             "https://api.p-c3-e.abema-tv.com/v1/users/FIXTURE_USER/email/other"))
             assertFalse(allowedAccountUrl(URL(url)))
     }
+    @Test fun theOneTimePasswordSignInAllowanceIsExact() {
+        assertTrue(allowedAccountUrl(URL("https://abema.tv/api/auth/login/oneTimePassword")))
+        for (url in listOf("http://abema.tv/api/auth/login/oneTimePassword", "https://abema.tv/api/auth/login/oneTimePassword?private",
+            "https://abema.tv/api/auth/login/onetimepassword", "https://abema.tv/api/auth/login/guest"))
+            assertFalse(allowedAccountUrl(URL(url)))
+    }
     private fun profile() = parseConnectionProfile("http://fixture:private@proxy.example.test:3128".toByteArray())
     private class Backend : RouteBackend {
         override val proxyPort = 12345

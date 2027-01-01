@@ -200,6 +200,28 @@
       "expected": "user_session=CANARY-cookie-2"
     },
     {
+      "name": "the one-time password answer's default path is not the renewal's",
+      "input": {
+        "answer": "oneTimePassword",
+        "setCookie": [
+          "user_session=CANARY-cookie-1"
+        ],
+        "previous": null
+      },
+      "expected": null
+    },
+    {
+      "name": "the one-time password answer's cookie with the root path",
+      "input": {
+        "answer": "oneTimePassword",
+        "setCookie": [
+          "user_session=CANARY-cookie-1; Path=/; HttpOnly; Secure; SameSite=Strict"
+        ],
+        "previous": null
+      },
+      "expected": "user_session=CANARY-cookie-1"
+    },
+    {
       "name": "a parent path applies",
       "input": {
         "answer": "token",

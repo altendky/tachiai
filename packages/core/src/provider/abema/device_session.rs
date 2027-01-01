@@ -31,6 +31,9 @@ const RENEWAL_PATH: &str = "/api/auth/accessToken";
 /// answer (`/api/auth/oauth/device/token`) and of the renewal's.
 pub(super) const TOKEN_DEFAULT_PATH: &str = "/api/auth/oauth/device";
 const RENEWAL_DEFAULT_PATH: &str = "/api/auth";
+/// The default cookie path of the one-time password sign-in's answer
+/// (`/api/auth/login/oneTimePassword`, #2040).
+const ONE_TIME_PASSWORD_DEFAULT_PATH: &str = "/api/auth/login";
 /// The most `Set-Cookie` headers and bytes of each that are read.
 pub(super) const MAX_COOKIES: usize = 32;
 pub(super) const COOKIE_BYTES: usize = 8192;
@@ -205,6 +208,19 @@ pub enum AbemaDeviceSessionAnswer {
     Token,
     /// A renewal's answer (`/api/auth/accessToken`).
     Renewal,
+    /// The one-time password sign-in's answer
+    /// (`/api/auth/login/oneTimePassword`, #2040).
+    OneTimePassword,
+}
+
+/// The default path (RFC 6265 section 5.1.4) of a cookie `answer` sets
+/// without a `Path` of its own: the directory of its request's path.
+pub(super) fn default_path(answer: AbemaDeviceSessionAnswer) -> &'static str {
+    match answer {
+        AbemaDeviceSessionAnswer::Token => TOKEN_DEFAULT_PATH,
+        AbemaDeviceSessionAnswer::Renewal => RENEWAL_DEFAULT_PATH,
+        AbemaDeviceSessionAnswer::OneTimePassword => ONE_TIME_PASSWORD_DEFAULT_PATH,
+    }
 }
 
 /// What one `Set-Cookie` header does to the session cookie: `None` when it
@@ -270,10 +286,7 @@ pub fn reveal_abema_device_session_cookie(
     set_cookie: Vec<String>,
     previous: Option<String>,
 ) -> Option<String> {
-    let default_path = match answer {
-        AbemaDeviceSessionAnswer::Token => TOKEN_DEFAULT_PATH,
-        AbemaDeviceSessionAnswer::Renewal => RENEWAL_DEFAULT_PATH,
-    };
+    let default_path = default_path(answer);
     set_cookie
         .iter()
         .take(MAX_COOKIES)

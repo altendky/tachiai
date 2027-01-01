@@ -991,7 +991,10 @@ neither reads existing browser state nor implements account linking or renewal.
   Tachiai never asks for, accepts or holds them. The one exception to
   provider-controlled entry is a provider-issued one-time code typed into
   Tachiai's own field, such as ABEMA's TV sign-in codes
-  ([#1989](https://github.com/altendky/tachiai/issues/1989)). The field is
+  ([#1989](https://github.com/altendky/tachiai/issues/1989)) and the one-time
+  passwords its account management issues, which the user chooses and which
+  work once, for 10 minutes
+  ([#2040](https://github.com/altendky/tachiai/issues/2040#issuecomment-8284575775)). The field is
   labelled as a code and accepts only the code's format, and the code is never
   logged or kept.
 - Ordinary builds do not add key listeners, form listeners, DOM serialization,

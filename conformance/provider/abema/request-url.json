@@ -851,6 +851,15 @@
         }
       },
       "expected": "https://abema.tv/api/auth/oauth/device/token"
+    },
+    {
+      "name": "the one-time password sign-in",
+      "input": {
+        "request": {
+          "kind": "oneTimePasswordLogin"
+        }
+      },
+      "expected": "https://abema.tv/api/auth/login/oneTimePassword"
     }
   ]
 }

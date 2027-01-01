@@ -185,11 +185,7 @@ internal fun abemaDeviceLinkReportText(report: AbemaDeviceLinkReport): String {
         }
     }
     report.renewal?.let { renewal ->
-        fun cookie(it: AbemaDeviceLinkCookie) = listOfNotNull(it.name ?: "(unreadable name)",
-            if (it.httpOnly) "HttpOnly" else null, if (it.secure) "Secure" else null,
-            it.sameSite?.let { value -> "SameSite=$value" }, it.domain?.let { value -> "Domain=$value" },
-            it.path?.let { value -> "Path=$value" }, it.maxAge?.let { value -> "Max-Age ${value.name}" },
-            if (it.expires) "Expires" else null, if (it.renewal) "sent with renewal" else null).joinToString(" ")
+        fun cookie(it: AbemaDeviceLinkCookie) = abemaCookieText(it, "sent with renewal")
         lines += "Cookies set by the approved answer: " +
             (renewal.cookies.takeIf { it.isNotEmpty() }?.joinToString("; ") { cookie(it) } ?: "none") + "."
         lines += "The account's bearer names the trial guest's device: ${yes(renewal.sameDevice)}."
@@ -209,6 +205,14 @@ internal fun abemaDeviceLinkReportText(report: AbemaDeviceLinkReport): String {
         else "The code, any grant and its cookies were dropped and nothing was saved, but route cleanup could not be confirmed. Force-stop the app before another trial."
     return lines.joinToString("\n")
 }
+
+// A cookie's name and attributes, never its value; renewal names its
+// renewal flag. Also the one-time password trial's (#2040).
+internal fun abemaCookieText(it: AbemaDeviceLinkCookie, renewal: String) = listOfNotNull(it.name ?: "(unreadable name)",
+    if (it.httpOnly) "HttpOnly" else null, if (it.secure) "Secure" else null,
+    it.sameSite?.let { value -> "SameSite=$value" }, it.domain?.let { value -> "Domain=$value" },
+    it.path?.let { value -> "Path=$value" }, it.maxAge?.let { value -> "Max-Age ${value.name}" },
+    if (it.expires) "Expires" else null, if (it.renewal) renewal else null).joinToString(" ")
 
 // The complete verification link as local QR modules, with the product QR
 // code's quiet zone and error correction.

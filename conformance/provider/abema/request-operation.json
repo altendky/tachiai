@@ -612,6 +612,27 @@
       "expected": "deviceToken"
     },
     {
+      "name": "the one-time password sign-in",
+      "input": {
+        "url": "https://abema.tv/api/auth/login/oneTimePassword"
+      },
+      "expected": "oneTimePasswordLogin"
+    },
+    {
+      "name": "refused: the one-time password sign-in with a query",
+      "input": {
+        "url": "https://abema.tv/api/auth/login/oneTimePassword?a=1"
+      },
+      "expected": null
+    },
+    {
+      "name": "refused: the one-time password sign-in in lower case",
+      "input": {
+        "url": "https://abema.tv/api/auth/login/onetimepassword"
+      },
+      "expected": null
+    },
+    {
       "name": "refused: an email registration with an empty user ID",
       "input": {
         "url": "https://api.p-c3-e.abema-tv.com/v1/users//email"

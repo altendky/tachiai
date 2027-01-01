@@ -120,6 +120,13 @@
         "operation": "deviceToken"
       },
       "expected": null
+    },
+    {
+      "name": "oneTimePasswordLogin",
+      "input": {
+        "operation": "oneTimePasswordLogin"
+      },
+      "expected": null
     }
   ]
 }

@@ -1,0 +1,118 @@
+{
+  "function": "abema_one_time_sign_in_field_valid",
+  "description": "Whether a typed ABEMA ID or one-time password has its shape (#2040).",
+  "cases": [
+    {
+      "name": "an ID",
+      "input": {
+        "field": "id",
+        "value": "CANARY_user-1"
+      },
+      "expected": true
+    },
+    {
+      "name": "an ID of 256 characters",
+      "input": {
+        "field": "id",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "an ID of 257 characters",
+      "input": {
+        "field": "id",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty ID",
+      "input": {
+        "field": "id",
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "an ID with a space",
+      "input": {
+        "field": "id",
+        "value": "CANARY user"
+      },
+      "expected": false
+    },
+    {
+      "name": "an ID with a quote",
+      "input": {
+        "field": "id",
+        "value": "CANARY\"user"
+      },
+      "expected": false
+    },
+    {
+      "name": "a password of six",
+      "input": {
+        "field": "password",
+        "value": "CANAR1"
+      },
+      "expected": true
+    },
+    {
+      "name": "a password of ten",
+      "input": {
+        "field": "password",
+        "value": "CANARY1234"
+      },
+      "expected": true
+    },
+    {
+      "name": "a password of five",
+      "input": {
+        "field": "password",
+        "value": "CANA1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a password of eleven",
+      "input": {
+        "field": "password",
+        "value": "CANARY12345"
+      },
+      "expected": false
+    },
+    {
+      "name": "a password with a symbol",
+      "input": {
+        "field": "password",
+        "value": "CANARY-12"
+      },
+      "expected": false
+    },
+    {
+      "name": "a password with a space",
+      "input": {
+        "field": "password",
+        "value": "CANARY 12"
+      },
+      "expected": false
+    },
+    {
+      "name": "a password with a full-width digit",
+      "input": {
+        "field": "password",
+        "value": "CANARY１2"
+      },
+      "expected": false
+    },
+    {
+      "name": "a password with an underscore",
+      "input": {
+        "field": "password",
+        "value": "CANARY_12"
+      },
+      "expected": false
+    }
+  ]
+}

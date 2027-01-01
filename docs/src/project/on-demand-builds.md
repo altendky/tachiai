@@ -129,3 +129,67 @@ platforms, so it does not replace full CI.
 To check a change on iPad, which CI does not test, run `ipad-tests` the same
 way, alone or beside `iphone-tests`. Its result bundle is uploaded whether the
 tests pass or fail, so that the UI tests' screenshots of the iPad can be read.
+
+## ONNX Runtime for Apple TV
+
+The shared text recognizer links a static ONNX Runtime
+([shared Rust core](shared-rust-core.md#shared-text-recognizer)). Neither
+Microsoft nor pyke publishes one for tvOS, so the manual **ONNX Runtime for
+tvOS** workflow
+([`.github/workflows/onnxruntime-tvos.yml`](../../../.github/workflows/onnxruntime-tvos.yml))
+builds it from source ([#2052](https://github.com/altendky/tachiai/issues/2052)).
+It is not a device-check build: its output is pinned once and then reused,
+like the iOS archives.
+
+For each slice, `aarch64-apple-tvos` and `aarch64-apple-tvos-sim`, a macOS
+runner runs
+[`scripts/build-onnxruntime-apple.sh`](../../../scripts/build-onnxruntime-apple.sh):
+
+- **Sources.** Full clones of ONNX Runtime at `v1.31.0` (commit `402979ac`,
+  checked) and of pyke's
+  [ort-artifacts](https://github.com/pykeio/ort-artifacts) at `21aba54b`, the
+  recipe commit whose run built the pinned iOS archives (their attestations
+  name it).
+- **The recipe.** pyke's patches, and its CMake project that bundles every
+  static library ONNX Runtime links into one `libonnxruntime.a`, with pyke's
+  iOS options: Release, Ninja, the Core ML provider, KleidiAI, no unit tests
+  and a client package build, with CMake 3.31.6 as pyke uses on macOS. tvOS
+  replaces iOS through ONNX Runtime's tvOS toolchain file, the `appletvos` or
+  `appletvsimulator` SDK and the app's tvOS deployment target, 17.0.
+- **Checks.** Every object must be for the slice's platform and tvOS 17.0,
+  and the library must define `OrtGetApiBase`.
+- **Packaging.**
+  [`scripts/package-onnxruntime.py`](../../../scripts/package-onnxruntime.py)
+  writes `<target>.tar.lzma2` in the iOS archives' format (a tar holding only
+  `libonnxruntime.a`, as a raw LZMA2 stream with a 64 MiB dictionary) and
+  unpacks it with `scripts/fetch-onnxruntime.py`'s own reader to check it.
+
+Each run uploads `onnxruntime-<target>-<commit>` (kept 30 days) with the
+archive, ONNX Runtime's `LICENSE` and `ThirdPartyNotices.txt`, and
+`build-info.txt` (the versions, Xcode and SDK). With `publish`, a last job,
+the only one that can write, creates or updates the release
+`onnxruntime-<version>-tvos-<build>`, such as `onnxruntime-1.31.0-tvos-1`, with
+both archives, the two texts and `SHA256SUMS`. It is never marked latest, so
+`releases/latest` keeps serving the app's pre-releases, and the pre-release
+pruning leaves it alone.
+
+Like Build, it can be run once it is on `main`:
+
+```sh
+gh workflow run onnxruntime-tvos.yml --ref main
+gh workflow run onnxruntime-tvos.yml --ref main -f publish=true -f build=1
+```
+
+### Repinning
+
+1. Run the workflow with `publish=true` and a build number no release has
+   used. Running it again with the same number replaces the assets, and a
+   rebuilt archive's SHA-256 differs, which breaks every pin of the old one.
+2. In `packages/ocr/onnxruntime-binaries.json`, add or update the entry of
+   each tvOS target, with its `url` the release asset,
+   `https://github.com/altendky/tachiai/releases/download/<tag>/<target>.tar.lzma2`,
+   and its `sha256` to the line in the release's `SHA256SUMS`.
+3. For a new ONNX Runtime version, first update the version, commit and recipe
+   commit in `scripts/build-onnxruntime-apple.sh` to match the iOS archives
+   then pinned: the recipe commit is in their attestations
+   (`gh api repos/pykeio/ort-artifacts/attestations/sha256:<sha256>`).

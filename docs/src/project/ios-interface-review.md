@@ -16,6 +16,32 @@ below update sharing and distribution claims without asserting Apple support.
 See the [tvOS comparison](tvos-interface-review.md) for the related Apple TV
 target and the combined Apple distribution assessment.
 
+Implementation update, 2027-01-01: the iPhone and iPad app (`Tachiai-iOS`,
+[#1607](https://github.com/altendky/tachiai/issues/1607)) now has Android's
+streams screen, Routes, Providers, Twitch and ABEMA provider pages with their
+accounts and Provider text, the two-feed viewer and the open-source licences,
+with iOS's own controls ([UX-030](ux-variations.md)), plus a Share extension
+([#1841](https://github.com/altendky/tachiai/issues/1841)); see
+[its description](../../../apps/apple/README.md). Its rules come from the
+[shared Rust core](shared-rust-core.md). The gates below were met differently
+from what this review expected:
+
+- **Playback without FairPlay.** Twitch is clear, the app's own gateway
+  decrypts ABEMA's live channels in memory, and ABEMA's episodes are AES-128
+  HLS.
+- **ABEMA's scripts.** ABEMA's page scripts run in the core's QuickJS page
+  ([#1980](https://github.com/altendky/tachiai/issues/1980)), and ABEMA's
+  email sign-in page is a `WKWebView`.
+- **Routes.** A Go route bridge runs WireGuard, SOCKS5 and HTTP CONNECT;
+  OpenVPN and OpenConnect files are refused (UX-036).
+
+The [implementation difference ledger](implementation-differences.md) records
+where its mechanisms differ from Android's. CI runs its unit and UI tests on
+iPhone and iPad Simulators and uploads an unsigned device build, which is
+re-signed with xtool and installed on an iPhone. It has played on an iPhone;
+iPad hardware and store distribution are unverified. The rest of this review
+is the 2026-10-17 source review, kept as written.
+
 ## Assessment
 
 iOS provides credible equivalents for the application shell, HLS playback,

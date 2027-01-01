@@ -1,0 +1,113 @@
+{
+  "function": "abema_one_time_sign_in_account_failure",
+  "description": "The account failure an ID and one-time password sign-in's failure leaves the ABEMA account section with (#2040): ABEMA's three refusals are refusals; an account failure stays.",
+  "cases": [
+    {
+      "name": "wrongCredentials",
+      "input": {
+        "failure": {
+          "kind": "wrongCredentials"
+        }
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "alreadySignedIn",
+      "input": {
+        "failure": {
+          "kind": "alreadySignedIn"
+        }
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "passwordUsed",
+      "input": {
+        "failure": {
+          "kind": "passwordUsed"
+        }
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "account refused",
+      "input": {
+        "failure": {
+          "kind": "account",
+          "failure": "refused"
+        }
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "account notVerified",
+      "input": {
+        "failure": {
+          "kind": "account",
+          "failure": "notVerified"
+        }
+      },
+      "expected": "notVerified"
+    },
+    {
+      "name": "account temporary",
+      "input": {
+        "failure": {
+          "kind": "account",
+          "failure": "temporary"
+        }
+      },
+      "expected": "temporary"
+    },
+    {
+      "name": "account timeLimitReached",
+      "input": {
+        "failure": {
+          "kind": "account",
+          "failure": "timeLimitReached"
+        }
+      },
+      "expected": "timeLimitReached"
+    },
+    {
+      "name": "account expired",
+      "input": {
+        "failure": {
+          "kind": "account",
+          "failure": "expired"
+        }
+      },
+      "expected": "expired"
+    },
+    {
+      "name": "account cancelled",
+      "input": {
+        "failure": {
+          "kind": "account",
+          "failure": "cancelled"
+        }
+      },
+      "expected": "cancelled"
+    },
+    {
+      "name": "account cleanupFailed",
+      "input": {
+        "failure": {
+          "kind": "account",
+          "failure": "cleanupFailed"
+        }
+      },
+      "expected": "cleanupFailed"
+    },
+    {
+      "name": "account storageFailed",
+      "input": {
+        "failure": {
+          "kind": "account",
+          "failure": "storageFailed"
+        }
+      },
+      "expected": "storageFailed"
+    }
+  ]
+}

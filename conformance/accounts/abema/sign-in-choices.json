@@ -1,6 +1,6 @@
 {
   "function": "abema_sign_in_choices",
-  "description": "The ABEMA account section's sign-in actions (#1989), from abema_account_controls' main line: a TV's main button signs in with the QR code and Connect by email follows, and its menu signs in again with each; a phone or tablet keeps Connect by email and Sign in again. Cancel and Open account stay. Without a web view for ABEMA's email page (Apple TV, #2039) there are no email items: the QR code alone, Sign in again with QR code, and no main button while connected.",
+  "description": "The ABEMA account section's sign-in actions (#1989), from abema_account_controls' main line: a TV's main button signs in with the QR code, and Sign in with ID and one-time password (#2040, where the host has it) and Connect by email follow; its menu signs in again with each. A phone or tablet keeps Connect by email and Sign in again. Cancel and Open account stay. Without a web view for ABEMA's email page (Apple TV, #2039) there are no email items, and no main button while connected.",
   "cases": [
     {
       "name": "a TV, connecting",
@@ -9,7 +9,320 @@
           "kind": "connectByEmail"
         },
         "television": true,
-        "webView": true
+        "webView": true,
+        "oneTimePassword": true
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          },
+          {
+            "line": {
+              "kind": "signInAgainWithIdAndOneTimePassword"
+            },
+            "method": "oneTimePassword"
+          },
+          {
+            "line": {
+              "kind": "signInAgainByEmail"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "signInWithQrCode"
+        },
+        "mainMethod": "deviceQr",
+        "mainShown": true,
+        "more": [
+          {
+            "line": {
+              "kind": "signInWithIdAndOneTimePassword"
+            },
+            "method": "oneTimePassword"
+          },
+          {
+            "line": {
+              "kind": "connectByEmail"
+            },
+            "method": "email"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a TV, connected",
+      "input": {
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "television": true,
+        "webView": true,
+        "oneTimePassword": true
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          },
+          {
+            "line": {
+              "kind": "signInAgainWithIdAndOneTimePassword"
+            },
+            "method": "oneTimePassword"
+          },
+          {
+            "line": {
+              "kind": "signInAgainByEmail"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainMethod": "email",
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "a TV, pending",
+      "input": {
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "television": true,
+        "webView": true,
+        "oneTimePassword": true
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          },
+          {
+            "line": {
+              "kind": "signInAgainWithIdAndOneTimePassword"
+            },
+            "method": "oneTimePassword"
+          },
+          {
+            "line": {
+              "kind": "signInAgainByEmail"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainMethod": null,
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "a phone, connecting",
+      "input": {
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "television": false,
+        "webView": true,
+        "oneTimePassword": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgain"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainMethod": "email",
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "a phone, connected",
+      "input": {
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "television": false,
+        "webView": true,
+        "oneTimePassword": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgain"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainMethod": "email",
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "a phone, pending",
+      "input": {
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "television": false,
+        "webView": true,
+        "oneTimePassword": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgain"
+            },
+            "method": "email"
+          }
+        ],
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainMethod": null,
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "a TV without a web view, connecting",
+      "input": {
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "television": true,
+        "webView": false,
+        "oneTimePassword": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          }
+        ],
+        "mainLine": {
+          "kind": "signInWithQrCode"
+        },
+        "mainMethod": "deviceQr",
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "a TV without a web view, connected",
+      "input": {
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "television": true,
+        "webView": false,
+        "oneTimePassword": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          }
+        ],
+        "mainLine": {
+          "kind": "openAccount"
+        },
+        "mainMethod": null,
+        "mainShown": false,
+        "more": []
+      }
+    },
+    {
+      "name": "a TV without a web view, pending",
+      "input": {
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "television": true,
+        "webView": false,
+        "oneTimePassword": false
+      },
+      "expected": {
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          }
+        ],
+        "mainLine": {
+          "kind": "cancel"
+        },
+        "mainMethod": null,
+        "mainShown": true,
+        "more": []
+      }
+    },
+    {
+      "name": "no way to sign in, connecting",
+      "input": {
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "television": false,
+        "webView": false,
+        "oneTimePassword": false
+      },
+      "expected": {
+        "again": [],
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "mainMethod": null,
+        "mainShown": false,
+        "more": []
+      }
+    },
+    {
+      "name": "a TV without the ID and one-time password sign-in, connecting",
+      "input": {
+        "mainLine": {
+          "kind": "connectByEmail"
+        },
+        "television": true,
+        "webView": true,
+        "oneTimePassword": false
       },
       "expected": {
         "again": [
@@ -42,13 +355,14 @@
       }
     },
     {
-      "name": "a TV, connected",
+      "name": "a TV without a web view, with the ID and one-time password sign-in, connecting",
       "input": {
         "mainLine": {
-          "kind": "openAccount"
+          "kind": "connectByEmail"
         },
         "television": true,
-        "webView": true
+        "webView": false,
+        "oneTimePassword": true
       },
       "expected": {
         "again": [
@@ -60,145 +374,9 @@
           },
           {
             "line": {
-              "kind": "signInAgainByEmail"
+              "kind": "signInAgainWithIdAndOneTimePassword"
             },
-            "method": "email"
-          }
-        ],
-        "mainLine": {
-          "kind": "openAccount"
-        },
-        "mainMethod": "email",
-        "mainShown": true,
-        "more": []
-      }
-    },
-    {
-      "name": "a TV, pending",
-      "input": {
-        "mainLine": {
-          "kind": "cancel"
-        },
-        "television": true,
-        "webView": true
-      },
-      "expected": {
-        "again": [
-          {
-            "line": {
-              "kind": "signInAgainWithQrCode"
-            },
-            "method": "deviceQr"
-          },
-          {
-            "line": {
-              "kind": "signInAgainByEmail"
-            },
-            "method": "email"
-          }
-        ],
-        "mainLine": {
-          "kind": "cancel"
-        },
-        "mainMethod": null,
-        "mainShown": true,
-        "more": []
-      }
-    },
-    {
-      "name": "a phone, connecting",
-      "input": {
-        "mainLine": {
-          "kind": "connectByEmail"
-        },
-        "television": false,
-        "webView": true
-      },
-      "expected": {
-        "again": [
-          {
-            "line": {
-              "kind": "signInAgain"
-            },
-            "method": "email"
-          }
-        ],
-        "mainLine": {
-          "kind": "connectByEmail"
-        },
-        "mainMethod": "email",
-        "mainShown": true,
-        "more": []
-      }
-    },
-    {
-      "name": "a phone, connected",
-      "input": {
-        "mainLine": {
-          "kind": "openAccount"
-        },
-        "television": false,
-        "webView": true
-      },
-      "expected": {
-        "again": [
-          {
-            "line": {
-              "kind": "signInAgain"
-            },
-            "method": "email"
-          }
-        ],
-        "mainLine": {
-          "kind": "openAccount"
-        },
-        "mainMethod": "email",
-        "mainShown": true,
-        "more": []
-      }
-    },
-    {
-      "name": "a phone, pending",
-      "input": {
-        "mainLine": {
-          "kind": "cancel"
-        },
-        "television": false,
-        "webView": true
-      },
-      "expected": {
-        "again": [
-          {
-            "line": {
-              "kind": "signInAgain"
-            },
-            "method": "email"
-          }
-        ],
-        "mainLine": {
-          "kind": "cancel"
-        },
-        "mainMethod": null,
-        "mainShown": true,
-        "more": []
-      }
-    },
-    {
-      "name": "a TV without a web view, connecting",
-      "input": {
-        "mainLine": {
-          "kind": "connectByEmail"
-        },
-        "television": true,
-        "webView": false
-      },
-      "expected": {
-        "again": [
-          {
-            "line": {
-              "kind": "signInAgainWithQrCode"
-            },
-            "method": "deviceQr"
+            "method": "oneTimePassword"
           }
         ],
         "mainLine": {
@@ -206,17 +384,25 @@
         },
         "mainMethod": "deviceQr",
         "mainShown": true,
-        "more": []
+        "more": [
+          {
+            "line": {
+              "kind": "signInWithIdAndOneTimePassword"
+            },
+            "method": "oneTimePassword"
+          }
+        ]
       }
     },
     {
-      "name": "a TV without a web view, connected",
+      "name": "a TV without the ID and one-time password sign-in, connected",
       "input": {
         "mainLine": {
           "kind": "openAccount"
         },
         "television": true,
-        "webView": false
+        "webView": true,
+        "oneTimePassword": false
       },
       "expected": {
         "again": [
@@ -225,55 +411,49 @@
               "kind": "signInAgainWithQrCode"
             },
             "method": "deviceQr"
+          },
+          {
+            "line": {
+              "kind": "signInAgainByEmail"
+            },
+            "method": "email"
           }
         ],
         "mainLine": {
           "kind": "openAccount"
         },
-        "mainMethod": null,
-        "mainShown": false,
-        "more": []
-      }
-    },
-    {
-      "name": "a TV without a web view, pending",
-      "input": {
-        "mainLine": {
-          "kind": "cancel"
-        },
-        "television": true,
-        "webView": false
-      },
-      "expected": {
-        "again": [
-          {
-            "line": {
-              "kind": "signInAgainWithQrCode"
-            },
-            "method": "deviceQr"
-          }
-        ],
-        "mainLine": {
-          "kind": "cancel"
-        },
-        "mainMethod": null,
+        "mainMethod": "email",
         "mainShown": true,
         "more": []
       }
     },
     {
-      "name": "no way to sign in, connecting",
+      "name": "a TV without a web view, with the ID and one-time password sign-in, connected",
       "input": {
         "mainLine": {
-          "kind": "connectByEmail"
+          "kind": "openAccount"
         },
-        "television": false,
-        "webView": false
+        "television": true,
+        "webView": false,
+        "oneTimePassword": true
       },
       "expected": {
-        "again": [],
+        "again": [
+          {
+            "line": {
+              "kind": "signInAgainWithQrCode"
+            },
+            "method": "deviceQr"
+          },
+          {
+            "line": {
+              "kind": "signInAgainWithIdAndOneTimePassword"
+            },
+            "method": "oneTimePassword"
+          }
+        ],
         "mainLine": {
-          "kind": "connectByEmail"
+          "kind": "openAccount"
         },
         "mainMethod": null,
         "mainShown": false,

@@ -1027,7 +1027,9 @@ functions! {
     twitch_sign_in_outcome_text(failure);
     twitch_sign_in_progress_text(progress);
     abema_device_sign_in_progress_text(progress);
-    abema_account_device_help_text(status, progress, device, web_view);
+    abema_account_device_help_text(status, progress, device, one_time, web_view, one_time_password);
+    abema_one_time_sign_in_text(line);
+    abema_one_time_sign_in_progress_text(progress);
     twitch_maintenance_due_ms(validated_ms, deadline_ms);
     twitch_maintenance_attempted(attempted, same_pair, previous_deadline_ms, deadline_ms);
     twitch_maintenance_retry_at_ms(now_ms);
@@ -1070,11 +1072,14 @@ functions! {
     abema_one_time_sign_in_field_valid(field, value);
     reveal_abema_one_time_password_login_body(user_id, password) -> Result;
     abema_one_time_sign_in_answer(status, body, guest_id, now_ms);
+    abema_one_time_sign_in_check(status, body, set_cookie, guest_id, guest_bearer, now_ms);
+    abema_one_time_sign_in_account_failure(failure);
     reveal_abema_device_token_value(body, field) -> Result;
     abema_device_poll(status, refusal);
     abema_device_sign_in_apply(state, events);
-    abema_sign_in_methods(television, web_view);
-    abema_sign_in_choices(main_line, television, web_view);
+    abema_sign_in_methods(television, web_view, one_time_password);
+    abema_sign_in_choices(main_line, television, web_view, one_time_password);
+    abema_one_time_sign_in_account_progress(progress);
     abema_device_sign_in_account_progress(progress);
     abema_device_sign_in_shows_activation(progress);
     abema_device_grant_check(body, guest_id, guest_bearer, now_ms);

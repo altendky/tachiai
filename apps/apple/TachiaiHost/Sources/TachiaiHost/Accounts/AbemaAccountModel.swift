@@ -171,7 +171,8 @@ public final class AbemaAccountModel {
     /// (Apple TV, #2039) it describes the QR code sign-in alone.
     public var deviceHelp: String {
         abemaAccountDeviceHelpText(
-            status: status, progress: shownProgress, device: deviceSignIn?.progress, webView: available
+            status: status, progress: shownProgress, device: deviceSignIn?.progress, oneTime: nil,
+            webView: available, oneTimePassword: false
         ).render()
     }
 

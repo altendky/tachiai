@@ -61,8 +61,10 @@ internal sealed interface AbemaDeviceSignInResult {
         val providerDeadlineMs: Long?) : AbemaDeviceSignInResult {
         override fun toString() = "AbemaDeviceSignInResult.Approved(redacted)"
     }
-    // How it ended without an account: the shared core's failure, or null when cancelled.
-    data class Failed(val failure: AbemaAccountFailure?) : AbemaDeviceSignInResult
+    // How it ended without an account: the shared core's failure, or null when
+    // cancelled. oneTime: how an ID and one-time password sign-in failed (#2040).
+    data class Failed(val failure: AbemaAccountFailure?,
+        val oneTime: net.fstab.tachiai.core.AbemaOneTimeSignInFailure? = null) : AbemaDeviceSignInResult
 }
 
 private fun net.fstab.tachiai.core.AbemaAccountFailure.android() = AbemaAccountFailure.valueOf(name)

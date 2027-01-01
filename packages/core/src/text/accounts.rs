@@ -7,8 +7,9 @@
 use super::Text;
 use crate::{
     AbemaAccountCompact, AbemaAccountFailure, AbemaAccountProgress, AbemaAccountStatus,
-    AbemaDeviceSignInProgress, TwitchAccountNotice, TwitchAccountStatus, TwitchAuthFailure,
-    TwitchForgetNotice, TwitchSignInFailure, TwitchSignInProgress, export,
+    AbemaDeviceSignInProgress, AbemaOneTimeSignInFailure, AbemaOneTimeSignInProgress,
+    TwitchAccountNotice, TwitchAccountStatus, TwitchAuthFailure, TwitchForgetNotice,
+    TwitchSignInFailure, TwitchSignInProgress, export,
 };
 
 const RENEWING: &str = "Renewing the remembered ABEMA account…";
@@ -95,21 +96,33 @@ const ABEMA_ACCOUNT_QR_ONLY_HELP: &str = "ABEMA uses this provider’s selected 
      Sign in again with QR code shows a new code. Saved accounts, routes and streams are retained until a new connection completes.\n\n\
      Check connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes and other provider instances are retained.\n\n";
 
+/// The help's paragraph on the ID and one-time password sign-in (#2040).
+const ABEMA_ONE_TIME_PASSWORD_HELP: &str = "Sign in with ID and one-time password asks for your ABEMA ID and a one-time password you issue in ABEMA’s Account management on a phone or computer signed in to ABEMA. It works once; Tachiai sends it to ABEMA once and never saves it.\n\n";
+
 /// The account section's help on a device that offers ABEMA's QR code
-/// sign-in (`abema_sign_in_methods`, #1989): how it works, then the email
-/// sign-in's help, or with no `web_view` for ABEMA's email page only the
-/// other actions', and the status. The progress line is the TV sign-in's
-/// while one runs (`device`), else the section's.
+/// sign-in (`abema_sign_in_methods`, #1989): how it works, then how the ID
+/// and one-time password sign-in works where the host has it
+/// (`one_time_password`, #2040), then the email sign-in's help, or with no
+/// `web_view` for ABEMA's email page only the other actions', and the status.
+/// The progress line is the running TV sign-in's: the QR code's (`device`)
+/// or the ID and one-time password's (`one_time`); else the section's.
 #[export]
 pub fn abema_account_device_help_text(
     status: AbemaAccountStatus,
     progress: AbemaAccountProgress,
     device: Option<AbemaDeviceSignInProgress>,
+    one_time: Option<AbemaOneTimeSignInProgress>,
     web_view: bool,
+    one_time_password: bool,
 ) -> Text {
     Text::from(
-        "Sign in with QR code shows a QR code and a code. Scan it with your phone and approve the sign-in in the ABEMA app. Tachiai checks the account and keeps its sign-in on this device. Tachiai never asks for your password.\n\n",
+        "Sign in with QR code shows a QR code and a code. Scan it with your phone and approve the sign-in in the ABEMA app. Tachiai checks the account and keeps its sign-in on this device. Tachiai never asks for your account password.\n\n",
     )
+    .push(if one_time_password {
+        ABEMA_ONE_TIME_PASSWORD_HELP
+    } else {
+        ""
+    })
     .push(if web_view {
         ABEMA_ACCOUNT_HELP
     } else {
@@ -117,9 +130,10 @@ pub fn abema_account_device_help_text(
     })
     .append(abema_account_status_text(status))
     .push("\n")
-    .append(match device {
-        Some(device) => abema_device_sign_in_progress_text(device),
-        None => abema_account_progress_text(progress),
+    .append(match (device, one_time) {
+        (Some(device), _) => abema_device_sign_in_progress_text(device),
+        (None, Some(one_time)) => abema_one_time_sign_in_progress_text(one_time),
+        (None, None) => abema_account_progress_text(progress),
     })
 }
 
@@ -148,6 +162,75 @@ pub fn abema_device_sign_in_progress_text(progress: AbemaDeviceSignInProgress) -
                 "Connection cleanup could not be confirmed. Restart Tachiai before signing in again."
             }
             F::StorageFailed => "The ABEMA account could not be saved.",
+        },
+    })
+}
+
+/// The lines of a TV's ID and one-time password sign-in dialog (#2040).
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaOneTimeSignInLine {
+    Title,
+    /// Where to issue the password and what to enter.
+    Instructions,
+    /// The ID field's label.
+    Id,
+    /// The password field's label.
+    Password,
+    SignIn,
+    Cancel,
+}
+
+/// The ID and one-time password dialog's title, instructions, field labels
+/// and buttons (the owner's 2027-01-01 decision, #2040).
+#[export]
+pub fn abema_one_time_sign_in_text(line: AbemaOneTimeSignInLine) -> Text {
+    use AbemaOneTimeSignInLine as L;
+    Text::from(match line {
+        L::Title => "Sign in with ID and one-time password",
+        L::Instructions => {
+            "On a phone or computer signed in to ABEMA, open Account management (アカウント管理) → Issue one-time password (ワンタイムパスワード発行) and set 6 to 10 letters and digits. It works once, for 10 minutes. Then enter the ID shown there and that password here."
+        }
+        L::Id => "ABEMA ID",
+        L::Password => "One-time password",
+        L::SignIn => "Sign in",
+        L::Cancel => "Cancel",
+    })
+}
+
+/// An ID and one-time password sign-in's progress line (#2040). ABEMA's
+/// refusals say what to do; a sign-in whose answer was lost or expired asks
+/// for a new password, as the one sent may be spent. Other failures are the
+/// QR sign-in's. Nothing was saved.
+#[export]
+pub fn abema_one_time_sign_in_progress_text(progress: AbemaOneTimeSignInProgress) -> Text {
+    use AbemaAccountFailure as A;
+    use AbemaOneTimeSignInFailure as F;
+    use AbemaOneTimeSignInProgress as P;
+    Text::from(match progress {
+        P::SigningIn => "Signing in to ABEMA…",
+        P::Validating => "Checking the ABEMA account…",
+        P::Succeeded => "ABEMA account connected.",
+        P::Cancelled => "ABEMA sign-in cancelled.",
+        P::Failed { failure } => match failure {
+            F::WrongCredentials => "The ID or one-time password is wrong.",
+            F::AlreadySignedIn => "This account is already signed in.",
+            F::PasswordUsed => "This one-time password was already used. Issue a new one.",
+            F::Account {
+                failure: A::Temporary,
+            } => {
+                "ABEMA could not be reached. No account was saved. Issue a new one-time password and try again."
+            }
+            F::Account {
+                failure: A::TimeLimitReached | A::Expired,
+            } => {
+                "The sign-in expired. No account was saved. Issue a new one-time password and try again."
+            }
+            F::Account { failure } => {
+                return abema_device_sign_in_progress_text(AbemaDeviceSignInProgress::Failed {
+                    failure,
+                });
+            }
         },
     })
 }

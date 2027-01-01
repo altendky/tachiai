@@ -92,6 +92,15 @@ internal fun AbemaAccountSettings(instanceId: String, onAccountAction: () -> Uni
             it.connectDevice()
         }
     }
+    // A TV sign-in by the ABEMA ID and a one-time password (#2040): no
+    // browser opens, and the controller sends them once.
+    fun connectOneTime(id: String, password: String) {
+        act {
+            owner.connectionFlow = true
+            owner.browserOpened = false
+            it.connectOneTime(id, password)
+        }
+    }
     fun connect(fresh: Boolean) {
         act {
             owner.connectionFlow = true
@@ -110,7 +119,7 @@ internal fun AbemaAccountSettings(instanceId: String, onAccountAction: () -> Uni
                 onSignInAgain = { connect(true) }, enabled = enabled, onBack = onBack,
                 onCancelConnection = if (owner.connectionFlow && owner.foreground) {
                     { act { owner.connectionFlow = false; owner.browserOpened = false; it.cancelAction() } }
-                } else null, onConnectDevice = ::connectDevice)
+                } else null, onConnectDevice = ::connectDevice, onConnectOneTime = ::connectOneTime)
         }
     }
 }

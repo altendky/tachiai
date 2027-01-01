@@ -1191,6 +1191,38 @@
       }
     },
     {
+      "name": "signInWithIdAndOneTimePassword",
+      "input": {
+        "line": {
+          "kind": "signInWithIdAndOneTimePassword"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in with ID and one-time password"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signInAgainWithIdAndOneTimePassword",
+      "input": {
+        "line": {
+          "kind": "signInAgainWithIdAndOneTimePassword"
+        }
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Sign in again with ID and one-time password"
+          }
+        ]
+      }
+    },
+    {
       "name": "signInAgainByEmail",
       "input": {
         "line": {

@@ -873,12 +873,62 @@ poll in flight. The section draws the QR code with CoreImage only for a link
 that `abema_verification_uri_valid` accepts; otherwise it says the QR code is
 unavailable and shows the code alone.
 
+## TV sign-in by ID and one-time password
+
+On Android TV the ABEMA account section also signs in with the account's ABEMA
+ID and a one-time password ([#2040](https://github.com/altendky/tachiai/issues/2040),
+[decision](https://github.com/altendky/tachiai/issues/2040#issuecomment-8284575775);
+UX-052 in the [UX variation register](ux-variations.md)), between the QR code
+and the email page. Apple TV adds it later; phones and tablets keep the email
+page only. The shared core's `abema_sign_in_methods` and
+`abema_sign_in_choices` offer it where the host has it (their
+`one_time_password` input).
+
+**Sign in with ID and one-time password** opens a dialog with the core's lines
+(`abema_one_time_sign_in_text`): on a phone or computer signed in to ABEMA, the
+user opens Account management (アカウント管理) → Issue one-time password
+(ワンタイムパスワード発行) and sets 6 to 10 letters and digits, which work once,
+for 10 minutes, then enters the ID shown there and that password. **Sign in**
+waits until the core accepts both fields' shapes
+(`abema_one_time_sign_in_field_valid`). The fields live only in the dialog: no
+saved state, masked password, no autofill and no keyboard learning.
+
+`AbemaAccountConnectionController.connectOneTime` then runs
+`requestAbemaOneTimeSignIn` (`AbemaOneTimeSignIn.kt`) on the TV sign-in's thread.
+It asks the isolated runtime, over the same-UID bootstrap service
+(`AbemaAccountBootstrapIpc`'s `VALIDATION` operation, the
+`PREPARE_ACCOUNT_VALIDATION` the trial used), for a fresh guest, and sends
+`POST https://abema.tv/api/auth/login/oneTimePassword` once through the saved
+route with the guest's bearer (`reveal_abema_one_time_password_login_body`).
+It is never sent again by itself: the password works once, so a lost answer
+may have spent it, and the failure asks for a new one. The core reads the
+answer (`abema_one_time_sign_in_check`): a 200 must pass the QR sign-in's grant
+check (not the guest's account, an expiry ahead, the guest bearer's device) and
+set a `user_session` cookie that reaches the renewal; a 404, 409 or 412 is
+ABEMA's refusal (wrong ID or password, account already signed in, password
+already used); a 429 or 5xx is temporary; anything else is refused. The account
+then passes the QR sign-in's checks (the profile names the account and not the
+guest, and an email is registered) and is saved, exactly as the QR sign-in's,
+with the bearer's device ID and the cookie
+(`AbemaAccountGrantStore.replaceDeviceSnapshot`), and
+[renews with that device session](#renewal-with-a-tvs-device-session).
+
+The progress line below the status (`abema_one_time_sign_in_progress_text`)
+says when it signs in, checks the account, connects or fails; Cancel, Forget,
+another sign-in or closing the section ends it, and leaving the foreground
+cancels a request in flight. The ID and password are dropped once sent and
+never logged or saved; the grant, device ID and cookie are kept only by the
+saved account, in protected storage. Which status an expired password gets is
+still unknown; anything but the three refusals fails as the QR sign-in's do.
+
 ## Renewal with a TV's device session
 
 A saved grant with a device session (a TV's QR sign-in,
-[#1989](https://github.com/altendky/tachiai/issues/1989)) renews without a
-browser. Only the [TV sign-in by QR code](#tv-sign-in-by-qr-code) saves such
-a grant. Android's readiness picks the operation by the
+[#1989](https://github.com/altendky/tachiai/issues/1989), or its ID and
+one-time password sign-in, [#2040](https://github.com/altendky/tachiai/issues/2040))
+renews without a browser. Only the [TV sign-in by QR code](#tv-sign-in-by-qr-code)
+and the [TV sign-in by ID and one-time password](#tv-sign-in-by-id-and-one-time-password)
+save such a grant. Android's readiness picks the operation by the
 shared core's `abema_renewal_method`: `AbemaDeviceRenewalOperation` for a
 device session, the approval-browser `AbemaAccountRenewalOperation` otherwise.
 The device path starts neither the browser process nor the renewal hold job;

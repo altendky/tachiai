@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import net.fstab.tachiai.core.AbemaAccountFailure as CoreFailure
 import net.fstab.tachiai.core.AbemaDeviceSignInProgress
+import net.fstab.tachiai.core.AbemaOneTimeSignInFailure
+import net.fstab.tachiai.core.AbemaOneTimeSignInProgress
 import net.fstab.tachiai.feature.presentation.LocalTelevision
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
 import net.fstab.tachiai.provider.abema.account.*
@@ -107,10 +109,64 @@ class AbemaAccountConnectionScreenTest {
     @Test fun phoneOffersOnlyTheEmailPageEvenWithADeviceCallback() {
         compose.setContent { TachiaiPrototypeTheme { CompositionLocalProvider(LocalTelevision provides false) {
             AbemaAccountConnectionScreen(AbemaAccountConnectionState(progress = AbemaAccountProgress.IDLE), {}, {}, {},
-                onSignInAgain = {}, onConnectDevice = { fail("No QR sign-in on a phone") })
+                onSignInAgain = {}, onConnectDevice = { fail("No QR sign-in on a phone") },
+                onConnectOneTime = { _, _ -> fail("No ID and one-time password sign-in on a phone") })
         } } }
         compose.onNodeWithText("Connect by email").assertExists()
         compose.onNodeWithText("Sign in with QR code").assertDoesNotExist()
+        compose.onNodeWithText("Sign in with ID and one-time password").assertDoesNotExist()
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        menu()
+        compose.onNodeWithText("Sign in again with ID and one-time password").assertDoesNotExist()
+    }
+
+    // A TV also signs in by the ABEMA ID and a one-time password (#2040):
+    // Sign in waits for both fields' shapes, hands them over once and closes
+    // the dialog; Cancel drops them; the sign-in's line shows below the status.
+    @Test fun televisionOffersTheIdAndOneTimePasswordSignIn() {
+        val sent = mutableListOf<Pair<String, String>>()
+        val state = mutableStateOf(AbemaAccountConnectionState(progress = AbemaAccountProgress.IDLE))
+        compose.setContent { TachiaiPrototypeTheme { CompositionLocalProvider(LocalTelevision provides true) {
+            AbemaAccountConnectionScreen(state.value, {}, {}, {}, onSignInAgain = {}, onConnectDevice = {},
+                onConnectOneTime = { id, password -> sent += id to password })
+        } } }
+        compose.onNodeWithText("Sign in with QR code").assertExists()
+        compose.onNodeWithText("Connect by email").assertExists()
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithText("Sign in with ID and one-time password").performClick()
+        compose.onNodeWithText("Issue one-time password (ワンタイムパスワード発行)", substring = true).assertExists()
+        compose.onNodeWithText("ABEMA ID").assertExists()
+        compose.onNodeWithText("One-time password").assertExists()
+        compose.onNodeWithText("Sign in").assertIsNotEnabled()
+        compose.onNodeWithTag("abema-one-time-id").performTextInput("intended-account")
+        compose.onNodeWithTag("abema-one-time-password").performTextInput("abc12")
+        compose.onNodeWithText("Sign in").assertIsNotEnabled()
+        compose.onNodeWithTag("abema-one-time-password").performTextInput("3")
+        compose.onNodeWithText("Sign in").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf("intended-account" to "abc123"), sent) }
+        compose.onNodeWithTag("abema-one-time-password").assertDoesNotExist()
+        // Reopened, the fields start empty; Cancel closes without sending.
+        compose.onNodeWithText("Sign in with ID and one-time password").performClick()
+        compose.onNodeWithText("intended-account").assertDoesNotExist()
+        compose.onNodeWithTag("abema-one-time-id").performTextInput("intended-account")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("abema-one-time-id").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, sent.size) }
+        compose.runOnIdle {
+            state.value = AbemaAccountConnectionState(progress = AbemaAccountProgress.IDLE, device = AbemaDeviceSignInView(null, null,
+                AbemaOneTimeSignInProgress.Failed(AbemaOneTimeSignInFailure.PasswordUsed)))
+        }
+        compose.onNodeWithText("This one-time password was already used. Issue a new one.").assertExists()
+        compose.runOnIdle {
+            state.value = state.value.copy(device = AbemaDeviceSignInView(null, null,
+                AbemaOneTimeSignInProgress.Failed(AbemaOneTimeSignInFailure.WrongCredentials)))
+        }
+        compose.onNodeWithText("The ID or one-time password is wrong.").assertExists()
+        menu()
+        compose.onNodeWithText("Sign in again with QR code").assertExists()
+        compose.onNodeWithText("Sign in again by email").assertExists()
+        compose.onNodeWithText("Sign in again with ID and one-time password").performClick()
+        compose.onNodeWithTag("abema-one-time-password").assertExists()
     }
 
     @Test fun connectedOpenAccountUsesSameCallbackAndEmbeddedSectionHasNoBackRow() {

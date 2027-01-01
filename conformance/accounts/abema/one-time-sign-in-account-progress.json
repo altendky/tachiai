@@ -1,0 +1,54 @@
+{
+  "function": "abema_one_time_sign_in_account_progress",
+  "description": "The ABEMA account section's own progress for an ID and one-time password sign-in (#2040): a sign-in in progress while it is sent, checking while the account is checked, idle once ended.",
+  "cases": [
+    {
+      "name": "signingIn",
+      "input": {
+        "progress": {
+          "kind": "signingIn"
+        }
+      },
+      "expected": "waitingApproval"
+    },
+    {
+      "name": "validating",
+      "input": {
+        "progress": {
+          "kind": "validating"
+        }
+      },
+      "expected": "checking"
+    },
+    {
+      "name": "succeeded",
+      "input": {
+        "progress": {
+          "kind": "succeeded"
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "progress": {
+          "kind": "cancelled"
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "failed",
+      "input": {
+        "progress": {
+          "kind": "failed",
+          "failure": {
+            "kind": "passwordUsed"
+          }
+        }
+      },
+      "expected": "idle"
+    }
+  ]
+}

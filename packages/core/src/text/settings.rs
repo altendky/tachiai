@@ -145,6 +145,10 @@ pub enum SettingsLine {
     /// A TV's ABEMA sign-in by the QR code ABEMA's phone app approves (#1989).
     SignInWithQrCode,
     SignInAgainWithQrCode,
+    /// A TV's ABEMA sign-in by the account's ID and a one-time password
+    /// (#2040).
+    SignInWithIdAndOneTimePassword,
+    SignInAgainWithIdAndOneTimePassword,
     SignInAgainByEmail,
     /// The ABEMA sign-in QR code's accessibility label.
     AbemaActivationQr,
@@ -383,6 +387,10 @@ pub fn settings_text(line: SettingsLine) -> Text {
         L::ConnectByEmail => "Connect by email".to_owned(),
         L::SignInWithQrCode => "Sign in with QR code".to_owned(),
         L::SignInAgainWithQrCode => "Sign in again with QR code".to_owned(),
+        L::SignInWithIdAndOneTimePassword => "Sign in with ID and one-time password".to_owned(),
+        L::SignInAgainWithIdAndOneTimePassword => {
+            "Sign in again with ID and one-time password".to_owned()
+        }
         L::SignInAgainByEmail => "Sign in again by email".to_owned(),
         L::AbemaActivationQr => "ABEMA sign-in QR code".to_owned(),
         L::AbemaActivationQrHelp => "Scan with your phone and approve the sign-in in the ABEMA \

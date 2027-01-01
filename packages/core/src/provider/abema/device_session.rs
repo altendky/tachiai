@@ -172,13 +172,33 @@ pub fn abema_device_sign_in_grant_check(
     guest_bearer: String,
     now_ms: i64,
 ) -> AbemaDeviceGrantCheck {
+    session_grant_check(
+        AbemaDeviceSessionAnswer::Token,
+        body,
+        set_cookie,
+        guest_id,
+        guest_bearer,
+        now_ms,
+    )
+}
+
+/// [`abema_device_sign_in_grant_check`] for the sign-in answer `answer`,
+/// whose request's path decides a cookie's default path: also the ID and
+/// one-time password sign-in's (#2040), whose 200 answer has the device
+/// token's fields.
+pub(super) fn session_grant_check(
+    answer: AbemaDeviceSessionAnswer,
+    body: String,
+    set_cookie: Vec<String>,
+    guest_id: String,
+    guest_bearer: String,
+    now_ms: i64,
+) -> AbemaDeviceGrantCheck {
     let check = abema_device_grant_check(body, guest_id, guest_bearer, now_ms);
     if !check.accepted {
         return check;
     }
-    if reveal_abema_device_session_cookie(AbemaDeviceSessionAnswer::Token, set_cookie, None)
-        .is_none()
-    {
+    if reveal_abema_device_session_cookie(answer, set_cookie, None).is_none() {
         return AbemaDeviceGrantCheck {
             accepted: false,
             failure: Some(AbemaAccountFailure::Refused),

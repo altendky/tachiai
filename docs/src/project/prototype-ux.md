@@ -381,7 +381,8 @@ The Routes page also has **Receive from another device** and **Send to another
 device**, which send one route configuration between the user's devices on the
 same network, into the receiver's usual import preview
 ([route transfer](route-transfer.md), #2041). Android has them on phone,
-tablet and TV; the Apple and desktop apps will have the same screens.
+tablet and TV, and the Apple apps on iPhone, iPad and Apple TV; the desktop
+app will have the same screens.
 
 Settings use section headings and horizontal dividers. Longer guidance lives
 behind section **Info** controls; current status, validation and errors stay

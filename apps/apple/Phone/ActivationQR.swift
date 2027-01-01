@@ -4,27 +4,39 @@ import TachiaiCore
 
 /// A sign-in's activation link as a QR code, for approving on another device
 /// (Android's `DeviceActivationQr`): Twitch's activation, or ABEMA's TV
-/// sign-in with its own lines. It is drawn here and kept nowhere.
+/// sign-in with its own lines, or a Receive's QR code for sending a route
+/// (#2041). It is drawn here and kept nowhere.
 struct ActivationQR: View {
     private let modules: CGImage?
-    private let label: SettingsLine
-    private let help: SettingsLine
-    private let unavailable: SettingsLine
+    private let label: String
+    private let help: String?
+    private let unavailable: String?
+    /// Its largest size off a TV.
+    private let maxSize: CGFloat
     @Environment(\.television) private var television
 
     init(
         link: String, label: SettingsLine = .twitchActivationQr, help: SettingsLine = .twitchActivationQrHelp,
         unavailable: SettingsLine = .twitchActivationQrUnavailable
     ) {
+        self.init(
+            link: link, label: settingsText(line: label).render(), help: settingsText(line: help).render(),
+            unavailable: settingsText(line: unavailable).render(), largest: 320)
+    }
+
+    /// With no help above it, and nothing in its place when it cannot be
+    /// drawn unless `unavailable` is given.
+    init(link: String, label: String, help: String? = nil, unavailable: String? = nil, largest: CGFloat) {
         modules = Self.modules(link)
         self.label = label
         self.help = help
         self.unavailable = unavailable
+        maxSize = largest
     }
 
     var body: some View {
         if let modules {
-            Text(settingsText(line: help).render())
+            if let help { Text(help) }
             Image(decorative: modules, scale: 1)
                 .interpolation(.none)
                 .resizable()
@@ -34,19 +46,20 @@ struct ActivationQR: View {
                 .frame(maxWidth: largest)
                 .frame(maxWidth: .infinity)
                 .accessibilityElement()
-                .accessibilityLabel(settingsText(line: label).render())
+                .accessibilityLabel(label)
                 .accessibilityAddTraits(.isImage)
-        } else {
-            Text(settingsText(line: unavailable).render())
+        } else if let unavailable {
+            Text(unavailable)
         }
     }
 
-    /// The code's largest size: 320 points, as Android's 320 dp, or on a TV
-    /// half the screen's height. Android TV caps its 320 dp at half the
-    /// screen's height, which is less on every TV (270 of a 1080p TV's
-    /// 540 dp), so its code is half the screen's height too.
+    /// The code's largest size: 320 points, as Android's 320 dp (280 for a
+    /// route's, as Android's 280 dp), or on a TV half the screen's height.
+    /// Android TV caps its size at half the screen's height, which is less on
+    /// every TV (270 of a 1080p TV's 540 dp), so its code is half the
+    /// screen's height too.
     private var largest: CGFloat {
-        television ? UIScreen.main.bounds.height / 2 : 320
+        television ? UIScreen.main.bounds.height / 2 : maxSize
     }
 
     private static func modules(_ link: String) -> CGImage? {

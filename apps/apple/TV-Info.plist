@@ -10,5 +10,14 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Sending a route to another device (#2041): Receive advertises and
+	     Send browses this Bonjour service type, the core's
+	     route_transfer_discovery(). Apple TV has no camera. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_tachiai-route._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Tachiai needs local network access to send a route to another device or receive one. Both devices must be on the same network.</string>
 </dict>
 </plist>

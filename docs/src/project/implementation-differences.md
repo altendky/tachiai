@@ -48,7 +48,7 @@ optional, asked for only when Scan QR code is chosen; and
 `CHANGE_WIFI_MULTICAST_STATE` for the multicast lock it holds during discovery
 and advertising only before T extensions 7, where the system does not manage
 multicast for the foreground app. The screens and their wording are the common
-flow.
+flow. The Apple apps' mechanisms are [below](#other-implementations).
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
@@ -886,6 +886,29 @@ actor. Commands are given up and Now Playing cleared when the viewer closes,
 where Android releases its session. The audio session stays `.playback` with
 `.moviePlayback` and no mixing, which Now Playing needs. Android phones and
 tablets create no session.
+
+The iPhone, iPad and Apple TV apps carry out
+[sending a route to another device](route-transfer.md#apple) (#2041) with
+Network.framework around the same core exchange: an `NWListener` on a port the
+system picks, advertising the core's service type as a Bonjour service while
+Receive is open, where Android has a `ServerSocket` and `NsdManager`; an
+`NWBrowser` for a typed code, whose results `NWConnection` resolves as it
+connects, where Android resolves each service first; the device's Wi-Fi or
+wired Ethernet IPv4 address from `NWPathMonitor`'s interface types and
+`getifaddrs`, where Android asks `ConnectivityManager`; and, on iPhone and
+iPad, `AVCaptureMetadataOutput`'s QR code reader, where Android decodes CameraX
+frames with ZXing. iOS has no local network permission to ask for before
+using the network, as Android 17 does: its prompt appears on first use, from
+the `NSLocalNetworkUsageDescription` and `NSBonjourServices` in the app's
+Info.plist, and a refusal is seen as the listener's or browser's
+`kDNSServiceErr_PolicyDenied` or a connection waiting with
+`localNetworkDenied`. A connection waiting for that answer waits up to the
+core's 15-second step; Android asks first. The camera is asked for with
+`AVCaptureDevice.requestAccess` when Scan QR code is chosen, as Android asks
+for `CAMERA` then. Apple TV has no camera, so it has no Scan QR code, and no
+file picker, so Send takes pasted text or a saved route (UX-053). Each panel
+is a page of the system's navigation after Routes, as the import preview is.
+The screens and their wording are the common flow.
 
 The iPhone and iPad Share extension is Android's `AbemaShareActivity` and the
 Manage streams it hands the item to, in one process of its own

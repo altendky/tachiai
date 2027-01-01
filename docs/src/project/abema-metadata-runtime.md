@@ -875,11 +875,11 @@ unavailable and shows the code alone.
 
 ## TV sign-in by ID and one-time password
 
-On Android TV the ABEMA account section also signs in with the account's ABEMA
+On both TVs the ABEMA account section also signs in with the account's ABEMA
 ID and a one-time password ([#2040](https://github.com/altendky/tachiai/issues/2040),
 [decision](https://github.com/altendky/tachiai/issues/2040#issuecomment-8284575775);
-UX-052 in the [UX variation register](ux-variations.md)), between the QR code
-and the email page. Apple TV adds it later; phones and tablets keep the email
+UX-052 in the [UX variation register](ux-variations.md)), after the QR code
+and, on Android TV, before the email page. Phones and tablets keep the email
 page only. The shared core's `abema_sign_in_methods` and
 `abema_sign_in_choices` offer it where the host has it (their
 `one_time_password` input).
@@ -920,6 +920,14 @@ cancels a request in flight. The ID and password are dropped once sent and
 never logged or saved; the grant, device ID and cookie are kept only by the
 saved account, in protected storage. Which status an expired password gets is
 still unknown; anything but the three refusals fails as the QR sign-in's do.
+
+Apple TV's `AbemaAccountModel.connectOneTime` runs the same steps in
+`requestAbemaOneTimeSignIn` (`AbemaOneTimeSignIn.swift`): `AbemaGuests.signInGuest`
+prepares the fresh guest with the same `PREPARE_ACCOUNT_VALIDATION` operation
+in the core's QuickJS page, the sign-in is sent once through the instance's
+route (`RoutedAbemaAccount.post`), the same core functions read the answer and
+check the account, and the account is saved with its device session as Apple
+TV's QR sign-in's is.
 
 ## Renewal with a TV's device session
 

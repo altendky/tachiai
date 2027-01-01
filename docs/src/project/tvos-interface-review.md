@@ -25,9 +25,9 @@ it, so two players
 at once, DRM, decoding, audio output, memory and tvOS's storage limits remain
 unverified there, as is Text in video's recognizer, which links ONNX Runtime
 built from source for tvOS
-([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's ID with
-one-time password and emailed-code sign-in on TVs
-([#2040](https://github.com/altendky/tachiai/issues/2040)), sending a route from
+([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's sign-in
+by ID and one-time password is in, as on Android TV; its emailed-code sign-in on
+TVs ([#2040](https://github.com/altendky/tachiai/issues/2040)), sending a route from
 another device ([#2041](https://github.com/altendky/tachiai/issues/2041)) and
 the storage limits flagged in
 [#1979](https://github.com/altendky/tachiai/issues/1979) are later work. The

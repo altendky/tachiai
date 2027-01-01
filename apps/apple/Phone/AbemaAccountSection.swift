@@ -9,11 +9,13 @@ import TachiaiHost
 /// and the Forget and Finish connection dialogs. ABEMA's sign-in page covers
 /// the app while it is open. Before iOS 18.4 sign-in is not offered (#1777).
 ///
-/// Apple TV signs in by ABEMA's QR code (#1989) as Android TV does, and has
-/// no web view for ABEMA's email page, so the core's choices leave out its
-/// items (#2039): the main button is Sign in with QR code, the menu's is
-/// Sign in again with QR code, and a connected account has no main button.
-/// A TV sign-in shows its QR code, code and progress below.
+/// Apple TV signs in by ABEMA's QR code (#1989) and by the account's ID and
+/// a one-time password (#2040) as Android TV does, and has no web view for
+/// ABEMA's email page, so the core's choices leave out its items (#2039):
+/// the main button is Sign in with QR code, beside Sign in with ID and
+/// one-time password, the menu's are Sign in again with either, and a
+/// connected account has no main button. A TV sign-in shows its QR code,
+/// code and progress below; the ID and password are entered in a dialog.
 struct AbemaAccountSection: View {
     /// Where a TV sign-in's QR code and code are, for the page to bring them
     /// into view.
@@ -26,6 +28,8 @@ struct AbemaAccountSection: View {
     let front: Bool
     @Environment(\.television) private var television
     @State private var confirmingForget = false
+    /// The ID and one-time password dialog is open.
+    @State private var enteringOneTime = false
     #if os(tvOS)
     @FocusState private var focus: Focus?
 
@@ -55,19 +59,20 @@ struct AbemaAccountSection: View {
         switch method {
         case .deviceQr: page.connectDevice()
         case .email: if again { page.signInAgain() } else { page.connect() }
-        // Not offered here yet: Apple TV's ID and one-time password sign-in
-        // follows Android TV's (#2040).
-        case .oneTimePassword, nil: break
+        case .oneTimePassword: enteringOneTime = true
+        case nil: break
         }
     }
 
     private var section: some View {
         let enabled = page.accountEnabled
         let controls = account.controls(enabled: enabled)
-        // A TV offers ABEMA's QR code first; ABEMA's email page needs a web
-        // view (the shared core's choices).
+        // A TV offers ABEMA's QR code first, then the ID and one-time
+        // password; ABEMA's email page needs a web view (the shared core's
+        // choices).
         let choices = abemaSignInChoices(
-            mainLine: controls.mainLine, television: television, webView: account.available, oneTimePassword: false)
+            mainLine: controls.mainLine, television: television, webView: account.available,
+            oneTimePassword: account.oneTimeAvailable)
         return VStack(alignment: .leading, spacing: 4) {
             SettingsSection(title: settingsText(line: .abemaAccount).render(), help: television ? account.deviceHelp : account.help) {
                 Menu {
@@ -129,7 +134,18 @@ struct AbemaAccountSection: View {
         }
         .onExitCommand(perform: cancelsOnBack(controls) ? { page.cancel() } : nil)
         #endif
-        .onChange(of: controls.menuEnabled) { _, open in if !open { confirmingForget = false } }
+        .onChange(of: controls.menuEnabled) { _, open in
+            if !open {
+                confirmingForget = false
+                enteringOneTime = false
+            }
+        }
+        .sheet(isPresented: Binding(get: { front && enteringOneTime }, set: { enteringOneTime = $0 })) {
+            AbemaOneTimeSignInSheet(enabled: controls.actionsEnabled || controls.mainEnabled) { id, password in
+                enteringOneTime = false
+                page.connectOneTime(id: id, password: password)
+            }
+        }
         .alert(settingsText(line: .forgetAbemaAccount).render(), isPresented: $confirmingForget) {
             Button(settingsText(line: .forgetAccount).render(), role: .destructive) { page.forget() }
                 .disabled(!controls.forgetEnabled)
@@ -205,7 +221,55 @@ private struct AbemaDeviceSignInPanel: View {
                 .id(AbemaAccountSection.activation)
             }
             if let progress = device.progress { Text(abemaDeviceSignInProgressText(progress: progress).render()) }
+            if let oneTime = device.oneTime { Text(abemaOneTimeSignInProgressText(progress: oneTime).render()) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The ID and one-time password dialog (#2040; Android's
+/// `AbemaOneTimeSignInDialog`): where to issue the password, the ABEMA ID and
+/// the password, and Sign in, offered once both have the core's shape. The
+/// password is hidden as it is typed. What was typed is sent once and
+/// dropped when the dialog closes; it is never saved or shown again.
+private struct AbemaOneTimeSignInSheet: View {
+    /// The section accepts a sign-in.
+    let enabled: Bool
+    let signIn: (_ id: String, _ password: String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var id = ""
+    @State private var password = ""
+
+    private var valid: Bool {
+        abemaOneTimeSignInFieldValid(field: .id, value: id) && abemaOneTimeSignInFieldValid(field: .password, value: password)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(abemaOneTimeSignInText(line: .instructions).render())
+                TextField(abemaOneTimeSignInText(line: .id).render(), text: $id)
+                    #if !os(tvOS)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .autocorrectionDisabled()
+                SecureField(abemaOneTimeSignInText(line: .password).render(), text: $password)
+                    #if !os(tvOS)
+                    .textFieldStyle(.roundedBorder)
+                    #endif
+                HStack(spacing: 12) {
+                    Spacer(minLength: 0)
+                    Button(abemaOneTimeSignInText(line: .cancel).render()) { dismiss() }
+                    ActionButton(title: abemaOneTimeSignInText(line: .signIn).render()) { signIn(id, password) }
+                        .disabled(!enabled || !valid)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .page(abemaOneTimeSignInText(line: .title).render())
+        }
+        .tint(Palette.primary)
+        .presentationDetents([.large])
     }
 }

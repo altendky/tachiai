@@ -36,11 +36,19 @@ struct AbemaDeviceSessionValues: Equatable, Sendable, Redacted {
 }
 
 /// A TV sign-in's display (Android's `AbemaDeviceSignInView`): the core's
-/// progress, and the activation while the core shows it. Nothing else of the
-/// sign-in reaches a screen.
+/// progress, and the activation while the core shows it; for an ID and
+/// one-time password sign-in (#2040) its own progress alone. Nothing else of
+/// the sign-in reaches a screen.
 public struct AbemaDeviceSignInView: Equatable, Sendable {
     public let progress: AbemaDeviceSignInProgress?
     public let activation: AbemaDeviceActivation?
+    public let oneTime: AbemaOneTimeSignInProgress?
+
+    init(progress: AbemaDeviceSignInProgress?, activation: AbemaDeviceActivation?, oneTime: AbemaOneTimeSignInProgress? = nil) {
+        self.progress = progress
+        self.activation = activation
+        self.oneTime = oneTime
+    }
 }
 
 /// How a TV sign-in ended.
@@ -154,26 +162,6 @@ func requestAbemaDeviceSignIn(
         log(AbemaAccountLog.request(phase, http: reply.status))
         return reply
     }
-    /// The email sign-in's account checks: the profile names the account
-    /// and not the guest, then an email is registered. An inconclusive
-    /// answer does not verify a new sign-in. Nil when both passed.
-    func validate(_ account: AbemaCandidate, guestId: String) async throws -> AbemaAccountFailure? {
-        let profile: AbemaAccountProfile
-        let reply = try await get(.profile, .profile(userId: account.userId), bearer: account.bearer)
-        switch abemaProfileAnswer(status: reply.status) {
-        case .read:
-            guard let body = reply.body, let named = try? abemaProfileUserId(body: body) else { return .refused }
-            profile = .identity(userId: named)
-        case .rejected: profile = .rejected
-        case .inconclusive: profile = .inconclusive
-        }
-        let profileCheck = abemaAccountProfileCheck(profile: profile, userId: account.userId, guestId: guestId)
-        if let failure = abemaAccountCheckFailure(check: profileCheck, inconclusiveTemporary: false) { return failure }
-        let email = try await get(.email, .email(userId: account.userId), bearer: account.bearer)
-        guard let registration = try? abemaEmailRegistration(status: email.status, body: email.status == 200 ? email.body : nil)
-        else { return .refused }
-        return abemaAccountCheckFailure(check: abemaAccountEmailCheck(registration: registration), inconclusiveTemporary: false)
-    }
 
     var action = apply(.start(at: at()))
     while true {
@@ -249,7 +237,7 @@ func requestAbemaDeviceSignIn(
             }
             let pauses = foreground.pauses
             do {
-                let failure = try await validate(grant, guestId: link.guestId)
+                let failure = try await abemaNewAccountFailure(grant, guestId: link.guestId, get: get)
                 action = apply(.validation(at: at(), failure: failure))
             } catch {
                 action = apply(.validationUnanswered(at: at(), held: held(since: pauses)))
@@ -261,4 +249,30 @@ func requestAbemaDeviceSignIn(
         case .none: return .failed(Task.isCancelled ? nil : .temporary)
         }
     }
+}
+
+/// The email sign-in's checks of a TV sign-in's new account (#1989, #2040):
+/// the profile names the account and not the guest, then an email is
+/// registered. An inconclusive answer does not verify a new sign-in. Nil
+/// when both passed. `get` sends one request with the account's bearer.
+@MainActor
+func abemaNewAccountFailure(
+    _ account: AbemaCandidate, guestId: String,
+    get: (AbemaAccountLog.Phase, AbemaRequest, String) async throws -> AbemaAccountReply
+) async throws -> AbemaAccountFailure? {
+    let profile: AbemaAccountProfile
+    let reply = try await get(.profile, .profile(userId: account.userId), account.bearer)
+    switch abemaProfileAnswer(status: reply.status) {
+    case .read:
+        guard let body = reply.body, let named = try? abemaProfileUserId(body: body) else { return .refused }
+        profile = .identity(userId: named)
+    case .rejected: profile = .rejected
+    case .inconclusive: profile = .inconclusive
+    }
+    let profileCheck = abemaAccountProfileCheck(profile: profile, userId: account.userId, guestId: guestId)
+    if let failure = abemaAccountCheckFailure(check: profileCheck, inconclusiveTemporary: false) { return failure }
+    let email = try await get(.email, .email(userId: account.userId), account.bearer)
+    guard let registration = try? abemaEmailRegistration(status: email.status, body: email.status == 200 ? email.body : nil)
+    else { return .refused }
+    return abemaAccountCheckFailure(check: abemaAccountEmailCheck(registration: registration), inconclusiveTemporary: false)
 }

@@ -176,8 +176,15 @@ public final class ViewerModel {
     /// "Stop playback?" is open. Closed on a TV, it leaves hidden controls
     /// hidden, as Android TV's dialog does.
     public var confirmsStop = false { didSet { if !confirmsStop, !television || controlsShown { showControls() } } }
-    /// ⋯ More is open.
-    public var menuOpen = false { didSet { if !menuOpen { showControls() } } }
+    /// ⋯ More is open. While it is, its items stay those it opened with;
+    /// closed, it takes the controls' items again.
+    public var menuOpen = false {
+        didSet {
+            guard !menuOpen else { return }
+            showControls()
+            refresh()
+        }
+    }
     /// Translate text in video's chips over each pane (#664).
     public internal(set) var frameText: [FeedSide: FrameTextShown] = [:]
     /// A TV (Android TV's viewer), driven with its remote: the core's TV
@@ -324,7 +331,15 @@ public final class ViewerModel {
         refreshTransport(navigation)
         followMarks()
         let decided = decidedControls(asked, holdingSkip: holdingSkip, startOver: navigation.startOver != nil)
-        let controls = Controls(decided, frameText: frameTextChoice, floating: floatingMenus)
+        var controls = Controls(decided, frameText: frameTextChoice, floating: floatingMenus)
+        // An open menu keeps its items, as Android's popup menu does: rebuilt
+        // while it is open, as when a replay ends, tvOS's menu closes its open
+        // submenu and moves its focus to its first item (#2068).
+        if menuOpen {
+            controls = Controls(
+                play: controls.play, playEnabled: controls.playEnabled, playPauses: controls.playPauses,
+                menu: self.controls.menu)
+        }
         if controls != self.controls { self.controls = controls }
         let timing = shownTiming(decided)
         if timing != self.timing { self.timing = timing }

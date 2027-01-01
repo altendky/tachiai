@@ -175,18 +175,6 @@ pub fn frame_text_enabled(feed: Option<FrameTextFeed>, override_on: Option<bool>
     feed.is_some_and(|feed| override_on.unwrap_or(feed.provider_default))
 }
 
-/// Whether Translate text in video is offered at all (#664): a provider's
-/// Text in video section, the text recognizer's models and the viewer's item
-/// and frame reading. It needs a text recognizer, which the host reports
-/// (`recognizer_supported`): Android's ML Kit, and the core's own recognizer
-/// on iPhone, iPad and desktop. The Apple TV library has none yet
-/// (`text_recognizer_supported`), so Apple TV leaves Text in video out until
-/// it has one (#2052).
-#[export]
-pub fn frame_text_offered(recognizer_supported: bool) -> bool {
-    recognizer_supported
-}
-
 /// Whether a pane reads its video's text: only the main (full-size) pane,
 /// when it is on for that feed, and only when its frames and surface can be
 /// read.

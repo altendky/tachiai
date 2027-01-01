@@ -25,7 +25,7 @@ fi
 uv run --no-project "$task_root/scripts/check-build-toolchain.py" rust
 # The Apple library links the shared translator (#1751), compiled from the
 # pinned Bergamot sources, and the shared text recognizer, which links the
-# pinned prebuilt ONNX Runtime (none for tvOS, whose recognizer is unsupported),
+# pinned prebuilt ONNX Runtime (built from source for tvOS, #2052),
 # and the page without a browser for ABEMA's scripts (#1980), QuickJS-ng.
 uv run --no-project "$task_root/scripts/fetch-bergamot-sources.py"
 uv run --no-project "$task_root/scripts/fetch-onnxruntime.py" "${task_targets[@]}"

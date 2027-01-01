@@ -135,7 +135,6 @@ final class FrameTextReaderTests: XCTestCase {
     // MARK: The viewer
 
     func testMoreTurnsTheMainFeedsTextOverForThisViewer() async throws {
-        try XCTSkipUnless(textRecognizerSupported(), "Apple TV offers no Text in video (#2052)")
         let (viewer, translation) = try await viewer(on: false)
         let player = viewer.player("One")
         player.frameTextVideo = FakeVideo(nil)
@@ -162,7 +161,6 @@ final class FrameTextReaderTests: XCTestCase {
     }
 
     func testAFeedWhosePicturesCannotBeReadSaysSoOnce() async throws {
-        try XCTSkipUnless(textRecognizerSupported(), "Apple TV offers no Text in video (#2052)")
         let (viewer, _) = try await viewer(on: true)
         viewer.tick()
         let item = try XCTUnwrap(viewer.model.controls.menu.first { $0.action == .frameText })
@@ -174,19 +172,6 @@ final class FrameTextReaderTests: XCTestCase {
         viewer.tick(after: Int64(viewerNoticeTiming().shownMs) + 1)
         XCTAssertNotEqual(viewer.model.notice?.components(separatedBy: "\n").first, notices.unavailable)
         viewer.tick()
-        XCTAssertNotEqual(viewer.model.notice?.components(separatedBy: "\n").first, notices.unavailable)
-    }
-
-    /// Apple TV has no text recognizer yet, so it offers no Text in video
-    /// (#2052): no item and nothing read, even with the provider's default on.
-    func testWithoutARecognizerThereIsNoItemAndNothingIsRead() async throws {
-        try XCTSkipIf(textRecognizerSupported(), "This platform has a text recognizer")
-        let (viewer, _) = try await viewer(on: true)
-        viewer.player("One").frameTextVideo = FakeVideo(nil)
-        viewer.model.makeFrameTextRecognizer = { FakeRecognizer(lines: []) }
-        viewer.tick()
-        XCTAssertFalse(viewer.model.controls.menu.contains { $0.action == .frameText })
-        XCTAssertNil(viewer.model.frameTextReader?.side)
         XCTAssertNotEqual(viewer.model.notice?.components(separatedBy: "\n").first, notices.unavailable)
     }
 

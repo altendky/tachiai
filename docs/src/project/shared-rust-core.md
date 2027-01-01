@@ -2469,7 +2469,7 @@ sends them. Text recognition, translation and their models stay native.
 | --- | --- | --- |
 | A name's printed reading (#664) | `japanese_kana_only`, `japanese_short_kanji_only`, `japanese_kanji_only`, `romanize_kana`, `frame_text_romanizes` (romanized unless the target is Japanese, #1496) | `JapaneseReading.kt`, `FrameTextOverlay.kt` |
 | Pairing readings with names (#664) | `frame_text_names_start`, `frame_text_names_pair`, `frame_text_name_tuning` | `JapaneseReading.kt` |
-| Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed`, `frame_text_offered` (whether Text in video is offered at all: only with a text recognizer, so not on Apple TV yet, #2052) | `FrameTextTranslation.kt`, `NativePairViewer.kt`; the Apple apps' `ProviderTextPage` and `ViewerFrameText.swift` |
+| Translate text in video (#664) | `frame_text_notice_text`, `frame_text_tuning`, `frame_text_enabled`, `frame_text_run`, `frame_text_main_feed` | `FrameTextTranslation.kt`, `NativePairViewer.kt` |
 | Sample and chip geometry (#664) | `frame_text_sample_size`, `frame_text_detail_size`, `frame_text_view_box`, `frame_text_clear_area`, `frame_text_chip_place`, `frame_text_chip_text_px`, `frame_text_detail_crop`, `frame_text_detail_box` | `FrameTextTranslation.kt`, `FrameTextOverlay.kt` |
 | Stable text (#664) | `frame_text_block` (a block's text and line height from the recognizer's lines, #1496), `frame_text_unchanged`, `frame_text_normalized`, `frame_text_same_box`, `frame_text_boxes_overlap`, `frame_text_stability_start`, `frame_text_stability_update`, `frame_text_stability_clear` | `MlKitFrameTextRecognizer.kt`, `FrameTextTranslation.kt` |
 | Translating provider text (#643, #765) | `translation_source_languages`, `translation_source_language_valid`, `translation_source_language_label`, `translation_limits`, `translation_wanted`, `translation_target_language`, `translation_source`, `translation_keeps_original`, `translation_model_retry_due`, `translation_availability`, `translation_settings_text`, `translation_identify` (the Auto Source language for a translator without identification, #1751: `whatlang`, kept only at `translation_limits`' confidence) | `ProviderTextTranslation.kt`, `ProviderTextTranslationSettings.kt`, `MlKitTextTranslationEngine.kt`; on the iPhone `ProviderText.swift`, `ProviderTextTranslator.swift`, `ProviderTextPage.swift` |
@@ -2576,10 +2576,10 @@ readings at least as well as ML Kit (user decision,
 archives (the ones the `ort` crate's `ort-sys` would download), pinned by
 SHA-256 in `onnxruntime-binaries.json` and fetched by
 `scripts/fetch-onnxruntime.py` into ignored `build/onnxruntime/` (Linux
-x86-64 for tests, iOS device and Simulator). There is none for tvOS, where
-the crate builds without it and `TextRecognizer` returns `Unsupported`.
-The manual **ONNX Runtime for tvOS** workflow builds tvOS archives from source
-with pyke's recipe and publishes them as a release here, for pinning
+x86-64 for tests, iOS device and Simulator). Neither publishes one for tvOS,
+so the manual **ONNX Runtime for tvOS** workflow builds tvOS archives from
+source with pyke's recipe and publishes them as a release here, whose device
+and Simulator archives are pinned beside the others
 ([#2052](https://github.com/altendky/tachiai/issues/2052);
 [ONNX Runtime for Apple TV](on-demand-builds.md#onnx-runtime-for-apple-tv)).
 `onnxruntime-notices.json` lists the components the library carries

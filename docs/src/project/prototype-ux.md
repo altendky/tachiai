@@ -55,8 +55,7 @@ remote behavior, as described in
 register's Apple TV exceptions apply: no on-screen Back
 ([UX-054](ux-variations.md)); Routes without Import file, Set up Proton or Set
 up Windscribe ([UX-053](ux-variations.md)) and refusing OpenVPN and
-OpenConnect files ([UX-036](ux-variations.md)); and no Text in video section
-([UX-055](ux-variations.md)). Apple TV Simulator UI tests cover these pages
+OpenConnect files ([UX-036](ux-variations.md)). Apple TV Simulator UI tests cover these pages
 with the remote.
 
 ### TV viewer controls
@@ -100,8 +99,7 @@ plays and pauses. As on iPhone and iPad, the viewer takes the system's remote
 commands as Android TV's media session does, so other remotes' Fast-forward
 and Rewind keys skip 10 s and Tachiai shows in Now Playing with no title or
 position ([UX-050](ux-variations.md), [UX-056](ux-variations.md),
-[#2043](https://github.com/altendky/tachiai/issues/2043)). It has no Text in
-video item ([UX-055](ux-variations.md)). Apple TV Simulator UI tests cover the
+[#2043](https://github.com/altendky/tachiai/issues/2043)). Apple TV Simulator UI tests cover the
 viewer and its panels with the remote, playing the repository's own test
 clips; there is no Apple TV hardware evidence.
 

@@ -13,7 +13,8 @@
 //! (`isProfile` and its media-token query). The account's email
 //! registration and the device authorization and token requests (#1374)
 //! follow Android's `AbemaAccountTransport.kt` and
-//! `AbemaMetadataRuntimePolicy.kt`.
+//! `AbemaMetadataRuntimePolicy.kt`. The sign-in with an ID and one-time
+//! password (#2040) follows ABEMA's web app.
 
 use super::valid_id;
 use crate::export;
@@ -52,6 +53,7 @@ const PROFILE: &str = "https://api.p-c3-e.abema-tv.com/v1/users/";
 const EMAIL_SUFFIX: &str = "/email";
 const DEVICE_AUTHORIZATION: &str = "https://abema.tv/api/auth/oauth/device/authorization";
 const DEVICE_TOKEN: &str = "https://abema.tv/api/auth/oauth/device/token";
+const ONE_TIME_PASSWORD_LOGIN: &str = "https://abema.tv/api/auth/login/oneTimePassword";
 const MEDIA_TOKEN: &str = "https://api.p-c3-e.abema-tv.com/v1/media/token";
 /// The provider web app version the media token names, kept equal to
 /// `providers/abema/bundles.json` by `scripts/abema-bundle-manifest.py`.
@@ -128,6 +130,9 @@ pub enum AbemaRequest {
     DeviceAuthorization,
     /// The device authorization's token (`POST`).
     DeviceToken,
+    /// The sign-in with an account's ID and a one-time password (`POST`,
+    /// #2040).
+    OneTimePasswordLogin,
 }
 
 /// The endpoint a request reads.
@@ -151,6 +156,7 @@ pub enum AbemaRequestOperation {
     Email,
     DeviceAuthorization,
     DeviceToken,
+    OneTimePasswordLogin,
 }
 
 fn valid_arin(value: &str) -> bool {
@@ -317,6 +323,7 @@ fn url_of(request: &AbemaRequest) -> Option<String> {
             .then(|| format!("{PROFILE}{user_id}{EMAIL_SUFFIX}"))?,
         AbemaRequest::DeviceAuthorization => DEVICE_AUTHORIZATION.to_owned(),
         AbemaRequest::DeviceToken => DEVICE_TOKEN.to_owned(),
+        AbemaRequest::OneTimePasswordLogin => ONE_TIME_PASSWORD_LOGIN.to_owned(),
         AbemaRequest::Search {
             query,
             module_id,
@@ -365,6 +372,7 @@ pub(super) fn parsed(url: &str) -> Option<AbemaRequest> {
         TIMETABLE => return Some(AbemaRequest::Timetable),
         DEVICE_AUTHORIZATION => return Some(AbemaRequest::DeviceAuthorization),
         DEVICE_TOKEN => return Some(AbemaRequest::DeviceToken),
+        ONE_TIME_PASSWORD_LOGIN => return Some(AbemaRequest::OneTimePasswordLogin),
         _ => {}
     }
     if let Some(search) = url.strip_prefix(SEARCH) {
@@ -498,6 +506,7 @@ pub fn abema_request_operation(url: String) -> Option<AbemaRequestOperation> {
         AbemaRequest::Email { .. } => AbemaRequestOperation::Email,
         AbemaRequest::DeviceAuthorization => AbemaRequestOperation::DeviceAuthorization,
         AbemaRequest::DeviceToken => AbemaRequestOperation::DeviceToken,
+        AbemaRequest::OneTimePasswordLogin => AbemaRequestOperation::OneTimePasswordLogin,
     })
 }
 

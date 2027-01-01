@@ -497,8 +497,8 @@ pub fn abema_lookup_route(
 /// 16 MiB (#1981); a series structure 256 KiB; an episode group's sections, the
 /// guest, its profile and the media token 64 KiB; the region check 4 KiB;
 /// any other metadata or setup answer 512 KiB. `None` for the account's
-/// email and device authorization requests, which the account limits bound
-/// (`abema_account_bytes`).
+/// email, device authorization and one-time password requests, which the
+/// account limits bound (`abema_account_bytes`).
 #[export]
 pub fn abema_response_bytes(operation: AbemaRequestOperation) -> Option<i32> {
     use AbemaRequestOperation as Operation;
@@ -518,6 +518,9 @@ pub fn abema_response_bytes(operation: AbemaRequestOperation) -> Option<i32> {
         | Operation::SeriesContents
         | Operation::RegionPage
         | Operation::Search => Some(512 * KIB),
-        Operation::Email | Operation::DeviceAuthorization | Operation::DeviceToken => None,
+        Operation::Email
+        | Operation::DeviceAuthorization
+        | Operation::DeviceToken
+        | Operation::OneTimePasswordLogin => None,
     }
 }

@@ -17,7 +17,8 @@ use super::account::{
     abema_bearer_device_id, abema_bearer_expiry_ms, account_id, object, printable,
 };
 use super::device_session::{
-    COOKIE_BYTES, MAX_COOKIES, RENEWAL_URL, TOKEN_DEFAULT_PATH, path_matches,
+    AbemaDeviceSessionAnswer, COOKIE_BYTES, MAX_COOKIES, RENEWAL_URL, TOKEN_DEFAULT_PATH,
+    default_path, path_matches,
 };
 use super::guest::{AbemaDeviceTokenRefusal, AbemaGuestField, abema_device_token_refusal};
 use crate::export;
@@ -179,7 +180,9 @@ fn lifetime(expiry: Result<i64, AbemaAccountError>, now_ms: i64) -> AbemaDeviceL
     }
 }
 
-fn grant(value: &Strict, guest_id: &str, now_ms: i64) -> AbemaDeviceLinkGrant {
+/// What a 200 answer's object holds, without its values: also the one-time
+/// password sign-in's (#2040), whose answer has the same fields.
+pub(super) fn grant(value: &Strict, guest_id: &str, now_ms: i64) -> AbemaDeviceLinkGrant {
     let user = filled(value, "user_id");
     let bearer = filled(value, "access_token");
     let expiry = match (user, bearer) {
@@ -354,7 +357,9 @@ fn attribute(value: &str) -> Option<String> {
     printable(value, 1, ATTRIBUTE_CHARS).then(|| value.to_owned())
 }
 
-fn cookie(header: &str) -> Cookie<'_> {
+/// One `Set-Cookie` header; a cookie without its own `Path` gets
+/// `default_path`.
+fn cookie<'a>(header: &'a str, default_path: &str) -> Cookie<'a> {
     let mut parts = header.split(';');
     let pair = parts.next().unwrap_or("").trim();
     let (name, value) = pair.split_once('=').unwrap_or(("", ""));
@@ -404,7 +409,7 @@ fn cookie(header: &str) -> Cookie<'_> {
     });
     let path = match path_attribute.filter(|path| path.starts_with('/')) {
         Some(path) => path_matches(path),
-        None => path_matches(TOKEN_DEFAULT_PATH),
+        None => path_matches(default_path),
     };
     let live = summary.max_age != Some(AbemaDeviceLinkLifetime::Expired);
     let value_valid = value.len() <= COOKIE_BYTES
@@ -418,19 +423,39 @@ fn cookie(header: &str) -> Cookie<'_> {
     }
 }
 
-fn cookies(set_cookie: &[String]) -> impl Iterator<Item = Cookie<'_>> {
+fn cookies<'a>(
+    set_cookie: &'a [String],
+    default_path: &'a str,
+) -> impl Iterator<Item = Cookie<'a>> {
     set_cookie
         .iter()
         .take(MAX_COOKIES)
         .filter(|header| header.len() <= COOKIE_BYTES)
-        .map(|header| cookie(header))
+        .map(move |header| cookie(header, default_path))
 }
 
 /// The cookies an answer's `Set-Cookie` headers set: at most 32 headers of
 /// at most 8 KiB each are read.
 #[export]
 pub fn abema_device_link_cookies(set_cookie: Vec<String>) -> Vec<AbemaDeviceLinkCookie> {
-    cookies(&set_cookie).map(|cookie| cookie.summary).collect()
+    cookies(&set_cookie, TOKEN_DEFAULT_PATH)
+        .map(|cookie| cookie.summary)
+        .collect()
+}
+
+/// The cookies `answer`'s `Set-Cookie` headers set, as
+/// [`abema_device_link_cookies`] reads them, except that a cookie without its
+/// own `Path` defaults to the directory of `answer`'s request: for the
+/// one-time password trial (#2040), whose sign-in and renewal answers are not
+/// the device token's.
+#[export]
+pub fn abema_session_answer_cookies(
+    answer: AbemaDeviceSessionAnswer,
+    set_cookie: Vec<String>,
+) -> Vec<AbemaDeviceLinkCookie> {
+    cookies(&set_cookie, default_path(answer))
+        .map(|cookie| cookie.summary)
+        .collect()
 }
 
 /// The renewal request's `Cookie` header (secret): the name and value of
@@ -438,7 +463,7 @@ pub fn abema_device_link_cookies(set_cookie: Vec<String>) -> Vec<AbemaDeviceLink
 /// renewal path, in order; `None` when there is none.
 #[export]
 pub fn reveal_abema_device_link_cookie_header(set_cookie: Vec<String>) -> Option<String> {
-    let pairs: Vec<_> = cookies(&set_cookie)
+    let pairs: Vec<_> = cookies(&set_cookie, TOKEN_DEFAULT_PATH)
         .filter_map(|cookie| cookie.pair)
         .collect();
     (!pairs.is_empty()).then(|| pairs.join("; "))

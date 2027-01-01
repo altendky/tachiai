@@ -1,0 +1,104 @@
+{
+  "function": "abema_session_answer_cookies",
+  "description": "The cookies an ABEMA sign-in or renewal answer set, without their values, with the default path of that answer's request (#2040).",
+  "cases": [
+    {
+      "name": "a one-time password answer's cookies",
+      "input": {
+        "answer": "oneTimePassword",
+        "setCookie": [
+          "user_session=CANARY-value-1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict",
+          "abm_a=CANARY-value-2",
+          "abm_b=CANARY-value-3; Path=/api/auth/login"
+        ]
+      },
+      "expected": [
+        {
+          "name": "user_session",
+          "httpOnly": true,
+          "secure": true,
+          "sameSite": "Strict",
+          "domain": null,
+          "path": "/",
+          "maxAge": null,
+          "expires": true,
+          "renewal": true
+        },
+        {
+          "name": "abm_a",
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": null,
+          "maxAge": null,
+          "expires": false,
+          "renewal": false
+        },
+        {
+          "name": "abm_b",
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": "/api/auth/login",
+          "maxAge": null,
+          "expires": false,
+          "renewal": false
+        }
+      ]
+    },
+    {
+      "name": "a renewal answer's cookie without a path applies",
+      "input": {
+        "answer": "renewal",
+        "setCookie": [
+          "abm_a=CANARY-value-1"
+        ]
+      },
+      "expected": [
+        {
+          "name": "abm_a",
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": null,
+          "maxAge": null,
+          "expires": false,
+          "renewal": true
+        }
+      ]
+    },
+    {
+      "name": "a token answer's cookie without a path does not",
+      "input": {
+        "answer": "token",
+        "setCookie": [
+          "abm_a=CANARY-value-1"
+        ]
+      },
+      "expected": [
+        {
+          "name": "abm_a",
+          "httpOnly": false,
+          "secure": false,
+          "sameSite": null,
+          "domain": null,
+          "path": null,
+          "maxAge": null,
+          "expires": false,
+          "renewal": false
+        }
+      ]
+    },
+    {
+      "name": "no cookies",
+      "input": {
+        "answer": "oneTimePassword",
+        "setCookie": []
+      },
+      "expected": []
+    }
+  ]
+}

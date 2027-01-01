@@ -1,0 +1,27 @@
+{
+  "function": "route_transfer_receive_session",
+  "description": "The receiver's session for an accepted connection, under the current code.",
+  "view": "route_transfer_session_state",
+  "cases": [
+    {
+      "name": "a new Receive's first",
+      "input": {
+        "receive": {
+          "$call": "route_transfer_receive_start",
+          "input": {
+            "seed": {
+              "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "role": "receiver",
+          "phase": "exchanging",
+          "outgoing": true
+        }
+      }
+    }
+  ]
+}

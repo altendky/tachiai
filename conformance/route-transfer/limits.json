@@ -1,0 +1,19 @@
+{
+  "function": "route_transfer_limits",
+  "description": "The exchange's limits (#2041): a code lasts 10 minutes, each step 15 seconds, a frame carries at most 64 KiB (a configuration 48 bytes less, for the confirmation and the tag), a Receive allows 5 wrong codes, sessions and Receives start from 32 random bytes and a code is generated from 16.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "codeLifeMs": 600000,
+        "stepTimeoutMs": 15000,
+        "messageMaxBytes": 65536,
+        "configurationMaxBytes": 65488,
+        "maxWrongCodes": 5,
+        "seedBytes": 32,
+        "codeRandomBytes": 16
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "function": "reveal_route_transfer_code",
+  "description": "The code a Receive shows, the same for the same seed.",
+  "cases": [
+    {
+      "name": "from one seed",
+      "input": {
+        "receive": {
+          "$call": "route_transfer_receive_start",
+          "input": {
+            "seed": {
+              "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": "W2RW"
+      }
+    },
+    {
+      "name": "from another",
+      "input": {
+        "receive": {
+          "$call": "route_transfer_receive_start",
+          "input": {
+            "seed": {
+              "hex": "0909090909090909090909090909090909090909090909090909090909090909"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": "UEE6"
+      }
+    }
+  ]
+}

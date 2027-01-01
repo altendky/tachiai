@@ -1,0 +1,49 @@
+{
+  "function": "route_transfer_session_next",
+  "description": "The message waiting to be sent: first TACHIAI-ROUTE, version 1 and the symmetric SPAKE2 message ('S' and an Ed25519 point), the same for the same code and seed.",
+  "cases": [
+    {
+      "name": "a sender's first message",
+      "input": {
+        "session": {
+          "$call": "route_transfer_sender_start",
+          "input": {
+            "code": "AB3X",
+            "configuration": "[Interface]\nPrivateKey = CANARY-key=\nAddress = 10.0.0.2/32\n",
+            "seed": {
+              "hex": "0101010101010101010101010101010101010101010101010101010101010101"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "hex": "544143484941492d524f55544501538077ebe273cfd2f3940f4dfe37686b94aaab45b1ef7fc55a22d655de000faab7"
+        }
+      }
+    },
+    {
+      "name": "a receiver's first message",
+      "input": {
+        "session": {
+          "$call": "route_transfer_receive_session",
+          "input": {
+            "receive": {
+              "$call": "route_transfer_receive_start",
+              "input": {
+                "seed": {
+                  "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+                }
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "hex": "544143484941492d524f55544501536b72b88b2f811b682f568cc13f18d50732817936187760a383ddc2d6373f910b"
+        }
+      }
+    }
+  ]
+}

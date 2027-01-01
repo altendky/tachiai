@@ -1,0 +1,86 @@
+{
+  "function": "route_transfer_sender_start",
+  "description": "A sender's session: its first message waits to be taken. A code that is not one, a seed that is not 32 bytes or a configuration over 65,488 bytes is refused. The configuration never appears in the state.",
+  "view": "route_transfer_session_state",
+  "cases": [
+    {
+      "name": "started",
+      "input": {
+        "code": "ab-3x",
+        "configuration": "[Interface]\nPrivateKey = CANARY-key=\nAddress = 10.0.0.2/32\n",
+        "seed": {
+          "hex": "0101010101010101010101010101010101010101010101010101010101010101"
+        }
+      },
+      "expected": {
+        "ok": {
+          "role": "sender",
+          "phase": "exchanging",
+          "outgoing": true
+        }
+      }
+    },
+    {
+      "name": "an empty configuration",
+      "input": {
+        "code": "AB3X",
+        "configuration": "",
+        "seed": {
+          "hex": "0101010101010101010101010101010101010101010101010101010101010101"
+        }
+      },
+      "expected": {
+        "ok": {
+          "role": "sender",
+          "phase": "exchanging",
+          "outgoing": true
+        }
+      }
+    },
+    {
+      "name": "not a code",
+      "input": {
+        "code": "AB0X",
+        "configuration": "[Interface]\nPrivateKey = CANARY-key=\nAddress = 10.0.0.2/32\n",
+        "seed": {
+          "hex": "0101010101010101010101010101010101010101010101010101010101010101"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a short seed",
+      "input": {
+        "code": "AB3X",
+        "configuration": "[Interface]\nPrivateKey = CANARY-key=\nAddress = 10.0.0.2/32\n",
+        "seed": {
+          "hex": "01010101010101010101010101010101010101010101010101010101010101"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a long seed",
+      "input": {
+        "code": "AB3X",
+        "configuration": "[Interface]\nPrivateKey = CANARY-key=\nAddress = 10.0.0.2/32\n",
+        "seed": {
+          "hex": "010101010101010101010101010101010101010101010101010101010101010101"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

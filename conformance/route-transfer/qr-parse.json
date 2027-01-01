@@ -1,0 +1,147 @@
+{
+  "function": "route_transfer_qr_parse",
+  "description": "A scanned QR text: only the exact form route_transfer_qr_text writes, so anything else is never tried as a code.",
+  "cases": [
+    {
+      "name": "IPv4",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=192.168.1.20:40123"
+      },
+      "expected": {
+        "code": "AB3X",
+        "host": "192.168.1.20",
+        "port": 40123
+      }
+    },
+    {
+      "name": "IPv6",
+      "input": {
+        "text": "tachiai-route:1?c=Z9K2&a=[fe80::1]:1"
+      },
+      "expected": {
+        "code": "Z9K2",
+        "host": "fe80::1",
+        "port": 1
+      }
+    },
+    {
+      "name": "a lower-case code",
+      "input": {
+        "text": "tachiai-route:1?c=ab3x&a=192.168.1.20:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "a hyphen in the code",
+      "input": {
+        "text": "tachiai-route:1?c=AB-3X&a=192.168.1.20:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "a look-alike",
+      "input": {
+        "text": "tachiai-route:1?c=AB0X&a=192.168.1.20:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "another version",
+      "input": {
+        "text": "tachiai-route:2?c=AB3X&a=192.168.1.20:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "another scheme case",
+      "input": {
+        "text": "TACHIAI-ROUTE:1?c=AB3X&a=192.168.1.20:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "parameters reordered",
+      "input": {
+        "text": "tachiai-route:1?a=192.168.1.20:40123&c=AB3X"
+      },
+      "expected": null
+    },
+    {
+      "name": "an extra parameter",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=192.168.1.20:40123&x=1"
+      },
+      "expected": null
+    },
+    {
+      "name": "no port",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=192.168.1.20"
+      },
+      "expected": null
+    },
+    {
+      "name": "port 0",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=192.168.1.20:0"
+      },
+      "expected": null
+    },
+    {
+      "name": "a leading zero in the port",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=192.168.1.20:040123"
+      },
+      "expected": null
+    },
+    {
+      "name": "a leading zero in the address",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=192.168.001.20:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "IPv6 without brackets",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=fe80::1:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "IPv6 not as RFC 5952 writes it",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=[fe80:0::1]:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "IPv4 in brackets",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=[192.168.1.20]:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "a host name",
+      "input": {
+        "text": "tachiai-route:1?c=AB3X&a=receiver.local:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "surrounding space",
+      "input": {
+        "text": " tachiai-route:1?c=AB3X&a=192.168.1.20:40123"
+      },
+      "expected": null
+    },
+    {
+      "name": "a web address",
+      "input": {
+        "text": "https://example.com/?c=AB3X&a=192.168.1.20:40123"
+      },
+      "expected": null
+    }
+  ]
+}

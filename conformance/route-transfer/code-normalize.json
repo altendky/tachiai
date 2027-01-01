@@ -1,0 +1,118 @@
+{
+  "function": "route_transfer_code_normalize",
+  "description": "A typed code in canonical form: upper case without white space or hyphens, exactly four of the code's symbols. Confusable characters (0, 1, I, L, O) are refused, not mapped.",
+  "cases": [
+    {
+      "name": "canonical",
+      "input": {
+        "text": "AB3X"
+      },
+      "expected": "AB3X"
+    },
+    {
+      "name": "lower case",
+      "input": {
+        "text": "ab3x"
+      },
+      "expected": "AB3X"
+    },
+    {
+      "name": "spaces and hyphens",
+      "input": {
+        "text": " a b-3 x- "
+      },
+      "expected": "AB3X"
+    },
+    {
+      "name": "a trailing line break",
+      "input": {
+        "text": "ab3x\n"
+      },
+      "expected": "AB3X"
+    },
+    {
+      "name": "an ideographic space",
+      "input": {
+        "text": "AB　3X"
+      },
+      "expected": "AB3X"
+    },
+    {
+      "name": "empty",
+      "input": {
+        "text": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "three characters",
+      "input": {
+        "text": "AB3"
+      },
+      "expected": null
+    },
+    {
+      "name": "five characters",
+      "input": {
+        "text": "AB3XY"
+      },
+      "expected": null
+    },
+    {
+      "name": "zero",
+      "input": {
+        "text": "AB0X"
+      },
+      "expected": null
+    },
+    {
+      "name": "one",
+      "input": {
+        "text": "AB1X"
+      },
+      "expected": null
+    },
+    {
+      "name": "I",
+      "input": {
+        "text": "ABIX"
+      },
+      "expected": null
+    },
+    {
+      "name": "L",
+      "input": {
+        "text": "abLx"
+      },
+      "expected": null
+    },
+    {
+      "name": "O",
+      "input": {
+        "text": "ABOX"
+      },
+      "expected": null
+    },
+    {
+      "name": "punctuation",
+      "input": {
+        "text": "AB_X"
+      },
+      "expected": null
+    },
+    {
+      "name": "a non-ASCII letter",
+      "input": {
+        "text": "ÅB3X"
+      },
+      "expected": null
+    },
+    {
+      "name": "a full-width letter",
+      "input": {
+        "text": "ＡB3X"
+      },
+      "expected": null
+    }
+  ]
+}

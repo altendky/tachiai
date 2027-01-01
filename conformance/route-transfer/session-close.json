@@ -1,0 +1,49 @@
+{
+  "function": "route_transfer_session_close",
+  "description": "Closing a session drops its keys, its configuration and its waiting message.",
+  "cases": [
+    {
+      "name": "a new sender",
+      "input": {
+        "session": {
+          "$call": "route_transfer_sender_start",
+          "input": {
+            "code": "AB3X",
+            "configuration": "[Interface]\nPrivateKey = CANARY-key=\nAddress = 10.0.0.2/32\n",
+            "seed": {
+              "hex": "0101010101010101010101010101010101010101010101010101010101010101"
+            }
+          }
+        }
+      },
+      "expected": {
+        "role": "sender",
+        "phase": "closed",
+        "outgoing": false
+      }
+    },
+    {
+      "name": "a new receiver",
+      "input": {
+        "session": {
+          "$call": "route_transfer_receive_session",
+          "input": {
+            "receive": {
+              "$call": "route_transfer_receive_start",
+              "input": {
+                "seed": {
+                  "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+                }
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "role": "receiver",
+        "phase": "closed",
+        "outgoing": false
+      }
+    }
+  ]
+}

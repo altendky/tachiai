@@ -121,8 +121,11 @@ forms checks them, so its frame checksum is not computed. `whatlang`,
 without default features, identifies a provider text's language for the
 Auto Source language where the translator has no identification (#1751); its
 crate archive leaves out its MIT license text, so `packages/core-ffi/licenses/`
-keeps a copy from its repository at the release's tag. The
-core still has no I/O, networking, platform or binding dependency in its
+keeps a copy from its repository at the release's tag. RustCrypto's
+`spake2` (without default features, so without system randomness),
+`hkdf`, `hmac` and `chacha20poly1305`, with `rand_chacha` as the generator
+a host's seed starts, carry out [route transfers](#route-transfer) (#2041).
+The core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
 build retains their notices (`packages/core-ffi/collect-licenses.py`). The
@@ -1096,6 +1099,31 @@ and scope results.
 The WebAssembly module grew from 675,836 to 1,548,099 bytes with this engine,
 mostly serde conversion of the engine's state and event types; the workspace
 builds it without size optimization.
+
+## Route transfer
+
+`packages/core/src/route_transfer` holds everything of
+[sending a route to another device](route-transfer.md) (#2041) except the
+socket, the service discovery, the timers and the screens: the code, the QR
+text, the framing, the SPAKE2 exchange, confirmation, sealing, the
+acknowledgement and the Receive screen's cap of five wrong codes. The host
+supplies every random byte (a 32-byte seed per sender session and per
+Receive), so the core needs no system randomness and its tests reproduce.
+The session and the Receive are opaque handles that print no fields; the
+configuration leaves the core only through
+`reveal_route_transfer_configuration` and the code through
+`reveal_route_transfer_code`. Vectors in `conformance/route-transfer` cover
+the code, the QR text and the framing, and the first step of each handle;
+whole exchanges, tampering and the cap are in the Rust tests, as a vector
+cannot carry a handle from one call to the next.
+
+| Area | Exports | Android adapter | Web and desktop adapter |
+| --- | --- | --- | --- |
+| Limits and discovery | `route_transfer_limits` (code life, step timeout, frame and configuration size, wrong codes, seed and code random bytes), `route_transfer_discovery` (`_tachiai-route._tcp`) | not used yet | not used yet |
+| The code and the QR text | `route_transfer_code_generate`, `route_transfer_code_normalize`, `route_transfer_qr_text`, `route_transfer_qr_parse` | not used yet | not used yet |
+| Framing | `route_transfer_frame`, `route_transfer_frame_scan` | not used yet | not used yet |
+| An attempt's session | `route_transfer_sender_start`, `route_transfer_session_next`, `route_transfer_session_receive`, `route_transfer_session_state`, `route_transfer_session_close`, `reveal_route_transfer_configuration` | not used yet | not used yet |
+| The Receive screen | `route_transfer_receive_start`, `reveal_route_transfer_code`, `route_transfer_receive_state`, `route_transfer_receive_accepts`, `route_transfer_receive_session`, `route_transfer_receive_end`, `route_transfer_receive_renew_code`, `route_transfer_receive_close` | not used yet | not used yet |
 
 ## Catalog paging
 

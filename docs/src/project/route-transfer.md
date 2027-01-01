@@ -1,6 +1,6 @@
 # Sending a route to another device
 
-Status: **designed, not implemented** (2027-01-01), tracked by
+Status: **core implemented; no platform yet** (2027-01-01), tracked by
 [#2041](https://github.com/altendky/tachiai/issues/2041). The owner settled the
 flow, screens, saved routes, code and wording in four decisions recorded on the
 issue ([1](https://github.com/altendky/tachiai/issues/2041#issuecomment-8291622886),
@@ -38,8 +38,14 @@ page, beside **Paste / enter manually** (decision 2).
 
 Errors: "The other device wasn't found. Both devices must be on the same
 network." and "The code didn't match. Check the code on the other device and
-try again." A wrong code ends the attempt on both devices, and the receiver
-shows a new code.
+try again." A wrong code ends the attempt on both devices. The receiver shows a
+new code at once, with "The code didn't match. Use the new code below." above
+it until the next try; the sender may try again straight away. After 5 wrong
+codes in one Receive the receiver stops listening and shows "Too many wrong
+codes. Select Receive from another device to try again." (decision
+[5](https://github.com/altendky/tachiai/issues/2041#issuecomment-8291877026)).
+There is no wait between tries: the cap and the new code are the limit, and
+the messages keep it clear.
 
 ## The code
 
@@ -51,9 +57,11 @@ ignored. A code is good for one transfer or 10 minutes, whichever ends first.
 Four characters are enough because the code never protects data directly. It
 is the password of a password-authenticated key exchange: an eavesdropper
 learns nothing to test guesses against offline, and each online guess costs
-the guesser one attempt, which ends the receiver's code. A guesser therefore
-has about one chance in a million per attempt, and the receiving screen shows
-every failed one.
+the guesser one attempt, which ends the receiver's code. The receiver checks
+one connection at a time, one try per connection, and stops after 5 wrong
+codes, so a guesser has at most five tries per Receive (about one chance in
+185,000), each shown on the receiving screen, and starting again needs
+someone at that device.
 
 ## Finding the receiver
 
@@ -101,6 +109,11 @@ advertise or browse, and show the screens.
 - **Acknowledgement:** the receiver sends a sealed acknowledgement under its
   encryption key once it has opened the payload, and the sender then shows
   "Sent."
+- **Wrong codes:** the receiver counts an attempt as a wrong code when the
+  key exchange completed (so the other side could test the code against the
+  receiver's confirmation) and no configuration arrived, whether the
+  receiver saw the mismatch or the sender stopped or went away; an attempt
+  that ends before the exchange keeps the code.
 
 Timeouts: 10 minutes for the code, 15 seconds for each step once connected.
 The configuration, the code and the keys are never logged; the core's handles

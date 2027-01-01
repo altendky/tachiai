@@ -1,0 +1,45 @@
+{
+  "function": "route_transfer_frame",
+  "description": "One message framed: its length as 4 big-endian bytes, then the message. Messages over 64 KiB are refused (in the Rust tests, as their vectors would be large).",
+  "cases": [
+    {
+      "name": "empty",
+      "input": {
+        "message": {
+          "hex": ""
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "\u0000\u0000\u0000\u0000"
+        }
+      }
+    },
+    {
+      "name": "three bytes",
+      "input": {
+        "message": {
+          "hex": "80ff01"
+        }
+      },
+      "expected": {
+        "ok": {
+          "hex": "0000000380ff01"
+        }
+      }
+    },
+    {
+      "name": "a 300-byte message",
+      "input": {
+        "message": {
+          "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      },
+      "expected": {
+        "ok": {
+          "hex": "0000012cffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      }
+    }
+  ]
+}

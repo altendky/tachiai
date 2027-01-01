@@ -8,7 +8,8 @@
 //! vectors write them (`packages/model/tests/conformance/main.rs`), and so
 //! are opaque handles: an argument is the call producing it,
 //! `{"$call": "function", "input": {…}}`, and a suite whose function returns
-//! one names a `view` function that renders it.
+//! one names a `view` function that renders it (as `{"ok": view}` or
+//! `{"error": value}` when the function returns a `Result`).
 
 use std::any::Any;
 use std::collections::BTreeSet;
@@ -120,6 +121,9 @@ fn opaque_call(
     function: &str,
     input: &Map<String, Value>,
 ) -> Result<Arc<dyn Any + Send + Sync>, String> {
+    if let Some(made) = fallible_opaque_call(function, input) {
+        return made?.map_err(|error| format!("its call failed with {error}"));
+    }
     let mut call = Call::new(input);
     let handle: Arc<dyn Any + Send + Sync> = match function {
         "live_cache_index_new" => {
@@ -143,6 +147,50 @@ fn opaque_call(
     Ok(handle)
 }
 
+/// A handle, or the error its function returned.
+type Made = Result<Arc<dyn Any + Send + Sync>, Value>;
+
+fn made<T: Any + Send + Sync, E: Serialize>(result: Result<Arc<T>, E>) -> Result<Made, String> {
+    match result {
+        Ok(handle) => Ok(Ok(handle)),
+        Err(error) => Ok(Err(output(error)?)),
+    }
+}
+
+/// The functions returning `Result<Arc<T>, E>`, whose suites compare
+/// `{"ok": view}` or `{"error": value}`; `None` for any other function.
+fn fallible_opaque_call(
+    function: &str,
+    input: &Map<String, Value>,
+) -> Option<Result<Made, String>> {
+    if !FALLIBLE_OPAQUE_FUNCTIONS.contains(&function) {
+        return None;
+    }
+    let mut call = Call::new(input);
+    let result = (|| match function {
+        "route_transfer_sender_start" => made(route_transfer_sender_start(
+            call.arg("code")?,
+            call.arg("configuration")?,
+            call.bytes("seed")?,
+        )),
+        "route_transfer_receive_start" => made(route_transfer_receive_start(call.bytes("seed")?)),
+        "route_transfer_receive_session" => {
+            let receive = call.opaque("receive")?;
+            made(route_transfer_receive_session(opaque_ref(&receive)?))
+        }
+        other => Err(format!("no conformance entry for function `{other}`")),
+    })();
+    Some(result.and_then(|made| call.finish().map(|()| made)))
+}
+
+/// The functions returning `Result<Arc<T>, E>`, which have vectors through
+/// a `view`.
+const FALLIBLE_OPAQUE_FUNCTIONS: &[&str] = &[
+    "route_transfer_sender_start",
+    "route_transfer_receive_start",
+    "route_transfer_receive_session",
+];
+
 /// The functions rendering a handle for a suite's `view`.
 fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, String> {
     match view {
@@ -163,6 +211,8 @@ fn view_of(view: &str, handle: &Arc<dyn Any + Send + Sync>) -> Result<Value, Str
         "frame_text_model_lifecycle_failed_at" => {
             output(frame_text_model_lifecycle_failed_at(opaque_ref(handle)?))
         }
+        "route_transfer_session_state" => output(route_transfer_session_state(opaque_ref(handle)?)),
+        "route_transfer_receive_state" => output(route_transfer_receive_state(opaque_ref(handle)?)),
         other => Err(format!("`{other}` is not a view")),
     }
 }
@@ -1423,6 +1473,26 @@ functions! {
     skip_flash_text(amount, position);
     viewer_interaction();
     viewer_controls_auto_hide(input);
+    // Sending a route to another device (#2041).
+    route_transfer_limits();
+    route_transfer_discovery();
+    route_transfer_code_generate(#[bytes] random);
+    route_transfer_code_normalize(text);
+    route_transfer_qr_text(code, host, port);
+    route_transfer_qr_parse(text);
+    route_transfer_frame(#[bytes] message) -> Result bytes;
+    route_transfer_frame_scan(#[bytes] buffer);
+    route_transfer_session_next(#[opaque] session) -> Result bytes;
+    route_transfer_session_receive(#[opaque] session, #[bytes] message) -> Result;
+    route_transfer_session_state(#[opaque] session);
+    route_transfer_session_close(#[opaque] session);
+    reveal_route_transfer_configuration(#[opaque] session) -> Result;
+    reveal_route_transfer_code(#[opaque] receive) -> Result;
+    route_transfer_receive_state(#[opaque] receive);
+    route_transfer_receive_accepts(#[opaque] receive);
+    route_transfer_receive_end(#[opaque] receive, #[opaque] session) -> Result;
+    route_transfer_receive_renew_code(#[opaque] receive) -> Result;
+    route_transfer_receive_close(#[opaque] receive);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -1786,9 +1856,16 @@ fn every_vector_matches_the_core() {
             };
             let actual = match &suite.view {
                 None => invoke(&suite.function, input),
-                Some(view) => {
-                    opaque_call(&suite.function, input).and_then(|handle| view_of(view, &handle))
-                }
+                Some(view) => match fallible_opaque_call(&suite.function, input) {
+                    Some(made) => made.and_then(|made| match made {
+                        Ok(handle) => {
+                            view_of(view, &handle).map(|viewed| serde_json::json!({ "ok": viewed }))
+                        }
+                        Err(error) => Ok(serde_json::json!({ "error": error })),
+                    }),
+                    None => opaque_call(&suite.function, input)
+                        .and_then(|handle| view_of(view, &handle)),
+                },
             };
             match actual {
                 Ok(actual) if &actual == expected => {}
@@ -1816,6 +1893,7 @@ fn every_runner_entry_has_vectors() {
     let missing: Vec<_> = FUNCTIONS
         .iter()
         .chain(OPAQUE_FUNCTIONS)
+        .chain(FALLIBLE_OPAQUE_FUNCTIONS)
         .filter(|function| !covered.contains(**function))
         .collect();
     assert!(missing.is_empty(), "no vectors for {missing:?}");

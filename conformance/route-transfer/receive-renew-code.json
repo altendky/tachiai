@@ -1,0 +1,27 @@
+{
+  "function": "route_transfer_receive_renew_code",
+  "description": "A new code after the code's life, without counting a wrong code.",
+  "cases": [
+    {
+      "name": "a new Receive",
+      "input": {
+        "receive": {
+          "$call": "route_transfer_receive_start",
+          "input": {
+            "seed": {
+              "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "phase": "listening",
+          "checking": false,
+          "codeMismatched": false,
+          "wrongCodes": 0
+        }
+      }
+    }
+  ]
+}

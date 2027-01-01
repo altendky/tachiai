@@ -1,0 +1,49 @@
+{
+  "function": "reveal_route_transfer_configuration",
+  "description": "The received configuration, only from a receiver that opened one; any other session closes.",
+  "cases": [
+    {
+      "name": "a sender",
+      "input": {
+        "session": {
+          "$call": "route_transfer_sender_start",
+          "input": {
+            "code": "AB3X",
+            "configuration": "[Interface]\nPrivateKey = CANARY-key=\nAddress = 10.0.0.2/32\n",
+            "seed": {
+              "hex": "0101010101010101010101010101010101010101010101010101010101010101"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "closed"
+        }
+      }
+    },
+    {
+      "name": "a receiver still exchanging",
+      "input": {
+        "session": {
+          "$call": "route_transfer_receive_session",
+          "input": {
+            "receive": {
+              "$call": "route_transfer_receive_start",
+              "input": {
+                "seed": {
+                  "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+                }
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "closed"
+        }
+      }
+    }
+  ]
+}

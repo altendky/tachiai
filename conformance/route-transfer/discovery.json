@@ -1,0 +1,13 @@
+{
+  "function": "route_transfer_discovery",
+  "description": "The DNS-SD service type a receiver advertises over multicast DNS.",
+  "cases": [
+    {
+      "name": "service type",
+      "input": {},
+      "expected": {
+        "serviceType": "_tachiai-route._tcp"
+      }
+    }
+  ]
+}

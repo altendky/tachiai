@@ -1,0 +1,25 @@
+{
+  "function": "route_transfer_receive_close",
+  "description": "Closing a Receive drops its code and stops its listening.",
+  "cases": [
+    {
+      "name": "a new Receive",
+      "input": {
+        "receive": {
+          "$call": "route_transfer_receive_start",
+          "input": {
+            "seed": {
+              "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          }
+        }
+      },
+      "expected": {
+        "phase": "closed",
+        "checking": false,
+        "codeMismatched": false,
+        "wrongCodes": 0
+      }
+    }
+  ]
+}

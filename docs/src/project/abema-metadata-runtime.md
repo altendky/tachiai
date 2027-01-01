@@ -777,6 +777,33 @@ With the remote, select the saved ABEMA provider, choose **Try ABEMA ID and
 one-time password sign-in**, enter both fields with the on-screen keyboard and
 choose **Sign in**. Record only the report's closed words.
 
+### Trial run — 2027-01-01
+
+One run on the `tachiai-tv-dev` Android TV emulator (debug build of
+9c84207c), through the saved Windscribe Tokyo WireGuard route. The owner
+issued the one-time password in ABEMA's phone app.
+- **Sign-in.** HTTP 200 (`SIGNED_IN`) with `access_token` and `user_id` only:
+  no `token_type`, `refresh_token`, `expires_in` or other fields. The bearer
+  names the account rather than the guest, lives under a day and names a
+  playback device: the trial guest's device. The TV sign-in's grant check
+  (`abema_device_grant_check`) accepted it unchanged.
+- **Cookie.** The answer set `user_session` with `HttpOnly`, `Secure`,
+  `SameSite=Strict`, `Path=/` and an expiry, so it reaches the renewal.
+- **Renewal.** HTTP 200: a new bearer for the same account and device,
+  different from the first, lifetime under a day, no other fields. It set
+  `user_session` again with the same attributes.
+- **Limits.** The grant and cookies were discarded, and nothing was saved.
+  So a guest's bearer alone, without ABEMA's web cookies, is enough, and the
+  answer fits the QR sign-in's device session (bearer, device ID and
+  `user_session` cookie) as it stands.
+
+An earlier attempt the same day ended before sending anything: guest
+preparation failed with `TLS_REFUSED` while the emulator's clock, resumed from
+its Quick Boot snapshot, was five days behind. A cold boot
+(`android-dev-device.py --device tv start --cold-boot`) set the clock, and
+preparation then succeeded. Not yet observed: which status an expired or
+reused password gets.
+
 ## TV sign-in by QR code
 
 On Android TV the ABEMA account section signs in by ABEMA's QR code first and

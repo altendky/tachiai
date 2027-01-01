@@ -144,10 +144,10 @@ final class TVProvidersUITests: XCTestCase {
 
     /// The Twitch provider's page opens on its first control, its name's
     /// button, and every control is reached with the remote, top to bottom:
-    /// its routes, Provider text, Source language, the account, the
-    /// configured streams, which move with their handle's menu, and Find
-    /// streams' tabs and search, which the focus passes without opening the
-    /// keyboard. Apple TV has no Text in video yet (UX-055). The heading
+    /// its routes, Provider text, Source language, Text in video, the
+    /// account, the configured streams, which move with their handle's menu,
+    /// and Find streams' tabs and search, which the focus passes without
+    /// opening the keyboard. The heading
     /// scrolls away with the page, and the notice bar leaves the focused
     /// search field in view. Menu returns to the row that opened the page.
     @MainActor
@@ -165,8 +165,6 @@ final class TVProvidersUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 30))
         capture(app, "Twitch")
         XCTAssertTrue(hasFocus(app.buttons["Edit provider name"], app, timeout: 5))
-        XCTAssertFalse(app.staticTexts["Text in video"].exists)
-        XCTAssertFalse(toggle("Translate text in video", app).exists)
 
         let controls: [XCUIElement] = [
             app.buttons["Edit provider name"],
@@ -177,6 +175,8 @@ final class TVProvidersUITests: XCTestCase {
             app.buttons["Info about Provider text"],
             toggle("Translate provider text", app),
             app.buttons["source-language"].firstMatch,
+            app.buttons["Info about Text in video"],
+            toggle("Translate text in video", app),
             app.buttons["Connect Twitch"],
             app.buttons["Add link"],
             app.buttons["Info about Configured streams"],

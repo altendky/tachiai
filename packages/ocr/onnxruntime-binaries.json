@@ -6,8 +6,10 @@
     "packages/ocr/build.rs links it from there. The libraries are ONNX Runtime 1.31.0 as",
     "pyke builds it for the `ort` crate (2.0.0-rc.15), the same URLs and SHA-256 that",
     "ort-sys's own dist.tsv pins: one static archive per target, raw LZMA2-compressed tar.",
-    "tvOS has none, so the Apple TV library is built without ONNX Runtime. The texts are",
-    "ONNX Runtime's and the models' license files at their release commits.",
+    "pyke has none for tvOS: its two are the same version built from source in the same format",
+    "by .github/workflows/onnxruntime-tvos.yml and published as this repository's release",
+    "onnxruntime-1.31.0-tvos-1 (#2052). The texts are ONNX Runtime's and the models'",
+    "license files at their release commits.",
     "The desktop text engine (#950) loads ONNX Runtime's shared library at run time instead:",
     "`shared` pins Microsoft's own release archives of the same version and commit, from which",
     "scripts/fetch-onnxruntime.py --shared takes the one library each desktop target ships beside",
@@ -29,6 +31,16 @@
       "target": "aarch64-apple-ios-sim",
       "url": "https://cdn.pyke.io/0/pyke:ort-rs/ms@1.31.0/aarch64-apple-ios-sim+coreml.tar.lzma2",
       "sha256": "b16714ab5dd8e39e09677b14d4badcb90388e12d036349cd813f885cabfb8736"
+    },
+    {
+      "target": "aarch64-apple-tvos",
+      "url": "https://github.com/altendky/tachiai/releases/download/onnxruntime-1.31.0-tvos-1/aarch64-apple-tvos.tar.lzma2",
+      "sha256": "45c2e5d907417acaf2151334687eee15a0e9b63ab89eb58f01f5022fd35bceba"
+    },
+    {
+      "target": "aarch64-apple-tvos-sim",
+      "url": "https://github.com/altendky/tachiai/releases/download/onnxruntime-1.31.0-tvos-1/aarch64-apple-tvos-sim.tar.lzma2",
+      "sha256": "76946709e9284133a7b79ba3bfae34d4aec3a09cb378689655466757a44c9b20"
     }
   ],
   "shared": [

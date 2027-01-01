@@ -5,8 +5,7 @@ import TachiaiHost
 /// A provider instance's Translate provider text switch (#765), off by
 /// default, its Source language and its Translate text in video default
 /// (#664), off by default (Android's `ProviderTextSettings`,
-/// `ProviderSourceLanguageSettings` and `ProviderFrameTextSettings`). Text in
-/// video is left out where it is not offered: Apple TV for now (UX-055).
+/// `ProviderSourceLanguageSettings` and `ProviderFrameTextSettings`).
 struct ProviderTextSection: View {
     let text: ProviderTextPage
     let enabled: Bool
@@ -49,14 +48,12 @@ struct ProviderTextSection: View {
             .disabled(!enabled)
             .accessibilityLabel(text.languageButton)
             .accessibilityIdentifier("source-language")
-            if text.frameTextOffered {
-                SettingsSection(title: text.text(.textInVideo), help: text.text(.textInVideoHelp))
-                Toggle(text.text(.translateTextInVideo), isOn: Binding { text.frameText } set: { text.setFrameText($0) })
-                    .frame(minHeight: 48)
-                    .disabled(!enabled)
-                Text(text.frameTextStatus)
-                    .font(.caption)
-            }
+            SettingsSection(title: text.text(.textInVideo), help: text.text(.textInVideoHelp))
+            Toggle(text.text(.translateTextInVideo), isOn: Binding { text.frameText } set: { text.setFrameText($0) })
+                .frame(minHeight: 48)
+                .disabled(!enabled)
+            Text(text.frameTextStatus)
+                .font(.caption)
         }
         // While either switch is on with a fixed language, its model is fetched.
         .task(id: [String(text.on), String(text.frameText), text.language]) { text.prepare() }

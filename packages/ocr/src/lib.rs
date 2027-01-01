@@ -12,14 +12,12 @@
 //!
 //! Frames and text pass through in memory only. Nothing here logs, keeps or
 //! writes them: ONNX Runtime's logger is replaced by one that drops every
-//! message, and errors carry no text. ONNX Runtime is not built for tvOS,
-//! where [`TextRecognizer::new`] reports [`TextRecognizerError::Unsupported`].
+//! message, and errors carry no text.
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
 mod accuracy;
-#[cfg(not(target_os = "tvos"))]
 mod engine;
 mod image;
 
@@ -144,8 +142,7 @@ pub struct TextRecognizerResult {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Error))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextRecognizerError {
-    /// This platform's library has no text recognizer (tvOS), or its ONNX
-    /// Runtime could not be loaded (`load-dynamic`).
+    /// ONNX Runtime could not be loaded (`load-dynamic`).
     Unsupported,
     /// The models could not be loaded from their files.
     ModelLoad,
@@ -184,21 +181,10 @@ pub fn text_recognizer_runtime(path: std::path::PathBuf) {
     let _ = RUNTIME.set(path);
 }
 
-/// Whether this platform's library can recognize text (not on tvOS).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
-pub fn text_recognizer_supported() -> bool {
-    cfg!(not(target_os = "tvos"))
-}
-
-#[cfg(not(target_os = "tvos"))]
-type Loaded = engine::Engine;
-#[cfg(target_os = "tvos")]
-type Loaded = std::convert::Infallible;
-
 /// Loaded models. Calls are serialized; each blocks while it reads.
 #[cfg_attr(feature = "uniffi", derive(uniffi::Object))]
 pub struct TextRecognizer {
-    engine: Mutex<Option<Loaded>>,
+    engine: Mutex<Option<engine::Engine>>,
 }
 
 impl fmt::Debug for TextRecognizer {
@@ -215,18 +201,10 @@ impl TextRecognizer {
         models: TextRecognizerModels,
         options: TextRecognizerOptions,
     ) -> Result<Arc<Self>, TextRecognizerError> {
-        #[cfg(not(target_os = "tvos"))]
-        {
-            let engine = engine::Engine::load(&models, &options)?;
-            Ok(Arc::new(Self {
-                engine: Mutex::new(Some(engine)),
-            }))
-        }
-        #[cfg(target_os = "tvos")]
-        {
-            let _ = (models, options);
-            Err(TextRecognizerError::Unsupported)
-        }
+        let engine = engine::Engine::load(&models, &options)?;
+        Ok(Arc::new(Self {
+            engine: Mutex::new(Some(engine)),
+        }))
     }
 
     /// Reads the text lines in one frame.
@@ -273,7 +251,6 @@ fn picture(frame: &TextRecognizerFrame) -> Result<image::Rgb, TextRecognizerErro
     ))
 }
 
-#[cfg(not(target_os = "tvos"))]
 fn read(
     engine: &mut engine::Engine,
     picture: &image::Rgb,
@@ -329,7 +306,6 @@ fn read(
 
 /// A quadrilateral's upright bounding box in whole pixels: left, top, right
 /// and bottom.
-#[cfg(not(target_os = "tvos"))]
 fn bounds(quad: &[[f32; 2]; 4]) -> (i32, i32, i32, i32) {
     let xs = quad.map(|point| point[0]);
     let ys = quad.map(|point| point[1]);
@@ -345,7 +321,6 @@ fn bounds(quad: &[[f32; 2]; 4]) -> (i32, i32, i32, i32) {
 /// direction, as the crop sampled it: across from its top edge for a
 /// horizontal line, down from it for a vertical one (turned a quarter
 /// anticlockwise to be read).
-#[cfg(not(target_os = "tvos"))]
 fn character_quad(quad: &[[f32; 2]; 4], vertical: bool, start: f32, end: f32) -> [[f32; 2]; 4] {
     let origin = quad[0];
     let along = [quad[1][0] - origin[0], quad[1][1] - origin[1]];
@@ -361,14 +336,6 @@ fn character_quad(quad: &[[f32; 2]; 4], vertical: bool, start: f32, end: f32) ->
     } else {
         [at(start, 0.0), at(end, 0.0), at(end, 1.0), at(start, 1.0)]
     }
-}
-
-#[cfg(target_os = "tvos")]
-fn read(
-    engine: &mut std::convert::Infallible,
-    _: &image::Rgb,
-) -> Result<TextRecognizerResult, TextRecognizerError> {
-    match *engine {}
 }
 
 #[cfg(test)]

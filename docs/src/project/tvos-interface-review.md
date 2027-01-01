@@ -23,7 +23,8 @@ which CI uploads to re-sign locally
 Apple TV and installing it are not verified and no Apple TV hardware has run
 it, so two players
 at once, DRM, decoding, audio output, memory and tvOS's storage limits remain
-unverified there. Text in video is left out until a recognizer runs on tvOS
+unverified there, as is Text in video's recognizer, which links ONNX Runtime
+built from source for tvOS
 ([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's ID with
 one-time password and emailed-code sign-in on TVs
 ([#2040](https://github.com/altendky/tachiai/issues/2040)), sending a route from

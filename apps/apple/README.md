@@ -165,8 +165,6 @@ described below. Among their differences from the iPhone's:
 - in the viewer, no touch on the feeds; ⋯ More is SwiftUI's menu;
 - the reorder handle's Move earlier and Move later are a menu, as on Android
   TV;
-- no Text in video section or viewer item, since tvOS has no text recognizer
-  yet (UX-055, [#2052](https://github.com/altendky/tachiai/issues/2052));
 - no on-screen Back: the remote's Menu button goes back (UX-054).
 
 Twitch's sign-in is Android TV's: its QR code and code, without Open Twitch
@@ -239,9 +237,11 @@ not known yet. The model accepts a WireGuard file that arrives on one line
 The app's only evidence is CI's unit and UI tests on an Apple TV Simulator and
 its unsigned device build. It has not run on Apple TV hardware and has no
 installable build, so two players at once, DRM, decoding, audio output and
-memory there are unverified. Left for later are Text in video
-([#2052](https://github.com/altendky/tachiai/issues/2052)), ABEMA's sign-in on
-TVs with an ABEMA ID and one-time password or an emailed code
+memory there are unverified, as is Text in video's recognizer, which links
+ONNX Runtime built from source for tvOS
+([#2052](https://github.com/altendky/tachiai/issues/2052)). Left for later
+are ABEMA's sign-in on TVs with an ABEMA ID and one-time password or an
+emailed code
 ([#2040](https://github.com/altendky/tachiai/issues/2040)), sending a route
 from another device ([#2041](https://github.com/altendky/tachiai/issues/2041)),
 and keeping within tvOS's storage limits: where the records are kept, the

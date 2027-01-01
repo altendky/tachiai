@@ -6,23 +6,13 @@ import XCTest
 /// linked, its models are fetched only while Translate text in video is on,
 /// and its speed check reads the synthetic frames when the models are at hand.
 final class FrameTextRecognizerTests: XCTestCase {
-    /// The Apple TV library has no ONNX Runtime and says so.
     func testMissingModelsFailToLoad() {
-        #if os(tvOS)
-        XCTAssertFalse(textRecognizerSupported())
-        #else
-        XCTAssertTrue(textRecognizerSupported())
-        #endif
         XCTAssertThrowsError(
             try TextRecognizer(
                 models: TextRecognizerModels(detection: "/nonexistent/detection.onnx", recognition: "/nonexistent/recognition.onnx"),
                 options: TextRecognizerOptions(threads: 1, japaneseOnly: true))
         ) { error in
-            #if os(tvOS)
-            guard case .Unsupported? = error as? TextRecognizerError else { return XCTFail("\(error)") }
-            #else
             guard case .ModelLoad? = error as? TextRecognizerError else { return XCTFail("\(error)") }
-            #endif
         }
     }
 

@@ -439,7 +439,8 @@ final class PhoneAccountUITests: XCTestCase {
         XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         _ = capture(app, "Twitch, not connected")
         reach(app.buttons["Open Twitch activation"], by: connect)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ABCDWXYZ'")).firstMatch.exists)
+        let code = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ABCDWXYZ'")).firstMatch
+        XCTAssertTrue(code.exists)
         let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil))
         // The code may be drawn a moment after the button, later still on a busy
         // CI simulator, so the screen is read for up to about 10 seconds.
@@ -459,8 +460,15 @@ final class PhoneAccountUITests: XCTestCase {
         add(attachment)
         XCTAssertEqual(links, ["https://www.twitch.tv/activate?public=true&device-code=ABCDWXYZ"])
 
-        // Approved at the second poll, about ten seconds later.
-        XCTAssertTrue(app.buttons["Reconnect Twitch"].waitForExistence(timeout: 30))
+        // The first sign-in is never approved, so the code stayed to be read.
+        // Cancel ends it; the next is approved at its second poll, about ten
+        // seconds later.
+        let cancel = app.buttons["Cancel"]
+        for _ in 0..<4 where !(cancel.exists && cancel.isHittable) { app.swipeDown() }
+        cancel.tap()
+        XCTAssertTrue(code.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        reach(app.buttons["Reconnect Twitch"], by: connect)
         XCTAssertFalse(app.buttons["Open Twitch activation"].exists)
         add("https://www.twitch.tv/midnightsumo", app)
         XCTAssertTrue(app.buttons["Browse videos for MidnightSumo"].waitForExistence(timeout: 10))

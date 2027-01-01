@@ -31,4 +31,4 @@ workspace = true
 
 [dev-dependencies]
 # Decodes the speed check's JPEG frames in tests/model.rs.
-zune-jpeg = { version = "=0.5.17", default-features = false, features = ["std"] }
+zune-jpeg = { version = "=0.5.19", default-features = false, features = ["std"] }

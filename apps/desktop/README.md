@@ -6,8 +6,9 @@ from there, but it is its own application: the main process talks to
 provider servers directly, carries imported routes and keeps saved routes in
 OS secret storage.
 
-This is a first slice. It is not packaged or signed, and it has not been
-run against real providers yet.
+Each pre-release publishes its installers, unsigned (see
+[Installers and updates](#installers-and-updates)). Its runs against real
+providers are few and recorded in issues (see [Not done yet](#not-done-yet)).
 
 ## What it does
 
@@ -406,11 +407,13 @@ run against real providers yet.
 
 ## Not done yet
 
-- **Real-provider runs.** Neither rule set has been tried against Twitch or
-  ABEMA yet, nor has the runtime fetch reached ABEMA. ABEMA playback with a
-  saved account (#1856) has not been tried with a real account. ABEMA replay also
-  needs the refreshed public bundle pins (see #817) and, for most content, a
-  Japan route.
+- **Real-provider runs.** Few are recorded. On the owner's Linux profile a
+  local inspection build listed and opened a real Twitch live channel
+  (#1222, 2026-12-06), and a release's attempt at ABEMA found its runtime
+  files missing (#886, since fetched at run time). No real-account result of
+  ABEMA playback with a saved account (#1856) is recorded here. ABEMA replay
+  also needs the refreshed public bundle pins (see #817) and, for most
+  content, a Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
   OS (#862); Linux, macOS and Windows have one. Each route sidecar
   reports the kinds its build runs (`--kinds`); import refuses the others

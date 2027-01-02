@@ -1,6 +1,7 @@
 package net.fstab.tachiai.feature.connections
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -33,6 +34,7 @@ import net.fstab.tachiai.core.RouteSetupService
 import net.fstab.tachiai.core.routeSetupUrl
 import net.fstab.tachiai.platform.network.readConnectionUri
 import net.fstab.tachiai.platform.network.CONNECTION_IMPORT_TIMEOUT_MS
+import net.fstab.tachiai.platform.network.localNetworkPermissionNeeded
 
 // Import-only entry point. It never connects, loads provider scripts or handles account credentials.
 class ConnectionProfilesActivity : ComponentActivity() {
@@ -47,18 +49,52 @@ class ConnectionProfilesActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var message by mutableStateOf<String?>(null)
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importFile) }
+    // Send to another device's file, read the way an import reads it (#2041).
+    private val sendPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(transfer::sendFile) }
+    private var permissionResult: ((Boolean) -> Unit)? = null
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionResult.also { permissionResult = null }?.invoke(granted)
+    }
+    private lateinit var transfer: RouteTransferController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         store = connectionProfileStore(this)
-        onBackPressedDispatcher.addCallback(this) { if (draft != null) discard() else finish() }
+        transfer = RouteTransferController(this, store, packageName,
+            // The received text goes to the import preview exactly as Paste's does.
+            onReceived = { text -> loadDraft { parseConnectionProfile(text.toByteArray(Charsets.UTF_8)) } },
+            requestPermission = { name, result ->
+                if (checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED) result(true)
+                else { permissionResult = result; permission.launch(name) }
+            },
+            localNetworkNeeded = { localNetworkPermissionNeeded(this) })
+        onBackPressedDispatcher.addCallback(this) {
+            when {
+                transfer.panel == RouteTransferPanel.SEND && transfer.sendStep == RouteTransferSendStep.SCAN -> transfer.closeScanner()
+                transfer.panel != null -> transfer.closePanel()
+                draft != null -> discard()
+                else -> finish()
+            }
+        }
         setContent {
             TachiaiPrototypeTheme {
-                ConnectionProfilesScreen(profiles, draft, busy, message, ::openProton, ::openWindscribe,
-                    { picker.launch(arrayOf("*/*")) },
-                    { text -> loadDraft { parseConnectionProfile(text.toByteArray(Charsets.UTF_8)) } },
-                    ::save, ::discard, ::remove, ::finish)
+                when (transfer.panel) {
+                    RouteTransferPanel.RECEIVE -> RouteTransferReceiveScreen(transfer.receiveView, transfer.receiveQrText,
+                        transfer.receiveMessage, transfer::closePanel)
+                    RouteTransferPanel.SEND -> RouteTransferSendScreen(transfer.sendStep, profiles, transfer.sendBusy,
+                        transfer.sendMessage, transfer.sent, transfer.warning, transfer.hasCamera, transfer::codeValid,
+                        onFile = { sendPicker.launch(arrayOf("*/*")) }, onPasted = transfer::sendPasted,
+                        onSaved = transfer::chooseSaved, onSendAnyway = transfer::sendSaved,
+                        onDismissWarning = transfer::dismissWarning, onSend = transfer::sendTyped, onScan = transfer::scan,
+                        onCloseScanner = transfer::closeScanner, scanner = { RouteTransferScanner(transfer::scanned) },
+                        onCancel = transfer::closePanel)
+                    null -> ConnectionProfilesScreen(profiles, draft, busy, message, ::openProton, ::openWindscribe,
+                        { picker.launch(arrayOf("*/*")) },
+                        { text -> loadDraft { parseConnectionProfile(text.toByteArray(Charsets.UTF_8)) } },
+                        ::save, ::discard, ::remove, ::finish,
+                        onReceive = { message = null; transfer.openReceive() }, onSend = { message = null; transfer.openSend() })
+                }
             }
         }
         consumeIntent(intent)
@@ -69,6 +105,7 @@ class ConnectionProfilesActivity : ComponentActivity() {
     private fun consumeIntent(delivered: Intent) {
         // Remove incoming URI/extras before state saving or any navigation; never persist the raw intent.
         setIntent(Intent(this, ConnectionProfilesActivity::class.java))
+        transfer.closePanel()
         discard()
         val uri = try { connectionImportUri(delivered, packageName) } catch (_: Exception) {
             message = RouteSettingsLine.HandoffUnreadable.render()
@@ -168,7 +205,10 @@ class ConnectionProfilesActivity : ComponentActivity() {
         catch (_: Exception) { message = RouteSettingsLine.WindscribeUnavailable.render() }
     }
 
+    override fun onStop() { transfer.onStop(); super.onStop() }
+
     override fun onDestroy() {
+        transfer.destroy()
         discard(); handler.removeCallbacksAndMessages(null); reader.shutdownNow(); worker.shutdownNow(); super.onDestroy()
     }
 }

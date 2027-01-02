@@ -229,6 +229,11 @@ dependencies {
     implementation(libs.media3.exoplayer.dash)
     implementation(libs.okhttp)
     implementation(libs.zxing.core)
+    // #2041 Send to another device's Scan QR code: CameraX frames, decoded by
+    // ZXing on the device, without Google Play services.
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
     // #643 on-device provider text translation; bundled language ID, models
     // downloaded only after the user enables translation.
     implementation(libs.mlkit.translate)

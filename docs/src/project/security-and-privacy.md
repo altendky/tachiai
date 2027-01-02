@@ -43,6 +43,18 @@ job-bound device rather than adopting it. Owner death or unconfirmed cleanup
 fails the route with no System or direct fallback, and TLS and entitlement
 checks are unchanged.
 
+## Route transfer — #2041
+
+[Sending a route to another device](route-transfer.md) lets a route
+configuration leave a device, only on the user's explicit Send to another
+device and only to a Receive open on another device on the same local network. It
+travels sealed (SPAKE2 with the one-time code, then ChaCha20-Poly1305) and is
+dropped on the sender once sent; the receiver shows it only in the import
+preview and keeps it only if the user saves it. Android listens only while its
+Receive panel is open, asks for Android 17's local network permission then,
+and asks for the camera only for Scan QR code. The code, the QR text, the
+configuration and the connection's bytes are never logged or kept.
+
 ## Android renewal scheduling metadata
 
 The [expiry-based job](source-network-routing.md#expiry-based-android-renewal-job)

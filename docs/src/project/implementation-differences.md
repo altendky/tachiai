@@ -35,6 +35,21 @@ over its saved routes, and the browser build on its page, where only a
 configured System network can carry a provider. The iPhone/iPad app's part is
 [below](#other-implementations).
 
+Android carries out [sending a route to another device](route-transfer.md#android)
+(#2041) with its own mechanisms around the shared core's exchange: a
+`ServerSocket` on an ephemeral port and `NsdManager` registration while
+Receive is open, `NsdManager` discovery and resolution (`ServiceInfoCallback`
+from Android 14, `resolveService` before) for a typed code, plain sockets with
+the core's 15-second step timeout, the device's Wi-Fi or Ethernet IPv4 address
+from `ConnectivityManager` for the QR code, and CameraX frames decoded by ZXing
+for Scan QR code. It declares Android 17's `ACCESS_LOCAL_NETWORK` and asks for
+it when Receive opens or a send starts; `CAMERA`, with the camera features
+optional, asked for only when Scan QR code is chosen; and
+`CHANGE_WIFI_MULTICAST_STATE` for the multicast lock it holds during discovery
+and advertising only before T extensions 7, where the system does not manage
+multicast for the foreground app. The screens and their wording are the common
+flow.
+
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
 the live edge

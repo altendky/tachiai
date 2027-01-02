@@ -1,0 +1,100 @@
+{
+  "function": "route_transfer_frame_scan",
+  "description": "Whether the bytes read so far start with a whole frame: how many more bytes are needed, the message's length, or a declared length over 64 KiB.",
+  "cases": [
+    {
+      "name": "nothing read",
+      "input": {
+        "buffer": {
+          "hex": ""
+        }
+      },
+      "expected": {
+        "kind": "incomplete",
+        "needed": 4
+      }
+    },
+    {
+      "name": "part of the prefix",
+      "input": {
+        "buffer": {
+          "hex": "0000"
+        }
+      },
+      "expected": {
+        "kind": "incomplete",
+        "needed": 2
+      }
+    },
+    {
+      "name": "an empty message",
+      "input": {
+        "buffer": {
+          "hex": "00000000"
+        }
+      },
+      "expected": {
+        "kind": "complete",
+        "length": 0
+      }
+    },
+    {
+      "name": "part of the message",
+      "input": {
+        "buffer": {
+          "hex": "0000000301"
+        }
+      },
+      "expected": {
+        "kind": "incomplete",
+        "needed": 2
+      }
+    },
+    {
+      "name": "a whole frame and part of the next",
+      "input": {
+        "buffer": {
+          "hex": "00000003010203000000"
+        }
+      },
+      "expected": {
+        "kind": "complete",
+        "length": 3
+      }
+    },
+    {
+      "name": "the longest message declared",
+      "input": {
+        "buffer": {
+          "hex": "00010000"
+        }
+      },
+      "expected": {
+        "kind": "incomplete",
+        "needed": 65536
+      }
+    },
+    {
+      "name": "one byte too long",
+      "input": {
+        "buffer": {
+          "hex": "00010001"
+        }
+      },
+      "expected": {
+        "kind": "oversized"
+      }
+    },
+    {
+      "name": "the largest length",
+      "input": {
+        "buffer": {
+          "hex": "ffffffff"
+        }
+      },
+      "expected": {
+        "kind": "oversized"
+      }
+    }
+  ]
+}

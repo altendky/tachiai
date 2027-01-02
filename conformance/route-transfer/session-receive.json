@@ -1,0 +1,55 @@
+{
+  "function": "route_transfer_session_receive",
+  "description": "A message received before the session's own waiting message was taken is out of order: the session closes. (Whole exchanges are in the Rust tests: a vector cannot carry a session from one call to the next.)",
+  "cases": [
+    {
+      "name": "before the first message is taken",
+      "input": {
+        "session": {
+          "$call": "route_transfer_sender_start",
+          "input": {
+            "code": "AB3X",
+            "configuration": "[Interface]\nPrivateKey = CANARY-key=\nAddress = 10.0.0.2/32\n",
+            "seed": {
+              "hex": "0101010101010101010101010101010101010101010101010101010101010101"
+            }
+          }
+        },
+        "message": {
+          "hex": "00"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "closed"
+        }
+      }
+    },
+    {
+      "name": "a receiver before its first message is taken",
+      "input": {
+        "session": {
+          "$call": "route_transfer_receive_session",
+          "input": {
+            "receive": {
+              "$call": "route_transfer_receive_start",
+              "input": {
+                "seed": {
+                  "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+                }
+              }
+            }
+          }
+        },
+        "message": {
+          "hex": ""
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "closed"
+        }
+      }
+    }
+  ]
+}

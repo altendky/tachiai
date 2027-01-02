@@ -1,0 +1,37 @@
+{
+  "function": "route_transfer_receive_end",
+  "description": "Ending an attempt that is not the Receive's own is refused. (The wrong-code cap is in the Rust tests: a vector cannot carry a Receive from one call to the next.)",
+  "cases": [
+    {
+      "name": "another Receive's session",
+      "input": {
+        "receive": {
+          "$call": "route_transfer_receive_start",
+          "input": {
+            "seed": {
+              "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          }
+        },
+        "session": {
+          "$call": "route_transfer_receive_session",
+          "input": {
+            "receive": {
+              "$call": "route_transfer_receive_start",
+              "input": {
+                "seed": {
+                  "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+                }
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

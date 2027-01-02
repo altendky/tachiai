@@ -1,0 +1,36 @@
+{
+  "function": "route_transfer_receive_start",
+  "description": "A Receive, listening with its first code. A seed that is not 32 bytes is refused.",
+  "view": "route_transfer_receive_state",
+  "cases": [
+    {
+      "name": "started",
+      "input": {
+        "seed": {
+          "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+        }
+      },
+      "expected": {
+        "ok": {
+          "phase": "listening",
+          "checking": false,
+          "codeMismatched": false,
+          "wrongCodes": 0
+        }
+      }
+    },
+    {
+      "name": "a short seed",
+      "input": {
+        "seed": {
+          "hex": "07070707070707070707070707070707070707070707070707070707070707"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

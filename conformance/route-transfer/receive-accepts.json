@@ -1,0 +1,20 @@
+{
+  "function": "route_transfer_receive_accepts",
+  "description": "Whether a Receive accepts a connection now: only while listening with no other connection being checked.",
+  "cases": [
+    {
+      "name": "a new Receive",
+      "input": {
+        "receive": {
+          "$call": "route_transfer_receive_start",
+          "input": {
+            "seed": {
+              "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          }
+        }
+      },
+      "expected": true
+    }
+  ]
+}

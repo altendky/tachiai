@@ -1,0 +1,25 @@
+{
+  "function": "route_transfer_receive_state",
+  "description": "A Receive's phase, whether a connection is being checked, whether the last try's code did not match, and its wrong codes.",
+  "cases": [
+    {
+      "name": "a new Receive",
+      "input": {
+        "receive": {
+          "$call": "route_transfer_receive_start",
+          "input": {
+            "seed": {
+              "hex": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          }
+        }
+      },
+      "expected": {
+        "phase": "listening",
+        "checking": false,
+        "codeMismatched": false,
+        "wrongCodes": 0
+      }
+    }
+  ]
+}

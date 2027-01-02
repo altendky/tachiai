@@ -44,6 +44,18 @@ ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 # Language identification for the Auto Source language on hosts whose
 # translator has none, such as the shared Bergamot translator (#1751).
 whatlang = { version = "=0.18.0", default-features = false }
+# Sending a route to another device (#2041): the code is the password of a
+# symmetric SPAKE2 key exchange over Ed25519. Without default features it
+# needs no system randomness: the host supplies the seed of a ChaCha20
+# generator (rand_chacha on spake2's rand_core 0.6), so the core also builds
+# for WebAssembly and its tests are reproducible. HKDF-SHA256 and
+# HMAC-SHA256 (on the core's sha2) derive and confirm the keys, and
+# ChaCha20-Poly1305 seals the configuration and the acknowledgement.
+spake2 = { version = "=0.4.0", default-features = false }
+rand_chacha = { version = "=0.3.1", default-features = false }
+hkdf = { version = "=0.13.0", default-features = false }
+hmac = { version = "=0.13.0", default-features = false }
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc"] }
 tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
 uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 wasm-bindgen = { workspace = true, optional = true }

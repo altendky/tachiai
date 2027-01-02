@@ -1,0 +1,96 @@
+{
+  "function": "route_transfer_qr_text",
+  "description": "The receiver's QR text, tachiai-route:1?c=<code>&a=<host>:<port>, with the code in canonical form and an IPv6 host in brackets as RFC 5952 writes it. Only IP addresses (no names or zones) and ports 1 to 65535.",
+  "cases": [
+    {
+      "name": "IPv4",
+      "input": {
+        "code": "AB3X",
+        "host": "192.168.1.20",
+        "port": 40123
+      },
+      "expected": "tachiai-route:1?c=AB3X&a=192.168.1.20:40123"
+    },
+    {
+      "name": "a typed code",
+      "input": {
+        "code": "ab-3x",
+        "host": "10.0.0.5",
+        "port": 1
+      },
+      "expected": "tachiai-route:1?c=AB3X&a=10.0.0.5:1"
+    },
+    {
+      "name": "IPv6",
+      "input": {
+        "code": "AB3X",
+        "host": "fe80:0:0::1",
+        "port": 65535
+      },
+      "expected": "tachiai-route:1?c=AB3X&a=[fe80::1]:65535"
+    },
+    {
+      "name": "not a code",
+      "input": {
+        "code": "AB0X",
+        "host": "192.168.1.20",
+        "port": 40123
+      },
+      "expected": null
+    },
+    {
+      "name": "a host name",
+      "input": {
+        "code": "AB3X",
+        "host": "receiver.local",
+        "port": 40123
+      },
+      "expected": null
+    },
+    {
+      "name": "a bracketed host",
+      "input": {
+        "code": "AB3X",
+        "host": "[::1]",
+        "port": 40123
+      },
+      "expected": null
+    },
+    {
+      "name": "an IPv6 zone",
+      "input": {
+        "code": "AB3X",
+        "host": "fe80::1%wlan0",
+        "port": 40123
+      },
+      "expected": null
+    },
+    {
+      "name": "port 0",
+      "input": {
+        "code": "AB3X",
+        "host": "192.168.1.20",
+        "port": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "port 65536",
+      "input": {
+        "code": "AB3X",
+        "host": "192.168.1.20",
+        "port": 65536
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative port",
+      "input": {
+        "code": "AB3X",
+        "host": "192.168.1.20",
+        "port": -1
+      },
+      "expected": null
+    }
+  ]
+}

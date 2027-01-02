@@ -1,0 +1,69 @@
+{
+  "function": "route_transfer_code_generate",
+  "description": "A code from the host's random bytes: each byte below 248 gives the symbol at its value modulo 31 in 23456789ABCDEFGHJKMNPQRSTUVWXYZ; bytes 248 to 255 are skipped so every code is equally likely; too few usable bytes give no code.",
+  "cases": [
+    {
+      "name": "the first four bytes",
+      "input": {
+        "random": {
+          "hex": "0001021e"
+        }
+      },
+      "expected": "234Z"
+    },
+    {
+      "name": "values wrap modulo 31",
+      "input": {
+        "random": {
+          "hex": "1f3ef71e63"
+        }
+      },
+      "expected": "22ZZ"
+    },
+    {
+      "name": "bytes from 248 are skipped",
+      "input": {
+        "random": {
+          "hex": "f8ff0001021e"
+        }
+      },
+      "expected": "234Z"
+    },
+    {
+      "name": "extra bytes are unused",
+      "input": {
+        "random": {
+          "hex": "0a0b0c0d0e0f1011"
+        }
+      },
+      "expected": "CDEF"
+    },
+    {
+      "name": "no bytes",
+      "input": {
+        "random": {
+          "hex": ""
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "three bytes",
+      "input": {
+        "random": {
+          "hex": "000102"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a skipped byte leaves three",
+      "input": {
+        "random": {
+          "hex": "000102fa"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

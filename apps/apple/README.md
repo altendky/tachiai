@@ -245,10 +245,10 @@ its unsigned device build. It has not run on Apple TV hardware and has no
 installable build, so two players at once, DRM, decoding, audio output and
 memory there are unverified, as is Text in video's recognizer, which links
 ONNX Runtime built from source for tvOS
-([#2052](https://github.com/altendky/tachiai/issues/2052)). Left for later
-are ABEMA's sign-in on TVs with an ABEMA ID and one-time password or an
-emailed code
-([#2040](https://github.com/altendky/tachiai/issues/2040)),
+([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's sign-in
+with an ABEMA ID and one-time password is in, as on Android TV. Left for later
+are ABEMA's sign-in on TVs with an emailed code
+([#2040](https://github.com/altendky/tachiai/issues/2040))
 and keeping within tvOS's storage limits: where the records are kept, the
 provider-data store's cap, purgeable caches and the rewind buffer's memory
 ([#1979](https://github.com/altendky/tachiai/issues/1979)).

@@ -33,9 +33,12 @@ private final class AbemaPendingSignIn {
 }
 
 /// A TV sign-in by ABEMA's QR code (#1989), from its start until it saved
-/// the account or ended.
+/// the account or ended. With credentials it is an ID and one-time password
+/// sign-in (#2040): they are sent once and dropped as it starts sending.
 @MainActor
 private final class AbemaPendingDevice {
+    let oneTime: Bool
+    var credentials: AbemaOneTimeCredentials?
     var task: Task<Void, Never>?
     var progress: AbemaDeviceSignInProgress?
     var activation: AbemaDeviceActivation?
@@ -44,6 +47,11 @@ private final class AbemaPendingDevice {
     var ended = false
     /// Its account was saved: it does not end unsaved.
     var stored = false
+
+    init(credentials: AbemaOneTimeCredentials? = nil) {
+        oneTime = credentials != nil
+        self.credentials = credentials
+    }
 }
 
 /// The ABEMA account section of a provider's page (Android's
@@ -53,7 +61,8 @@ private final class AbemaPendingDevice {
 /// Cancel and Finish connection. The rules are the shared core's. An expired
 /// account is renewed (`AbemaRenewals`) before the section's first check, and
 /// a renewed account replaces the one shown (#1777). A TV also signs in by
-/// ABEMA's QR code (`connectDevice`, #1989).
+/// ABEMA's QR code (`connectDevice`, #1989) and by the account's ID and a
+/// one-time password (`connectOneTime`, #2040).
 @MainActor
 @Observable
 public final class AbemaAccountModel {
@@ -101,6 +110,9 @@ public final class AbemaAccountModel {
     @ObservationIgnored private let renewals: AbemaRenewals?
     /// Prepares a TV sign-in's challenge on ABEMA's page; nil where none can.
     @ObservationIgnored private let deviceLinks: (@Sendable () async -> AbemaPreparedDeviceLink?)?
+    /// Prepares the fresh guest a TV's ID and one-time password sign-in
+    /// sends with; nil where none can.
+    @ObservationIgnored private let oneTimeGuests: (@Sendable () async -> AbemaSignInGuest?)?
     @ObservationIgnored private let deviceForeground: AbemaDeviceForeground
     @ObservationIgnored private var watching: UUID?
     @ObservationIgnored private let limits = abemaAccountLimits()
@@ -122,7 +134,8 @@ public final class AbemaAccountModel {
         instance: String, store: AbemaGrantStore, exchange: any AbemaAccountExchange,
         route: @escaping @Sendable (String) async -> AbemaSignInRoute?, clock: AccountClock, available: Bool,
         signInStart: URL? = nil, renewals: AbemaRenewals? = nil,
-        deviceLinks: (@Sendable () async -> AbemaPreparedDeviceLink?)? = nil
+        deviceLinks: (@Sendable () async -> AbemaPreparedDeviceLink?)? = nil,
+        oneTimeGuests: (@Sendable () async -> AbemaSignInGuest?)? = nil
     ) {
         self.signInStart = signInStart
         self.instance = instance
@@ -133,6 +146,7 @@ public final class AbemaAccountModel {
         self.available = available
         self.renewals = renewals
         self.deviceLinks = deviceLinks
+        self.oneTimeGuests = oneTimeGuests
         deviceForeground = AbemaDeviceForeground(shown: false)
         watching = renewals?.watch(instance) { [weak self] previous, saved in self?.renewed(previous, saved) }
     }
@@ -154,7 +168,8 @@ public final class AbemaAccountModel {
     /// mapping, as Android publishes it).
     private var shownProgress: AbemaAccountProgress {
         guard device != nil, progress == .idle else { return progress }
-        return deviceSignIn?.progress.map { abemaDeviceSignInAccountProgress(progress: $0) } ?? .preparing
+        return deviceSignIn?.progress.map { abemaDeviceSignInAccountProgress(progress: $0) }
+            ?? deviceSignIn?.oneTime.map { abemaOneTimeSignInAccountProgress(progress: $0) } ?? .preparing
     }
 
     /// The one-line status.
@@ -168,16 +183,20 @@ public final class AbemaAccountModel {
 
     /// The help on a device that offers ABEMA's QR code sign-in (#1989), with
     /// a TV sign-in's progress line. Without ABEMA's email sign-in here
-    /// (Apple TV, #2039) it describes the QR code sign-in alone.
+    /// (Apple TV, #2039) it describes the QR code sign-in and the ID and
+    /// one-time password sign-in (#2040).
     public var deviceHelp: String {
         abemaAccountDeviceHelpText(
-            status: status, progress: shownProgress, device: deviceSignIn?.progress, oneTime: nil,
-            webView: available, oneTimePassword: false
+            status: status, progress: shownProgress, device: deviceSignIn?.progress, oneTime: deviceSignIn?.oneTime,
+            webView: available, oneTimePassword: oneTimeAvailable
         ).render()
     }
 
-    /// A TV sign-in is under way: from Sign in with QR code until it saved
-    /// the account or ended.
+    /// The ID and one-time password sign-in can run here (#2040).
+    public var oneTimeAvailable: Bool { oneTimeGuests != nil }
+
+    /// A TV sign-in is under way: from Sign in with QR code, or with ID and
+    /// one-time password, until it saved the account or ended.
     public var deviceSigningIn: Bool { device != nil }
 
     /// The Finish connection dialog's line.
@@ -712,6 +731,50 @@ public final class AbemaAccountModel {
         link.task = Task { await runDevice(link, deviceLinks, epoch) }
     }
 
+    /// Sign in with ID and one-time password (#2040; Android's
+    /// `connectOneTime`): a fresh guest from ABEMA's page sends the account's
+    /// ABEMA ID and a one-time password once, then the QR sign-in's account
+    /// checks run and the account is saved with its device session, as the
+    /// QR sign-in's (`requestAbemaOneTimeSignIn`). It replaces a waiting
+    /// email sign-in; Cancel, Forget, another sign-in and closing end it.
+    /// The credentials are dropped when it does not start.
+    public func connectOneTime(id: String, password: String) {
+        acting = true
+        guard device == nil, let oneTimeGuests, case .start = abemaAccountActionStart(activity: activity, action: .deviceLink)
+        else { return settleAction() }
+        if let pending { end(pending) }
+        let link = AbemaPendingDevice(credentials: AbemaOneTimeCredentials(id: id, password: password))
+        device = link
+        deviceSignIn = AbemaDeviceSignInView(progress: nil, activation: nil, oneTime: nil)
+        progress = .idle
+        setFlow(true)
+        let epoch = epoch
+        link.task = Task { await runOneTime(link, oneTimeGuests, epoch) }
+    }
+
+    private func runOneTime(
+        _ link: AbemaPendingDevice, _ prepare: @escaping @Sendable () async -> AbemaSignInGuest?, _ epoch: Int
+    ) async {
+        let credentials = link.credentials
+        link.credentials = nil
+        // Stopped since: its credentials were dropped.
+        guard let credentials, device === link else { return endDevice(link, .cancelled) }
+        let result = await requestAbemaOneTimeSignIn(
+            prepare: prepare, exchange: exchange, instance: instance, credentials: credentials, clock: clock, log: log,
+            onProgress: { [weak self] in self?.showOneTime(link, $0) })
+        switch result {
+        case .approved(let grant, let deviceSession): await acceptDevice(link, grant, deviceSession, epoch)
+        case .failed(let failure):
+            endDevice(link, failure.map { abemaOneTimeSignInAccountFailure(failure: $0) }, oneTime: failure)
+        }
+    }
+
+    /// An ID and one-time password sign-in's progress.
+    private func showOneTime(_ link: AbemaPendingDevice, _ progress: AbemaOneTimeSignInProgress) {
+        guard device === link else { return }
+        deviceSignIn = AbemaDeviceSignInView(progress: nil, activation: nil, oneTime: progress)
+    }
+
     private func runDevice(
         _ link: AbemaPendingDevice, _ prepare: @escaping @Sendable () async -> AbemaPreparedDeviceLink?, _ epoch: Int
     ) async {
@@ -786,18 +849,26 @@ public final class AbemaAccountModel {
     /// The TV sign-in ended: saved, failed, or cancelled while still
     /// current. One that Cancel, Forget, another sign-in or closing removed
     /// shows nothing. One that saved nothing is noted in a Debug build.
-    private func endDevice(_ link: AbemaPendingDevice, _ failure: AbemaAccountFailure?) {
+    private func endDevice(
+        _ link: AbemaPendingDevice, _ failure: AbemaAccountFailure?, oneTime: AbemaOneTimeSignInFailure? = nil
+    ) {
         guard !link.ended else { return }
         link.ended = true
+        link.credentials = nil
         link.gate?.close()
         #if DEBUG
         if !link.stored { log(AbemaAccountLog.endedUnsaved()) }
         #endif
         guard device === link else { return }
         device = nil
-        deviceSignIn = AbemaDeviceSignInView(
-            progress: link.stored ? .succeeded : .failed(failure: failure ?? .cancelled), activation: nil)
-        if !link.stored { failed(failure ?? .cancelled) }
+        let ended = failure ?? .cancelled
+        deviceSignIn =
+            link.oneTime
+            ? AbemaDeviceSignInView(
+                progress: nil, activation: nil,
+                oneTime: link.stored ? .succeeded : .failed(failure: oneTime ?? .account(failure: ended)))
+            : AbemaDeviceSignInView(progress: link.stored ? .succeeded : .failed(failure: ended), activation: nil)
+        if !link.stored { failed(ended) }
         setFlow(false)
         if !busy, !forgetting { progress = .idle }
         settleAction()
@@ -808,6 +879,7 @@ public final class AbemaAccountModel {
         guard let link = device else { return }
         device = nil
         deviceSignIn = nil
+        link.credentials = nil
         link.gate?.close()
         link.task?.cancel()
     }

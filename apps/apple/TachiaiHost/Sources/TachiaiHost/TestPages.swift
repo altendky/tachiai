@@ -27,7 +27,9 @@ extension ProviderPages {
             translation: ProviderTextTranslation(records: records, engine: { TestTranslation() }, locale: { "en-US" }))
         // ABEMA's sign-in page opens with nothing in it: the rules refuse it.
         made.abemaSignInStart = URL(string: "about:blank")
-        made.abemaDeviceStandIn = (links: { TestAbemaDevice.link }, exchange: TestAbemaDevice())
+        made.abemaDeviceStandIn = (
+            links: { TestAbemaDevice.link }, guests: { TestAbemaDevice.guest }, exchange: TestAbemaDevice()
+        )
         made.translation.signInRecognizer = { TestSignInRecognizer() }
         return made
     }
@@ -83,12 +85,17 @@ private struct TestTranslation: TextTranslationEngine {
     func translate(_ text: String, source: String, target: String) async throws -> String { "Translated: \(text)" }
 }
 
-/// ABEMA's TV sign-in (#1989): a made-up challenge, whose approval never
-/// comes. Each poll waits until the sign-in ends; nothing else is answered.
+/// ABEMA's TV sign-ins (#1989, #2040): a made-up challenge, whose approval
+/// never comes, and a made-up guest, whose ID and one-time password sign-in
+/// ABEMA refuses as a wrong ID or password. Each poll waits until the
+/// sign-in ends; nothing else is answered.
 private struct TestAbemaDevice: AbemaAccountExchange {
     static let link = AbemaPreparedDeviceLink(
         guestId: "test-guest", guestBearer: "test-access", tokenBody: "{}", userCode: "TESTCODE",
         verificationUri: "https://abema.tv/account/transfer?code=TESTCODE", expiresIn: 900)
+    static var guest: AbemaSignInGuest {
+        AbemaSignInGuest(guestId: "test-guest", guestBearer: "test-access", deadlineMs: .max)
+    }
 
     func get(_ instance: String, url: String, bearer: String, timeoutMs: Int64) async throws -> AbemaAccountReply {
         throw AbemaAccountUnanswered()
@@ -97,6 +104,9 @@ private struct TestAbemaDevice: AbemaAccountExchange {
     func post(
         _ instance: String, url: String, body: String, bearer: String?, cookie: String?, timeoutMs: Int64
     ) async throws -> AbemaDeviceReply {
+        if url == abemaRequestUrl(request: .oneTimePasswordLogin) {
+            return AbemaDeviceReply(status: 404, body: nil, cookies: [])
+        }
         try await Task.sleep(for: .seconds(3600))
         throw AbemaAccountUnanswered()
     }

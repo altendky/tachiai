@@ -523,7 +523,13 @@ does; the shared core reads the answer (`abema_one_time_sign_in_check`). Its
 dialog keeps the fields from autofill by marking the dialog's view not
 important for autofill, and from keyboard learning by adding
 `IME_FLAG_NO_PERSONALIZED_LEARNING` through Compose's text-input interceptor.
-Apple TV does not have this sign-in yet
+Apple TV has the same sign-in: its fresh guest comes from the same
+`PREPARE_ACCOUNT_VALIDATION` operation of `metadata-runtime.js` in the core's
+QuickJS page in its own process, as its QR sign-in's challenge does, and it
+sends, checks and saves in that process on the instance's route. Its dialog is
+a SwiftUI sheet with a `TextField` and a `SecureField`, autocorrection off for
+the ID, holding the fields in view state only; its UI test answers the sign-in
+with a made-up 404 set in the Debug-only `ProviderPages.test`
 ([details](abema-metadata-runtime.md#tv-sign-in-by-id-and-one-time-password)).
 
 Android playback and the ABEMA guest and approval WebViews run in separate

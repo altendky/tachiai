@@ -28,9 +28,13 @@ public final class ProviderPages {
     var abemaSignInStart: URL? {
         didSet { abemaRenewals.start = abemaSignInStart }
     }
-    /// A TV sign-in's challenge and ABEMA's account answers in place of
-    /// ABEMA's (UI tests).
-    var abemaDeviceStandIn: (links: @Sendable () async -> AbemaPreparedDeviceLink?, exchange: any AbemaAccountExchange)?
+    /// A TV sign-in's challenge, the guest an ID and one-time password
+    /// sign-in sends with, and ABEMA's account answers in place of ABEMA's
+    /// (UI tests).
+    var abemaDeviceStandIn: (
+        links: @Sendable () async -> AbemaPreparedDeviceLink?, guests: @Sendable () async -> AbemaSignInGuest?,
+        exchange: any AbemaAccountExchange
+    )?
     /// The saved ABEMA accounts' automatic renewal, while the app runs.
     public let abemaRenewals: AbemaRenewals
     private var renewalsStarted = false
@@ -164,7 +168,8 @@ public final class ProviderPages {
                 instance: instance, store: AbemaGrantStore(instance: instance, records: records),
                 exchange: standIn?.exchange ?? RoutedAbemaAccount(routes: paths), route: { await paths.signIn($0) },
                 clock: clock, available: abemaSignIn, signInStart: abemaSignInStart, renewals: abemaRenewals,
-                deviceLinks: standIn?.links ?? abema.deviceLinks(instance, paths, clock))
+                deviceLinks: standIn?.links ?? abema.deviceLinks(instance, paths, clock),
+                oneTimeGuests: standIn?.guests ?? abema.signInGuests(instance, paths, clock))
             let parts = abema.page(
                 instance, paths, records: records, clock: clock,
                 renew: { [renewals = abemaRenewals] in await renewals.renewsExpired($0) })
@@ -226,6 +231,17 @@ public struct AbemaParts: Sendable {
         { [helper, code, pages] in
             await AbemaGuests(instance: instance, routes: paths, helper: helper, code: code, pages: pages, clock: clock)
                 .deviceLink()
+        }
+    }
+
+    /// The fresh guest a TV's ID and one-time password sign-in sends with
+    /// for the instance (#2040), prepared on ABEMA's page over `paths`.
+    func signInGuests(
+        _ instance: String, _ paths: ProviderRoutes, _ clock: AccountClock
+    ) -> @Sendable () async -> AbemaSignInGuest? {
+        { [helper, code, pages] in
+            await AbemaGuests(instance: instance, routes: paths, helper: helper, code: code, pages: pages, clock: clock)
+                .signInGuest()
         }
     }
 
@@ -625,6 +641,9 @@ public final class ProviderPage {
     public func signInAgain() { actAbema { $0.connect(fresh: true) } }
     /// ABEMA's Sign in with QR code (#1989), which a TV offers.
     public func connectDevice() { actAbema { $0.connectDevice() } }
+    /// ABEMA's Sign in with ID and one-time password (#2040), which a TV
+    /// offers.
+    public func connectOneTime(id: String, password: String) { actAbema { $0.connectOneTime(id: id, password: password) } }
     /// ABEMA's Finish connection.
     public func finishSignIn() { actAbema { $0.finish() } }
 

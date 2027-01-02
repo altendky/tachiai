@@ -379,6 +379,12 @@ writes. Invalid names remain drafts; failed writes show a retry action and the
 durable route. Changing a route invalidates old catalog/account bindings before
 new operations. Import previews and destructive actions remain explicit.
 
+The Routes page also has **Receive from another device** and **Send to another
+device**, which send one route configuration between the user's devices on the
+same network, into the receiver's usual import preview
+([route transfer](route-transfer.md), #2041). Android has them on phone,
+tablet and TV; the Apple and desktop apps will have the same screens.
+
 Settings use section headings and horizontal dividers. Longer guidance lives
 behind section **Info** controls; current status, validation and errors stay
 beside their controls. Main and settings pages retain normal screen timeout.

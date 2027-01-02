@@ -65,6 +65,48 @@ pub enum RouteSettingsLine {
     DeleteFailed,
     ProtonUnavailable,
     WindscribeUnavailable,
+    // Sending a route to another device (#2041, `route-transfer.md`). The
+    // Cancel, Close and Done actions are [`super::SettingsLine`]'s.
+    ReceiveFromAnotherDevice,
+    SendToAnotherDevice,
+    /// The Receive screen's instruction beside its QR code and code.
+    ReceiveInstruction,
+    /// The QR code's accessibility label on the Receive screen.
+    TransferQrCode,
+    WaitingForRoute,
+    /// The wrong code ended the attempt and the code shown is new.
+    ReceiveCodeMismatch,
+    /// After the fifth wrong code: the Receive stopped listening.
+    TooManyWrongCodes,
+    /// The Receive could not listen or advertise, such as with no local
+    /// network.
+    ReceiveUnavailable,
+    /// Send's choice of a configuration file.
+    SendFile,
+    /// Send's pasted configuration: on to the code.
+    SendNext,
+    /// Send's choice of a saved route.
+    SendSavedRoute {
+        name: String,
+    },
+    /// Asked before sending a saved WireGuard route.
+    SendSavedWireGuardWarning,
+    SendAnyway,
+    SendCodeHelp,
+    /// The code field's label.
+    TransferCode,
+    ScanQrCode,
+    ScanQrCodeHelp,
+    Send,
+    Sending,
+    RouteSent,
+    ReceiverNotFound,
+    SendCodeMismatch,
+    /// The platform refused local network access (Android 17's permission,
+    /// the iPhone's Local Network prompt).
+    LocalNetworkDenied,
+    /// The platform refused the camera: the code can still be typed.
+    CameraDenied,
 }
 
 /// The app whose wording a Routes text uses, where the approved wording
@@ -237,6 +279,45 @@ pub fn route_settings_text(line: RouteSettingsLine) -> Text {
         L::WindscribeUnavailable => "No browser could open Windscribe. Use your browser to visit \
             windscribe.com → My Account → Config Generator → WireGuard."
             .to_owned(),
+        L::ReceiveFromAnotherDevice => "Receive from another device".to_owned(),
+        L::SendToAnotherDevice => "Send to another device".to_owned(),
+        L::ReceiveInstruction => "On the other device, open Routes → Send to another device, then \
+            scan this or type the code. Both devices must be on the same network."
+            .to_owned(),
+        L::TransferQrCode => "QR code".to_owned(),
+        L::WaitingForRoute => "Waiting for a route…".to_owned(),
+        L::ReceiveCodeMismatch => "The code didn't match. Use the new code below.".to_owned(),
+        L::TooManyWrongCodes => {
+            "Too many wrong codes. Select Receive from another device to try again.".to_owned()
+        }
+        L::ReceiveUnavailable => "Could not start receiving. Connect to the same network as the \
+            other device and try again."
+            .to_owned(),
+        L::SendFile => "Choose a file".to_owned(),
+        L::SendNext => "Next".to_owned(),
+        L::SendSavedRoute { name } => format!("Send {name}"),
+        L::SendSavedWireGuardWarning => "This route's key will be on both devices, and using it \
+            on both at once disconnects them. If you can, send a configuration made for the \
+            other device instead."
+            .to_owned(),
+        L::SendAnyway => "Send anyway".to_owned(),
+        L::SendCodeHelp => "Type the code shown on the other device.".to_owned(),
+        L::TransferCode => "Code".to_owned(),
+        L::ScanQrCode => "Scan QR code".to_owned(),
+        L::ScanQrCodeHelp => "Point the camera at the QR code on the other device.".to_owned(),
+        L::Send => "Send".to_owned(),
+        L::Sending => "Sending…".to_owned(),
+        L::RouteSent => "Sent. Preview and save it on the other device.".to_owned(),
+        L::ReceiverNotFound => {
+            "The other device wasn't found. Both devices must be on the same network.".to_owned()
+        }
+        L::SendCodeMismatch => {
+            "The code didn't match. Check the code on the other device and try again.".to_owned()
+        }
+        L::LocalNetworkDenied => "Tachiai needs local network access for this. Allow it in \
+            settings and try again."
+            .to_owned(),
+        L::CameraDenied => "Camera access is off. Type the code instead.".to_owned(),
     })
 }
 

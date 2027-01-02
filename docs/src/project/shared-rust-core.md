@@ -1119,11 +1119,11 @@ cannot carry a handle from one call to the next.
 
 | Area | Exports | Android adapter | Web and desktop adapter |
 | --- | --- | --- | --- |
-| Limits and discovery | `route_transfer_limits` (code life, step timeout, frame and configuration size, wrong codes, seed and code random bytes), `route_transfer_discovery` (`_tachiai-route._tcp`) | not used yet | not used yet |
-| The code and the QR text | `route_transfer_code_generate`, `route_transfer_code_normalize`, `route_transfer_qr_text`, `route_transfer_qr_parse` | not used yet | not used yet |
-| Framing | `route_transfer_frame`, `route_transfer_frame_scan` | not used yet | not used yet |
-| An attempt's session | `route_transfer_sender_start`, `route_transfer_session_next`, `route_transfer_session_receive`, `route_transfer_session_state`, `route_transfer_session_close`, `reveal_route_transfer_configuration` | not used yet | not used yet |
-| The Receive screen | `route_transfer_receive_start`, `reveal_route_transfer_code`, `route_transfer_receive_state`, `route_transfer_receive_accepts`, `route_transfer_receive_session`, `route_transfer_receive_end`, `route_transfer_receive_renew_code`, `route_transfer_receive_close` | not used yet | not used yet |
+| Limits and discovery | `route_transfer_limits` (code life, step timeout, frame and configuration size, wrong codes, seed and code random bytes), `route_transfer_discovery` (`_tachiai-route._tcp`) | `RouteTransfer.kt` (timeouts, seeds, code life); `AndroidRouteTransfer.kt` (`NsdManager` service type) | not used yet |
+| The code and the QR text | `route_transfer_code_generate`, `route_transfer_code_normalize`, `route_transfer_qr_text`, `route_transfer_qr_parse` | `RouteTransferController` (typed code, QR text for the Receive screen, scanned QR text); the Receive's codes come from the core's Receive, so `route_transfer_code_generate` is unused | not used yet |
+| Framing | `route_transfer_frame`, `route_transfer_frame_scan` | `RouteTransferChannel` over the socket | not used yet |
+| An attempt's session | `route_transfer_sender_start`, `route_transfer_session_next`, `route_transfer_session_receive`, `route_transfer_session_state`, `route_transfer_session_close`, `reveal_route_transfer_configuration` | `runRouteTransferSession`, `sendRouteTransfer` | not used yet |
+| The Receive screen | `route_transfer_receive_start`, `reveal_route_transfer_code`, `route_transfer_receive_state`, `route_transfer_receive_accepts`, `route_transfer_receive_session`, `route_transfer_receive_end`, `route_transfer_receive_renew_code`, `route_transfer_receive_close` | `RouteTransferReceiver` (one connection at a time, code renewal) | not used yet |
 
 ## Catalog paging
 

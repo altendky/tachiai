@@ -12,6 +12,16 @@ import TachiaiCore
 // nothing here keeps them after an attempt.
 
 /// Resumes a continuation once, whichever callback comes first.
+/// A step's timeout, which the connection's handlers cancel when the step
+/// ends first. `DispatchWorkItem` is thread-safe but not marked `Sendable`.
+final class RouteTransferTimeout: @unchecked Sendable {
+    let item: DispatchWorkItem
+
+    init(_ run: @escaping @Sendable () -> Void) { item = DispatchWorkItem(block: run) }
+
+    func cancel() { item.cancel() }
+}
+
 final class RouteTransferOnce<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, Never>?
@@ -89,7 +99,7 @@ final class RouteTransferChannel: @unchecked Sendable {
         let deadline = deadline()
         return await withCheckedContinuation { (opened: CheckedContinuation<Opened, Never>) in
             let once = RouteTransferOnce(opened)
-            let late = DispatchWorkItem { [weak connection] in
+            let late = RouteTransferTimeout { [weak connection] in
                 once.resume(connection?.currentPath?.unsatisfiedReason == .localNetworkDenied ? .localNetworkDenied : .failed)
             }
             connection.stateUpdateHandler = { [weak connection] state in
@@ -107,7 +117,7 @@ final class RouteTransferChannel: @unchecked Sendable {
                 default: break
                 }
             }
-            queue.asyncAfter(deadline: deadline, execute: late)
+            queue.asyncAfter(deadline: deadline, execute: late.item)
             connection.start(queue: queue)
         }
     }
@@ -148,11 +158,11 @@ final class RouteTransferChannel: @unchecked Sendable {
         let queue = queue
         let received: Result<Data, RouteTransferChannelError> = await withCheckedContinuation { read in
             let once = RouteTransferOnce(read)
-            let late = DispatchWorkItem { [weak connection] in
+            let late = RouteTransferTimeout { [weak connection] in
                 once.resume(.failure(.timedOut))
                 connection?.cancel()
             }
-            queue.asyncAfter(deadline: deadline, execute: late)
+            queue.asyncAfter(deadline: deadline, execute: late.item)
             connection.receive(minimumIncompleteLength: 1, maximumLength: most) { data, _, _, _ in
                 late.cancel()
                 if let data, !data.isEmpty { once.resume(.success(data)) } else { once.resume(.failure(.closed)) }

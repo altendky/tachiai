@@ -239,5 +239,46 @@ final class TVRoutesUITests: XCTestCase {
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(hasFocus(routes, app, timeout: 10))
     }
+
+    /// Receive from another device shows its code and QR code, or why it could
+    /// not start, with Cancel focused; Send to another device offers pasted
+    /// text and the saved routes, with no Choose a file, since tvOS has no file
+    /// picker. Menu closes each and gives the focus back to its button (#2041).
+    @MainActor
+    func testReceivingAndSendingARouteWithTheRemote() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-accounts", "none"]
+        app.launch()
+        let routes = app.buttons["Routes"]
+        XCTAssertTrue(routes.waitForExistence(timeout: 30))
+        XCTAssertTrue(hasFocus(routes, app, timeout: 30))
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.staticTexts["Ready to import. Nothing is connected automatically."].waitForExistence(timeout: 10))
+
+        let receive = app.buttons["Receive from another device"]
+        reach(receive, in: app)
+        XCUIRemote.shared.press(.select)
+        let shown = [line("Waiting for a route", app), line("Could not start receiving", app), line("needs local network access", app)]
+        let end = Date().addingTimeInterval(15)
+        while Date() < end, !shown.contains(where: \.exists) { usleep(200_000) }
+        XCTAssertTrue(shown.contains(where: \.exists), lines(app))
+        // Cancel, the page's only control, has the focus.
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(hasFocus(cancel, app, timeout: 10), everyFocused(app))
+        capture(app, "Receive from another device")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(hasFocus(receive, app, timeout: 10), everyFocused(app))
+
+        let send = app.buttons["Send to another device"]
+        reach(send, in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Choose a file"].exists)
+        capture(app, "Send to another device")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(hasFocus(send, app, timeout: 10), everyFocused(app))
+    }
 }
 #endif

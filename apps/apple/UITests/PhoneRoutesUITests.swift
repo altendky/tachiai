@@ -178,5 +178,57 @@ final class PhoneRoutesUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(line("1. Tokyo", app).waitForExistence(timeout: 10))
     }
+
+    /// Receive from another device shows its code and QR code, or why it could
+    /// not start, and Cancel returns to Routes. Send to another device takes
+    /// pasted text and then a code; Back returns to Routes. Nothing is sent
+    /// (#2041). The Simulator has no camera, so there is no Scan QR code.
+    @MainActor
+    func testReceivingAndSendingARoute() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-test-appearance", "dark", "-test-accounts", "none"]
+        app.launch()
+        tap("Routes", app)
+        XCTAssertTrue(app.staticTexts["Ready to import. Nothing is connected automatically."].waitForExistence(timeout: 10))
+
+        tap("Receive from another device", app)
+        let waiting = line("Waiting for a route", app)
+        let shown = [waiting, line("Could not start receiving", app), line("needs local network access", app)]
+        let end = Date().addingTimeInterval(15)
+        while Date() < end, !shown.contains(where: \.exists) { usleep(200_000) }
+        XCTAssertTrue(shown.contains(where: \.exists))
+        if waiting.exists {
+            XCTAssertTrue(line("On the other device, open Routes", app).exists)
+            XCTAssertTrue(app.descendants(matching: .any)["QR code"].exists)
+        }
+        capture(app, "Receive from another device")
+        tap("Cancel", app)
+        XCTAssertTrue(app.buttons["Send to another device"].waitForExistence(timeout: 10))
+        XCTAssertFalse(waiting.exists)
+
+        tap("Send to another device", app)
+        XCTAssertTrue(app.buttons["Choose a file"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No saved routes."].exists)
+        capture(app, "Send to another device")
+        tap("Paste / enter manually", app)
+        let entry = app.secureTextFields.firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Next"].isEnabled)
+        entry.tap()
+        entry.typeText("socks5://viewer:secret@192.0.2.2:1080")
+        tap("Next", app)
+        XCTAssertTrue(app.staticTexts["Type the code shown on the other device."].waitForExistence(timeout: 10))
+        let send = app.buttons["Send"]
+        XCTAssertFalse(send.isEnabled)
+        XCTAssertFalse(app.buttons["Scan QR code"].exists)
+        let code = app.textFields["Code"]
+        code.tap()
+        code.typeText("ab3x")
+        XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        capture(app, "Send to another device, code")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Receive from another device"].waitForExistence(timeout: 10))
+        XCTAssertFalse(code.exists)
+    }
 }
 #endif

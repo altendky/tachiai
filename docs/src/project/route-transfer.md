@@ -1,6 +1,6 @@
 # Sending a route to another device
 
-Status: **core and Android implemented** (2027-01-01), tracked by
+Status: **core, Android and Apple implemented** (2027-01-01), tracked by
 [#2041](https://github.com/altendky/tachiai/issues/2041). The owner settled the
 flow, screens, saved routes, code and wording in four decisions recorded on the
 issue ([1](https://github.com/altendky/tachiai/issues/2041#issuecomment-8291622886),
@@ -175,3 +175,57 @@ device and try again.", "Choose a file", "Next" (after pasted text), "Send
 other device.", "Send", "Sending…", "Tachiai needs local network access for
 this. Allow it in settings and try again." and "Camera access is off. Type the
 code instead."
+
+## Apple
+
+The iPhone, iPad and Apple TV apps have both actions on the Routes page, under
+**Paste / enter manually**, as on Android. Each opens its own page as the
+Routes page's next step, as the import preview does; Back, the edge swipe,
+the remote's Menu or **Cancel** closes it and returns to Routes, and the app
+leaving the screen closes Receive. Nothing listens outside the open Receive
+page.
+
+- **Receive** finds the device's IPv4 address on a Wi-Fi or wired Ethernet
+  interface (`NWPathMonitor`'s interface types, then `getifaddrs`; not a VPN's
+  or a cellular one), listens with an `NWListener` on a port the system picks
+  and advertises it as a Bonjour service (the core's service type, an
+  instance name of `Tachiai` and 12 random hex digits, no TXT data). Without
+  an address or a listener, Receive says it could not start; when iOS refuses
+  local network access it shows the core's local network line. It accepts one
+  connection at a time, closing any other at once, runs each attempt against
+  the core's Receive, renews the code when its 10 minutes end and, once a
+  configuration arrives, stops listening, which withdraws the service, and
+  hands the text to the import preview exactly as Paste does.
+- **Send** takes a file on iPhone and iPad (the import's file picker and
+  read), pasted text or a saved route; Apple TV, which has no file picker,
+  takes pasted text or a saved route, as its import does (UX-053). A file or
+  pasted text is checked the way an import checks it, with the import's
+  messages, and sent exactly as given; a saved route sends its stored
+  configuration, and a saved WireGuard route asks first. A typed code browses
+  with `NWBrowser` for up to 15 seconds and tries at most 3 receivers in turn;
+  a scanned QR code connects to its address directly. The configuration stays
+  in memory until it is sent, **Cancel** or Back, or the page closes.
+- **Scan QR code** appears on iPhone and iPad when the device has a camera.
+  It asks for the camera only when chosen and reads QR codes with
+  `AVCaptureMetadataOutput` on the device. Text that is not a route transfer
+  QR code is ignored. Apple TV has no camera and types the code.
+
+iOS has no call to ask for local network access: its Local Network prompt
+appears the first time Receive advertises or Send browses or connects
+(`NSLocalNetworkUsageDescription`, with the service in `NSBonjourServices`).
+While the prompt is up, the listener, the browser or the connection waits
+with the same reason iOS gives after a refusal (`kDNSServiceErr_PolicyDenied`,
+or a path unsatisfied for `localNetworkDenied`; TN3179), so the app waits
+through it instead of failing (owner's decision 8 on #2041): Receive shows
+"Waiting for a route…" and Send "Sending…", and once access is allowed the
+listener starts listening and advertising and the send goes on by itself. The
+prompt makes the app inactive, which tells it from a refusal: a wait that does
+not make the app inactive within 2 seconds was refused earlier, and a wait
+still there 1 second after the app is active again was refused at the prompt.
+Only then does Receive or Send show "Tachiai needs local network access for
+this. Allow it in settings and try again." Time spent waiting for access does
+not count against the 15-second discovery window or a connection's step. tvOS
+has no local network privacy (TN3179), so Apple TV never waits for it. A
+refused camera shows "Camera access is off. Type the code instead." The app's
+usage descriptions for the local network and the camera await the owner's
+approval.

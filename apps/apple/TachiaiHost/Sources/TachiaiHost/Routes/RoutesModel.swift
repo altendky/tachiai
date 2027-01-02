@@ -23,6 +23,9 @@ public final class RoutesModel {
         public let name: String
         /// Its kind, endpoint and public key.
         public let details: String
+        let kind: RouteKind
+        /// Its name, kind and endpoint, as Send to another device lists it.
+        public let sendDetails: String
     }
 
     public private(set) var rows: [Row] = []
@@ -31,8 +34,13 @@ public final class RoutesModel {
     public private(set) var busy = false
     public private(set) var message: String?
 
+    /// Receive from another device and Send to another device (#2041).
+    public let transfer: RouteTransferModel
+
     /// The device whose name and wording the page uses.
-    @ObservationIgnored public var platform = RouteTextPlatform.iphone
+    @ObservationIgnored public var platform = RouteTextPlatform.iphone {
+        didSet { transfer.platform = platform }
+    }
     @ObservationIgnored private let saved: SavedRoutes
     @ObservationIgnored private let files: RouteFiles
     @ObservationIgnored private let importMs: Int64
@@ -51,6 +59,9 @@ public final class RoutesModel {
         saved = SavedRoutes(records: records)
         self.files = files
         self.importMs = importMs
+        transfer = RouteTransferModel(saved: saved, files: files, importMs: importMs)
+        // The received text goes to the import preview exactly as Paste's does.
+        transfer.received = { [weak self] in self?.enter($0) }
     }
 
     /// The page's words on this device.
@@ -87,6 +98,7 @@ public final class RoutesModel {
     /// The page closed: an import that was not saved is gone.
     public func closed() {
         shown = false
+        transfer.closePanel()
         discard()
         message = nil
     }
@@ -95,6 +107,7 @@ public final class RoutesModel {
 
     /// Reads a file the user chose, or opened in the app.
     public func open(_ file: URL) {
+        transfer.closePanel()
         files.expect(file)
         let own = load { [files] in try await files.read(file) }
         Task {
@@ -114,6 +127,15 @@ public final class RoutesModel {
     /// Reads what the user entered.
     public func enter(_ configuration: String) {
         load { Data(configuration.utf8) }
+    }
+
+    /// Opens Receive from another device, or Send to another device.
+    public func openTransfer(_ panel: RouteTransferPanel) {
+        message = nil
+        switch panel {
+        case .receive: transfer.openReceive()
+        case .send: transfer.openSend()
+        }
     }
 
     public func discard() {
@@ -214,7 +236,11 @@ public final class RoutesModel {
     private func show(_ list: [RouteSummary], _ number: Int) {
         guard number > listed else { return }
         listed = number
-        rows = list.map { Row(id: $0.id, name: $0.name, details: Self.details($0)) }
+        rows = list.map {
+            Row(
+                id: $0.id, name: $0.name, details: Self.details($0), kind: $0.kind,
+                sendDetails: Self.lines(["\($0.name) · \(routeKindTitle(kind: $0.kind).render())", $0.endpoint]))
+        }
     }
 
     // MARK: Text

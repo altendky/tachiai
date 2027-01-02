@@ -5,7 +5,9 @@ SwiftUI applications for iPhone/iPad (`Tachiai-iOS`) and Apple TV
 slices ([#1607](https://github.com/altendky/tachiai/issues/1607)) with Android's
 UX and iOS's own controls
 ([UX-030](../../docs/src/project/ux-variations.md)). So far it has the streams
-screen, the Routes page, the Providers page, a Twitch and an ABEMA provider's
+screen, the Routes page with
+[sending a route to another device](../../docs/src/project/route-transfer.md#apple),
+the Providers page, a Twitch and an ABEMA provider's
 page with its Provider text settings, the viewer and the Open-source licenses
 pages. Of ABEMA's streams, episodes
 and live channels can be watched; broadcasts can only be found and added. The
@@ -22,7 +24,7 @@ the Apple TV Simulator.
 | `Share/`, `Share-Info.plist` | The iPhone and iPad app's [Share extension](#share-extension) |
 | `RouteBridge/` | The Go route bridge behind `TachiaiHost`'s `RouteBridge`, in both apps and the host's tests |
 | `routebridge-tvos/` | A Go module that pins SagerNet's gomobile fork for the route bridge's Apple TV slices (see [Building on a Mac](#building-on-a-mac)) |
-| `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens |
+| `Phone-Info.plist` | What the iPhone and iPad app's generated Info.plist cannot say in a build setting: the files it opens, and the Bonjour service, local network and camera use of sending a route |
 | `Phone.entitlements` | The App Group of the iPhone and iPad app and its Share extension, which CI's device build signs ad hoc |
 | `TachiaiHost/` | A Swift package for host code that needs no UI framework or web view: the renderer for the core's text, the encrypted record storage, Twitch accounts, routes, what the screens show, and playback, with their unit tests |
 | `TestMedia/` | Generated clips the tests play (see [Playback](#playback)). Debug builds of the iPhone app contain them for `PairStartTrial`, with the synthetic captions `frame-text-*.jpg` for the [text recognizer speed check](#text-recognizer-speed-check); no other app contains any |
@@ -232,7 +234,11 @@ deleted route's to the ⓘ. Delete route? has Cancel focused first. In the
 Simulator a line break typed on the keyboard never reaches manual entry;
 whether an iPhone's keyboard pastes a WireGuard file with its line breaks is
 not known yet. The model accepts a WireGuard file that arrives on one line
-([#2054](https://github.com/altendky/tachiai/issues/2054)).
+([#2054](https://github.com/altendky/tachiai/issues/2054)). Receive from
+another device takes a route sent from an iPhone or another device instead
+([#2041](https://github.com/altendky/tachiai/issues/2041)); its Send to another
+device offers pasted text and the saved routes, with no Choose a file or Scan
+QR code, since tvOS has no file picker and the Apple TV no camera.
 
 The app's only evidence is CI's unit and UI tests on an Apple TV Simulator and
 its unsigned device build. It has not run on Apple TV hardware and has no
@@ -242,8 +248,7 @@ ONNX Runtime built from source for tvOS
 ([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's sign-in
 with an ABEMA ID and one-time password is in, as on Android TV. Left for later
 are ABEMA's sign-in on TVs with an emailed code
-([#2040](https://github.com/altendky/tachiai/issues/2040)), sending a route
-from another device ([#2041](https://github.com/altendky/tachiai/issues/2041)),
+([#2040](https://github.com/altendky/tachiai/issues/2040))
 and keeping within tvOS's storage limits: where the records are kept, the
 provider-data store's cap, purgeable caches and the rewind buffer's memory
 ([#1979](https://github.com/altendky/tachiai/issues/1979)).
@@ -402,6 +407,8 @@ the device's VPN.
 | Type | What it does |
 | --- | --- |
 | `RoutesModel` | What the Routes page shows: an import, its preview and the saved routes |
+| `RouteTransferModel` | Receive from another device and Send to another device ([#2041](https://github.com/altendky/tachiai/issues/2041)): what their pages show, and a received configuration handed to the import preview |
+| `RouteTransferReceiver`, `sendRouteTransfer` | One Receive's `NWListener` and Bonjour service, and one sender's attempt, around the core's exchange; `BonjourRouteTransferCandidates` browses for a typed code |
 | `SavedRoutes` | The model's inventory in its encrypted record |
 | `RouteFiles` | Reads a chosen or opened file where it is. A copy that iOS left in one of the app's inboxes is deleted once its import ends; one that stayed is deleted when Routes opens or at the next launch |
 | `RouteEngineOwner`, `OpenRoute` | The started routes, with at most one WireGuard engine for a pair of keys, and one use of a route until it is closed |

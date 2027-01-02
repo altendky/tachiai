@@ -27,10 +27,13 @@ unverified there, as is Text in video's recognizer, which links ONNX Runtime
 built from source for tvOS
 ([#2052](https://github.com/altendky/tachiai/issues/2052)). ABEMA's sign-in
 by ID and one-time password is in, as on Android TV; its emailed-code sign-in on
-TVs ([#2040](https://github.com/altendky/tachiai/issues/2040)), sending a route from
-another device ([#2041](https://github.com/altendky/tachiai/issues/2041)) and
+TVs ([#2040](https://github.com/altendky/tachiai/issues/2040)) and
 the storage limits flagged in
-[#1979](https://github.com/altendky/tachiai/issues/1979) are later work. The
+[#1979](https://github.com/altendky/tachiai/issues/1979) are later work.
+[Sending a route](route-transfer.md#apple) to and from another device
+([#2041](https://github.com/altendky/tachiai/issues/2041)) is implemented as on
+iPhone, without a camera or file picker; like the rest of the app, it has not
+run on Apple TV hardware. The
 review below is otherwise unchanged from 2026-10-17.
 
 **Assessment:** tvOS is closely related to iOS development and is a plausible

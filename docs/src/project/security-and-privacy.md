@@ -52,7 +52,10 @@ travels sealed (SPAKE2 with the one-time code, then ChaCha20-Poly1305) and is
 dropped on the sender once sent; the receiver shows it only in the import
 preview and keeps it only if the user saves it. Android listens only while its
 Receive panel is open, asks for Android 17's local network permission then,
-and asks for the camera only for Scan QR code. The code, the QR text, the
+and asks for the camera only for Scan QR code. The iPhone, iPad and Apple TV
+apps listen and advertise only while their Receive page is open; iOS asks for
+local network access itself when first needed, and the iPhone and iPad ask
+for the camera only for Scan QR code. The code, the QR text, the
 configuration and the connection's bytes are never logged or kept.
 
 ## Android renewal scheduling metadata

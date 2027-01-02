@@ -7,6 +7,9 @@ enum Page: Hashable {
     case routes
     /// An import's preview, on the Routes page.
     case routePreview(UUID)
+    /// Receive from another device or Send to another device, from the Routes
+    /// page (#2041).
+    case routeTransfer(RouteTransferPanel)
     case providers
     /// The open provider instance's page: 0, and one more for each listing that
     /// was opened from another.
@@ -183,6 +186,15 @@ struct StreamsScreen: View {
             if let draft = routes.draft?.id, before.contains(.routePreview(draft)), !now.contains(.routePreview(draft)) {
                 routes.discard()
             }
+            // Back from Receive or Send closes it.
+            if let panel = routes.transfer.panel, before.contains(.routeTransfer(panel)), !now.contains(.routeTransfer(panel)) {
+                routes.transfer.closePanel()
+            }
+        }
+        // Receive or Send is in front until it closes.
+        .onChange(of: routes.transfer.panel) { before, panel in
+            if let before { pages.removeAll { $0 == .routeTransfer(before) } }
+            if let panel, pages.contains(.routes) { pages.append(.routeTransfer(panel)) }
         }
         #if DEBUG
         .onAppear {
@@ -255,6 +267,7 @@ struct StreamsScreen: View {
                     switch page {
                     case .routes: RoutesPage(model: routes, previews: false)
                     case .routePreview(let draft): RoutesPage(model: routes, previews: true).id(draft)
+                    case .routeTransfer(let panel): RouteTransferPage(model: routes, panel: panel)
                     case .providers:
                         ProvidersPage(list: Self.providers.list(), routes: { pages.append(.routes) }) {
                             openProvider(Self.providers.page($0))

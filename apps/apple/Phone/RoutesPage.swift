@@ -190,6 +190,15 @@ struct RoutesPage: View {
         .disabled(model.busy)
         .remoteFocus($focus, .manual)
         .televisionRow()
+        // Sending a route to another device (#2041).
+        TextAction(title: text(.receiveFromAnotherDevice)) { model.openTransfer(.receive) }
+            .disabled(model.busy)
+            .remoteFocus($focus, .receive)
+            .televisionRow()
+        TextAction(title: text(.sendToAnotherDevice)) { model.openTransfer(.send) }
+            .disabled(model.busy)
+            .remoteFocus($focus, .send)
+            .televisionRow()
         if editing {
             SettingsSection(title: text(.manualImport), help: text(.manualImportHelp))
             VStack(alignment: .leading, spacing: 4) {
@@ -206,8 +215,11 @@ struct RoutesPage: View {
                 editing = false
                 #if os(tvOS)
                 // The button goes, and Paste / enter manually, which opened
-                // the entry, takes the focus.
+                // the entry, takes the focus. Recorded here too: tvOS moves
+                // the focus to the nearest control, Send to another device,
+                // as the entry goes.
                 focus = .manual
+                lastFocus = .manual
                 #endif
                 model.enter(configuration)
             }
@@ -278,7 +290,7 @@ struct RoutesPage: View {
 
 /// What has a TV's focus on the Routes page.
 private enum RoutesFocus: Hashable {
-    case help, manual, name, save, discard
+    case help, manual, receive, send, name, save, discard
     /// A saved route's Delete, by the route's id.
     case delete(String)
 }

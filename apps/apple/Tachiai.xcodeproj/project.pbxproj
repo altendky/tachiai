@@ -118,6 +118,8 @@
 				LicensesPages.swift,
 				PairStartTrialScreen.swift,
 				ProvidersPage.swift,
+				RouteTransferPage.swift,
+				RouteTransferScanner.swift,
 				RoutesPage.swift,
 				StreamsScreen.swift,
 				ViewerParts.swift,

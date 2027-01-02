@@ -900,10 +900,16 @@ iPad, `AVCaptureMetadataOutput`'s QR code reader, where Android decodes CameraX
 frames with ZXing. iOS has no local network permission to ask for before
 using the network, as Android 17 does: its prompt appears on first use, from
 the `NSLocalNetworkUsageDescription` and `NSBonjourServices` in the app's
-Info.plist, and a refusal is seen as the listener's or browser's
-`kDNSServiceErr_PolicyDenied` or a connection waiting with
-`localNetworkDenied`. A connection waiting for that answer waits up to the
-core's 15-second step; Android asks first. The camera is asked for with
+Info.plist. While the prompt is up, and after a refusal, the listener or
+browser waits with `kDNSServiceErr_PolicyDenied` and a connection with a path
+unsatisfied for `localNetworkDenied`; Android asks first instead. The Apple
+apps wait through that, showing the ordinary Waiting for a route… or
+Sending…, and tell a refusal from the prompt by the app's activity: the
+prompt makes the app inactive, so a wait that does not within 2 seconds, or
+is still there 1 second after the app is active again, was refused, and only
+then is the local network line shown. The discovery window and a
+connection's step do not run while it waits. tvOS has no local network
+privacy, so Apple TV never waits. The camera is asked for with
 `AVCaptureDevice.requestAccess` when Scan QR code is chosen, as Android asks
 for `CAMERA` then. Apple TV has no camera, so it has no Scan QR code, and no
 file picker, so Send takes pasted text or a saved route (UX-053). Each panel

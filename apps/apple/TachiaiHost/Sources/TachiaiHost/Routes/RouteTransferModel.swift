@@ -42,6 +42,9 @@ public final class RouteTransferModel {
     public private(set) var receiveQrText: String?
     /// Why Receive could not start or stopped.
     public private(set) var receiveMessage: String?
+    /// iOS is asking for local network access before Receive can listen:
+    /// Waiting for a route… shows meanwhile.
+    public private(set) var receiveAwaiting = false
 
     // MARK: Send
 
@@ -60,6 +63,7 @@ public final class RouteTransferModel {
     @ObservationIgnored private let files: RouteFiles
     @ObservationIgnored private let importMs: Int64
     @ObservationIgnored private let limits = routeTransferLimits()
+    @ObservationIgnored private let access: RouteTransferAccess
     @ObservationIgnored private var receiveGeneration = 0
     @ObservationIgnored private var receiver: RouteTransferReceiver?
     @ObservationIgnored private var receiveAddress: String?
@@ -71,11 +75,16 @@ public final class RouteTransferModel {
     @ObservationIgnored private var readingFile = false
     @ObservationIgnored private var sending: Task<Void, Never>?
 
-    init(saved: SavedRoutes, files: RouteFiles, importMs: Int64) {
+    init(saved: SavedRoutes, files: RouteFiles, importMs: Int64, access: RouteTransferAccess = RouteTransferAccess()) {
         self.saved = saved
         self.files = files
         self.importMs = importMs
+        self.access = access
     }
+
+    /// The app became active or inactive, which tells a refusal of local
+    /// network access from iOS asking for it.
+    public func activeChanged(_ active: Bool) { access.activeChanged(active) }
 
     /// `action` on the main queue after what was posted before it, as
     /// Android's handler posts keep their order.
@@ -96,6 +105,7 @@ public final class RouteTransferModel {
     private func startReceive() {
         let generation = receiveGeneration
         let limits = limits
+        let access = access
         Task {
             let address = await routeTransferLanAddress()
             guard generation == receiveGeneration, panel == .receive else { return }
@@ -106,7 +116,7 @@ public final class RouteTransferModel {
             let receiver: RouteTransferReceiver
             do {
                 receiver = try RouteTransferReceiver(
-                    limits: limits, service: RouteTransferReceiver.service(),
+                    limits: limits, service: RouteTransferReceiver.service(), access: access,
                     onView: { [weak self] view in
                         guard let self else { return }
                         Self.post { self.showReceive(view, generation) }
@@ -118,6 +128,10 @@ public final class RouteTransferModel {
                     onFailed: { [weak self] failure in
                         guard let self else { return }
                         Self.post { self.receiveFailed(failure, generation) }
+                    },
+                    onAwaiting: { [weak self] in
+                        guard let self else { return }
+                        Self.post { self.receiveAwaited(generation) }
                     })
             } catch {
                 receiveMessage = Self.line(.receiveUnavailable)
@@ -131,9 +145,15 @@ public final class RouteTransferModel {
 
     private func showReceive(_ view: RouteTransferReceiver.View, _ generation: Int) {
         guard generation == receiveGeneration, panel == .receive, let receiver, let receiveAddress else { return }
+        receiveAwaiting = false
         receiveCode = view.code
         receiveState = view.state
         receiveQrText = view.code.flatMap { routeTransferQrText(code: $0, host: receiveAddress, port: Int32(receiver.port)) }
+    }
+
+    private func receiveAwaited(_ generation: Int) {
+        guard generation == receiveGeneration, panel == .receive else { return }
+        receiveAwaiting = true
     }
 
     private func finishReceive(_ configuration: String, _ generation: Int) {
@@ -156,6 +176,7 @@ public final class RouteTransferModel {
         receiveCode = nil
         receiveState = nil
         receiveQrText = nil
+        receiveAwaiting = false
     }
 
     // MARK: Send to another device
@@ -297,6 +318,7 @@ public final class RouteTransferModel {
         sendBusy = true
         sendMessage = nil
         let limits = limits
+        let access = access
         let address: NWEndpoint? = qr.flatMap { qr in
             NWEndpoint.Port(rawValue: UInt16(clamping: qr.port)).map { NWEndpoint.hostPort(host: NWEndpoint.Host(qr.host), port: $0) }
         }
@@ -309,14 +331,14 @@ public final class RouteTransferModel {
             } else if qr != nil {
                 candidates = RouteTransferAddresses([])
             } else {
-                let bonjour = BonjourRouteTransferCandidates()
+                let bonjour = BonjourRouteTransferCandidates(access: access)
                 browsing = bonjour
                 candidates = bonjour
             }
             let outcome = await sendRouteTransferToFirst(
                 candidates, discoveryMs: limits.stepTimeoutMs, maxReceivers: Self.maxReceivers
             ) { endpoint in
-                await sendRouteTransfer(to: endpoint, code: code, configuration: text, limits: limits)
+                await sendRouteTransfer(to: endpoint, code: code, configuration: text, limits: limits, access: access)
             }
             browsing?.close()
             guard own == sendGeneration, panel == .send else { return }

@@ -1,6 +1,8 @@
+import Combine
 import SwiftUI
 import TachiaiCore
 import TachiaiHost
+import UIKit
 
 /// Receive from another device or Send to another device (#2041, Android's
 /// `RouteTransferReceiveScreen` and `RouteTransferSendScreen`), opened from the
@@ -21,6 +23,15 @@ struct RouteTransferPage: View {
         }
         // Nothing listens or sends while the app is not showing.
         .onChange(of: scenePhase) { _, phase in if phase == .background { model.transfer.left() } }
+        // iOS's local network access alert makes the app inactive, which
+        // tells it from a refusal.
+        .onAppear { model.transfer.activeChanged(UIApplication.shared.applicationState == .active) }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            model.transfer.activeChanged(false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            model.transfer.activeChanged(true)
+        }
     }
 }
 
@@ -40,6 +51,7 @@ private struct RouteTransferReceivePage: View {
                 #endif
                 if let message = transfer.receiveMessage { Text(message) }
                 if transfer.receiveState?.phase == .exhausted { Text(model.text(.tooManyWrongCodes)) }
+                if transfer.receiveAwaiting { Text(model.text(.waitingForRoute)) }
                 if let state = transfer.receiveState, state.phase == .listening, let code = transfer.receiveCode {
                     if let qr = transfer.receiveQrText {
                         ActivationQR(link: qr, label: model.text(.transferQrCode), largest: 280)

@@ -212,8 +212,20 @@ page.
 
 iOS has no call to ask for local network access: its Local Network prompt
 appears the first time Receive advertises or Send browses or connects
-(`NSLocalNetworkUsageDescription`, with the service in `NSBonjourServices`). A
-refusal shows "Tachiai needs local network access for this. Allow it in
-settings and try again.", and a refused camera "Camera access is off. Type the
-code instead." The app's usage descriptions for the local network and the
-camera await the owner's approval.
+(`NSLocalNetworkUsageDescription`, with the service in `NSBonjourServices`).
+While the prompt is up, the listener, the browser or the connection waits
+with the same reason iOS gives after a refusal (`kDNSServiceErr_PolicyDenied`,
+or a path unsatisfied for `localNetworkDenied`; TN3179), so the app waits
+through it instead of failing (owner's decision 8 on #2041): Receive shows
+"Waiting for a route…" and Send "Sending…", and once access is allowed the
+listener starts listening and advertising and the send goes on by itself. The
+prompt makes the app inactive, which tells it from a refusal: a wait that does
+not make the app inactive within 2 seconds was refused earlier, and a wait
+still there 1 second after the app is active again was refused at the prompt.
+Only then does Receive or Send show "Tachiai needs local network access for
+this. Allow it in settings and try again." Time spent waiting for access does
+not count against the 15-second discovery window or a connection's step. tvOS
+has no local network privacy (TN3179), so Apple TV never waits for it. A
+refused camera shows "Camera access is off. Type the code instead." The app's
+usage descriptions for the local network and the camera await the owner's
+approval.

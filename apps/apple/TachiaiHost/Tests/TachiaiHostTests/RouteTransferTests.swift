@@ -321,6 +321,199 @@ final class RouteTransferTests: XCTestCase {
         XCTAssertEqual(got, text)
         XCTAssertNotNil(other.view().code)
     }
+
+    // MARK: Local network access
+
+    /// What the system reports while it holds something back for local
+    /// network access (TN3179), whether it is asking or access was refused.
+    private let policyDenied = NWError.dns(-65570)
+
+    /// A Receive whose listener starts only when the test says, with the
+    /// result of starting it.
+    private func awaitingReceive(
+        _ access: RouteTransferAccess
+    ) async throws -> (RouteTransferReceiver, Shown, Later<Result<UInt16, RouteTransferReceiver.Failure>>, Later<Bool>) {
+        let shown = Shown()
+        let awaited = Later<Bool>()
+        let receiver = try RouteTransferReceiver(
+            host: .ipv4(.loopback), access: access, listens: false, onView: { shown.add($0) },
+            onReceived: { shown.add(received: $0) }, onAwaiting: { awaited.set(true) })
+        opened.keep(receiver)
+        let started = Later<Result<UInt16, RouteTransferReceiver.Failure>>()
+        Task { started.set(await receiver.start()) }
+        try await eventually("It did not start") { receiver.isStarting }
+        return (receiver, shown, started, awaited)
+    }
+
+    func testReceiveWaitsThroughTheAccessAlertAndListensWhenAllowed() async throws {
+        let clock = ManualClock()
+        let access = RouteTransferAccess(clock: clock)
+        let (receiver, shown, started, awaited) = try await awaitingReceive(access)
+        receiver.changed(.waiting(policyDenied))
+        try await eventually("It did not wait for access") { awaited.value == true }
+        // The alert makes the app inactive; however long it stays up, Receive
+        // waits.
+        access.activeChanged(false)
+        clock.advance(60_000)
+        access.activeChanged(true)
+        // Allowed: the listener goes on.
+        receiver.listen()
+        try await eventually("It did not listen") { started.value != nil }
+        guard case .success = started.value else { return XCTFail("It did not listen") }
+        clock.advance(RouteTransferAccess.answeredMs)
+        let shownView = try await view(shown) { $0.code != nil }
+        XCTAssertEqual(shownView.state.phase, .listening)
+    }
+
+    func testReceiveShowsAccessRefusedInTheAlert() async throws {
+        let clock = ManualClock()
+        let access = RouteTransferAccess(clock: clock)
+        let (receiver, _, started, _) = try await awaitingReceive(access)
+        receiver.changed(.waiting(policyDenied))
+        access.activeChanged(false)
+        access.activeChanged(true)
+        clock.advance(RouteTransferAccess.answeredMs - 1)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(started.value)
+        clock.advance(1)
+        try await eventually("It did not stop") { started.value != nil }
+        XCTAssertEqual(started.value, .failure(.localNetworkDenied))
+    }
+
+    func testReceiveShowsAccessRefusedEarlier() async throws {
+        let clock = ManualClock()
+        let access = RouteTransferAccess(clock: clock)
+        let (receiver, _, started, _) = try await awaitingReceive(access)
+        receiver.changed(.waiting(policyDenied))
+        // No alert makes the app inactive.
+        clock.advance(RouteTransferAccess.alertMs - 1)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(started.value)
+        clock.advance(1)
+        try await eventually("It did not stop") { started.value != nil }
+        XCTAssertEqual(started.value, .failure(.localNetworkDenied))
+    }
+
+    /// Sending to the receivers a browser finds, with the outcome.
+    private func awaitingSend(
+        _ access: RouteTransferAccess, discoveryMs: Int64
+    ) -> (BonjourRouteTransferCandidates, Later<RouteTransferOutcome>) {
+        let candidates = BonjourRouteTransferCandidates(access: access, browsing: false)
+        candidates.changed(.waiting(policyDenied))
+        let outcome = Later<RouteTransferOutcome>()
+        Task {
+            outcome.set(await sendRouteTransferToFirst(candidates, discoveryMs: discoveryMs, maxReceivers: 3) { _ in .sent })
+        }
+        return (candidates, outcome)
+    }
+
+    func testSendWaitsThroughTheAccessAlertAndSendsWhenAllowed() async throws {
+        let clock = ManualClock()
+        let access = RouteTransferAccess(clock: clock)
+        let (candidates, outcome) = awaitingSend(access, discoveryMs: 200)
+        access.activeChanged(false)
+        // Longer than the discovery window: it does not run meanwhile.
+        try await Task.sleep(for: .milliseconds(500))
+        clock.advance(60_000)
+        XCTAssertNil(outcome.value)
+        access.activeChanged(true)
+        candidates.changed(.ready)
+        candidates.add([endpoint(1)])
+        try await eventually("It did not send") { outcome.value != nil }
+        XCTAssertEqual(outcome.value, .sent)
+        candidates.close()
+    }
+
+    func testSendShowsAccessRefusedInTheAlert() async throws {
+        let clock = ManualClock()
+        let access = RouteTransferAccess(clock: clock)
+        let (candidates, outcome) = awaitingSend(access, discoveryMs: 200)
+        access.activeChanged(false)
+        access.activeChanged(true)
+        clock.advance(RouteTransferAccess.answeredMs - 1)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(outcome.value)
+        clock.advance(1)
+        try await eventually("It did not stop") { outcome.value != nil }
+        XCTAssertEqual(outcome.value, .localNetworkDenied)
+        candidates.close()
+    }
+
+    func testSendShowsAccessRefusedEarlier() async throws {
+        let clock = ManualClock()
+        let access = RouteTransferAccess(clock: clock)
+        let (candidates, outcome) = awaitingSend(access, discoveryMs: 200)
+        clock.advance(RouteTransferAccess.alertMs - 1)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(outcome.value)
+        clock.advance(1)
+        try await eventually("It did not stop") { outcome.value != nil }
+        XCTAssertEqual(outcome.value, .localNetworkDenied)
+        candidates.close()
+    }
+
+    /// A scanned QR code's connection: held back for access, it waits
+    /// through the alert, and its step starts again once allowed.
+    func testAScannedAddressWaitsThroughTheAccessAlert() async throws {
+        let clock = ManualClock()
+        let access = RouteTransferAccess(clock: clock)
+        let queue = DispatchQueue(label: "route-transfer-opening")
+        let allowed = RouteTransferOpening(stepMs: 200, queue: queue, access: access) { true }
+        let opened = Later<RouteTransferChannel.Opened>()
+        Task { opened.set(await allowed.result()) }
+        allowed.begin()
+        allowed.changed(.waiting(.posix(.ENETDOWN)))
+        access.activeChanged(false)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(opened.value)
+        access.activeChanged(true)
+        allowed.changed(.preparing)
+        allowed.changed(.ready)
+        try await eventually("It did not open") { opened.value != nil }
+        XCTAssertEqual(opened.value, .ready)
+
+        let refused = RouteTransferOpening(stepMs: 200, queue: queue, access: access) { true }
+        let denied = Later<RouteTransferChannel.Opened>()
+        Task { denied.set(await refused.result()) }
+        refused.begin()
+        refused.changed(.waiting(.posix(.ENETDOWN)))
+        clock.advance(RouteTransferAccess.alertMs)
+        try await eventually("It did not stop") { denied.value != nil }
+        XCTAssertEqual(denied.value, .localNetworkDenied)
+    }
+}
+
+/// A value set later, from any queue.
+private final class Later<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value?
+
+    var value: Value? { lock.withLock { stored } }
+
+    func set(_ value: Value) { lock.withLock { stored = value } }
+}
+
+/// A clock the test advances; nothing it runs happens by itself.
+private final class ManualClock: RouteTransferClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var now = 0
+    private var due: [(at: Int, timeout: RouteTransferTimeout)] = []
+
+    func after(milliseconds: Int, _ run: @escaping @Sendable () -> Void) -> RouteTransferTimeout {
+        let timeout = RouteTransferTimeout(run)
+        lock.withLock { due.append((now + milliseconds, timeout)) }
+        return timeout
+    }
+
+    func advance(_ milliseconds: Int) {
+        let ready: [RouteTransferTimeout] = lock.withLock {
+            now += milliseconds
+            let ready = due.filter { $0.at <= now }.map { $0.timeout }
+            due.removeAll { $0.at <= now }
+            return ready
+        }
+        for timeout in ready where !timeout.item.isCancelled { timeout.item.perform() }
+    }
 }
 
 /// What a Receive showed and received, from its queue.

@@ -239,7 +239,7 @@ public final class RoutesModel {
         rows = list.map {
             Row(
                 id: $0.id, name: $0.name, details: Self.details($0), kind: $0.kind,
-                sendDetails: "\($0.name) · \(routeKindTitle(kind: $0.kind).render())\n\($0.endpoint)")
+                sendDetails: Self.lines(["\($0.name) · \(routeKindTitle(kind: $0.kind).render())", $0.endpoint]))
         }
     }
 

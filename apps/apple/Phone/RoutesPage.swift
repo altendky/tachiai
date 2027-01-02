@@ -215,8 +215,11 @@ struct RoutesPage: View {
                 editing = false
                 #if os(tvOS)
                 // The button goes, and Paste / enter manually, which opened
-                // the entry, takes the focus.
+                // the entry, takes the focus. Recorded here too: tvOS moves
+                // the focus to the nearest control, Send to another device,
+                // as the entry goes.
                 focus = .manual
+                lastFocus = .manual
                 #endif
                 model.enter(configuration)
             }
